@@ -31,6 +31,11 @@ public:
 	/** AOPBreakable registers itself here on every machine (BeginPlay). */
 	void RegisterBreakable(AOPBreakable* Wall);
 
+	/** Grid access for decoration: character of cell (outside = '#'), cell centre on the floor. */
+	char GetCell(int32 X, int32 Y) const { return (X < 0 || Y < 0 || X >= GW || Y >= GH || Grid.Num() == 0) ? '#' : (char)Grid[Y * GW + X]; }
+	static FVector GetCellCenter(int32 X, int32 Y) { return CellCenter(X, Y); }
+	void EnsureGrid() { BuildGrid(); }
+
 	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
 

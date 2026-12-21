@@ -25,7 +25,7 @@ AOPBreakable::AOPBreakable()
 	Mesh = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Mesh"));
 	Mesh->SetupAttachment(Root);
 	Mesh->SetMobility(EComponentMobility::Movable); // the mesh is set and rebuilt at runtime
-	Mesh->SetCastShadow(false);
+	Mesh->SetCastShadow(true);
 	Mesh->SetGenerateOverlapEvents(false);
 	Mesh->SetCanEverAffectNavigation(false);
 	Mesh->bFillCollisionUnderneathForNavmesh = false;
@@ -84,7 +84,8 @@ void AOPBreakable::BeginPlay()
 	if (Mesh)
 	{
 		Mesh->SetStaticMesh(OPCube());
-		Mesh->SetMaterial(0, OPFlat(this, Color));
+		FOPPaintSpec S; S.Style = EOPPaint::Breakable; S.C1 = FMath::Lerp(Color, FLinearColor(0.86f, 0.66f, 0.40f), 0.7f); S.C2 = FLinearColor(0.98f, 0.88f, 0.62f); S.Edge = 1.f;
+		Mesh->SetMaterial(0, OPPaint(this, S));
 	}
 	if (HasAuthority())
 	{
@@ -408,7 +409,7 @@ void UOPDebrisSubsystem::EnsurePool()
 	Root->RegisterComponent();
 	PoolISM = NewObject<UInstancedStaticMeshComponent>(PoolActor, TEXT("Debris"));
 	PoolISM->SetStaticMesh(OPCube());
-	PoolISM->SetMaterial(0, OPFlat(PoolActor, FLinearColor(0.7f, 0.66f, 0.55f)));
+	{ FOPPaintSpec S; S.Style = EOPPaint::Wood; S.C1 = FLinearColor(0.92f, 0.62f, 0.26f); S.C2 = FLinearColor(0.75f, 0.45f, 0.2f); S.Edge = 0.f; PoolISM->SetMaterial(0, OPPaint(PoolActor, S)); }
 	PoolISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	PoolISM->SetCastShadow(false);
 	PoolISM->SetGenerateOverlapEvents(false);

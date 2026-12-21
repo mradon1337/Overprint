@@ -1,17 +1,49 @@
-# Run: UnrealEditor-Cmd.exe Overprint.uproject -run=pythonscript -script=Scripts/make_materials.py
+# Run: UnrealEditor-Cmd.exe Overprint.uproject -run=pythonscript -script=Scripts/make_materials.py -AllowCommandletRendering
 import unreal
 
 PATH = "/Game/Materials"
-NAME = "M_Flat"
+lib = unreal.MaterialEditingLibrary
+tools = unreal.AssetToolsHelpers.get_asset_tools()
 
-HLSL = """
+def get_mat(name):
+    full = PATH + "/" + name
+    if unreal.EditorAssetLibrary.does_asset_exist(full):
+        mat = unreal.EditorAssetLibrary.load_asset(full)
+        lib.delete_all_material_expressions(mat)
+    else:
+        mat = tools.create_asset(name, PATH, unreal.Material, unreal.MaterialFactoryNew())
+    return mat, full
+
+def custom(mat, code, names, out_type, x=-400, y=0):
+    c = lib.create_material_expression(mat, unreal.MaterialExpressionCustom, x, y)
+    c.set_editor_property("code", code)
+    c.set_editor_property("output_type", out_type)
+    ins = []
+    for n in names:
+        i = unreal.CustomInput(); i.set_editor_property("input_name", n); ins.append(i)
+    c.set_editor_property("inputs", ins)
+    return c
+
+def vparam(mat, name, default, x, y):
+    e = lib.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, x, y)
+    e.set_editor_property("parameter_name", name)
+    e.set_editor_property("default_value", unreal.LinearColor(*default))
+    return e
+
+def sparam(mat, name, default, x, y):
+    e = lib.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, x, y)
+    e.set_editor_property("parameter_name", name)
+    e.set_editor_property("default_value", default)
+    return e
+
+# ---------------------------------------------------------------- M_Flat (unlit, used by grenades, bomb, tracers, UI props)
+FLAT = """
 float3 N = normalize(Normal);
 float3 A = abs(N);
 float shade = 1.0;
 if (A.z >= A.x && A.z >= A.y) { shade = (N.z > 0.0) ? 1.0 : 0.6; }
 else if (A.x >= A.y) { shade = 0.86; }
 else { shade = 0.72; }
-// halftone dots in world space (20 cm cells), faded out where they would flicker
 float2 uv = ((A.z > 0.7) ? WorldPos.xy : ((A.x > A.y) ? WorldPos.yz : WorldPos.xz)) / 20.0;
 float aa = max(length(ddx(uv)), length(ddy(uv)));
 float d = length(frac(uv) - 0.5);
@@ -21,50 +53,353 @@ if (Detail < 0.25) return Color;
 return Color * shade * ((Detail > 0.75) ? dots : 1.0);
 """
 
-try:
-    lib = unreal.MaterialEditingLibrary
-    tools = unreal.AssetToolsHelpers.get_asset_tools()
-    full = PATH + "/" + NAME
-    if unreal.EditorAssetLibrary.does_asset_exist(full):
-        mat = unreal.EditorAssetLibrary.load_asset(full)
-        lib.delete_all_material_expressions(mat)
-    else:
-        mat = tools.create_asset(NAME, PATH, unreal.Material, unreal.MaterialFactoryNew())
-    if mat is None:
-        raise RuntimeError("cannot create material")
-
+def make_flat():
+    mat, full = get_mat("M_Flat")
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE)
-    mat.set_editor_property("two_sided", True)  # seen from inside a smoke
+    mat.set_editor_property("two_sided", True)
     mat.set_editor_property("used_with_instanced_static_meshes", True)
-
-    color = lib.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -800, 0)
-    color.set_editor_property("parameter_name", "Color")
-    color.set_editor_property("default_value", unreal.LinearColor(0.8, 0.8, 0.8, 1.0))
-
+    color = vparam(mat, "Color", (0.8, 0.8, 0.8, 1.0), -800, 0)
     normal = lib.create_material_expression(mat, unreal.MaterialExpressionPixelNormalWS, -800, 200)
     wpos = lib.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -800, 400)
-
-    custom = lib.create_material_expression(mat, unreal.MaterialExpressionCustom, -400, 150)
-    custom.set_editor_property("code", HLSL)
-    custom.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    ins = []
-    for n in ("Normal", "WorldPos", "Color", "Detail"):
-        i = unreal.CustomInput()
-        i.set_editor_property("input_name", n)
-        ins.append(i)
-    custom.set_editor_property("inputs", ins)
-
-    lib.connect_material_expressions(normal, "", custom, "Normal")
-    lib.connect_material_expressions(wpos, "", custom, "WorldPos")
-    lib.connect_material_expressions(color, "", custom, "Color")
-    lib.connect_material_expressions(color, "A", custom, "Detail")
-    lib.connect_material_property(custom, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-
-    lib.recompile_material(mat)
+    c = custom(mat, FLAT, ("Normal", "WorldPos", "Color", "Detail"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -400, 150)
+    lib.connect_material_expressions(normal, "", c, "Normal")
+    lib.connect_material_expressions(wpos, "", c, "WorldPos")
+    lib.connect_material_expressions(color, "", c, "Color")
+    lib.connect_material_expressions(color, "A", c, "Detail")
+    lib.connect_material_property(c, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     unreal.EditorAssetLibrary.save_asset(full)
-    unreal.log("OK: created " + full)
     print("OK: " + full)
-except Exception as e:
-    unreal.log_error("ERROR: make_materials failed: " + str(e))
-    print("ERROR: " + str(e))
+
+# ---------------------------------------------------------------- M_Paint (stylised lit master)
+PAINT = r"""
+#define H2(p) frac(sin(dot((p), float2(127.1, 311.7))) * 43758.5453)
+#define VN(p) lerp(lerp(H2(floor((p))), H2(floor((p)) + float2(1,0)), smoothstep(0,1,frac((p)).x)), lerp(H2(floor((p)) + float2(0,1)), H2(floor((p)) + float2(1,1)), smoothstep(0,1,frac((p)).x)), smoothstep(0,1,frac((p)).y))
+float nl = dot(N, N);
+N = (nl > 1e-6) ? N * rsqrt(nl) : float3(0.0, 0.0, 1.0);
+float3 A = abs(N);
+bool bTop = A.z > 0.7;
+float2 q = bTop ? P.xy : ((A.x > A.y) ? float2(P.y, P.z) : float2(P.x, P.z));
+float aa = max(0.05, max(length(ddx(P)), length(ddy(P))));
+float zz = P.z;
+float vert = bTop ? 0.0 : 1.0;
+float sd = Seed * 13.7;
+float3 q3 = (50.0 - abs(LP)) * S;
+float edgeD = max(min(q3.x, min(q3.y, q3.z)), max(min(q3.x, q3.y), min(max(q3.x, q3.y), q3.z)));
+float edgeHL = (1.0 - smoothstep(0.0, 5.0 + aa, edgeD)) * EdgeAmt;
+float3 col = C1;
+float rough = 0.88;
+float ao = 1.0;
+int st = (int)(Style + 0.5);
+
+if (st == 0) {
+  // plaster: brush strokes, painted dark bottom, worn patches
+  float f1 = saturate(1.0 - aa * 2.5 / 260.0), f2 = saturate(1.0 - aa * 2.5 / 60.0), f3 = saturate(1.0 - aa * 2.5 / 18.0);
+  float n1 = lerp(0.5, VN(q * float2(1.0/260.0, 1.0/120.0) + sd), f1);
+  float n2 = lerp(0.5, VN(q * float2(1.0/64.0, 1.0/16.0) + sd + 9.0), f2);
+  float n3 = lerp(0.5, VN(q * float2(1.0/18.0, 1.0/5.0) + sd + 3.0), f3);
+  col = C1 * (0.88 + 0.24 * n1) * (0.95 + 0.07 * n2) * (0.97 + 0.05 * n3);
+  float low = vert * (1.0 - smoothstep(30.0, 150.0, zz));
+  float patch = lerp(0.5, VN(q / 38.0 + sd), saturate(1.0 - aa / 12.0)) * 0.65 + lerp(0.5, VN(q / 11.0 + sd), saturate(1.0 - aa / 4.0)) * 0.35;
+  float wornMask = smoothstep(0.76, 0.82, patch + low * 0.30 + edgeHL * 0.25) * Wear;
+  col = lerp(col, C2, wornMask * 0.9);
+  col = lerp(col, C2 * 0.75, low * 0.55 * smoothstep(0.35, 0.6, n1));
+  col += 0.05 * vert * smoothstep(300.0, 400.0, zz);
+  ao = lerp(1.0, lerp(0.55, 1.0, smoothstep(0.0, 160.0, zz)), vert);
+  rough = 0.9;
+}
+else if (st == 1) {
+  // painted stone bricks / blocks
+  float2 b = float2(q.x / 50.0, q.y / 25.0);
+  float row = floor(b.y);
+  b.x += fmod(row, 2.0) * 0.5;
+  float2 id = floor(b);
+  float2 f = frac(b);
+  float bt = H2(id + sd);
+  col = lerp(C1, C2, bt * bt) * (0.86 + 0.28 * H2(id * 1.7 + 3.0));
+  float d = min(min(f.x, 1.0 - f.x) * 50.0, min(f.y, 1.0 - f.y) * 25.0);
+  float mw = 1.7;
+  float mortar = 1.0 - smoothstep(mw - aa * 0.5, mw + aa + 0.6, d);
+  float bevT = smoothstep(0.78, 0.97, f.y) * 0.16;
+  float bevB = (1.0 - smoothstep(0.03, 0.22, f.y)) * 0.18;
+  float fadeB = saturate(1.0 - aa / 10.0);
+  col *= 1.0 + (bevT - bevB) * fadeB;
+  float grain = lerp(0.5, VN(q / 6.0 + id * 3.0), saturate(1.0 - aa / 2.0));
+  col *= 0.95 + 0.1 * grain;
+  col = lerp(col, C1 * 0.35, mortar * lerp(0.9, 0.5, saturate(aa / 8.0)));
+  ao = lerp(1.0, lerp(0.7, 1.0, smoothstep(0.0, 120.0, zz)), vert);
+  rough = 0.92;
+}
+else if (st == 2) {
+  // floor tiles / paving
+  float ts = 50.0 * Scale;
+  float2 id = floor(q / ts);
+  float2 f = frac(q / ts);
+  float chk = fmod(abs(id.x + id.y), 2.0);
+  float h = H2(id + sd);
+  col = lerp(C1, C2, chk * 0.85 + (h - 0.5) * 0.35) * (0.9 + 0.2 * H2(id * 2.3 + 5.0));
+  float d = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * ts;
+  float gw = 0.9;
+  float groutM = 1.0 - smoothstep(gw - aa * 0.5, gw + aa + 0.5, d);
+  float bev = (1.0 - smoothstep(0.0, 4.0 + aa, d)) * 0.07;
+  col *= 1.0 + bev * saturate(1.0 - aa / 6.0);
+  float dirt = lerp(0.5, VN(q / 90.0 + sd), saturate(1.0 - aa / 40.0)) * 0.6 + lerp(0.5, VN(q / 22.0 + sd), saturate(1.0 - aa / 9.0)) * 0.4;
+  col *= 0.88 + 0.22 * dirt;
+  col = lerp(col, col * 0.45, groutM * saturate(1.0 - aa / 14.0 + 0.35));
+  float2 tuv = (P.xy + float2(3000.0, 2400.0)) / float2(6000.0, 4800.0);
+  float wallAO = Texture2DSample(AOTex, AOTexSampler, tuv).r;
+  ao = lerp(0.50, 1.0, wallAO);
+  rough = 0.85;
+}
+else if (st == 3) {
+  // wood planks
+  float pw = 14.0;
+  float u = (Alt > 0.5) ? q.y : q.x;
+  float v = (Alt > 0.5) ? q.x : q.y;
+  if (bTop) { u = P.y; v = P.x; }
+  float pid = floor(u / pw);
+  float pf = frac(u / pw);
+  float tone = H2(float2(pid, sd));
+  float grain = lerp(0.5, VN(float2(u * 0.7 + pid * 7.0, v * 0.04 + sd)), saturate(1.0 - aa / 6.0)) * 0.6
+              + lerp(0.5, VN(float2(u * 2.6 + pid * 3.0, v * 0.16)), saturate(1.0 - aa / 2.0)) * 0.4;
+  col = lerp(C1, C2, tone * 0.5) * (0.82 + 0.34 * grain);
+  float gap = 1.0 - smoothstep(0.45 - aa * 0.3, 0.45 + aa + 0.3, min(pf, 1.0 - pf) * pw);
+  col = lerp(col, C1 * 0.3, gap * saturate(1.0 - aa / 10.0 + 0.3));
+  // butt joints
+  float jv = floor(v / 90.0 + tone * 7.0);
+  float jf = frac(v / 90.0 + tone * 7.0) * 90.0;
+  col = lerp(col, C1 * 0.4, (1.0 - smoothstep(0.4, 0.6 + aa, jf)) * 0.6 * saturate(1.0 - aa / 8.0));
+  ao = lerp(1.0, lerp(0.62, 1.0, smoothstep(0.0, 100.0, zz)), vert);
+  rough = 0.8;
+}
+else if (st == 4) {
+  // painted metal
+  float s1 = lerp(0.5, VN(q * float2(0.5, 0.012) + sd), saturate(1.0 - aa / 4.0));
+  col = C1 * (0.9 + 0.2 * s1);
+  rough = 0.48;
+  ao = lerp(1.0, lerp(0.7, 1.0, smoothstep(0.0, 100.0, zz)), vert);
+}
+else if (st == 5) {
+  if (Alt < 0.5) {
+    // awning / fabric stripes
+    float sw = 24.0;
+    float sid = floor(q.x / sw);
+    float sf = frac(q.x / sw);
+    float t = fmod(abs(sid), 2.0);
+    col = lerp(C1, C2, t);
+    float fold = 1.0 - 0.10 * smoothstep(0.0, 0.5, abs(sf - 0.5) * 2.0) * saturate(1.0 - aa / 6.0);
+    col *= fold * (0.96 + 0.06 * lerp(0.5, VN(q / 3.0 + sd), saturate(1.0 - aa / 1.5)));
+    rough = 0.95;
+  } else {
+    // roof tiles
+    float rh = 14.0, rw = 16.0;
+    float2 b = float2(q.x / rw + fmod(floor(q.y / rh), 2.0) * 0.5, q.y / rh);
+    float2 id = floor(b); float2 f = frac(b);
+    col = lerp(C1, C2, H2(id + sd) * 0.8) * (0.9 + 0.2 * H2(id * 1.3));
+    col *= 1.0 - 0.22 * smoothstep(0.55, 1.0, 1.0 - f.y) * saturate(1.0 - aa / 6.0);
+    col *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.1, min(f.x, 1.0 - f.x))) * saturate(1.0 - aa / 6.0);
+    rough = 0.8;
+  }
+  ao = lerp(1.0, lerp(0.7, 1.0, smoothstep(0.0, 100.0, zz)), vert);
+}
+else if (st == 6) {
+  // breakable: soft ochre painted planks (25 cm, matching the blocks) with a batten every metre; cut faces show raw wood
+  float3 ext = 100.0 * S;
+  float mn = min(ext.x, min(ext.y, ext.z));
+  float md = max(min(ext.x, ext.y), min(max(ext.x, ext.y), ext.z));
+  int fa = (q3.x <= q3.y && q3.x <= q3.z) ? 0 : ((q3.y <= q3.z) ? 1 : 2);
+  float faceExt = (fa == 0) ? ext.x : ((fa == 1) ? ext.y : ext.z);
+  bool thin = mn < 0.6 * md;
+  bool raw = thin && (faceExt > mn * 1.5);
+  float pu = bTop ? P.x : q.x;
+  float pid = floor(pu / 25.0);
+  float pf = frac(pu / 25.0);
+  float h = H2(float2(pid, sd));
+  float grain = lerp(0.5, VN(float2(q.x * 0.9 + pid * 5.0, q.y * 0.05 + sd)), saturate(1.0 - aa / 6.0));
+  float gap = 1.0 - smoothstep(0.5, 0.5 + aa + 0.4, min(pf, 1.0 - pf) * 25.0);
+  if (raw) {
+    col = C2 * (0.88 + 0.22 * grain) * (0.95 + 0.08 * h);
+  } else {
+    col = C1 * (0.93 + 0.1 * h) * (0.96 + 0.08 * grain);
+    float bd = abs(frac(q.y / 100.0 + 0.5) - 0.5) * 100.0;
+    float batten = 1.0 - smoothstep(5.0, 5.0 + aa + 1.0, bd);
+    col = lerp(col, C1 * 0.78, batten * 0.8);
+    float chip = smoothstep(0.80, 0.84, lerp(0.5, VN(q / 9.0 + sd), saturate(1.0 - aa / 3.0)));
+    col = lerp(col, C2, chip * 0.35);
+  }
+  col = lerp(col, col * 0.45, gap * saturate(1.0 - aa / 14.0 + 0.3));
+  ao = lerp(1.0, lerp(0.75, 1.0, smoothstep(0.0, 100.0, zz)), vert);
+  rough = 0.8;
+}
+else if (st == 7) {
+  // flat painted sign
+  col = C1 * (0.96 + 0.08 * lerp(0.5, VN(q / 25.0 + sd), saturate(1.0 - aa / 10.0)));
+  rough = 0.7;
+}
+else {
+  // glass / dark window: gradient with a sun streak
+  float g = saturate((zz - 230.0) / 150.0);
+  col = lerp(C1, C2, g);
+  float st2 = smoothstep(0.0, 0.25, 1.0 - abs(frac((q.x + q.y) / 60.0) - 0.5) * 2.0) * 0.12;
+  col += st2;
+  rough = 0.2;
+}
+col *= 1.0 + 0.16 * edgeHL;
+col *= ao;
+col = max(col, 0.0);
+if (!all(isfinite(col))) col = C1;
+return float4(col, clamp(rough, 0.05, 1.0));
+"""
+
+def make_paint():
+    mat, full = get_mat("M_Paint")
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE)
+    mat.set_editor_property("two_sided", False)
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
+    wpos = lib.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1400, 0)
+    vn = lib.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -1400, 100)
+    lp = lib.create_material_expression(mat, unreal.MaterialExpressionTransformPosition, -1400, 200)
+    lp.set_editor_property("transform_source_type", unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD)
+    lp.set_editor_property("transform_type", unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_INSTANCE)
+    lib.connect_material_expressions(wpos, "", lp, "")
+    scl = []
+    for i, v in enumerate(((1, 0, 0), (0, 1, 0), (0, 0, 1))):
+        k = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1600, 300 + i * 100)
+        k.set_editor_property("constant", unreal.LinearColor(v[0], v[1], v[2], 0))
+        t = lib.create_material_expression(mat, unreal.MaterialExpressionTransform, -1400, 300 + i * 100)
+        t.set_editor_property("transform_source_type", unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_INSTANCE)
+        t.set_editor_property("transform_type", unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+        lib.connect_material_expressions(k, "", t, "")
+        scl.append((t, None))
+    # build scale vector with Append
+    sc_nodes = []
+    for (t, l) in scl:
+        sc_nodes.append(t)
+    c1 = vparam(mat, "C1", (0.8, 0.7, 0.55, 1), -1400, 700)
+    c2 = vparam(mat, "C2", (0.5, 0.35, 0.25, 1), -1400, 800)
+    style = sparam(mat, "Style", 0.0, -1400, 900)
+    seed = sparam(mat, "Seed", 0.0, -1400, 950)
+    wear = sparam(mat, "Wear", 1.0, -1400, 1000)
+    scale = sparam(mat, "Scale", 1.0, -1400, 1050)
+    alt = sparam(mat, "Alt", 0.0, -1400, 1100)
+    edge = sparam(mat, "EdgeAmt", 1.0, -1400, 1150)
+    emis = sparam(mat, "Emis", 0.0, -1400, 1200)
+    tex = lib.create_material_expression(mat, unreal.MaterialExpressionTextureObjectParameter, -1400, 1300)
+    tex.set_editor_property("parameter_name", "AOTex")
+    tex.set_editor_property("texture", unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture"))
+
+    # scale: length of instance axes in world
+    def length_of(t, y):
+        # |v| via dot with itself and sqrt
+        d = lib.create_material_expression(mat, unreal.MaterialExpressionDotProduct, -1100, y)
+        lib.connect_material_expressions(t, "", d, "A"); lib.connect_material_expressions(t, "", d, "B")
+        r = lib.create_material_expression(mat, unreal.MaterialExpressionSquareRoot, -950, y)
+        lib.connect_material_expressions(d, "", r, "")
+        return d, r
+    names = ["P", "N", "LP", "SX", "SY", "SZ", "C1", "C2", "Style", "Seed", "Wear", "Scale", "Alt", "EdgeAmt", "AOTex"]
+    code = "float3 S = float3(SX, SY, SZ);\n" + PAINT
+    c = custom(mat, code, names, unreal.CustomMaterialOutputType.CMOT_FLOAT4, -300, 300)
+    lib.connect_material_expressions(wpos, "", c, "P")
+    lib.connect_material_expressions(vn, "", c, "N")
+    lib.connect_material_expressions(lp, "", c, "LP")
+    for i, nm in enumerate(("SX", "SY", "SZ")):
+        t = sc_nodes[i]
+        d, r = length_of(t, 300 + i * 100)
+        lib.connect_material_expressions(r, "", c, nm)
+    for nm, e in (("C1", c1), ("C2", c2), ("Style", style), ("Seed", seed), ("Wear", wear), ("Scale", scale), ("Alt", alt), ("EdgeAmt", edge), ("AOTex", tex)):
+        lib.connect_material_expressions(e, "", c, nm)
+    mrgb = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -100, 250)
+    mrgb.set_editor_property("r", True); mrgb.set_editor_property("g", True); mrgb.set_editor_property("b", True); mrgb.set_editor_property("a", False)
+    lib.connect_material_expressions(c, "", mrgb, "")
+    ma = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -100, 400)
+    ma.set_editor_property("r", False); ma.set_editor_property("g", False); ma.set_editor_property("b", False); ma.set_editor_property("a", True)
+    lib.connect_material_expressions(c, "", ma, "")
+    lib.connect_material_property(mrgb, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    lib.connect_material_property(ma, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mul = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 600)
+    lib.connect_material_expressions(c1, "", mul, "A"); lib.connect_material_expressions(emis, "", mul, "B")
+    # cheap hemisphere ambient: base colour * (ground..sky by normal.z), so shadows stay readable and cool
+    nz = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -1200, 100)
+    nz.set_editor_property("r", False); nz.set_editor_property("g", False); nz.set_editor_property("b", True); nz.set_editor_property("a", False)
+    lib.connect_material_expressions(vn, "", nz, "")
+    half = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -1200, 160); half.set_editor_property("r", 0.5)
+    m1 = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -1100, 120)
+    lib.connect_material_expressions(nz, "", m1, "A"); lib.connect_material_expressions(half, "", m1, "B")
+    a1 = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -1000, 120)
+    lib.connect_material_expressions(m1, "", a1, "A"); lib.connect_material_expressions(half, "", a1, "B")
+    gcol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 200); gcol.set_editor_property("constant", unreal.LinearColor(0.20, 0.16, 0.13, 0))
+    scol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 260); scol.set_editor_property("constant", unreal.LinearColor(0.26, 0.36, 0.56, 0))
+    lp2 = lib.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -850, 200)
+    lib.connect_material_expressions(gcol, "", lp2, "A"); lib.connect_material_expressions(scol, "", lp2, "B"); lib.connect_material_expressions(a1, "", lp2, "Alpha")
+    amb = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -700, 220)
+    lib.connect_material_expressions(mrgb, "", amb, "A"); lib.connect_material_expressions(lp2, "", amb, "B")
+    tot = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -500, 600)
+    lib.connect_material_expressions(amb, "", tot, "A"); lib.connect_material_expressions(mul, "", tot, "B")
+    lib.connect_material_property(tot, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    spec = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -100, 700)
+    spec.set_editor_property("r", 0.25)
+    lib.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+    unreal.EditorAssetLibrary.save_asset(full)
+    print("OK: " + full)
+
+# ---------------------------------------------------------------- M_Sky
+SKY = r"""
+#define H2(p) frac(sin(dot((p), float2(127.1, 311.7))) * 43758.5453)
+#define VN(p) lerp(lerp(H2(floor((p))), H2(floor((p)) + float2(1,0)), smoothstep(0,1,frac((p)).x)), lerp(H2(floor((p)) + float2(0,1)), H2(floor((p)) + float2(1,1)), smoothstep(0,1,frac((p)).x)), smoothstep(0,1,frac((p)).y))
+float3 d = normalize(-V);
+float h = d.z;
+float3 horizon = float3(0.98, 0.86, 0.70);
+float3 mid = float3(0.50, 0.74, 0.97);
+float3 zen = float3(0.16, 0.42, 0.88);
+float3 col = lerp(horizon, mid, smoothstep(0.0, 0.22, h));
+col = lerp(col, zen, smoothstep(0.18, 0.85, h));
+float sunAmt = saturate(dot(d, normalize(SunDir)));
+col += float3(1.0, 0.75, 0.4) * pow(sunAmt, 6.0) * 0.28;
+float disc = smoothstep(0.9985, 0.9992, sunAmt);
+col = lerp(col, float3(1.6, 1.4, 1.0), disc);
+if (h > 0.0) {
+  float2 cp = d.xy / (h + 0.28) * 1.6 + float2(3.0, 1.0);
+  float fb = VN(cp * 1.1) * 0.55 + VN(cp * 2.3 + 7.0) * 0.30 + VN(cp * 5.1 + 3.0) * 0.15;
+  float w = max(fwidth(fb) * 1.5, 0.012);
+  float m = smoothstep(0.56 - w, 0.56 + w, fb) * smoothstep(0.02, 0.2, h);
+  float lit = smoothstep(0.56, 0.74, fb);
+  float3 cc = lerp(float3(1.0, 0.97, 0.93), float3(0.70, 0.78, 0.92), lit);
+  cc += float3(0.12, 0.08, 0.02) * pow(sunAmt, 3.0) * (1.0 - lit);
+  col = lerp(col, cc, m);
+} else {
+  col = lerp(horizon, float3(0.75, 0.70, 0.62), saturate(-h * 3.0));
+}
+if (!all(isfinite(col))) col = float3(0.5, 0.7, 0.95);
+return max(col, 0.0);
+"""
+
+def make_sky():
+    mat, full = get_mat("M_Sky")
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    mat.set_editor_property("two_sided", True)
+    cv = lib.create_material_expression(mat, unreal.MaterialExpressionCameraVectorWS, -800, 0)
+    sd = vparam(mat, "SunDir", (-0.4, -0.3, 0.8, 0), -800, 200)
+    c = custom(mat, SKY, ("V", "SunDir"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -400, 0)
+    lib.connect_material_expressions(cv, "", c, "V")
+    lib.connect_material_expressions(sd, "", c, "SunDir")
+    lib.connect_material_property(c, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    unreal.EditorAssetLibrary.save_asset(full)
+    print("OK: " + full)
+
+def check(name):
+    m = unreal.load_asset(PATH + "/" + name)
+    lib.recompile_material(m)
+    print("ERREXPR " + name + " " + str(lib.get_material_error_expressions(m)))
+
+for fn in (make_flat, make_paint, make_sky):
+    try:
+        fn()
+    except Exception as e:
+        unreal.log_error("ERROR: make_materials " + fn.__name__ + ": " + str(e))
+        print("ERROR: " + fn.__name__ + ": " + str(e))
+
+import os
+if os.environ.get('OP_CHECK'):
+    for n in ('M_Paint', 'M_Sky'):
+        check(n)

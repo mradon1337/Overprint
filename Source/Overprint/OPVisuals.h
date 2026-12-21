@@ -1,6 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
-class UStaticMesh; class UMaterialInstanceDynamic;
+class UStaticMesh; class UMaterialInstanceDynamic; struct FPostProcessSettings;
 
 /** Flat colour palette. Enemy colour is reserved for enemies only. */
 namespace OPColor
@@ -16,3 +16,18 @@ OVERPRINT_API FLinearColor OPLinear(const FLinearColor& C);
 /** Alpha: 1 = shading + dots, 0.5 = shading only, 0 = one flat colour (sky). */
 /** /Game/Materials/M_Flat (unlit, vector param "Color"); falls back to the engine basic shape material. */
 OVERPRINT_API UMaterialInstanceDynamic* OPFlat(UObject* Outer, const FLinearColor& Color);
+
+/** Style ids of /Game/Materials/M_Paint. */
+enum class EOPPaint : uint8 { Plaster = 0, Stone = 1, Tile = 2, Wood = 3, Metal = 4, Fabric = 5, Breakable = 6, Flat = 7, Glass = 8 };
+struct FOPPaintSpec
+{
+	EOPPaint Style = EOPPaint::Plaster; FLinearColor C1 = FLinearColor(0.8f, 0.7f, 0.55f), C2 = FLinearColor(0.5f, 0.35f, 0.25f);
+	float Seed = 0.f, Wear = 1.f, Scale = 1.f, Alt = 0.f, Edge = 1.f, Emis = 0.f;
+};
+/** Lit stylised material instance (colours given as seen on screen, sRGB). Falls back to OPFlat if the asset is missing. */
+OVERPRINT_API UMaterialInstanceDynamic* OPPaint(UObject* Outer, const FOPPaintSpec& Spec);
+/** Texture (R = 1 free floor ... 0 at walls) used by floor materials for contact shadow; set once by the environment. */
+OVERPRINT_API void OPSetAOTexture(class UTexture* Tex);
+
+/** Fixed exposure, soft tone curve, slight saturation: same look for the player camera, the spectator and the post process volume. */
+OVERPRINT_API void OPApplyLook(FPostProcessSettings& PP);

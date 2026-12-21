@@ -46,15 +46,8 @@ AOPCharacter::AOPCharacter(const FObjectInitializer& OI)
 	Camera->SetRelativeLocation(FVector(0, 0, 90.f - EyeBelowTop));
 	Camera->bUsePawnControlRotation = true;
 	Camera->FieldOfView = 100.f;
-	// flat colours: fixed exposure, no film curve
-	FPostProcessSettings& PP = Camera->PostProcessSettings;
-	PP.bOverride_AutoExposureMethod = true; PP.AutoExposureMethod = AEM_Manual;
-	PP.bOverride_AutoExposureApplyPhysicalCameraExposure = true; PP.AutoExposureApplyPhysicalCameraExposure = false;
-	PP.bOverride_AutoExposureBias = true; PP.AutoExposureBias = 0.f;
-	PP.bOverride_ToneCurveAmount = true; PP.ToneCurveAmount = 0.f;
-	PP.bOverride_ExpandGamut = true; PP.ExpandGamut = 0.f;
-	PP.bOverride_BlueCorrection = true; PP.BlueCorrection = 0.f;
-	PP.bOverride_VignetteIntensity = true; PP.VignetteIntensity = 0.f;
+	// shared stylised look (fixed exposure, soft curve)
+	OPApplyLook(Camera->PostProcessSettings);
 
 	Weapon = CreateDefaultSubobject<UOPWeaponComponent>(TEXT("Weapon"));
 	Weapon->SetIsReplicated(true);
