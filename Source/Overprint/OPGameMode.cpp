@@ -206,6 +206,11 @@ void AOPGameMode::PostLogin(APlayerController* NewPlayer)
 	AOPGameState* G = GS();
 	AOPPlayerState* P = PS(NewPlayer);
 	if (!G || !P) return;
+	// the default nickname is "<computer>-<long id>": keep only the first part
+	FString Nick = P->GetPlayerName();
+	int32 Dash = INDEX_NONE;
+	if (Nick.FindLastChar(TEXT('-'), Dash) && Dash > 0 && Nick.Len() - Dash > 12) Nick.LeftInline(Dash);
+	P->SetPlayerName(Nick.Left(16));
 
 	const int32 A = CountTeam(EOPTeam::Attack, true);
 	const int32 D = CountTeam(EOPTeam::Defend, true);

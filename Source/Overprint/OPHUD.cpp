@@ -224,7 +224,11 @@ void AOPHUD::DrawTop(AOPPlayerState* PS)
 	Text(FString::Printf(TEXT("%d"), Own), Cx - 110 * S, 8 * S, 34, FLinearColor(0.3f, 0.6f, 1.f), 1);
 	Text(FString::Printf(TEXT("%d"), Enemy), Cx + 110 * S, 8 * S, 34, FLinearColor(1.f, 0.3f, 0.4f), 1);
 	if (GS->Phase == EOPRoundPhase::Planted)
-		Text(TEXT("BOMBA PODŁOŻONA"), Cx, 12 * S, 22, Red, 1);
+	{
+		// too wide for the space between the scores, so the clock place only says BOMBA and the full text is the banner below
+		Text(TEXT("BOMBA"), Cx, 10 * S, 28, Red, 1);
+		Text(TEXT("BOMBA PODŁOŻONA"), Cx, 90 * S, 36, Red, 1);
+	}
 	else
 	{
 		const int32 T = FMath::Max(0, FMath::CeilToInt(GS->GetTimeLeft()));
