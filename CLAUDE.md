@@ -4,9 +4,20 @@ Rozmawiaj po polsku. Użytkownik (Mateusz) dużo grał w CS:GO, CS2 i Valoranta,
 Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw grywalność, potem ozdoby.
 
 ## Stan na 21.12.2026
-- **Nie ma jeszcze żadnego kodu gry.** Zrobione jest tylko rozpoznanie środowiska i API.
+- Kod gry istnieje i działa: mapa, ruch, bronie, runda z bombą, ekonomia, boty 5 na 5, smoke, flash, ładunek, niszczenie ścian, HUD, menu.
+  Boty same rozegrały pełną rundę (podłożenie i wybuch). Klatka zwykle ok. 1–1,5 ms w 1600x900, z pojedynczymi przycięciami do wyjaśnienia.
+- Niezmierzone: gra sieciowa z opóźnieniem, koszt niszczenia. Odczucie ruchu ocenia użytkownik.
 - Specyfikacja (starsza niż decyzje poniżej): https://claude.ai/artifact/KiDDJSHTupr5XCPzxe5P77
 - Gdy specyfikacja mówi coś innego niż ten plik, obowiązuje ten plik.
+
+## Praca z projektem
+- Budowanie: `bash Scripts/build.sh` (edytor), `bash Scripts/build.sh OPHUD` (jeden plik). Otwarty edytor blokuje pełne budowanie.
+- Test bez okna, boty grają same: `bash Scripts/watch.sh 75 5 -OPWatch`, zrzuty w `Saved/Shots`, log w `Saved/Logs/watch.log`.
+  Zbiorczy zrzut: `Scripts/sheet.ps1 -Prefix host -Idx '0,5,8' -Out sheet.png`.
+- Materiał `M_Flat` powstaje ze skryptu: `bash Scripts/materials.sh`. Kolory palety są w `OPVisuals.h`.
+- Paczka do grania: `bash Scripts/package.sh` buduje ostatni commit w osobnej kopii (`Saved/PackSrc`) do `Dist/Windows`.
+- Git lokalny, commit po każdym działającym etapie. Na GitHub wysyłać dopiero, gdy użytkownik o to poprosi.
+- Główna sesja dyryguje i sprawdza, większe zadania piszą Sonnety na medium.
 
 ## Decyzje użytkownika
 - Silnik: Unreal Engine (nie Unity).
@@ -26,13 +37,9 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
 - Windows SDK 10.0.26100.0.
 - Folder na projekt: `D:\Overprint` (użytkownik miał go utworzyć). Nie ruszaj `D:\VS Projekty`.
 
-### BLOKADA: kompilator
-`D:\UE_5.9\Engine\Config\Windows\Windows_SDK.json` zakazuje całej serii 14.51 (błąd optymalizatora psujący pamięć).
-Stan z 21.12.2026 po aktualizacji VS do 18.13: jest tylko MSVC 14.52.37025 (nie zakazany, ale spoza listy zalecanych,
-nie używać), a w `C:\Program Files (x86)\Windows Kits\10` nie ma folderu `Include`, czyli brakuje nagłówków Windows SDK.
-Składnik SDK: `Microsoft.VisualStudio.Component.Windows11SDK.26100`.
-Najpierw sprawdź `...\18\Community\VC\Tools\MSVC`. Potrzebne jest 14.50.35723 lub nowsze z serii 14.50.
-Składnik instalatora: `Microsoft.VisualStudio.Component.VC.14.50.18.0.x86.x64`.
+### Kompilator (rozwiązane)
+Używany jest MSVC z serii 14.50 (potrzebne 14.50.35723 lub nowsze, składnik `Microsoft.VisualStudio.Component.VC.14.50.18.0.x86.x64`).
+`D:\UE_5.9\Engine\Config\Windows\Windows_SDK.json` zakazuje serii 14.51 (błąd optymalizatora psujący pamięć), a 14.52 jest spoza listy zalecanych.
 Nie obchodź blokady przez edycję tego pliku JSON.
 
 ## Propozycje techniczne (moje, do zmiany, gdy coś nie działa)
