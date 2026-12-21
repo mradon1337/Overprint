@@ -1,6 +1,7 @@
 #include "OPMap.h"
 #include "OPBreakable.h"
 #include "OPVisuals.h"
+#include "OPEnv.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SceneComponent.h"
@@ -237,6 +238,12 @@ void AOPMap::BuildVisuals()
 	AddRects(Merge([&](int32 x, int32 y) { return G(x, y) == 'B'; }), 0.2f, 1.f, TintB, false);
 	AddRects(Merge([&](int32 x, int32 y) { return G(x, y) == 'T'; }), 0.2f, 1.f, TintT, false);
 	AddRects(Merge([&](int32 x, int32 y) { return G(x, y) == 'D'; }), 0.2f, 1.f, TintD, false);
+
+	if (UWorld* W = GetWorld())
+	{
+		FActorSpawnParameters P; P.ObjectFlags |= RF_Transient; P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (AOPEnv* E = W->SpawnActor<AOPEnv>(AOPEnv::StaticClass(), FTransform::Identity, P)) E->Setup(this);
+	}
 }
 
 void AOPMap::SpawnBreakables()
