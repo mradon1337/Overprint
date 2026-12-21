@@ -81,7 +81,7 @@ private:
 	void SyncAmmoNet();
 	void FillAmmo(int32 Idx, EOPWeaponId Id);
 	int32 SlotIdx() const { return Slot == EOPSlot::Primary ? 0 : 1; }
-	void SpawnTracer(const FVector& Start, const FVector& End);
+	void SpawnTracer(FVector Start, const FVector& End);
 	void UpdateTracers(double Now);
 	float ComputeSpread(EOPWeaponId Id, bool bScopeState, float RecoilIndex) const;
 

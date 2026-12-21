@@ -396,10 +396,12 @@ void UOPWeaponComponent::ServerUseUtilityInternal()
 
 // ---- tracers
 
-void UOPWeaponComponent::SpawnTracer(const FVector& Start, const FVector& End)
+void UOPWeaponComponent::SpawnTracer(FVector Start, const FVector& End)
 {
 	UWorld* W = GetWorld();
 	if (!W || !GetOwner()) return;
+	AOPCharacter* Shooter = GetChar();
+	if (Shooter) { Shooter->OnShotVisual(); Start = Shooter->GetMuzzleWorld(); }
 	const FVector D = End - Start;
 	const float Len = D.Size();
 	if (Len < 5.f) return;

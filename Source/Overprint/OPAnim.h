@@ -1,0 +1,87 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimInstanceProxy.h"
+#include "OPTypes.h"
+#include "OPAnim.generated.h"
+
+class UAnimSequence;
+
+/** Which Epic mannequin clip set a weapon uses. */
+enum class EOPAnimSet : uint8 { Unarmed, Rifle, Pistol, Num };
+
+/** Eight direction cycle: Fwd, FwdRight, Right, BwdRight, Bwd, BwdLeft, Left, FwdLeft. */
+struct FOPLocoClips
+{
+	UAnimSequence* Clip[8] = {};
+	float Speed[8] = {};   // cm/s of the clip root motion (measured when loaded)
+	float Stride = 100.f;  // average cm per cycle
+};
+
+struct FOPAnimSetData
+{
+	UAnimSequence *Idle = nullptr, *Fire = nullptr, *Reload = nullptr, *Equip = nullptr, *JumpStart = nullptr, *Fall = nullptr, *Land = nullptr;
+	FOPLocoClips Walk, Jog;
+};
+
+/** All animation assets, loaded once and kept alive. */
+struct FOPAnimLib
+{
+	FOPAnimSetData Set[3];
+	UAnimSequence* Death[6] = {};   // Front1, Front2, Front3, Back, Left, Right
+	bool bReady = false;
+	static const FOPAnimLib& Get();
+};
+
+OVERPRINT_API EOPAnimSet OPAnimSetFor(EOPWeaponId Id);
+
+/** State copied from the character every frame (game thread) and used by the animation proxy. */
+struct FOPAnimInput
+{
+	float Speed = 0.f;          // horizontal cm/s of the rendered movement
+	float MoveAngle = 0.f;      // deg, 0 = facing direction, positive = to the right
+	float AimPitch = 0.f;       // deg, positive = looking up
+	float CrouchDrop = 0.f;     // cm the pelvis has to be lower than standing
+	float DrawTime = 0.4f, ReloadTime = 2.2f;
+	bool bFalling = false, bDead = false, bReloading = false, bFirstPerson = false;
+	EOPAnimSet Set = EOPAnimSet::Unarmed;
+	int32 DeathVariant = 0;
+	uint32 EquipCounter = 0, FireCounter = 0;
+	float PoseTimeScale = 1.f;
+};
+
+struct FOPAnimProxy : public FAnimInstanceProxy
+{
+	FOPAnimProxy() {}
+	FOPAnimProxy(UAnimInstance* InInstance) : FAnimInstanceProxy(InInstance) {}
+
+	FOPAnimInput In;
+
+	float PitchSign = -1.f; float DeathTipSign = 1.f; float FPBaseT = 0.0f; float Phase = 0.f, SmSpeed = 0.f, SmAngle = 0.f, SmDrop = 0.f, SmPitch = 0.f;
+	float FireT = 99.f, EquipT = 99.f, EquipLen = 0.4f, ReloadT = 0.f, ReloadW = 0.f, AirT = 0.f, LandT = 99.f, DeathT = 0.f, IdleT = 0.f;
+	uint32 LastEquip = 0, LastFire = 0;
+	bool bWasFalling = false, bInit = false;
+	EOPAnimSet LastSet = EOPAnimSet::Unarmed;
+
+	// bone cache (rebuilt when the bone container changes)
+	uint16 CacheSerial = 0xFFFF; const FBoneContainer* CacheBC = nullptr;
+	TArray<float> UpperW;
+	int32 BPelvis = INDEX_NONE, BSpine[4] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE }, BThigh[2] = { INDEX_NONE, INDEX_NONE }, BCalf[2] = { INDEX_NONE, INDEX_NONE }, BFoot[2] = { INDEX_NONE, INDEX_NONE }, BRoot = 0;
+
+	virtual void UpdateAnimationNode(const FAnimationUpdateContext& InContext) override;
+	virtual bool Evaluate(FPoseContext& Output) override;
+
+private:
+	void RebuildCache(const FBoneContainer& BC);
+};
+
+/** Native animation instance without an animation blueprint: samples and blends the Epic mannequin clips itself. */
+UCLASS(Transient, NotBlueprintable)
+class OVERPRINT_API UOPAnimInstance : public UAnimInstance
+{
+	GENERATED_BODY()
+public:
+	bool bFirstPerson = false;
+	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FOPAnimProxy(this); }
+	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
+};
