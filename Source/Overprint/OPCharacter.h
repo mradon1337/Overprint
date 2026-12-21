@@ -83,6 +83,9 @@ protected:
 	uint32 FireCounter = 0, EquipCounter = 0; uint8 ModelShown = 255;
 	// first person procedural motion
 	FVector2D PrevLook = FVector2D::ZeroVector, Sway = FVector2D::ZeroVector;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> GearTeam;
+	void BuildGear(bool bFirstPerson);
+	float FPReloadAge = 0.f; FVector FPLeftExtra = FVector::ZeroVector; FTransform GripSocketRel = FTransform::Identity; bool bGripInit = false;
 	FVector AnchorHand = FVector::ZeroVector; FQuat AnchorRot = FQuat::Identity; bool bAnchor = false; double LastShotVisual = -10, LastEquipVisual = -10;
 	float Kick = 0.f, KickVel = 0.f, DipZ = 0.f, DipVel = 0.f, PrevVZ = 0.f;
 };

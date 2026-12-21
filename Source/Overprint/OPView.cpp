@@ -10,6 +10,25 @@
 
 EOPModel OPModelFor(EOPWeaponId Id) { return (EOPModel)(uint8)Id; }
 
+bool OPLeftGrip(EOPModel M, FVector& Out)
+{
+	switch (M)
+	{
+	case EOPModel::SMG: Out = FVector(0, 24.f, -4.f); return true;
+	case EOPModel::QuietRifle: Out = FVector(0, 27.f, -1.f); return true;
+	case EOPModel::HeavyRifle: Out = FVector(0, 29.f, -2.f); return true;
+	case EOPModel::Sniper: Out = FVector(0, 28.f, -1.f); return true;
+	default: return false;
+	}
+}
+
+static UMaterialInterface* OPFlashMaterial()
+{
+	static TWeakObjectPtr<UMaterialInterface> M;
+	if (!M.IsValid()) { UMaterialInterface* L = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Flash.M_Flash"), nullptr, LOAD_NoWarn | LOAD_Quiet); if (L) { L->AddToRoot(); M = L; } }
+	return M.Get();
+}
+
 UMaterialInstanceDynamic* OPPropMaterial(UObject* Outer, const FLinearColor& C, float Metal, float Rough, float Emissive)
 {
 	static TWeakObjectPtr<UMaterialInterface> Base;
@@ -37,6 +56,7 @@ static UStaticMesh* LoadSM(const TCHAR* Path)
 	if (M) M->AddToRoot();
 	return M;
 }
+static UStaticMesh* OPPlane() { static UStaticMesh* M = LoadSM(TEXT("/Engine/BasicShapes/Plane.Plane")); return M; }
 static UStaticMesh* RifleSM() { static UStaticMesh* M = LoadSM(TEXT("/Game/Weapons/Rifle/Meshes/SM_Rifle.SM_Rifle")); return M; }
 static UStaticMesh* PistolSM() { static UStaticMesh* M = LoadSM(TEXT("/Game/Weapons/Pistol/Meshes/SM_Pistol.SM_Pistol")); return M; }
 
@@ -60,7 +80,7 @@ UStaticMeshComponent* UOPWeaponModel::AddPart(UStaticMesh* Mesh, const FVector& 
 	C->SetMobility(EComponentMobility::Movable);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->SetGenerateOverlapEvents(false);
-	C->SetMaterial(0, OPPropMaterial(C, Col, Metal, Rough, Emissive));
+	if (bFlash && OPFlashMaterial()) C->SetMaterial(0, OPFlashMaterial()); else C->SetMaterial(0, OPPropMaterial(C, Col, Metal, Rough, Emissive));
 	C->SetupAttachment(this);
 	C->SetRelativeLocationAndRotation(Loc, Rot);
 	C->SetRelativeScale3D(Scale);
@@ -146,16 +166,20 @@ void UOPWeaponModel::SetModel(EOPModel M, bool bFirstPerson)
 		MuzzleLocal = FVector(0, 58.f, 10.f);
 		break;
 	case EOPModel::Sniper:
+	{
+		const FLinearColor ScopeCol(0.16f, 0.18f, 0.22f), Glass(0.1f, 0.55f, 0.9f);
 		AddPart(R, FVector(0, -6.f, 0), FRotator::ZeroRotator, FVector(1.f, 1.18f, 1.05f), Olive, 0.4f, 0.45f, 0.f);
 		Tube(FVector(0, 72.f, 8.f), 38.f, 1.2f, Dark, 0.8f, 0.3f);
-		Tube(FVector(0, 12.f, 24.f), 30.f, 3.2f, Dark, 0.5f, 0.35f);
-		Tube(FVector(0, 28.f, 24.f), 8.f, 4.4f, Dark, 0.5f, 0.35f);
-		Tube(FVector(0, -3.f, 24.f), 6.f, 3.8f, Dark, 0.5f, 0.35f);
-		Tube(FVector(0, 30.5f, 24.f), 1.5f, 4.6f, Teal, 0.2f, 0.2f, 1.f);
-		Box(FVector(0, 8.f, 17.f), FVector(2.f, 4.f, 6.f), Dark, 0.5f, 0.4f);
-		Box(FVector(0, 18.f, 17.f), FVector(2.f, 4.f, 6.f), Dark, 0.5f, 0.4f);
+		Tube(FVector(0, 12.f, 21.f), 26.f, 1.7f, ScopeCol, 0.6f, 0.35f);
+		Tube(FVector(0, 25.f, 21.f), 8.f, 2.5f, ScopeCol, 0.6f, 0.35f);
+		Tube(FVector(0, -2.f, 21.f), 5.f, 2.2f, ScopeCol, 0.6f, 0.35f);
+		Tube(FVector(0, 29.2f, 21.f), 0.6f, 2.2f, Glass, 0.f, 0.05f, 1.2f);
+		Tube(FVector(0, -4.7f, 21.f), 0.5f, 1.7f, Glass, 0.f, 0.05f, 0.8f);
+		Box(FVector(0, 6.f, 16.f), FVector(1.6f, 3.f, 5.f), Dark, 0.5f, 0.4f);
+		Box(FVector(0, 18.f, 16.f), FVector(1.6f, 3.f, 5.f), Dark, 0.5f, 0.4f);
 		MuzzleLocal = FVector(0, 92.f, 8.f);
 		break;
+	}
 	case EOPModel::Smoke:
 		AddPart(Sph, FVector(0, 0, 0), FRotator::ZeroRotator, FVector(0.075f, 0.075f, 0.09f), FLinearColor(0.55f, 0.62f, 0.75f), 0.2f, 0.35f, 0.f);
 		Tube(FVector(0, 0, 4.2f), 0.f + 3.f, 1.8f, Dark, 0.5f, 0.4f);
@@ -174,13 +198,14 @@ void UOPWeaponModel::SetModel(EOPModel M, bool bFirstPerson)
 		break;
 	default: break;
 	}
-	// muzzle flash: a hot core and two crossed blades
+	// muzzle flash: three star-shaped planes (facing the shooter, vertical, horizontal), elongated forward
 	if (M >= EOPModel::Pistol && M <= EOPModel::Sniper)
 	{
+		UStaticMesh* Pl = OPPlane();
 		const FLinearColor Hot(1.f, 0.85f, 0.4f);
-		AddPart(Sph, MuzzleLocal + FVector(0, 4.f, 0), FRotator::ZeroRotator, FVector(0.05f, 0.11f, 0.05f), Hot, 0.f, 1.f, 3.f, true);
-		AddPart(Cube, MuzzleLocal + FVector(0, 3.f, 0), FRotator(0, 0, 0), FVector(0.12f, 0.08f, 0.004f), Hot, 0.f, 1.f, 3.f, true);
-		AddPart(Cube, MuzzleLocal + FVector(0, 3.f, 0), FRotator(0, 0, 90), FVector(0.12f, 0.08f, 0.004f), Hot, 0.f, 1.f, 3.f, true);
+		AddPart(Pl, MuzzleLocal + FVector(0, 1.f, 0), FRotator(0, 0, 90), FVector(0.20f, 0.20f, 1.f), Hot, 0.f, 1.f, 3.f, true);
+		AddPart(Pl, MuzzleLocal + FVector(0, 8.f, 0), FRotator(90, 0, 0), FVector(0.18f, 0.34f, 1.f), Hot, 0.f, 1.f, 3.f, true);
+		AddPart(Pl, MuzzleLocal + FVector(0, 8.f, 0), FRotator(0, 0, 0), FVector(0.18f, 0.34f, 1.f), Hot, 0.f, 1.f, 3.f, true);
 	}
 }
 
@@ -280,7 +305,7 @@ namespace
 		CamActor->GetCameraComponent()->SetFieldOfView(38.f);
 		if (APlayerController* PC = W->GetFirstPlayerController()) PC->SetViewTarget(CamActor.Get());
 	}
-	void FPView(AOPCharacter* Local) { if (APlayerController* PC = Local->GetWorld()->GetFirstPlayerController()) PC->SetViewTarget(Local); }
+	void FPView(AOPCharacter* Local) { Local->SetActorHiddenInGame(false); if (APlayerController* PC = Local->GetWorld()->GetFirstPlayerController()) PC->SetViewTarget(Local); }
 
 	void Build()
 	{
@@ -320,7 +345,7 @@ namespace
 				const FPose Pc = P; const float Vd = Views[v];
 				Steps.Add({ FString::Printf(TEXT("TP %s %s"), P.N, VN[v]), [Pc, Vd](AOPCharacter* L)
 				{
-					AOPCharacter* D = GetDummy(L); if (!D) return;
+					L->SetActorHiddenInGame(true); AOPCharacter* D = GetDummy(L); if (!D) return;
 					D->Dbg.bOn = true; D->Dbg.W = Pc.W; D->Dbg.bEnemy = Pc.bEnemy; D->Dbg.bCrouch = Pc.bCrouch; D->Dbg.bDead = Pc.bDead; D->Dbg.Speed = Pc.Speed; D->Dbg.Pitch = Pc.Pitch; D->Dbg.Angle = Pc.Angle; D->Dbg.Variant = Pc.Var;
 					if (Pc.bCrouch) D->Crouch(); else D->UnCrouch();
 					Cam(L, Vd);

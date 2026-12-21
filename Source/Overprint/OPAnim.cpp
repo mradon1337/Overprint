@@ -168,6 +168,9 @@ void FOPAnimProxy::RebuildCache(const FBoneContainer& BC)
 	BThigh[0] = Find(TEXT("thigh_l")); BThigh[1] = Find(TEXT("thigh_r"));
 	BCalf[0] = Find(TEXT("calf_l")); BCalf[1] = Find(TEXT("calf_r"));
 	BFoot[0] = Find(TEXT("foot_l")); BFoot[1] = Find(TEXT("foot_r"));
+	BUpL = Find(TEXT("upperarm_l")); BLoL = Find(TEXT("lowerarm_l")); BHandL = Find(TEXT("hand_l")); BHandR = Find(TEXT("hand_r"));
+	BClav[0] = Find(TEXT("clavicle_l")); BClav[1] = Find(TEXT("clavicle_r"));
+	BNeck[0] = Find(TEXT("neck_01")); BNeck[1] = Find(TEXT("neck_02")); BNeck[2] = Find(TEXT("head"));
 	const int32 Spine1 = Find(TEXT("spine_01"));
 	UpperW.Reset(); UpperW.SetNumZeroed(BC.GetCompactPoseNumBones());
 	for (int32 i = 0; i < UpperW.Num(); ++i)
@@ -189,6 +192,7 @@ void FOPAnimProxy::UpdateAnimationNode(const FAnimationUpdateContext& Ctx)
 	if (In.Speed > 20.f) SmAngle = FMath::Fmod(SmAngle + FMath::FindDeltaAngleDegrees(SmAngle, In.MoveAngle) * FMath::Min(1.f, Dt * 14.f) + 360.f, 360.f);
 	SmDrop = FMath::FInterpTo(SmDrop, In.CrouchDrop, Dt, 20.f);
 	SmPitch = FMath::FInterpTo(SmPitch, In.AimPitch, Dt, 30.f);
+	SmIK = FMath::FInterpConstantTo(SmIK, In.bLeftIK ? In.LeftIKW : 0.f, Dt, 8.f);
 
 	// events
 	if (In.FireCounter != LastFire) { LastFire = In.FireCounter; FireT = 0.f; }
@@ -259,10 +263,11 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 	}
 	else
 	{
-		if (In.bFirstPerson && S.Walk.Clip[0])
+		const FOPAnimSetData& PS = L.Set[(int32)EOPAnimSet::Pistol];
+		if (In.bFirstPerson && PS.Walk.Clip[0])
 		{
-			// first person holds one frame of the walk clip: the weapon is carried low and forward, natural for a view model
-			Samp(S.Walk.Clip[0], FPBaseT * S.Walk.Clip[0]->GetPlayLength(), Out, false);
+			// first person holds one frame of the two-handed pistol walk clip: arms reach well forward, torso stays behind the camera
+			Samp(PS.Walk.Clip[0], FPBaseT * PS.Walk.Clip[0]->GetPlayLength(), Out, false);
 			goto BaseDone;
 		}
 		const float Spd = In.bFirstPerson ? 0.f : SmSpeed;
@@ -294,7 +299,7 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 		if (bFP) FAnimationRuntime::LerpPoses(Out.Pose, Tmp.Pose, Out.Curve, Tmp.Curve, Alpha);
 		else FAnimationRuntime::LerpPosesPerBone(Out.Pose, Tmp.Pose, Out.Curve, Tmp.Curve, Alpha, UpperW);
 	};
-	if (In.Set != EOPAnimSet::Unarmed)
+	if (In.Set != EOPAnimSet::Unarmed && !bFP)
 	{
 		if (ReloadW > 0.01f && S.Reload) Layer(S.Reload, ReloadT * (S.Reload->GetPlayLength() / FMath::Max(0.3f, In.ReloadTime)), ReloadW);
 		else if (S.Equip && EquipT < EquipLen)
@@ -317,13 +322,16 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 		FAnimationRuntime::AccumulateAdditivePose(Base, Add, 0.8f * (1.f - LandT / S.Land->GetPlayLength()), S.Land->GetAdditiveAnimType());
 	}
 
-	if (bFP) return true;
-
-	// ---- aim pitch spread over the spine (mesh space X axis = character left)
-	if (FMath::Abs(SmPitch) > 0.3f)
+	// ---- aim pitch: 60% on the spine, 40% on the shoulders (arms follow the aim), head keeps looking along the aim
+	if (!bFP && FMath::Abs(SmPitch) > 0.3f)
 	{
-		const FQuat Q(FVector(1, 0, 0), FMath::DegreesToRadians(SmPitch * 0.25f * PitchSign));
-		for (int32 i = 0; i < 4; ++i) if (BSpine[i] != INDEX_NONE) RotateCS(Out.Pose, FCompactPoseBoneIndex(BSpine[i]), Q);
+		const float Pt = SmPitch * PitchSign;
+		const FQuat QS(FVector(1, 0, 0), FMath::DegreesToRadians(Pt * 0.15f));
+		for (int32 i = 0; i < 4; ++i) if (BSpine[i] != INDEX_NONE) RotateCS(Out.Pose, FCompactPoseBoneIndex(BSpine[i]), QS);
+		const FQuat QC(FVector(1, 0, 0), FMath::DegreesToRadians(Pt * 0.4f));
+		for (int32 i = 0; i < 2; ++i) if (BClav[i] != INDEX_NONE) RotateCS(Out.Pose, FCompactPoseBoneIndex(BClav[i]), QC);
+		const FQuat QN(FVector(1, 0, 0), FMath::DegreesToRadians(Pt * 0.4f * 0.34f));
+		for (int32 i = 0; i < 3; ++i) if (BNeck[i] != INDEX_NONE) RotateCS(Out.Pose, FCompactPoseBoneIndex(BNeck[i]), QN);
 	}
 
 	// ---- crouch: pelvis down, legs solved back onto the animated foot positions
@@ -358,6 +366,24 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 				P[Th].NormalizeRotation(); P[Ca].NormalizeRotation(); P[Fo].NormalizeRotation();
 			}
 		}
+	}
+
+	// ---- left hand onto the weapon's grip point
+	if (SmIK > 0.01f && BUpL != INDEX_NONE && BLoL != INDEX_NONE && BHandL != INDEX_NONE && BHandR != INDEX_NONE)
+	{
+		FCompactPose& P = Out.Pose;
+		const FCompactPoseBoneIndex Up(BUpL), Lo(BLoL), Ha(BHandL);
+		const FTransform HR = CSOf(P, FCompactPoseBoneIndex(BHandR));
+		FTransform TU = CSOf(P, Up), TL = CSOf(P, Lo), TH = CSOf(P, Ha);
+		const FVector Goal = FMath::Lerp(TH.GetLocation(), HR.TransformPosition(In.LeftGrip + In.LeftExtra), SmIK);
+		const FVector Pole = TL.GetLocation();
+		const FQuat HandRot = TH.GetRotation();
+		AnimationCore::SolveTwoBoneIK(TU, TL, TH, Pole, Goal, false, 1.0, 1.0);
+		TH.SetRotation(HandRot);
+		P[Up] = TU.GetRelativeTransform(CSOf(P, P.GetParentBoneIndex(Up)));
+		P[Lo] = TL.GetRelativeTransform(TU);
+		P[Ha] = TH.GetRelativeTransform(TL);
+		P[Up].NormalizeRotation(); P[Lo].NormalizeRotation(); P[Ha].NormalizeRotation();
 	}
 	return true;
 }

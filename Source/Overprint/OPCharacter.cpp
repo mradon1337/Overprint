@@ -104,6 +104,59 @@ AOPCharacter::AOPCharacter(const FObjectInitializer& OI)
 
 UOPMovementComponent* AOPCharacter::GetOPMove() const { return Cast<UOPMovementComponent>(GetCharacterMovement()); }
 
+void AOPCharacter::BuildGear(bool bFirstPerson)
+{
+	USkeletalMeshComponent* SkM = bFirstPerson ? FPArms.Get() : GetMesh();
+	if (!SkM || !SkM->GetSkeletalMeshAsset()) return;
+	const FReferenceSkeleton& RS = SkM->GetSkeletalMeshAsset()->GetRefSkeleton();
+	auto RefCS = [&](FName B, bool& bOk) -> FTransform
+	{
+		int32 I = RS.FindBoneIndex(B); bOk = I != INDEX_NONE;
+		FTransform T = FTransform::Identity;
+		while (I != INDEX_NONE) { T = T * RS.GetRefBonePose()[I]; I = RS.GetParentIndex(I); }
+		return T;
+	};
+	const FLinearColor Dark(0.045f, 0.05f, 0.06f), Vest(0.09f, 0.10f, 0.115f), Strap(0.025f, 0.028f, 0.035f);
+	// Part in mesh-space axes (X side, Y forward, Z up), centre given relative to the bone, optionally towards a child bone
+	auto Add = [&](const TCHAR* Bone, const TCHAR* Child, float Along, FVector Off, FVector Size, UStaticMesh* Shape, FLinearColor Col, float Met, float Rg, bool bTeam, bool bShadow)
+	{
+		bool bOk, bOk2; const FTransform B = RefCS(FName(Bone), bOk); if (!bOk) return;
+		FVector Centre = B.GetLocation() + Off;
+		if (Child) { const FTransform Ch = RefCS(FName(Child), bOk2); if (bOk2) Centre += (Ch.GetLocation() - B.GetLocation()) * Along; }
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient);
+		C->SetStaticMesh(Shape); C->SetMobility(EComponentMobility::Movable); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetGenerateOverlapEvents(false);
+		UMaterialInstanceDynamic* M = OPPropMaterial(C, Col, Met, Rg, 0.f);
+		if (bTeam) GearTeam.Add(M);
+		C->SetMaterial(0, M);
+		C->SetupAttachment(SkM, FName(Bone));
+		C->SetRelativeLocationAndRotation(B.InverseTransformPosition(Centre), B.GetRotation().Inverse());
+		C->SetRelativeScale3D(Size / 100.f);
+		if (bFirstPerson) { C->SetCastShadow(false); C->SetOnlyOwnerSee(true); C->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson); }
+		else { C->SetCastShadow(bShadow); C->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::WorldSpaceRepresentation); }
+		C->RegisterComponent();
+	};
+	UStaticMesh* Cube = OPCube(); UStaticMesh* Sph = OPSphere();
+	// gloves (both views)
+	Add(TEXT("hand_l"), TEXT("middle_01_l"), 0.75f, FVector::ZeroVector, FVector(8.5f, 11.f, 8.5f), Sph, Strap, 0.f, 0.7f, false, false);
+	Add(TEXT("hand_r"), TEXT("middle_01_r"), 0.75f, FVector::ZeroVector, FVector(8.5f, 11.f, 8.5f), Sph, Strap, 0.f, 0.7f, false, false);
+	if (bFirstPerson) return;
+	// helmet with a team band, vest with pouches, belt, knee pads, boots
+	Add(TEXT("head"), nullptr, 0.f, FVector(0, 0.5f, 10.5f), FVector(21.f, 25.f, 18.f), Sph, Dark, 0.1f, 0.6f, false, true);
+	Add(TEXT("head"), nullptr, 0.f, FVector(0, 2.f, 6.5f), FVector(22.f, 26.f, 2.2f), Cube, FLinearColor(1, 1, 1), 0.f, 0.4f, true, false);
+	Add(TEXT("spine_04"), nullptr, 0.f, FVector(0, 0.5f, -3.f), FVector(35.f, 22.f, 30.f), Cube, Vest, 0.1f, 0.7f, false, true);
+	Add(TEXT("spine_04"), nullptr, 0.f, FVector(0, 11.5f, 1.f), FVector(16.f, 1.5f, 10.f), Cube, FLinearColor(1, 1, 1), 0.f, 0.4f, true, false);
+	Add(TEXT("spine_02"), nullptr, 0.f, FVector(-9.f, 11.f, -2.f), FVector(8.f, 5.f, 10.f), Cube, Strap, 0.1f, 0.7f, false, false);
+	Add(TEXT("spine_02"), nullptr, 0.f, FVector(0.f, 11.f, -2.f), FVector(8.f, 5.f, 10.f), Cube, Strap, 0.1f, 0.7f, false, false);
+	Add(TEXT("spine_02"), nullptr, 0.f, FVector(9.f, 11.f, -2.f), FVector(8.f, 5.f, 10.f), Cube, Strap, 0.1f, 0.7f, false, false);
+	Add(TEXT("pelvis"), nullptr, 0.f, FVector(0, 0, 8.f), FVector(35.f, 24.f, 5.f), Cube, Strap, 0.1f, 0.6f, false, false);
+	Add(TEXT("thigh_l"), TEXT("calf_l"), 0.35f, FVector(-7.f, 0, 0), FVector(5.f, 9.f, 13.f), Cube, Vest, 0.1f, 0.7f, false, false);
+	Add(TEXT("thigh_r"), TEXT("calf_r"), 0.35f, FVector(7.f, 0, 0), FVector(5.f, 9.f, 13.f), Cube, Vest, 0.1f, 0.7f, false, false);
+	Add(TEXT("calf_l"), nullptr, 0.f, FVector(0, 6.f, 1.f), FVector(10.f, 7.f, 12.f), Sph, Strap, 0.1f, 0.6f, false, false);
+	Add(TEXT("calf_r"), nullptr, 0.f, FVector(0, 6.f, 1.f), FVector(10.f, 7.f, 12.f), Sph, Strap, 0.1f, 0.6f, false, false);
+	Add(TEXT("foot_l"), TEXT("ball_l"), 0.4f, FVector(0, 0, 3.f), FVector(10.f, 25.f, 12.f), Cube, Strap, 0.1f, 0.6f, false, false);
+	Add(TEXT("foot_r"), TEXT("ball_r"), 0.4f, FVector(0, 0, 3.f), FVector(10.f, 25.f, 12.f), Cube, Strap, 0.1f, 0.6f, false, false);
+}
+
 void AOPCharacter::BeginPlay()
 {
 	Super::BeginPlay();
@@ -129,7 +182,8 @@ void AOPCharacter::BeginPlay()
 	}
 	else
 	{
-		for (const TCHAR* B : { TEXT("head"), TEXT("neck_01"), TEXT("thigh_l"), TEXT("thigh_r") }) FPArms->HideBoneByName(FName(B), PBO_None);
+		BuildGear(false); BuildGear(true);
+		if (ArmsMat) ArmsMat->SetScalarParameterValue(TEXT("AllTeam"), 1.f);
 		if (UOPAnimInstance* AI = Cast<UOPAnimInstance>(FPArms->GetAnimInstance())) AI->bFirstPerson = true;
 	}
 	bColorInit = false;
@@ -335,7 +389,7 @@ void AOPCharacter::FillAnimInput(FOPAnimInput& Out, bool bFP, float Dt)
 	const FRotator YR(0, Yaw, 0);
 	Out.MoveAngle = Out.Speed > 5.f ? FMath::RadiansToDegrees(FMath::Atan2(FVector::DotProduct(V2, YR.RotateVector(FVector(0, 1, 0))), FVector::DotProduct(V2, YR.RotateVector(FVector(1, 0, 0))))) : 0.f;
 	Out.AimPitch = FRotator::NormalizeAxis(GetBaseAimRotation().Pitch);
-	Out.CrouchDrop = bFP ? 0.f : FMath::Max(0.f, 90.f - HH);
+	Out.CrouchDrop = bFP ? 0.f : FMath::Max(0.f, 90.f - HH) * 1.8f;
 	const UCharacterMovementComponent* M = GetCharacterMovement();
 	Out.bFalling = M && M->IsFalling();
 	Out.bDead = !IsAlive();
@@ -349,10 +403,22 @@ void AOPCharacter::FillAnimInput(FOPAnimInput& Out, bool bFP, float Dt)
 	{
 		Id = Dbg.Item == EOPItem::None ? Dbg.W : EOPWeaponId::None;
 		Out.Speed = bFP ? 0.f : Dbg.Speed; Out.MoveAngle = Dbg.Angle; Out.AimPitch = Dbg.Pitch;
-		Out.CrouchDrop = (Dbg.bCrouch && !bFP) ? 25.f : 0.f; Out.bDead = Dbg.bDead; Out.DeathVariant = Dbg.Variant; Out.bReloading = Dbg.bReload; Out.bFalling = false;
+		Out.CrouchDrop = (Dbg.bCrouch && !bFP) ? 45.f : 0.f; Out.bDead = Dbg.bDead; Out.DeathVariant = Dbg.Variant; Out.bReloading = Dbg.bReload; Out.bFalling = false;
 	}
 #endif
 	Out.Set = OPAnimSetFor(Id);
+	{
+		FVector G; Out.bLeftIK = false;
+		const USkeletalMeshComponent* M2 = bFP ? FPArms.Get() : GetMesh();
+		if (OPLeftGrip(OPModelFor(Id), G) && !Out.bDead && M2 && M2->GetSkeletalMeshAsset())
+		{
+			if (!bGripInit) { if (const USkeletalMeshSocket* So = M2->GetSkeletalMeshAsset()->FindSocket(TEXT("HandGrip_R"))) { GripSocketRel = So->GetSocketLocalTransform(); bGripInit = true; } }
+			Out.bLeftIK = bGripInit;
+			Out.LeftGrip = GripSocketRel.TransformPosition(G);
+			Out.LeftExtra = bFP ? GripSocketRel.TransformVector(FPLeftExtra) : FVector::ZeroVector;
+			Out.LeftIKW = (!bFP && (Out.bReloading || GetWorld()->GetTimeSeconds() - LastEquipVisual < 0.5)) ? 0.f : 1.f;
+		}
+	}
 	Out.ReloadTime = Id != EOPWeaponId::None ? OPWeapon(Id).ReloadTime : 2.2f;
 }
 
@@ -432,8 +498,29 @@ void AOPCharacter::UpdateFirstPerson(float DT)
 	const float FPS = GFPScale();
 	const FVector Hand = (bAnchor ? AnchorHand : FVector(0, 30, 130)) * FPS;
 	if (FMath::Abs(FPArms->GetRelativeScale3D().X - FPS) > 0.001f) FPArms->SetRelativeScale3D(FVector(FPS));
-	const FVector Aim = Target + FVector(Kick, FMath::Sin(BobTime) * 0.7f * Amp + Sway.X * -0.4f, FMath::Abs(FMath::Sin(BobTime)) * -0.9f * Amp + Breath + DipZ - Sway.Y * 0.4f);
-	FPArms->SetRelativeLocationAndRotation(Aim - Rm.RotateVector(Hand), Rm.Rotator());
+	// procedural reload / draw (view model only; no clips, so the arms can never tear or swing through the camera)
+	const bool bRel = (Weapon && Weapon->IsReloading())
+#if !UE_BUILD_SHIPPING
+		|| Dbg.bReload
+#endif
+		;
+	const float RelLen = FMath::Max(0.5f, Weapon ? OPWeapon(Weapon->GetCurrent()).ReloadTime : 1.5f);
+	FPReloadAge = bRel ? FPReloadAge + DT : 0.f;
+#if !UE_BUILD_SHIPPING
+	const float RelLenUse = Dbg.bOn ? 1.0f : RelLen;
+#else
+	const float RelLenUse = RelLen;
+#endif
+	const float Ru = FMath::Clamp(FPReloadAge / RelLenUse, 0.f, 1.f);
+	const float RelW = bRel ? FMath::SmoothStep(0.f, 0.15f, Ru) * (1.f - FMath::SmoothStep(0.85f, 1.f, Ru)) : 0.f;
+	const float DrawLen = 0.35f;
+	const float DrawAge = FMath::Clamp((float)(GetWorld()->GetTimeSeconds() - LastEquipVisual) / DrawLen, 0.f, 1.f);
+	const float DrawW = 1.f - FMath::SmoothStep(0.f, 1.f, DrawAge);
+	FPLeftExtra = FVector(0, -15.f, -13.f) * RelW;
+	const FQuat Wanted2 = Wanted * FRotator(-14.f * DrawW + 6.f * RelW, 0.f, 28.f * RelW + 12.f * DrawW).Quaternion();
+	const FVector Aim = Target + FVector(0, 0, -9.f * RelW - 16.f * DrawW) + FVector(Kick, FMath::Sin(BobTime) * 0.7f * Amp + Sway.X * -0.4f, FMath::Abs(FMath::Sin(BobTime)) * -0.9f * Amp + Breath + DipZ - Sway.Y * 0.4f);
+	const FQuat Rf = Wanted2;
+	FPArms->SetRelativeLocationAndRotation(Aim - Rf.RotateVector(Hand), Rf.Rotator());
 }
 
 void AOPCharacter::RefreshColors()
@@ -458,8 +545,9 @@ void AOPCharacter::RefreshColors()
 			if (!Mat) continue;
 			Mat->SetVectorParameterValue(TEXT("TeamColor"), OPLinear(Team));
 			Mat->SetVectorParameterValue(TEXT("RimColor"), OPLinear(Rim));
-			Mat->SetScalarParameterValue(TEXT("RimStrength"), bEnemy ? 1.0f : 0.3f);
+			Mat->SetScalarParameterValue(TEXT("RimStrength"), bEnemy ? 0.7f : 0.25f);
 		}
+		for (UMaterialInstanceDynamic* G : GearTeam) if (G) G->SetVectorParameterValue(TEXT("Color"), OPLinear(Team));
 	}
 	if (SuitMat) SuitMat->SetScalarParameterValue(TEXT("BaseZ"), GetMesh()->GetComponentLocation().Z);
 	if (ArmsMat) ArmsMat->SetScalarParameterValue(TEXT("BaseZ"), FPArms->GetComponentLocation().Z);

@@ -9,6 +9,7 @@ class UStaticMesh; class UStaticMeshComponent; class UMaterialInstanceDynamic; c
 UENUM() enum class EOPModel : uint8 { None, Pistol, HeavyPistol, SMG, QuietRifle, HeavyRifle, Sniper, Smoke, Flash, Charge, Num };
 
 OVERPRINT_API EOPModel OPModelFor(EOPWeaponId Id);
+OVERPRINT_API bool OPLeftGrip(EOPModel M, FVector& Out);
 
 /** Weapon model made of the Epic rifle / pistol mesh plus engine shapes. Same code for first person and third person. */
 UCLASS(ClassGroup = (Overprint))

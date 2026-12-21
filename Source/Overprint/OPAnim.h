@@ -48,6 +48,10 @@ struct FOPAnimInput
 	int32 DeathVariant = 0;
 	uint32 EquipCounter = 0, FireCounter = 0;
 	float PoseTimeScale = 1.f;
+	bool bLeftIK = false;       // pull the left hand onto the weapon grip point
+	FVector LeftGrip = FVector::ZeroVector;   // in hand_r space
+	FVector LeftExtra = FVector::ZeroVector;  // extra offset (reload), hand_r space
+	float LeftIKW = 1.f;
 };
 
 struct FOPAnimProxy : public FAnimInstanceProxy
@@ -66,7 +70,8 @@ struct FOPAnimProxy : public FAnimInstanceProxy
 	// bone cache (rebuilt when the bone container changes)
 	uint16 CacheSerial = 0xFFFF; const FBoneContainer* CacheBC = nullptr;
 	TArray<float> UpperW;
-	int32 BPelvis = INDEX_NONE, BSpine[4] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE }, BThigh[2] = { INDEX_NONE, INDEX_NONE }, BCalf[2] = { INDEX_NONE, INDEX_NONE }, BFoot[2] = { INDEX_NONE, INDEX_NONE }, BRoot = 0;
+	int32 BPelvis = INDEX_NONE, BSpine[4] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE }, BThigh[2] = { INDEX_NONE, INDEX_NONE }, BCalf[2] = { INDEX_NONE, INDEX_NONE }, BFoot[2] = { INDEX_NONE, INDEX_NONE }, BRoot = 0, BUpL = INDEX_NONE, BLoL = INDEX_NONE, BHandL = INDEX_NONE, BHandR = INDEX_NONE, BClav[2] = { INDEX_NONE, INDEX_NONE }, BNeck[3] = { INDEX_NONE, INDEX_NONE, INDEX_NONE };
+	float SmIK = 0.f;
 
 	virtual void UpdateAnimationNode(const FAnimationUpdateContext& InContext) override;
 	virtual bool Evaluate(FPoseContext& Output) override;
