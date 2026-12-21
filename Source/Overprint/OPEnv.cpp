@@ -94,7 +94,7 @@ void AOPEnv::BuildAOTexture()
 	UTexture2D* T = UTexture2D::CreateTransient(TW, TH, PF_B8G8R8A8);
 	if (!T) return;
 	T->SRGB = false; T->Filter = TF_Bilinear; T->AddressX = TA_Clamp; T->AddressY = TA_Clamp;
-	T->MipGenSettings = TMGS_NoMipmaps; T->LODGroup = TEXTUREGROUP_Pixels2D;
+	T->LODGroup = TEXTUREGROUP_Pixels2D;
 	uint8* Data = (uint8*)T->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
 	auto Solid = [this](int32 X, int32 Y) { const char C = Map->GetCell(X, Y); return C == '#' || C == 'c' || C == 'C' || C == 'w' || C == 'k'; };
 	for (int32 j = 0; j < TH; ++j)
