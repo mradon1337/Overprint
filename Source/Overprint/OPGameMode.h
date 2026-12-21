@@ -1,0 +1,69 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "OPTypes.h"
+#include "OPGameMode.generated.h"
+class AOPCharacter; class AOPBomb; class AOPMap; class AOPBotController; class AOPPlayerState; class AOPGameState;
+
+/** Server rules: teams, rounds, bomb, economy, bots filling up to 5v5 (URL option Bots=0 turns them off). */
+UCLASS()
+class OVERPRINT_API AOPGameMode : public AGameModeBase
+{
+	GENERATED_BODY()
+public:
+	AOPGameMode();
+	/** Checks phase / buy zone / money, then gives the item. Used by the player controller RPC and by bots. */
+	bool TryBuy(AController* Buyer, EOPItem Item);
+	void OnKilled(AOPCharacter* Victim, AController* Killer, EOPWeaponId WeaponId, bool bHead);
+	AOPBomb* GetBomb() const { return Bomb; }
+
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
+	virtual void StartPlay() override;
+	virtual void PostLogin(APlayerController* NewPlayer) override;
+	virtual void Logout(AController* Exiting) override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void RestartPlayer(AController* NewPlayer) override {}
+	virtual void HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer) override {}
+
+protected:
+	struct FSavedLoadout { EOPWeaponId Primary = EOPWeaponId::None, Pistol = EOPWeaponId::Pistol; int32 Smokes = 0, Flashes = 0, Charges = 0; };
+
+	void EnsureMap();
+	AOPGameState* GS() const;
+	static AOPPlayerState* PS(const AController* C);
+	void GetMembers(TArray<AController*>& Out) const;
+	int32 CountTeam(EOPTeam Team, bool bHumansOnly) const;
+	void FillBots(bool bTrimOnly);
+	void RemoveBot(AOPBotController* B);
+	AOPBotController* AddBot(EOPTeam Team);
+	void SpawnPawnFor(AController* C, EOPTeam Team, int32 Index);
+	void StartRound();
+	void EndRound(EOPTeam Winner);
+	void StartMatchFresh();
+	void SwapSides();
+	void AssignBomb();
+	void DropBomb(AOPCharacter* Carrier);
+	void Explode();
+	void TickUse(double Now);
+	void TickPickup();
+	void CancelUse();
+	void CheckRoundEnd(double Now);
+	void AddMoney(AController* C, int32 Amount);
+	bool CanUseConditions(AOPCharacter* Ch, int32 Mode) const;
+
+	UPROPERTY() TObjectPtr<AOPBomb> Bomb;
+	UPROPERTY() TArray<TObjectPtr<AOPBotController>> BotList;
+	TMap<TWeakObjectPtr<AController>, FSavedLoadout> Saved;
+	bool bUseBots = true;
+	bool bWarmupArmed = false;
+	bool bResetLoadouts = true;   // next round starts with pistols only
+	int32 LossStreak[3] = {0, 0, 0}; // index = EOPTeam
+	int32 BotNameCounter = 0;
+	// use state: 0 none, 1 plant, 2 defuse
+	int32 UseMode = 0;
+	TWeakObjectPtr<AOPCharacter> UseChar;
+	double UseStart = 0;
+	int32 UseSite = -1;
+	static constexpr float PlantTime = 3.2f, DefuseTime = 6.f;
+	UPROPERTY() TObjectPtr<AOPMap> Map;
+};

@@ -1,0 +1,58 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "OPTypes.generated.h"
+
+/** Trace channel for bullets. Map blocks it, pawns and AOPBreakable ignore it (both are tested by hand at rewound time). */
+#define OP_TRACE_SHOT ECC_GameTraceChannel1
+
+UENUM() enum class EOPTeam : uint8 { None, Attack, Defend };
+UENUM() enum class EOPRoundPhase : uint8 { Warmup, Buy, Live, Planted, RoundEnd, MatchEnd };
+UENUM() enum class EOPWeaponId : uint8 { None, Pistol, HeavyPistol, SMG, QuietRifle, HeavyRifle, Sniper, MAX };
+/** Everything that can be bought. The first values match EOPWeaponId. */
+UENUM() enum class EOPItem : uint8 { None, Pistol, HeavyPistol, SMG, QuietRifle, HeavyRifle, Sniper, Smoke, Flash, Charge, MAX };
+/** Number keys 1..5. */
+UENUM() enum class EOPSlot : uint8 { Primary, Pistol, Smoke, Flash, Charge };
+
+struct FOPWeaponStats
+{
+	FString Name;
+	int32 Price = 0;
+	float BodyDamage = 0, HeadDamage = 0, RPM = 0;
+	int32 Mag = 0, Reserve = 0;
+	float ReloadTime = 2.f;
+	float SpreadStand = 0.1f;   // deg, first shot
+	float SpreadMove = 4.f;     // deg, at full run speed
+	float RunSpeed = 600.f;     // cm/s
+	bool bAuto = false, bScope = false, bPrimary = false;
+	TArray<FVector2D> Recoil;   // per shot (yaw, pitch) in deg, fixed pattern
+};
+
+OVERPRINT_API const FOPWeaponStats& OPWeapon(EOPWeaponId Id); // OPWeaponComponent.cpp
+OVERPRINT_API int32 OPItemPrice(EOPItem Item);                // OPWeaponComponent.cpp; Smoke 300, Flash 200, Charge 600
+OVERPRINT_API FString OPItemName(EOPItem Item);               // OPWeaponComponent.cpp
+
+/** Pose of one player at one time: input for hit tests. */
+struct FOPHitPose
+{
+	double Time = 0;
+	FVector Location = FVector::ZeroVector; // capsule centre
+	float Yaw = 0;
+	float HalfHeight = 90.f;
+	bool bAlive = false;
+};
+
+/** Visible blocks and hit boxes use the same numbers. Boxes are yaw aligned, relative to the capsule centre. */
+struct FOPHitShapes
+{
+	FVector BodyCenter, BodyExtent, HeadCenter, HeadExtent;
+	static FOPHitShapes Make(float HalfHeight)
+	{
+		FOPHitShapes S;
+		S.HeadExtent = FVector(12, 11, 13);
+		S.HeadCenter = FVector(4, 0, HalfHeight - 13);
+		const float Top = HalfHeight - 26;
+		S.BodyExtent = FVector(18, 27, (Top + HalfHeight) * 0.5f);
+		S.BodyCenter = FVector(0, 0, (Top - HalfHeight) * 0.5f);
+		return S;
+	}
+};

@@ -1,0 +1,93 @@
+# Overprint (nazwa robocza) – przekazanie projektu do Claude Code
+
+Rozmawiaj po polsku. Użytkownik (Mateusz) dużo grał w CS:GO, CS2 i Valoranta, na co dzień pisze w C#/.NET.
+Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw grywalność, potem ozdoby.
+
+## Stan na 21.12.2026
+- **Nie ma jeszcze żadnego kodu gry.** Zrobione jest tylko rozpoznanie środowiska i API.
+- Specyfikacja (starsza niż decyzje poniżej): https://claude.ai/artifact/KiDDJSHTupr5XCPzxe5P77
+- Gdy specyfikacja mówi coś innego niż ten plik, obowiązuje ten plik.
+
+## Decyzje użytkownika
+- Silnik: Unreal Engine (nie Unity).
+- Tryb 5 na 5 z bombą. Boty uzupełniają składy.
+- Użytkownik ma móc hostować grę dla innych.
+- Granaty: na razie tylko smoke jak w CS-ie i flash. Pomysł z farbami odrzucony.
+- Anti-cheat: na razie pomijamy.
+- Gra ma działać super płynnie. To priorytet.
+- Własny, nierealistyczny styl graficzny.
+- Niszczenie mapy w stylu Teardowna, „w pewnym sensie” (21.12.2026). Ma nie być odczuwalne w FPS-ach.
+  Potwierdzone: tylko wybrane elementy, nie cała mapa, oraz kupowany ładunek wyburzeniowy
+  (ok. 600, przyklejany do ściany i odpalany). Bez granatu wybuchowego.
+
+## Środowisko (komputer "hipo", Windows x64)
+- Unreal Engine 5.9.0 w `D:\UE_5.9` (wersja z launchera).
+- Visual Studio 2026 Community: `C:\Program Files\Microsoft Visual Studio\18\Community`.
+- Windows SDK 10.0.26100.0.
+- Folder na projekt: `D:\Overprint` (użytkownik miał go utworzyć). Nie ruszaj `D:\VS Projekty`.
+
+### BLOKADA: kompilator
+`D:\UE_5.9\Engine\Config\Windows\Windows_SDK.json` zakazuje całej serii 14.51 (błąd optymalizatora psujący pamięć).
+Stan z 21.12.2026 po aktualizacji VS do 18.13: jest tylko MSVC 14.52.37025 (nie zakazany, ale spoza listy zalecanych,
+nie używać), a w `C:\Program Files (x86)\Windows Kits\10` nie ma folderu `Include`, czyli brakuje nagłówków Windows SDK.
+Składnik SDK: `Microsoft.VisualStudio.Component.Windows11SDK.26100`.
+Najpierw sprawdź `...\18\Community\VC\Tools\MSVC`. Potrzebne jest 14.50.35723 lub nowsze z serii 14.50.
+Składnik instalatora: `Microsoft.VisualStudio.Component.VC.14.50.18.0.x86.x64`.
+Nie obchodź blokady przez edycję tego pliku JSON.
+
+## Propozycje techniczne (moje, do zmiany, gdy coś nie działa)
+- Projekt C++; `BuildSettingsVersion.V8`, `EngineIncludeOrderVersion.Unreal5_9`.
+- Ruch: podklasa `UCharacterMovementComponent`, szybkie zatrzymanie po kontrze, cichy chód, kucanie.
+  Predykcja klienta z CMC. Mover jest nadal eksperymentalny, więc go nie używać.
+- Serwer 128 Hz (`NetServerMaxTickRate`), `SetNetUpdateFrequency` zamiast bezpośredniego pola (przestarzałe od 5.5).
+- W API ruchu używać `FMovementBaseInterfaceData`; wersje z `UPrimitiveComponent*` są przestarzałe od 5.8.
+- Pozostali gracze: własny bufor migawek z czasem serwera i interpolacja zamiast wygładzania CMC.
+- Strzał: klient wysyła czas renderowanego świata, pozycję i kierunek. Serwer sprawdza dane,
+  cofa hitboksy do tego czasu (limit ok. 200 ms) i decyduje o trafieniu.
+- Mapa: siatka w tekście budowana z instancjonowanych brył; ta sama siatka służy botom do A*.
+  Dzięki temu nie trzeba navmesha ani ręcznego układania poziomu.
+- Niszczenie (projekt, niesprawdzony pomiarami): zniszczalne są cienkie ściany, drzwi, skrzynie i barykady;
+  podłogi i grube mury nie. Klocek ok. 25 cm. Siatka mapy ma to uwzględniać od kroku 2.
+  - Nietknięta ściana to jedna bryła i jedna kolizja. Na klocki dzieli się dopiero po pierwszym trafieniu,
+    a sąsiednie całe klocki są łączone w większe bryły. Przebudowa tylko trafionej ściany.
+  - Duże wybuchy rozłożone na kilka klatek: kolizja od razu, wygląd z limitem czasu na klatkę.
+  - Klocki bez Chaos Destruction, bez Ticka i bez osobnych aktorów. Odłamki to efekt lokalny z pulą i twardym limitem,
+    nie blokują ruchu ani strzałów.
+  - Serwer decyduje i wysyła numery usuniętych klocków (dołączający gracz dostaje cały stan).
+    Pamięta czas usunięcia klocka, żeby cofanie czasu przy strzale widziało ścianę taką jak strzelec.
+  - Boty: po zniszczeniu aktualizacja tylko zmienionych pól siatki A* i widoczności. Reset mapy co rundę.
+  - Próg odbioru: w teście najgorszego przypadku (10 graczy strzela w ściany + wybuch) niszczenie kosztuje
+    najwyżej 0,5 ms na klatkę i nie powoduje widocznych przycięć. Gdy nie mieści się w progu, zmniejszyć zakres.
+- Postacie i broń na start z prostych brył. Hitboks ma się pokrywać z widoczną bryłą.
+- Obraz: materiał Unlit z płaskimi kolorami i rastrem w przestrzeni świata, czarne kontury.
+  Kolor przeciwnika zarezerwowany tylko dla przeciwnika. Bez Lumena, Nanite, VSM, TAA i rozmycia ruchu.
+- HUD: celownik, HP, amunicja, pieniądze, czas, wynik, lista zabójstw, menu kupowania, FPS, ping, strata pakietów.
+
+## Zasady gry (wartości startowe)
+- Runda: 12 s kupowania, 100 s gry, 35 s do wybuchu, 6 s rozbrajania. Gra do 13, zmiana stron po 12.
+- Start 800, wygrana 3000, przegrana 1900 + 400 za każdą kolejną z rzędu (maks. 3100), zabójstwo 300, podłożenie 300.
+- Smoke ok. 18 s, zasłania widok także botom. Flash zależy od odległości, kierunku patrzenia i linii widoku.
+
+| Broń | Cena | Tułów | Głowa | Strz./min |
+| --- | --- | --- | --- | --- |
+| Pistolet | 0 | 28 | 98 | 400 |
+| Ciężki pistolet | 600 | 45 | 135 | 200 |
+| Pistolet maszynowy | 1400 | 22 | 66 | 900 |
+| Karabin cichy | 2700 | 30 | 105 | 660 |
+| Karabin ciężki | 2700 | 36 | 144 | 600 |
+| Snajperka | 4500 | 115 | 115 | 40 |
+
+Stały wzór odrzutu, celny pierwszy strzał z miejsca, rozrzut w ruchu liczony na serwerze.
+
+## Kolejność pracy
+1. Sprawdź kompilator (wyżej) i to, że pusty projekt C++ się buduje.
+2. Mapa, ruch, jedna broń, 1 gracz. Uruchom i sprawdź.
+3. Trafienia z cofaniem czasu, test z dwoma klientami i sztucznym opóźnieniem (`Net PktLag`).
+4. Runda z bombą, ekonomia, zakupy, wszystkie bronie.
+5. Niszczenie mapy, z pomiarem wydajności przed i po.
+6. Boty do 5 na 5.
+7. Smoke i flash.
+8. Menu: gra z botami, hostowanie, dołączanie po IP (UDP 7777).
+9. Styl graficzny, dźwięki, paczka `.exe` dla znajomych.
+
+Po każdym kroku skompiluj, uruchom i napraw błędy, zanim zaczniesz następny.

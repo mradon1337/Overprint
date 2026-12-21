@@ -1,0 +1,104 @@
+#include "OPBomb.h"
+#include "OPVisuals.h"
+#include "Net/UnrealNetwork.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/SceneComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "GameFramework/GameStateBase.h"
+#include "Engine/World.h"
+
+AOPBomb::AOPBomb()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	bReplicates = true;
+	bAlwaysRelevant = true;
+	SetNetUpdateFrequency(10.f);
+
+	USceneComponent* Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	SetRootComponent(Root);
+
+	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
+	Body->SetupAttachment(Root);
+	Body->SetStaticMesh(OPCube());
+	Body->SetRelativeScale3D(FVector(0.35f, 0.22f, 0.12f));
+	Body->SetRelativeLocation(FVector(0, 0, 6.f));
+	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Body->SetCastShadow(false);
+
+	Light = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Light"));
+	Light->SetupAttachment(Root);
+	Light->SetStaticMesh(OPCube());
+	Light->SetRelativeScale3D(FVector(0.07f, 0.07f, 0.05f));
+	Light->SetRelativeLocation(FVector(0, 0, 14.f));
+	Light->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Light->SetCastShadow(false);
+}
+
+void AOPBomb::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AOPBomb, bPlanted);
+	DOREPLIFETIME(AOPBomb, Site);
+	DOREPLIFETIME(AOPBomb, ExplodeAt);
+}
+
+void AOPBomb::BeginPlay()
+{
+	Super::BeginPlay();
+	if (Body) Body->SetMaterial(0, OPFlat(this, OPColor::Bomb));
+	LightMat = OPFlat(this, FLinearColor(0.25f, 0.02f, 0.02f));
+	if (Light && LightMat) Light->SetMaterial(0, LightMat);
+}
+
+void AOPBomb::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const double Now = GetWorld()->GetTimeSeconds();
+
+	if (bExploded)
+	{
+		if (Blast)
+		{
+			const float T = (float)(Now - ExplodeTime);
+			const float A = FMath::Clamp(T / 0.5f, 0.f, 1.f);
+			const float Ease = 1.f - FMath::Square(1.f - A);
+			Blast->SetWorldScale3D(FVector(FMath::Max(0.1f, Ease * 14.f)));
+			if (T > 0.8f) Blast->SetVisibility(false);
+		}
+		return;
+	}
+
+	bool bOn = false;
+	if (bPlanted)
+	{
+		const AGameStateBase* GS = GetWorld()->GetGameState();
+		const double Server = GS ? GS->GetServerWorldTimeSeconds() : Now;
+		const double Left = FMath::Max(0.0, ExplodeAt - Server);
+		const float Urgency = 1.f - FMath::Clamp((float)(Left / 35.0), 0.f, 1.f);
+		const float Freq = FMath::Lerp(1.5f, 12.f, Urgency);
+		bOn = FMath::Frac((float)(Now * Freq)) < 0.5f;
+	}
+	if (bOn != bLightOn)
+	{
+		bLightOn = bOn;
+		if (LightMat) LightMat->SetVectorParameterValue(TEXT("Color"), bOn ? FLinearColor(1.f, 0.08f, 0.05f) : FLinearColor(0.25f, 0.02f, 0.02f));
+	}
+}
+
+void AOPBomb::MulticastExplode_Implementation()
+{
+	if (bExploded) return;
+	bExploded = true;
+	ExplodeTime = GetWorld()->GetTimeSeconds();
+	if (Body) Body->SetVisibility(false);
+	if (Light) Light->SetVisibility(false);
+
+	Blast = NewObject<UStaticMeshComponent>(this, TEXT("Blast"));
+	Blast->SetStaticMesh(OPSphere());
+	Blast->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Blast->SetCastShadow(false);
+	Blast->SetupAttachment(GetRootComponent());
+	Blast->RegisterComponent();
+	Blast->SetMaterial(0, OPFlat(this, FLinearColor(1.f, 0.55f, 0.1f)));
+	Blast->SetWorldScale3D(FVector(0.1f));
+}
