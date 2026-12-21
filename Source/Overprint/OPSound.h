@@ -1,0 +1,25 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "OPTypes.h"
+
+/** All game sounds. They are synthesised in code (OPSound.cpp), there are no sound assets. */
+enum class EOPSound : uint8
+{
+	ShotPistol, ShotHeavyPistol, ShotSMG, ShotQuiet, ShotHeavy, ShotSniper,
+	Reload, Draw, DryFire, Step, Land, HitBody, HitHead, Kill, Break,
+	SmokePop, FlashPop, ChargeBeep, Explosion, BombBeep, BombPlanted, Defused,
+	RoundStart, RoundWin, RoundLose, Buy,
+	MAX
+};
+
+/** Builds every sound now (game thread, no-op on a dedicated server). Call once at game start; otherwise sounds are built at first use. */
+OVERPRINT_API void OPWarmUpSounds();
+
+/** 3D one-shot. Cheap, null safe, no-op without an audio device. Game thread only. */
+OVERPRINT_API void OPPlaySound(const UObject* WorldContext, EOPSound Sound, const FVector& Location, float Volume = 1.f, float Pitch = 1.f);
+
+/** Non-spatial one-shot (own weapon, HUD feedback, round jingles). */
+OVERPRINT_API void OPPlaySound2D(const UObject* WorldContext, EOPSound Sound, float Volume = 1.f, float Pitch = 1.f);
+
+/** Fire sound of a weapon. */
+OVERPRINT_API EOPSound OPShotSound(EOPWeaponId Id);
