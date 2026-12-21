@@ -1,8 +1,22 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Engine/NetSerialization.h"
 #include "OPTypes.h"
 #include "OPWeaponComponent.generated.h"
+class AOPCharacter; class UStaticMeshComponent;
+
+/** Server ammo mirror sent to the owner. Acked = last shot counter processed by the server. */
+USTRUCT()
+struct FOPAmmoNet
+{
+	GENERATED_BODY()
+	UPROPERTY() int16 M0 = 0;
+	UPROPERTY() int16 R0 = 0;
+	UPROPERTY() int16 M1 = 0;
+	UPROPERTY() int16 R1 = 0;
+	UPROPERTY() uint16 Acked = 0;
+};
 
 UCLASS()
 class OVERPRINT_API UOPWeaponComponent : public UActorComponent
@@ -35,8 +49,54 @@ public:
 	UPROPERTY(Replicated) uint8 Flashes = 0;
 	UPROPERTY(Replicated) uint8 Charges = 0;
 
+	virtual void BeginPlay() override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
 protected:
 	UPROPERTY(Replicated) EOPSlot Slot = EOPSlot::Pistol;
 	UPROPERTY(Replicated) bool bReloading = false;
 	bool bScoped = false;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Ammo) FOPAmmoNet SvAmmo;
+	UFUNCTION() void OnRep_Ammo();
+
+	UFUNCTION(Server, Reliable) void ServerFire(double Time, FVector_NetQuantize100 Origin, FRotator Aim, uint16 Counter);
+	UFUNCTION(Server, Reliable) void ServerReload();
+	UFUNCTION(Server, Reliable) void ServerSelectSlot(EOPSlot NewSlot);
+	UFUNCTION(Server, Reliable) void ServerSetScope(bool bOn);
+	UFUNCTION(Server, Reliable) void ServerUseUtility();
+	UFUNCTION(Client, Unreliable) void ClientHitMarker(bool bHead);
+	UFUNCTION(NetMulticast, Unreliable) void MulticastTracer(FVector_NetQuantize Start, FVector_NetQuantize End);
+
+private:
+	AOPCharacter* GetChar() const;
+	bool CanSelect(EOPSlot S) const;
+	void ApplySlot(EOPSlot S);
+	bool TryStartReload();
+	void FinishReload();
+	void FireOne(double Now);
+	void UseUtilityLocal();
+	void ServerUseUtilityInternal();
+	void SyncAmmoNet();
+	void FillAmmo(int32 Idx, EOPWeaponId Id);
+	int32 SlotIdx() const { return Slot == EOPSlot::Primary ? 0 : 1; }
+	void SpawnTracer(const FVector& Start, const FVector& End);
+	void UpdateTracers(double Now);
+	float ComputeSpread(EOPWeaponId Id, bool bScopeState, float RecoilIndex) const;
+
+	int16 AmmoMag[2] = { 0, 0 };
+	int16 AmmoRes[2] = { 0, 0 };
+	uint16 ShotCounter = 0;
+	bool bTrigger = false, bSemiReady = false;
+	double NextFireTime = 0, ReloadEnd = 0, LastShotTime = -10;
+	float RecoilIdx = 0;
+
+	// server validation state
+	double SvTokenTime = 0, SvTokens = 2, SvDrawUntil = 0, SvLastShot = -10;
+	float SvRecoilIdx = 0;
+
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Tracers;
+	TArray<double> TracerExpire;
+	int32 TracerNext = 0, ActiveTracers = 0;
 };

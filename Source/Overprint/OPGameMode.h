@@ -59,11 +59,13 @@ protected:
 	bool bResetLoadouts = true;   // next round starts with pistols only
 	int32 LossStreak[3] = {0, 0, 0}; // index = EOPTeam
 	int32 BotNameCounter = 0;
+	double LiveStart = 0;
 	// use state: 0 none, 1 plant, 2 defuse
 	int32 UseMode = 0;
 	TWeakObjectPtr<AOPCharacter> UseChar;
 	double UseStart = 0;
 	int32 UseSite = -1;
-	static constexpr float PlantTime = 3.2f, DefuseTime = 6.f;
+	static constexpr float PlantTime = 3.2f;
+	static constexpr float DefuseTime = 6.f;
 	UPROPERTY() TObjectPtr<AOPMap> Map;
 };

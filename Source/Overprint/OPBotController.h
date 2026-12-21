@@ -27,7 +27,7 @@ protected:
 	void DoBuy(AOPCharacter* Me, AOPPlayerState* PS, AOPGameState* GS, double Now);
 	void Perceive(AOPCharacter* Me, AOPGameState* GS, double Now);
 	void PickGoal(AOPCharacter* Me, AOPGameState* GS, AOPPlayerState* PS, double Now);
-	bool MoveTo(AOPCharacter* Me, const FVector& Dest, float Dt, double Now, float ArriveR = 90.f);
+	bool WalkTo(AOPCharacter* Me, const FVector& Dest, float Dt, double Now, float ArriveR = 90.f);
 	void Fight(AOPCharacter* Me, float Dt, double Now);
 	void Maintain(AOPCharacter* Me, double Now);
 	void UpdateLook(AOPCharacter* Me, float Dt, const FRotator& Desired, float Speed);

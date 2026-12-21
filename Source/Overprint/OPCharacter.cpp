@@ -103,9 +103,9 @@ void AOPCharacter::BeginPlay()
 	if (Health <= 0) StartDeath();
 }
 
-void AOPCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const
+void AOPCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
-	Super::GetLifetimeReplicatedProps(Out);
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AOPCharacter, Health);
 	DOREPLIFETIME(AOPCharacter, bHasBomb);
 	DOREPLIFETIME(AOPCharacter, bUsing);
@@ -253,6 +253,7 @@ void AOPCharacter::Tick(float DT)
 	Camera->SetRelativeLocation(FVector(0, 0, HH - EyeBelowTop + CamSmooth));
 	const bool bScoped = Weapon && Weapon->IsScoped();
 	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, bScoped ? 40.f : 100.f, DT, 30.f));
+	Camera->ClearAdditiveOffset();
 	Camera->AddAdditiveOffset(FTransform(FRotator(ViewPunch.Y, ViewPunch.X, 0.f)), 0.f);
 
 	// first-person gun bob

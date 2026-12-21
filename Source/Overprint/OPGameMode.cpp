@@ -1,0 +1,719 @@
+#include "OPGameMode.h"
+#include "OPGameState.h"
+#include "OPBomb.h"
+#include "OPMap.h"
+#include "OPBreakable.h"
+#include "OPCharacter.h"
+#include "OPPlayerController.h"
+#include "OPBotController.h"
+#include "OPHUD.h"
+#include "OPWeaponComponent.h"
+#include "OPGrenade.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Kismet/GameplayStatics.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/PlayerController.h"
+
+namespace
+{
+	const TCHAR* GBotNames[] = { TEXT("Kuba"), TEXT("Ola"), TEXT("Wojtek"), TEXT("Basia"), TEXT("Staszek"), TEXT("Zosia"), TEXT("Tomek"), TEXT("Magda"), TEXT("Rysiek"), TEXT("Kasia"), TEXT("Darek"), TEXT("Jola") };
+	constexpr int32 TeamSize = 5;
+	constexpr int32 MoneyCap = 16000;
+	constexpr int32 MoneyStart = 800;
+}
+
+AOPGameMode::AOPGameMode()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = true;
+	DefaultPawnClass = AOPCharacter::StaticClass();
+	PlayerControllerClass = AOPPlayerController::StaticClass();
+	PlayerStateClass = AOPPlayerState::StaticClass();
+	GameStateClass = AOPGameState::StaticClass();
+	HUDClass = AOPHUD::StaticClass();
+	bUseSeamlessTravel = false;
+}
+
+AOPGameState* AOPGameMode::GS() const { return GetGameState<AOPGameState>(); }
+
+AOPPlayerState* AOPGameMode::PS(const AController* C)
+{
+	return C ? Cast<AOPPlayerState>(C->PlayerState) : nullptr;
+}
+
+void AOPGameMode::EnsureMap()
+{
+	if (Map && IsValid(Map)) return;
+	UWorld* W = GetWorld();
+	if (!W) return;
+	Map = AOPMap::Get(W);
+	if (!Map)
+	{
+		FActorSpawnParameters P;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Map = W->SpawnActor<AOPMap>(AOPMap::StaticClass(), FTransform::Identity, P);
+	}
+}
+
+void AOPGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+	Super::InitGame(MapName, Options, ErrorMessage);
+	bUseSeamlessTravel = false;
+	bUseBots = true;
+	if (UGameplayStatics::HasOption(Options, TEXT("Bots")))
+	{
+		bUseBots = UGameplayStatics::GetIntOption(Options, TEXT("Bots"), 1) != 0;
+	}
+}
+
+void AOPGameMode::StartPlay()
+{
+	EnsureMap();
+	Super::StartPlay();
+	if (AOPGameState* G = GS())
+	{
+		G->Phase = EOPRoundPhase::Warmup;
+		if (!bWarmupArmed) G->PhaseEnd = 0;
+	}
+}
+
+void AOPGameMode::GetMembers(TArray<AController*>& Out) const
+{
+	Out.Reset();
+	if (UWorld* W = GetWorld())
+	{
+		for (FConstPlayerControllerIterator It = W->GetPlayerControllerIterator(); It; ++It)
+		{
+			if (AController* C = It->Get())
+			{
+				if (AOPPlayerState* P = PS(C)) { if (P->Team != EOPTeam::None) Out.Add(C); }
+			}
+		}
+	}
+	for (const TObjectPtr<AOPBotController>& B : BotList)
+	{
+		if (B && IsValid(B))
+		{
+			if (AOPPlayerState* P = PS(B)) { if (P->Team != EOPTeam::None) Out.Add(B); }
+		}
+	}
+}
+
+int32 AOPGameMode::CountTeam(EOPTeam Team, bool bHumansOnly) const
+{
+	TArray<AController*> M;
+	GetMembers(M);
+	int32 N = 0;
+	for (AController* C : M)
+	{
+		if (bHumansOnly && !Cast<APlayerController>(C)) continue;
+		if (PS(C)->Team == Team) ++N;
+	}
+	return N;
+}
+
+AOPBotController* AOPGameMode::AddBot(EOPTeam Team)
+{
+	UWorld* W = GetWorld();
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AOPBotController* B = W->SpawnActor<AOPBotController>(AOPBotController::StaticClass(), FTransform::Identity, P);
+	if (!B) return nullptr;
+	AOPPlayerState* P2 = PS(B);
+	if (!P2)
+	{
+		B->Destroy();
+		return nullptr;
+	}
+	const int32 NameCount = UE_ARRAY_COUNT(GBotNames);
+	P2->SetPlayerName(FString::Printf(TEXT("%s"), GBotNames[BotNameCounter % NameCount]));
+	++BotNameCounter;
+	P2->Team = Team;
+	P2->Money = MoneyStart;
+	P2->bAlive = false;
+	BotList.Add(B);
+	return B;
+}
+
+void AOPGameMode::RemoveBot(AOPBotController* B)
+{
+	if (!B) return;
+	bool bCarrier = false;
+	if (AOPCharacter* Ch = Cast<AOPCharacter>(B->GetPawn()))
+	{
+		bCarrier = Ch->bHasBomb;
+		Ch->Destroy();
+	}
+	BotList.Remove(B);
+	Saved.Remove(B);
+	B->Destroy();
+	if (bCarrier) AssignBomb();
+}
+
+void AOPGameMode::FillBots(bool bTrimOnly)
+{
+	BotList.RemoveAll([](const TObjectPtr<AOPBotController>& B) { return !B || !IsValid(B); });
+	if (!bUseBots) return;
+	for (EOPTeam T : { EOPTeam::Attack, EOPTeam::Defend })
+	{
+		int32 Total = CountTeam(T, false);
+		while (Total > TeamSize)
+		{
+			AOPBotController* Found = nullptr;
+			for (const TObjectPtr<AOPBotController>& B : BotList)
+			{
+				AOPPlayerState* P = PS(B);
+				if (B && P && P->Team == T) { Found = B; break; }
+			}
+			if (!Found) break;
+			RemoveBot(Found);
+			--Total;
+		}
+		if (!bTrimOnly)
+		{
+			while (Total < TeamSize)
+			{
+				if (!AddBot(T)) break;
+				++Total;
+			}
+		}
+	}
+}
+
+void AOPGameMode::SpawnPawnFor(AController* C, EOPTeam Team, int32 Index)
+{
+	if (!C || !Map) return;
+	UWorld* W = GetWorld();
+	const FTransform T = Map->GetSpawn(Team, Index);
+	const FRotator Rot(0.f, T.Rotator().Yaw, 0.f);
+	const FVector Loc = T.GetLocation() + FVector(0, 0, 92.f);
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	AOPCharacter* Ch = W->SpawnActor<AOPCharacter>(AOPCharacter::StaticClass(), Loc, Rot, P);
+	if (!Ch) return;
+	C->Possess(Ch);
+	C->SetControlRotation(Rot);
+	if (APlayerController* PC = Cast<APlayerController>(C)) PC->ClientSetRotation(Rot);
+	if (AOPPlayerState* PSt = PS(C)) PSt->bAlive = true;
+}
+
+void AOPGameMode::PostLogin(APlayerController* NewPlayer)
+{
+	EnsureMap();
+	Super::PostLogin(NewPlayer);
+	AOPGameState* G = GS();
+	AOPPlayerState* P = PS(NewPlayer);
+	if (!G || !P) return;
+
+	const int32 A = CountTeam(EOPTeam::Attack, true);
+	const int32 D = CountTeam(EOPTeam::Defend, true);
+	P->Team = (A <= D) ? EOPTeam::Attack : EOPTeam::Defend;
+	P->Money = MoneyStart;
+	P->bAlive = false;
+
+	const double Now = G->GetServerWorldTimeSeconds();
+	if (G->Phase == EOPRoundPhase::Warmup)
+	{
+		if (!bWarmupArmed)
+		{
+			bWarmupArmed = true;
+			G->PhaseEnd = Now + 3.0;
+		}
+		FillBots(false);
+	}
+	else if (G->Phase == EOPRoundPhase::Buy)
+	{
+		FillBots(true);
+	}
+
+	if (G->Phase == EOPRoundPhase::Warmup || G->Phase == EOPRoundPhase::Buy)
+	{
+		int32 Index = 0;
+		TArray<AController*> M;
+		GetMembers(M);
+		for (AController* C : M)
+		{
+			if (C != NewPlayer && PS(C)->Team == P->Team && C->GetPawn()) ++Index;
+		}
+		SpawnPawnFor(NewPlayer, P->Team, Index);
+	}
+}
+
+void AOPGameMode::Logout(AController* Exiting)
+{
+	if (Exiting)
+	{
+		if (AOPCharacter* Ch = Cast<AOPCharacter>(Exiting->GetPawn()))
+		{
+			if (Ch->bHasBomb) DropBomb(Ch);
+			if (UseChar.Get() == Ch) CancelUse();
+		}
+		Saved.Remove(Exiting);
+	}
+	Super::Logout(Exiting);
+}
+
+void AOPGameMode::AddMoney(AController* C, int32 Amount)
+{
+	if (AOPPlayerState* P = PS(C)) P->Money = FMath::Clamp(P->Money + Amount, 0, MoneyCap);
+}
+
+bool AOPGameMode::TryBuy(AController* Buyer, EOPItem Item)
+{
+	AOPGameState* G = GS();
+	AOPPlayerState* P = PS(Buyer);
+	AOPCharacter* Ch = Buyer ? Cast<AOPCharacter>(Buyer->GetPawn()) : nullptr;
+	if (!G || !P || !Ch || !Ch->IsAlive() || !Map || !Ch->Weapon) return false;
+	if (Item == EOPItem::None || Item >= EOPItem::MAX) return false;
+	const double Now = G->GetServerWorldTimeSeconds();
+	const bool bOk = G->Phase == EOPRoundPhase::Buy || (G->Phase == EOPRoundPhase::Live && Now - LiveStart <= 15.0);
+	if (!bOk) return false;
+	if (!Map->IsInBuyZone(P->Team, Ch->GetActorLocation())) return false;
+	const int32 Price = OPItemPrice(Item);
+	if (P->Money < Price) return false;
+	if (!Ch->Weapon->ServerGive(Item)) return false;
+	P->Money -= Price;
+	return true;
+}
+
+void AOPGameMode::AssignBomb()
+{
+	TArray<AOPCharacter*> Atk;
+	for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It)
+	{
+		AOPCharacter* Ch = *It;
+		Ch->bHasBomb = false;
+		if (Ch->IsAlive() && Ch->GetTeam() == EOPTeam::Attack) Atk.Add(Ch);
+	}
+	if (Atk.Num() > 0) Atk[FMath::RandRange(0, Atk.Num() - 1)]->bHasBomb = true;
+}
+
+void AOPGameMode::DropBomb(AOPCharacter* Carrier)
+{
+	if (!Carrier) return;
+	Carrier->bHasBomb = false;
+	if (Bomb && IsValid(Bomb)) Bomb->Destroy();
+	Bomb = nullptr;
+	const float HH = Carrier->GetCapsuleComponent() ? Carrier->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.f;
+	FVector Loc = Carrier->GetActorLocation();
+	FVector Floor = Loc - FVector(0, 0, HH);
+	FHitResult Hit;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(OPBombDrop), false, Carrier);
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Loc, Loc - FVector(0, 0, 600.f), ECC_Visibility, Q)) Floor = Hit.ImpactPoint;
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Bomb = GetWorld()->SpawnActor<AOPBomb>(AOPBomb::StaticClass(), Floor, FRotator(0, Carrier->GetActorRotation().Yaw, 0), P);
+}
+
+void AOPGameMode::OnKilled(AOPCharacter* Victim, AController* Killer, EOPWeaponId WeaponId, bool bHead)
+{
+	if (!Victim) return;
+	AController* VC = Victim->GetController();
+	AOPPlayerState* VP = PS(VC);
+	if (Victim->bHasBomb) DropBomb(Victim);
+	if (UseChar.Get() == Victim) CancelUse();
+
+	AOPPlayerState* KP = (Killer && Killer != VC) ? PS(Killer) : nullptr;
+	if (VP)
+	{
+		VP->Deaths++;
+		VP->bAlive = false;
+	}
+	if (KP && VP)
+	{
+		if (KP->Team != VP->Team)
+		{
+			KP->Kills++;
+			AddMoney(Killer, 300);
+		}
+		else
+		{
+			KP->Kills--;
+		}
+	}
+	if (AOPGameState* G = GS())
+	{
+		FString Wep = (WeaponId != EOPWeaponId::None && WeaponId < EOPWeaponId::MAX) ? OPWeapon(WeaponId).Name : FString(TEXT("Bomba"));
+		const FString KName = KP ? KP->GetPlayerName() : FString();
+		const FString VName = VP ? VP->GetPlayerName() : FString();
+		G->MulticastKill(KName, VName, Wep, KP ? KP->Team : EOPTeam::None, VP ? VP->Team : EOPTeam::None, bHead);
+	}
+	// round end is checked in Tick, never inside this call stack
+}
+
+void AOPGameMode::CancelUse()
+{
+	UseMode = 0;
+	UseChar = nullptr;
+	if (AOPGameState* G = GS())
+	{
+		G->UseProgress = 0;
+		G->UsePlayer = nullptr;
+	}
+}
+
+bool AOPGameMode::CanUseConditions(AOPCharacter* Ch, int32 Mode) const
+{
+	AOPGameState* G = GS();
+	if (!Ch || !G || !Map || !Ch->IsAlive() || !Ch->bUsing) return false;
+	UCharacterMovementComponent* Mv = Ch->GetCharacterMovement();
+	if (!Mv || !Mv->IsMovingOnGround()) return false;
+	if (Mode == 1)
+	{
+		if (G->Phase != EOPRoundPhase::Live) return false;
+		if (Ch->GetTeam() != EOPTeam::Attack || !Ch->bHasBomb) return false;
+		if (Map->GetBombsite(Ch->GetActorLocation()) < 0) return false;
+		return Ch->GetVelocity().SizeSquared2D() < 25.f * 25.f;
+	}
+	if (Mode == 2)
+	{
+		if (G->Phase != EOPRoundPhase::Planted || !Bomb || !Bomb->bPlanted) return false;
+		if (Ch->GetTeam() != EOPTeam::Defend) return false;
+		return FVector::Dist2D(Ch->GetActorLocation(), Bomb->GetActorLocation()) <= 150.f;
+	}
+	return false;
+}
+
+void AOPGameMode::TickUse(double Now)
+{
+	AOPGameState* G = GS();
+	if (!G) return;
+	if (G->Phase != EOPRoundPhase::Live && G->Phase != EOPRoundPhase::Planted)
+	{
+		if (UseMode) CancelUse();
+		return;
+	}
+
+	if (UseMode)
+	{
+		AOPCharacter* Ch = UseChar.Get();
+		if (!Ch || !CanUseConditions(Ch, UseMode) || (UseMode == 1 && G->Phase != EOPRoundPhase::Live) || (UseMode == 2 && G->Phase != EOPRoundPhase::Planted))
+		{
+			CancelUse();
+			return;
+		}
+		const float Dur = UseMode == 1 ? PlantTime : DefuseTime;
+		const float Prog = (float)((Now - UseStart) / Dur);
+		G->UseProgress = FMath::Clamp(Prog, 0.f, 1.f);
+		if (Prog < 1.f) return;
+
+		AController* C = Ch->GetController();
+		if (UseMode == 1)
+		{
+			const float HH = Ch->GetCapsuleComponent() ? Ch->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.f;
+			const FVector Floor = Ch->GetActorLocation() - FVector(0, 0, HH);
+			Ch->bHasBomb = false;
+			if (Bomb && IsValid(Bomb)) Bomb->Destroy();
+			FActorSpawnParameters P;
+			P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			Bomb = GetWorld()->SpawnActor<AOPBomb>(AOPBomb::StaticClass(), Floor, FRotator(0, Ch->GetActorRotation().Yaw, 0), P);
+			if (Bomb)
+			{
+				Bomb->bPlanted = true;
+				Bomb->Site = UseSite >= 0 ? UseSite : Map->GetBombsite(Ch->GetActorLocation());
+				Bomb->ExplodeAt = Now + 35.0;
+			}
+			AddMoney(C, 300);
+			G->Phase = EOPRoundPhase::Planted;
+			G->PhaseEnd = Now + 35.0;
+			CancelUse();
+		}
+		else
+		{
+			CancelUse();
+			if (Bomb && Now < Bomb->ExplodeAt) EndRound(EOPTeam::Defend);
+		}
+		return;
+	}
+
+	// look for a new user
+	TArray<AController*> M;
+	GetMembers(M);
+	for (AController* C : M)
+	{
+		AOPCharacter* Ch = Cast<AOPCharacter>(C->GetPawn());
+		if (!Ch || !Ch->bUsing || !Ch->IsAlive()) continue;
+		int32 Mode = (G->Phase == EOPRoundPhase::Live) ? 1 : 2;
+		if (CanUseConditions(Ch, Mode))
+		{
+			UseMode = Mode;
+			UseChar = Ch;
+			UseStart = Now;
+			UseSite = Mode == 1 ? Map->GetBombsite(Ch->GetActorLocation()) : -1;
+			G->UsePlayer = C->PlayerState;
+			G->UseProgress = 0;
+			return;
+		}
+	}
+}
+
+void AOPGameMode::TickPickup()
+{
+	if (!Bomb || !IsValid(Bomb) || Bomb->bPlanted) return;
+	TArray<AController*> M;
+	GetMembers(M);
+	const FVector B = Bomb->GetActorLocation();
+	for (AController* C : M)
+	{
+		AOPCharacter* Ch = Cast<AOPCharacter>(C->GetPawn());
+		if (!Ch || !Ch->IsAlive() || Ch->bHasBomb || Ch->GetTeam() != EOPTeam::Attack) continue;
+		const FVector L = Ch->GetActorLocation();
+		if (FVector::Dist2D(L, B) <= 90.f && FMath::Abs((L.Z - 90.f) - B.Z) < 120.f)
+		{
+			Ch->bHasBomb = true;
+			Bomb->Destroy();
+			Bomb = nullptr;
+			return;
+		}
+	}
+}
+
+void AOPGameMode::Explode()
+{
+	if (!Bomb) return;
+	const FVector Loc = Bomb->GetActorLocation();
+	Bomb->MulticastExplode();
+
+	TArray<AOPCharacter*> Victims;
+	for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It)
+	{
+		if (It->IsAlive()) Victims.Add(*It);
+	}
+	for (AOPCharacter* Ch : Victims)
+	{
+		const float D = FVector::Dist(Ch->GetActorLocation(), Loc);
+		if (D < 1400.f) Ch->ServerDamage(500.f * (1.f - D / 1400.f), nullptr, EOPWeaponId::None, false);
+	}
+	if (Map)
+	{
+		TArray<AOPBreakable*> Walls;
+		for (const TObjectPtr<AOPBreakable>& W : Map->GetBreakables()) if (W) Walls.Add(W);
+		for (AOPBreakable* W : Walls)
+		{
+			const FVector Half = W->GetSize() * 0.5f;
+			const FVector C = W->GetActorLocation();
+			const FVector Closest(FMath::Clamp(Loc.X, C.X - Half.X, C.X + Half.X), FMath::Clamp(Loc.Y, C.Y - Half.Y, C.Y + Half.Y), FMath::Clamp(Loc.Z, C.Z - Half.Z, C.Z + Half.Z));
+			if (FVector::Dist(Closest, Loc) <= 700.f) W->ServerBreak(Closest, 300.f);
+		}
+	}
+	EndRound(EOPTeam::Attack);
+}
+
+void AOPGameMode::EndRound(EOPTeam Winner)
+{
+	AOPGameState* G = GS();
+	if (!G) return;
+	if (G->Phase != EOPRoundPhase::Buy && G->Phase != EOPRoundPhase::Live && G->Phase != EOPRoundPhase::Planted) return;
+	const double Now = G->GetServerWorldTimeSeconds();
+	const EOPTeam Loser = Winner == EOPTeam::Attack ? EOPTeam::Defend : EOPTeam::Attack;
+	CancelUse();
+	G->LastWinner = Winner;
+	if (Winner == EOPTeam::Attack) G->ScoreAttack++; else G->ScoreDefend++;
+	const int32 LossBonus = FMath::Min(3100, 1900 + 400 * LossStreak[(int32)Loser]);
+	TArray<AController*> M;
+	GetMembers(M);
+	for (AController* C : M)
+	{
+		AOPPlayerState* P = PS(C);
+		if (P->Team == Winner) AddMoney(C, 3000);
+		else if (P->Team == Loser) AddMoney(C, LossBonus);
+	}
+	LossStreak[(int32)Winner] = 0;
+	LossStreak[(int32)Loser]++;
+	G->Phase = EOPRoundPhase::RoundEnd;
+	G->PhaseEnd = Now + 5.0;
+}
+
+void AOPGameMode::SwapSides()
+{
+	TArray<AController*> M;
+	GetMembers(M);
+	for (AController* C : M)
+	{
+		AOPPlayerState* P = PS(C);
+		P->Team = P->Team == EOPTeam::Attack ? EOPTeam::Defend : EOPTeam::Attack;
+		P->Money = MoneyStart;
+	}
+	if (AOPGameState* G = GS()) Swap(G->ScoreAttack, G->ScoreDefend);
+	LossStreak[1] = LossStreak[2] = 0;
+	bResetLoadouts = true;
+}
+
+void AOPGameMode::StartMatchFresh()
+{
+	if (AOPGameState* G = GS())
+	{
+		G->ScoreAttack = G->ScoreDefend = 0;
+		G->Round = 0;
+		G->LastWinner = EOPTeam::None;
+	}
+	TArray<AController*> M;
+	GetMembers(M);
+	for (AController* C : M)
+	{
+		AOPPlayerState* P = PS(C);
+		P->Money = MoneyStart;
+		P->Kills = 0;
+		P->Deaths = 0;
+	}
+	LossStreak[1] = LossStreak[2] = 0;
+	bResetLoadouts = true;
+	StartRound();
+}
+
+void AOPGameMode::StartRound()
+{
+	AOPGameState* G = GS();
+	UWorld* W = GetWorld();
+	if (!G || !W) return;
+	EnsureMap();
+	CancelUse();
+	FillBots(false);
+
+	TArray<AController*> M;
+	GetMembers(M);
+
+	// save loadouts of the living
+	Saved.Reset();
+	if (!bResetLoadouts)
+	{
+		for (AController* C : M)
+		{
+			AOPCharacter* Ch = Cast<AOPCharacter>(C->GetPawn());
+			if (Ch && Ch->IsAlive() && Ch->Weapon)
+			{
+				FSavedLoadout L;
+				L.Primary = Ch->Weapon->Primary;
+				L.Pistol = Ch->Weapon->Pistol;
+				L.Smokes = Ch->Weapon->Smokes;
+				L.Flashes = Ch->Weapon->Flashes;
+				L.Charges = Ch->Weapon->Charges;
+				Saved.Add(C, L);
+			}
+		}
+	}
+	bResetLoadouts = false;
+
+	// cleanup
+	for (AController* C : M)
+	{
+		if (APawn* Pw = C->GetPawn())
+		{
+			C->UnPossess();
+			Pw->Destroy();
+		}
+	}
+	for (TActorIterator<AOPCharacter> It(W); It; ++It) It->Destroy();
+	for (TActorIterator<AOPBomb> It(W); It; ++It) It->Destroy();
+	for (TActorIterator<AOPGrenade> It(W); It; ++It) It->Destroy();
+	for (TActorIterator<AOPSmoke> It(W); It; ++It) It->Destroy();
+	for (TActorIterator<AOPCharge> It(W); It; ++It) It->Destroy();
+	Bomb = nullptr;
+	if (Map) Map->ResetBreakables();
+
+	int32 Idx[3] = {0, 0, 0};
+	for (AController* C : M)
+	{
+		AOPPlayerState* P = PS(C);
+		const int32 TI = (int32)P->Team;
+		SpawnPawnFor(C, P->Team, Idx[TI]++);
+		AOPCharacter* Ch = Cast<AOPCharacter>(C->GetPawn());
+		if (!Ch || !Ch->Weapon) continue;
+		P->bAlive = true;
+		Ch->Weapon->ServerResetLoadout();
+		if (const FSavedLoadout* L = Saved.Find(C))
+		{
+			if (L->Primary != EOPWeaponId::None) Ch->Weapon->ServerGive((EOPItem)(uint8)L->Primary);
+			if (L->Pistol != EOPWeaponId::None && L->Pistol != EOPWeaponId::Pistol) Ch->Weapon->ServerGive((EOPItem)(uint8)L->Pistol);
+			for (int32 i = 0; i < L->Smokes; ++i) Ch->Weapon->ServerGive(EOPItem::Smoke);
+			for (int32 i = 0; i < L->Flashes; ++i) Ch->Weapon->ServerGive(EOPItem::Flash);
+			for (int32 i = 0; i < L->Charges; ++i) Ch->Weapon->ServerGive(EOPItem::Charge);
+		}
+		Ch->Weapon->ServerRefill();
+	}
+	Saved.Reset();
+	AssignBomb();
+
+	const double Now = G->GetServerWorldTimeSeconds();
+	G->Round++;
+	G->UseProgress = 0;
+	G->UsePlayer = nullptr;
+	G->Phase = EOPRoundPhase::Buy;
+	G->PhaseEnd = Now + 12.0;
+}
+
+void AOPGameMode::CheckRoundEnd(double Now)
+{
+	AOPGameState* G = GS();
+	if (!G) return;
+	TArray<AController*> M;
+	GetMembers(M);
+	int32 Tot[3] = {0, 0, 0}, Alive[3] = {0, 0, 0};
+	for (AController* C : M)
+	{
+		AOPPlayerState* P = PS(C);
+		Tot[(int32)P->Team]++;
+		if (P->bAlive) Alive[(int32)P->Team]++;
+	}
+	const int32 A = (int32)EOPTeam::Attack, D = (int32)EOPTeam::Defend;
+	if (Tot[A] > 0 && Alive[D] == 0 && Tot[D] > 0) { EndRound(EOPTeam::Attack); return; }
+	if (G->Phase != EOPRoundPhase::Planted && Tot[D] > 0 && Alive[A] == 0 && Tot[A] > 0) { EndRound(EOPTeam::Defend); return; }
+}
+
+void AOPGameMode::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	AOPGameState* G = GS();
+	if (!G || !HasAuthority()) return;
+	const double Now = G->GetServerWorldTimeSeconds();
+
+	switch (G->Phase)
+	{
+	case EOPRoundPhase::Warmup:
+		if (bWarmupArmed && Now >= G->PhaseEnd) StartRound();
+		break;
+	case EOPRoundPhase::Buy:
+		TickPickup();
+		if (Now >= G->PhaseEnd)
+		{
+			G->Phase = EOPRoundPhase::Live;
+			LiveStart = Now;
+			G->PhaseEnd = Now + 100.0;
+		}
+		break;
+	case EOPRoundPhase::Live:
+		TickPickup();
+		TickUse(Now);
+		if (G->Phase == EOPRoundPhase::Live)
+		{
+			CheckRoundEnd(Now);
+			if (G->Phase == EOPRoundPhase::Live && Now >= G->PhaseEnd) EndRound(EOPTeam::Defend);
+		}
+		break;
+	case EOPRoundPhase::Planted:
+		if (Bomb && Now >= Bomb->ExplodeAt) { Explode(); break; }
+		TickUse(Now);
+		if (G->Phase == EOPRoundPhase::Planted) CheckRoundEnd(Now);
+		break;
+	case EOPRoundPhase::RoundEnd:
+		if (Now >= G->PhaseEnd)
+		{
+			if (G->ScoreAttack >= 13 || G->ScoreDefend >= 13)
+			{
+				G->Phase = EOPRoundPhase::MatchEnd;
+				G->PhaseEnd = Now + 10.0;
+			}
+			else
+			{
+				if (G->ScoreAttack + G->ScoreDefend == 12) SwapSides();
+				StartRound();
+			}
+		}
+		break;
+	case EOPRoundPhase::MatchEnd:
+		if (Now >= G->PhaseEnd) StartMatchFresh();
+		break;
+	}
+}

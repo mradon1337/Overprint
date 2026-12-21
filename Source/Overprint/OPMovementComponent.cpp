@@ -19,7 +19,7 @@ UOPMovementComponent::UOPMovementComponent()
 	AirControl = 1.f;
 	MaxWalkSpeed = 600.f;
 	MaxWalkSpeedCrouched = 204.f;
-	CrouchedHalfHeight = 65.f;
+	SetCrouchedHalfHeight(65.f);
 	bCanWalkOffLedgesWhenCrouching = true;
 	bOrientRotationToMovement = false;
 	NetworkSmoothingMode = ENetworkSmoothingMode::Disabled;

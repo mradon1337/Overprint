@@ -4,6 +4,7 @@
 #include "OPMovementComponent.h"
 #include "OPGameMode.h"
 #include "OPGameState.h"
+#include "Components/InputComponent.h"
 #include "OPHUD.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
@@ -309,7 +310,7 @@ bool AOPPlayerController::InputKey(const FInputKeyEventArgs& P)
 			if (bDown || bRep)
 			{
 				if (K == EKeys::BackSpace) { if (!IpText.IsEmpty()) IpText.LeftChopInline(1); }
-				else if (K == EKeys::Enter || K == EKeys::Virtual_Accept) { JoinGame(IpText); }
+				else if (K == EKeys::Enter || K == EKeys::Virtual_Gamepad_Accept.GetVirtualKey()) { JoinGame(IpText); }
 				else
 				{
 					TCHAR Ch;

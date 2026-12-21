@@ -34,7 +34,8 @@ public:
 	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
 
-	static constexpr int32 GW = 60, GH = 48;
+	static constexpr int32 GW = 60;
+	static constexpr int32 GH = 48;
 
 protected:
 	UPROPERTY() TArray<TObjectPtr<AOPBreakable>> Breakables;
