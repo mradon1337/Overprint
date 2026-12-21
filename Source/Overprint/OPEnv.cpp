@@ -50,10 +50,10 @@ namespace
 		static const FLook L[7] = {
 			{ {0.95f,0.64f,0.44f}, {0.80f,0.42f,0.30f}, {0.97f,0.70f,0.50f}, {0.93f,0.86f,0.74f}, {0.60f,0.40f,0.30f}, {0.10f,0.58f,0.62f}, {0.98f,0.92f,0.80f}, {0.80f,0.50f,0.36f}, {0.70f,0.43f,0.32f}, EOPPaint::Plaster, 1.f },
 			{ {0.96f,0.86f,0.64f}, {0.82f,0.62f,0.42f}, {0.98f,0.90f,0.70f}, {0.93f,0.88f,0.78f}, {0.55f,0.45f,0.35f}, {0.14f,0.38f,0.74f}, {0.96f,0.96f,0.92f}, {0.84f,0.74f,0.56f}, {0.76f,0.66f,0.50f}, EOPPaint::Plaster, 1.f },
-			{ {0.95f,0.78f,0.50f}, {0.80f,0.55f,0.36f}, {0.97f,0.83f,0.58f}, {0.92f,0.86f,0.75f}, {0.58f,0.44f,0.32f}, {0.12f,0.55f,0.50f}, {0.92f,0.40f,0.26f}, {0.86f,0.79f,0.66f}, {0.77f,0.69f,0.56f}, EOPPaint::Plaster, 2.f },
-			{ {0.92f,0.62f,0.60f}, {0.74f,0.40f,0.38f}, {0.95f,0.68f,0.64f}, {0.93f,0.88f,0.80f}, {0.55f,0.38f,0.34f}, {0.10f,0.42f,0.58f}, {0.98f,0.82f,0.40f}, {0.80f,0.68f,0.58f}, {0.72f,0.60f,0.52f}, EOPPaint::Plaster, 1.f },
-			{ {0.98f,0.88f,0.58f}, {0.84f,0.62f,0.36f}, {1.00f,0.92f,0.66f}, {0.94f,0.88f,0.76f}, {0.58f,0.46f,0.30f}, {0.16f,0.40f,0.78f}, {0.90f,0.38f,0.24f}, {0.92f,0.82f,0.56f}, {0.46f,0.60f,0.62f}, EOPPaint::Plaster, 1.f },
-			{ {0.60f,0.82f,0.84f}, {0.40f,0.62f,0.68f}, {0.68f,0.88f,0.88f}, {0.94f,0.90f,0.82f}, {0.40f,0.46f,0.50f}, {0.96f,0.52f,0.20f}, {0.98f,0.96f,0.90f}, {0.84f,0.90f,0.90f}, {0.46f,0.66f,0.78f}, EOPPaint::Plaster, 1.f },
+			{ {0.95f,0.78f,0.50f}, {0.80f,0.55f,0.36f}, {0.97f,0.83f,0.58f}, {0.92f,0.86f,0.75f}, {0.58f,0.44f,0.32f}, {0.12f,0.55f,0.50f}, {0.80f,0.54f,0.30f}, {0.86f,0.79f,0.66f}, {0.77f,0.69f,0.56f}, EOPPaint::Plaster, 2.f },
+			{ {0.90f,0.67f,0.56f}, {0.72f,0.46f,0.36f}, {0.93f,0.72f,0.60f}, {0.93f,0.88f,0.80f}, {0.55f,0.38f,0.34f}, {0.10f,0.42f,0.58f}, {0.98f,0.82f,0.40f}, {0.80f,0.68f,0.58f}, {0.72f,0.60f,0.52f}, EOPPaint::Plaster, 1.f },
+			{ {0.98f,0.88f,0.58f}, {0.84f,0.62f,0.36f}, {1.00f,0.92f,0.66f}, {0.94f,0.88f,0.76f}, {0.58f,0.46f,0.30f}, {0.16f,0.40f,0.78f}, {0.82f,0.56f,0.28f}, {0.92f,0.82f,0.56f}, {0.46f,0.60f,0.62f}, EOPPaint::Plaster, 1.f },
+			{ {0.60f,0.82f,0.84f}, {0.40f,0.62f,0.68f}, {0.68f,0.88f,0.88f}, {0.94f,0.90f,0.82f}, {0.40f,0.46f,0.50f}, {0.88f,0.62f,0.26f}, {0.98f,0.96f,0.90f}, {0.84f,0.90f,0.90f}, {0.46f,0.66f,0.78f}, EOPPaint::Plaster, 1.f },
 			{ {0.84f,0.72f,0.58f}, {0.66f,0.52f,0.40f}, {0.78f,0.66f,0.52f}, {0.92f,0.86f,0.74f}, {0.50f,0.40f,0.32f}, {0.12f,0.50f,0.52f}, {0.95f,0.70f,0.30f}, {0.78f,0.70f,0.60f}, {0.68f,0.60f,0.50f}, EOPPaint::Stone, 1.f },
 		};
 		return L[FMath::Clamp(A, 0, 6)];
@@ -94,7 +94,6 @@ void AOPEnv::BuildAOTexture()
 	UTexture2D* T = UTexture2D::CreateTransient(TW, TH, PF_B8G8R8A8);
 	if (!T) return;
 	T->SRGB = false; T->Filter = TF_Bilinear; T->AddressX = TA_Clamp; T->AddressY = TA_Clamp;
-	T->MipGenSettings = TMGS_NoMipmaps; T->LODGroup = TEXTUREGROUP_Pixels2D;
 	uint8* Data = (uint8*)T->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
 	auto Solid = [this](int32 X, int32 Y) { const char C = Map->GetCell(X, Y); return C == '#' || C == 'c' || C == 'C' || C == 'w' || C == 'k'; };
 	for (int32 j = 0; j < TH; ++j)
@@ -133,7 +132,7 @@ void AOPEnv::BuildLighting()
 	Sun->SetIntensity(SunLux);
 	Sun->SetLightColor(FLinearColor(1.0f, 0.88f, 0.68f));
 	Sun->SetCastShadows(true);
-	Sun->DynamicShadowDistanceMovableLight = 5500.f;
+	Sun->DynamicShadowDistanceMovableLight = 3800.f;
 	Sun->DynamicShadowCascades = 3;
 	Sun->CascadeDistributionExponent = 3.2f;
 	Sun->CascadeTransitionFraction = 0.12f;
@@ -273,6 +272,26 @@ void AOPEnv::Decorate()
 			}
 	}
 
+	// painted letters / arrows helpers (flat, no collision)
+	const int32 LetW = Mat(EOPPaint::Flat, FLinearColor(0.98f, 0.96f, 0.90f), FLinearColor(1, 1, 1), 0.f, 1.f, 1.f, 0.f, 0.f);
+	const int32 LetD = Mat(EOPPaint::Flat, FLinearColor(0.16f, 0.20f, 0.28f), FLinearColor(1, 1, 1), 0.f, 1.f, 1.f, 0.f, 0.f);
+	auto Bar = [&](const FVector& O, const FVector& U, const FVector& V, const FVector& Nrm, float u0, float v0, float u1, float v1, float w, float off, float h, int32 M)
+	{
+		const FVector a = O + U * u0 + V * v0, b = O + U * u1 + V * v1; const FVector D = b - a; const float Ln = D.Size(); if (Ln < 1.f) return;
+		const FQuat R = FRotationMatrix::MakeFromXZ(D / Ln, Nrm).ToQuat();
+		Put(MCube, M, false, (a + b) * 0.5f + Nrm * (off + h * 0.5f), R, FVector(Ln + w, w, h));
+	};
+	auto Glyph = [&](TCHAR Ch, const FVector& O, const FVector& U, const FVector& V, const FVector& Nrm, float Sc)
+	{
+		TArray<FVector4> S; // u0 v0 u1 v1
+		auto Sg = [&S](float a, float b, float c2, float d) { S.Add(FVector4(a, b, c2, d)); };
+		if (Ch == TEXT('A')) { Sg(-80,-150,0,150); Sg(80,-150,0,150); Sg(-45,-40,45,-40); }
+		else { Sg(-70,-150,-70,150); Sg(-70,150,30,150); Sg(-70,0,35,0); Sg(-70,-150,35,-150); Sg(55,130,55,20); Sg(60,-20,60,-130); }
+		for (int32 Pass = 0; Pass < 2; ++Pass)
+			for (const FVector4& s : S)
+				Bar(O, U, V, Nrm, s.X * Sc, s.Y * Sc, s.Z * Sc, s.W * Sc, (Pass == 0 ? 58.f : 40.f) * Sc, Pass == 0 ? 0.f : 0.5f, 0.6f * (Pass == 0 ? 1.f : 1.f), Pass == 0 ? LetD : LetW);
+	};
+
 	// ------------------------------------------------------------ facades
 	// exposed wall faces, merged into runs of equal area; every run gets plaster skin, plinth, cornice, pilasters and slot features
 	struct FRun { int32 Dir, Line, Start, Count, Area; };
@@ -327,10 +346,10 @@ void AOPEnv::Decorate()
 			Put(Mesh, M, bShadow, Mid + Tx * t + N * d + FVector(0, 0, z), Q, FVector(st, sd, sz));
 		};
 		const bool bStone = Lk.WallStyle == EOPPaint::Stone;
-		const int32 Skin = Mat(Lk.WallStyle, Hs < 0.5f ? Lk.Wall : Lk.Wall2, Lk.Worn, R.Area * 3.f + (Hs < 0.5f ? 0.f : 1.f), 1.f, 1.f, 0.f, 0.f);
+		const int32 Skin = Mat(Lk.WallStyle, Hs < 0.5f ? Lk.Wall : Lk.Wall2, Lk.Worn, R.Area * 3.f + (Hs < 0.5f ? 0.f : 1.f), 0.5f, 1.f, 0.f, 0.f);
 		const int32 Trim = Mat(EOPPaint::Stone, Lk.Trim, Lk.TrimDark, R.Area * 1.f + 20.f, 1.f, 1.f, 0.f, 1.f);
 		const int32 TrimFlat = Mat(EOPPaint::Plaster, Lk.Trim, Lk.TrimDark, 5.f, 0.3f, 1.f, 0.f, 1.f);
-		const int32 Roof = Mat(EOPPaint::Fabric, FLinearColor(0.82f, 0.38f, 0.24f), FLinearColor(0.66f, 0.28f, 0.20f), 1.f, 1.f, 1.f, 1.f, 0.f);
+		const int32 Roof = Mat(EOPPaint::Fabric, FLinearColor(0.70f, 0.42f, 0.30f), FLinearColor(0.56f, 0.34f, 0.25f), 1.f, 1.f, 1.f, 1.f, 0.f);
 		const int32 Acc1 = Mat(EOPPaint::Wood, Lk.Acc1, Lk.Acc1 * 0.7f, R.Area * 1.f, 1.f, 1.f, 0.f, 1.f);
 		const int32 AccFlat = Mat(EOPPaint::Flat, Lk.Acc1, Lk.Acc1, 0.f, 1.f, 1.f, 0.f, 1.f);
 		const int32 Acc2Flat = Mat(EOPPaint::Flat, Lk.Acc2, Lk.Acc2, 0.f, 1.f, 1.f, 0.f, 1.f);
@@ -338,49 +357,92 @@ void AOPEnv::Decorate()
 		const int32 DoorWood = Mat(EOPPaint::Wood, FLinearColor(0.55f, 0.32f, 0.18f), FLinearColor(0.42f, 0.24f, 0.14f), 3.f, 1.f, 1.f, 0.f, 1.f);
 		const int32 Iron = Mat(EOPPaint::Metal, FLinearColor(0.18f, 0.19f, 0.22f), FLinearColor(0.1f, 0.1f, 0.12f), 0.f, 1.f, 1.f, 0.f, 0.f);
 
-		B(MCube, Skin, true, 0, 1.f, 200.f, Len, 2.f, 400.f);
-		B(MCham, Trim, true, 0, 3.f, 35.f, Len, 6.f, 70.f);              // plinth
-		B(MCube, Trim, false, 0, 4.f, 73.f, Len, 8.f, 6.f);               // plinth cap
-		B(MCube, AccFlat, false, 0, 2.6f, 108.f, Len, 1.2f, 12.f);        // painted band
-		B(MCham, Trim, true, 0, 7.f, 386.f, Len + 8.f, 14.f, 28.f);       // cornice
-		B(MCham, Roof, true, 0, 13.f, 402.f, Len + 14.f, 26.f, 12.f);     // tile roof lip
+		B(MCube, Skin, false, 0, 1.f, 200.f, Len, 2.f, 400.f);
 
-		// pilasters at the ends and every 4 m
-		TArray<float> Pil; Pil.Add(-Len * 0.5f + 20.f); Pil.Add(Len * 0.5f - 20.f);
-		for (float t = -Len * 0.5f + 400.f; t < Len * 0.5f - 90.f; t += 400.f) Pil.Add(t);
-		for (float t : Pil)
-		{
-			B(MCham, Trim, true, t, 4.f, 208.f, 32.f, 8.f, 264.f);
-			B(MCham, Trim, true, t, 7.f, 358.f, 42.f, 14.f, 24.f);
-		}
-
-		// slot features between pilasters
+		// choose slot features first so that plinth and band can stop at doors
+		struct FSlot { float t; float F; };
+		TArray<FSlot> Slots;
 		const float Usable = Len - 90.f;
-		const int32 NSlot = FMath::FloorToInt(Usable / 190.f);
-		if (NSlot <= 0) continue;
-		const float SW = Usable / NSlot;
+		const int32 NSlot = FMath::Max(0, FMath::FloorToInt(Usable / 190.f));
+		const float SW = NSlot > 0 ? Usable / NSlot : 0.f;
+		TArray<float> Pil;
+		if (R.Dir < 2) { Pil.Add(-Len * 0.5f + 20.f); Pil.Add(Len * 0.5f - 20.f); }
+		for (float t = -Len * 0.5f + 400.f; t < Len * 0.5f - 90.f; t += 400.f) Pil.Add(t);
+		const bool bSign = R.Area == 2 && R.Dir < 2 && (R.Line == 39 || R.Line == 44) && Len >= 300.f;
+		const float SignY = Mid.Y;
 		for (int32 s = 0; s < NSlot; ++s)
 		{
 			const float t = -Usable * 0.5f + (s + 0.5f) * SW;
-			bool bSkip = false;
+			bool bSkip = bSign && FMath::Abs(t) < 170.f;
 			for (float p : Pil) if (FMath::Abs(p - t) < 50.f) bSkip = true;
-			if (bSkip) continue;
 			const FVector WP = Mid + Tx * t;
-			// leave room for the site letter on the far wall
-			if ((R.Area == 4 || R.Area == 5) && R.Dir == 1 && R.Line > 52 && FMath::Abs(WP.Y - Map->GetBombsiteCenter(R.Area == 5 ? 1 : 0).Y) < 330.f) continue;
-			const float F = HashF(R.Dir * 131 + R.Line, R.Start + s, 7);
+			if ((R.Area == 4 || R.Area == 5) && R.Dir == 1 && R.Line > 52 && FMath::Abs(WP.Y - Map->GetBombsiteCenter(R.Area == 5 ? 1 : 0).Y) < 330.f) bSkip = true;
+			if (!bSkip) Slots.Add({ t, HashF(R.Dir * 131 + R.Line, R.Start + s, 7) });
+		}
+		TArray<FVector2D> DoorSp, BandSp;
+		for (const FSlot& S : Slots)
+		{
+			if (S.F >= 0.34f && S.F < 0.60f) { DoorSp.Add(FVector2D(S.t - 72.f, S.t + 72.f)); BandSp.Add(FVector2D(S.t - 72.f, S.t + 72.f)); }
+			else if (S.F >= 0.60f && S.F < 0.72f) BandSp.Add(FVector2D(S.t - 60.f, S.t + 60.f));
+			else if (S.F >= 0.72f && S.F < 0.84f) BandSp.Add(FVector2D(S.t - 66.f, S.t + 66.f));
+		}
+		if (bSign) BandSp.Add(FVector2D(-150.f, 150.f));
+		auto Segments = [&](TArray<FVector2D> Sp, TFunctionRef<void(float, float)> Fn)
+		{
+			Sp.Sort([](const FVector2D& A, const FVector2D& B2) { return A.X < B2.X; });
+			float Cur = -Len * 0.5f;
+			for (const FVector2D& S : Sp) { if (S.X - Cur > 6.f) Fn(Cur, S.X); Cur = FMath::Max(Cur, S.Y); }
+			if (Len * 0.5f - Cur > 6.f) Fn(Cur, Len * 0.5f);
+		};
+		Segments(DoorSp, [&](float t0, float t1)
+		{
+			B(MCham, Trim, false, (t0 + t1) * 0.5f, 3.f, 35.f, t1 - t0, 6.f, 70.f);              // plinth
+			B(MCube, Trim, false, (t0 + t1) * 0.5f, 4.f, 73.f, t1 - t0, 8.f, 6.f);               // plinth cap
+		});
+		Segments(BandSp, [&](float t0, float t1) { B(MCube, AccFlat, false, (t0 + t1) * 0.5f, 2.6f, 108.f, t1 - t0, 1.2f, 12.f); }); // painted band
+		B(MCham, Trim, false, 0, 7.f, 386.f, Len, 14.f, 28.f);       // cornice
+		B(MCham, Roof, false, 0, 13.f, 402.f, Len + 6.f, 26.f, 12.f);     // tile roof lip
+
+		for (float t : Pil)
+		{
+			B(MCham, Trim, false, t, 4.f, 208.f, 32.f, 8.f, 264.f);
+			B(MCham, Trim, false, t, 7.f, 358.f, 42.f, 14.f, 24.f);
+		}
+
+		if (bSign)
+		{
+			const bool bSiteA = SignY < 0.f;
+			const FVector Dsite(0, bSiteA ? -1.f : 1.f, 0);
+			const float Sg = FVector::DotProduct(Dsite, Tx) > 0.f ? 1.f : -1.f;
+			const FVector O = Mid + N * 2.f;
+			Glyph(bSiteA ? TEXT('A') : TEXT('B'), O + FVector(0, 0, 260.f), Tx, FVector::ZAxisVector, N, 0.5f);
+			const int32 AM = Mat(EOPPaint::Flat, Lk.Acc2, Lk.Acc2, 0.f, 1.f, 1.f, 0.f, 0.f);
+			for (int32 Pass = 0; Pass < 2; ++Pass)
+			{
+				const float W2 = Pass == 0 ? 34.f : 20.f; const float Off = Pass == 0 ? 0.f : 0.5f; const int32 M2 = Pass == 0 ? LetD : AM;
+				const FVector OA = O + FVector(0, 0, 145.f);
+				Bar(OA, Tx, FVector::ZAxisVector, N, -70.f * Sg, 0, 70.f * Sg, 0, W2, Off, 0.6f, M2);
+				Bar(OA, Tx, FVector::ZAxisVector, N, 70.f * Sg, 0, 25.f * Sg, 42.f, W2, Off, 0.6f, M2);
+				Bar(OA, Tx, FVector::ZAxisVector, N, 70.f * Sg, 0, 25.f * Sg, -42.f, W2, Off, 0.6f, M2);
+			}
+		}
+
+		for (const FSlot& Sl : Slots)
+		{
+			const float t = Sl.t;
+			const float F = Sl.F;
 			if (F < 0.34f)
 			{
 				// window with shutters, sill and flower box
-				B(MCham, Trim, true, t, 4.f, 311.f, 84.f, 8.f, 108.f);
+				B(MCham, Trim, false, t, 4.f, 311.f, 84.f, 8.f, 108.f);
 				B(MCube, Glass, false, t, 8.2f, 311.f, 64.f, 1.6f, 90.f);
 				B(MCube, Trim, false, t, 8.5f, 311.f, 4.f, 1.6f, 90.f);
 				B(MCube, Trim, false, t, 8.5f, 311.f, 64.f, 1.6f, 4.f);
-				B(MCham, Trim, true, t, 9.f, 253.f, 100.f, 18.f, 8.f);
-				B(MCube, Acc1, true, t - 61.f, 4.5f, 311.f, 36.f, 5.f, 112.f);
-				B(MCube, Acc1, true, t + 61.f, 4.5f, 311.f, 36.f, 5.f, 112.f);
+				B(MCham, Trim, false, t, 9.f, 253.f, 100.f, 18.f, 8.f);
+				B(MCube, Acc1, false, t - 61.f, 4.5f, 311.f, 36.f, 5.f, 112.f);
+				B(MCube, Acc1, false, t + 61.f, 4.5f, 311.f, 36.f, 5.f, 112.f);
 				const int32 Pot = Mat(EOPPaint::Wood, FLinearColor(0.62f, 0.36f, 0.22f), FLinearColor(0.45f, 0.26f, 0.16f), 2.f, 1.f, 1.f, 1.f, 1.f);
-				B(MCube, Pot, true, t, 12.f, 241.f, 80.f, 22.f, 16.f);
+				B(MCube, Pot, false, t, 12.f, 241.f, 80.f, 22.f, 16.f);
 				const int32 Leaf = Mat(EOPPaint::Flat, FLinearColor(0.28f, 0.62f, 0.30f), FLinearColor(0.3f, 0.6f, 0.3f), 1.f, 1.f, 1.f, 0.f, 0.f);
 				const int32 Leaf2 = Mat(EOPPaint::Flat, FLinearColor(0.36f, 0.72f, 0.34f), FLinearColor(0.3f, 0.6f, 0.3f), 2.f, 1.f, 1.f, 0.f, 0.f);
 				const int32 Fl = Mat(EOPPaint::Flat, Hs < 0.5f ? FLinearColor(0.95f, 0.35f, 0.45f) : FLinearColor(0.98f, 0.85f, 0.35f), FLinearColor(1, 1, 1), 0.f, 1.f, 1.f, 0.f, 0.f);
@@ -389,11 +451,11 @@ void AOPEnv::Decorate()
 			else if (F < 0.48f)
 			{
 				// arched door
-				B(MCham, Trim, true, t, 2.5f, 118.f, 124.f, 5.f, 236.f);
+				B(MCham, Trim, false, t, 2.5f, 118.f, 124.f, 5.f, 236.f);
 				const FQuat QC = FRotationMatrix::MakeFromZ(N).ToQuat();
-				Put(MCyl, Trim, true, Mid + Tx * t + N * 2.5f + FVector(0, 0, 236.f), QC, FVector(124.f, 124.f, 5.f));
-				B(MCube, DoorWood, true, t, 3.f, 112.f, 100.f, 6.f, 224.f);
-				Put(MCyl, DoorWood, true, Mid + Tx * t + N * 3.f + FVector(0, 0, 224.f), QC, FVector(100.f, 100.f, 6.f));
+				Put(MCyl, Trim, false, Mid + Tx * t + N * 2.5f + FVector(0, 0, 236.f), QC, FVector(124.f, 124.f, 5.f));
+				B(MCube, DoorWood, false, t, 3.f, 112.f, 100.f, 6.f, 224.f);
+				Put(MCyl, DoorWood, false, Mid + Tx * t + N * 3.f + FVector(0, 0, 224.f), QC, FVector(100.f, 100.f, 6.f));
 				B(MCube, Iron, false, t, 3.3f, 60.f, 100.f, 6.6f, 8.f);
 				B(MCube, Iron, false, t, 3.3f, 165.f, 100.f, 6.6f, 8.f);
 				B(MSph, Iron, false, t + 34.f, 6.f, 108.f, 4.f, 4.f, 4.f);
@@ -401,8 +463,8 @@ void AOPEnv::Decorate()
 			else if (F < 0.60f)
 			{
 				// door under a striped awning
-				B(MCham, Trim, true, t, 2.5f, 112.f, 116.f, 5.f, 224.f);
-				B(MCube, DoorWood, true, t, 3.f, 107.f, 94.f, 6.f, 214.f);
+				B(MCham, Trim, false, t, 2.5f, 112.f, 116.f, 5.f, 224.f);
+				B(MCube, DoorWood, false, t, 3.f, 107.f, 94.f, 6.f, 214.f);
 				B(MCube, Iron, false, t, 3.3f, 60.f, 94.f, 6.6f, 8.f);
 				B(MSph, Iron, false, t + 32.f, 6.f, 105.f, 4.f, 4.f, 4.f);
 				const int32 Aw = Mat(EOPPaint::Fabric, Lk.Acc2, Lk.Acc1, 0.f, 1.f, 1.f, 0.f, 0.f);
@@ -413,15 +475,15 @@ void AOPEnv::Decorate()
 			else if (F < 0.72f)
 			{
 				// barred low window
-				B(MCham, Trim, true, t, 3.f, 140.f, 100.f, 6.f, 96.f);
+				B(MCham, Trim, false, t, 3.f, 140.f, 100.f, 6.f, 96.f);
 				B(MCube, Glass, false, t, 6.4f, 140.f, 76.f, 1.5f, 72.f);
 				for (int32 k = -2; k <= 2; ++k) B(MCube, Iron, false, t + k * 15.f, 7.4f, 140.f, 3.f, 3.f, 76.f);
-				B(MCham, Trim, true, t, 5.f, 98.f, 108.f, 10.f, 7.f);
+				B(MCham, Trim, false, t, 5.f, 98.f, 108.f, 10.f, 7.f);
 			}
 			else if (F < 0.84f)
 			{
 				// wall lamp over a painted panel
-				B(MCube, Iron, true, t, 9.f, 280.f, 6.f, 18.f, 4.f);
+				B(MCube, Iron, false, t, 9.f, 280.f, 6.f, 18.f, 4.f);
 				const int32 Lamp = Mat(EOPPaint::Flat, FLinearColor(1.f, 0.82f, 0.45f), FLinearColor(1, 1, 1), 0.f, 1.f, 1.f, 0.f, 0.f, 2.2f);
 				Put(MCyl, Lamp, false, Mid + Tx * t + N * 20.f + FVector(0, 0, 268.f), FQuat::Identity, FVector(13.f, 13.f, 22.f));
 				B(MCube, AccFlat, false, t, 2.4f, 165.f, 120.f, 0.9f, 110.f);
@@ -432,35 +494,17 @@ void AOPEnv::Decorate()
 				// sign / mural panel
 				B(MCube, Trim, false, t, 2.8f, 168.f, 130.f, 1.6f, 90.f);
 				B(MCube, F < 0.92f ? AccFlat : Acc2Flat, false, t, 3.8f, 168.f, 118.f, 1.2f, 78.f);
-				B(MCube, F < 0.92f ? Acc2Flat : AccFlat, false, t, 4.6f, 168.f, 70.f, 1.0f, 18.f);
+				Put(MCyl, F < 0.92f ? Acc2Flat : AccFlat, false, Mid + Tx * t + N * 5.f + FVector(0, 0, 168.f), FRotationMatrix::MakeFromZ(N).ToQuat(), FVector(46.f, 46.f, 1.0f));
 			}
 		}
 	}
 	// ------------------------------------------------------------ painted letters and arrows on the floor / wall (flat, no collision)
 	{
-		const int32 LetW = Mat(EOPPaint::Flat, FLinearColor(0.98f, 0.96f, 0.90f), FLinearColor(1, 1, 1), 0.f, 1.f, 1.f, 0.f, 0.f);
-		const int32 LetD = Mat(EOPPaint::Flat, FLinearColor(0.16f, 0.20f, 0.28f), FLinearColor(1, 1, 1), 0.f, 1.f, 1.f, 0.f, 0.f);
-		auto Bar = [&](const FVector& O, const FVector& U, const FVector& V, const FVector& Nrm, float u0, float v0, float u1, float v1, float w, float off, float h, int32 M)
-		{
-			const FVector a = O + U * u0 + V * v0, b = O + U * u1 + V * v1; const FVector D = b - a; const float Ln = D.Size(); if (Ln < 1.f) return;
-			const FQuat R = FRotationMatrix::MakeFromXZ(D / Ln, Nrm).ToQuat();
-			Put(MCube, M, false, (a + b) * 0.5f + Nrm * (off + h * 0.5f), R, FVector(Ln + w, w, h));
-		};
-		auto Glyph = [&](TCHAR Ch, const FVector& O, const FVector& U, const FVector& V, const FVector& Nrm, float Sc)
-		{
-			TArray<FVector4> S; // u0 v0 u1 v1
-			auto Sg = [&S](float a, float b, float c2, float d) { S.Add(FVector4(a, b, c2, d)); };
-			if (Ch == TEXT('A')) { Sg(-80,-150,0,150); Sg(80,-150,0,150); Sg(-45,-40,45,-40); }
-			else { Sg(-70,-150,-70,150); Sg(-70,150,30,150); Sg(-70,0,35,0); Sg(-70,-150,35,-150); Sg(55,130,55,20); Sg(60,-20,60,-130); }
-			for (int32 Pass = 0; Pass < 2; ++Pass)
-				for (const FVector4& s : S)
-					Bar(O, U, V, Nrm, s.X * Sc, s.Y * Sc, s.Z * Sc, s.W * Sc, (Pass == 0 ? 58.f : 40.f) * Sc, Pass == 0 ? 0.f : 0.5f, 0.6f * (Pass == 0 ? 1.f : 1.f), Pass == 0 ? LetD : LetW);
-		};
 		for (int32 Site = 0; Site < 2; ++Site)
 		{
 			const FVector SC = Map->GetBombsiteCenter(Site);
 			Glyph(Site == 0 ? TEXT('A') : TEXT('B'), FVector(SC.X, SC.Y, 1.f), FVector::YAxisVector, FVector::XAxisVector, FVector::ZAxisVector, 1.f);
-			Glyph(Site == 0 ? TEXT('A') : TEXT('B'), FVector(2400.f, SC.Y, 0.f), FVector::YAxisVector, FVector::ZAxisVector, -FVector::XAxisVector, 0.8f);
+			Glyph(Site == 0 ? TEXT('A') : TEXT('B'), FVector(2400.f, SC.Y, 255.f), FVector::YAxisVector, FVector::ZAxisVector, -FVector::XAxisVector, 0.85f);
 			// arrow on the connector floor pointing at the site
 			const float Dir = Site == 0 ? -1.f : 1.f;
 			const FVector AO = AOPMap::GetCellCenter(41, Site == 0 ? 17 : 30) + FVector(50.f, 0, 1.f);
@@ -480,7 +524,7 @@ void AOPEnv::Decorate()
 	{
 		FRandomStream Rnd(4711);
 		const FLinearColor Pale[5] = { {0.96f,0.88f,0.74f}, {0.94f,0.76f,0.62f}, {0.98f,0.93f,0.84f}, {0.86f,0.80f,0.70f}, {0.92f,0.70f,0.58f} };
-		const int32 RoofM = Mat(EOPPaint::Fabric, FLinearColor(0.80f, 0.36f, 0.24f), FLinearColor(0.64f, 0.28f, 0.20f), 2.f, 1.f, 1.f, 1.f, 0.f);
+		const int32 RoofM = Mat(EOPPaint::Fabric, FLinearColor(0.68f, 0.40f, 0.30f), FLinearColor(0.55f, 0.33f, 0.25f), 2.f, 1.f, 1.f, 1.f, 0.f);
 		const int32 WinM = Mat(EOPPaint::Glass, FLinearColor(0.12f, 0.22f, 0.30f), FLinearColor(0.30f, 0.55f, 0.70f), 0.f, 1.f, 1.f, 0.f, 0.f);
 		const int32 ShutM = Mat(EOPPaint::Flat, FLinearColor(0.16f, 0.52f, 0.56f), FLinearColor(1, 1, 1), 0.f, 1.f, 1.f, 0.f, 0.f);
 		const int32 CapM = Mat(EOPPaint::Fabric, FLinearColor(0.14f, 0.52f, 0.58f), FLinearColor(0.1f, 0.4f, 0.46f), 4.f, 1.f, 1.f, 1.f, 0.f);
@@ -594,11 +638,11 @@ void AOPEnv::TickTour(float Dt)
 	static const FView Views[] = {
 		{ 4.5f, 23.5f, 0.f, -2.f, TEXT("spawnT") },
 		{ 55.f, 23.5f, 180.f, -2.f, TEXT("spawnD") },
-		{ 40.f, 8.f, 0.f, -3.f, TEXT("siteA") },
-		{ 40.f, 39.f, 0.f, -3.f, TEXT("siteB") },
+		{ 39.5f, 11.f, -14.f, -3.f, TEXT("siteA") },
+		{ 39.5f, 36.f, 14.f, -3.f, TEXT("siteB") },
 		{ 14.f, 23.5f, 0.f, -2.f, TEXT("mid") },
 		{ 14.f, 7.5f, 0.f, -2.f, TEXT("lane") },
-		{ 24.f, 14.f, 90.f, -2.f, TEXT("connector") },
+		{ 41.5f, 21.f, -90.f, -2.f, TEXT("connector") },
 		{ 33.f, 23.5f, -90.f, -2.f, TEXT("wall") },
 	};
 	constexpr int32 N = UE_ARRAY_COUNT(Views);
