@@ -11,15 +11,23 @@ class OVERPRINT_API AOPEnv : public AActor
 	GENERATED_BODY()
 public:
 	AOPEnv();
-	void Setup(AOPMap* InMap);
+	/** Light, sky, fog, floor contact texture. Call before the map builds its bodies. */
+	void Prepare(AOPMap* InMap);
+	/** Floor, facades, props, skyline (instanced meshes). */
+	void Decorate();
+	static int32 AreaOf(int32 X, int32 Y);
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
 	UPROPERTY() TObjectPtr<AOPMap> Map;
 	UPROPERTY() TObjectPtr<USceneComponent> Root;
+	UPROPERTY() TObjectPtr<class UTexture2D> AOTex;
+	UPROPERTY() TObjectPtr<class USkyLightComponent> SkyLightComp;
+	FTimerHandle SkyTimer; int32 SkyCaptures = 0;
+	float SunLux = 9.f, SkyLux = 2.5f;
 	UPROPERTY() TArray<TObjectPtr<UActorComponent>> Keep;
 	void BuildLighting();
-	void BuildDecor();
+	void BuildAOTexture();
 #if !UE_BUILD_SHIPPING
 	void TickPerf(float Dt);
 	void TickTour(float Dt);
