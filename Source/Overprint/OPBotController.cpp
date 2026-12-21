@@ -211,7 +211,7 @@ void AOPBotController::PickGoal(AOPCharacter* Me, AOPGameState* GS, AOPPlayerSta
 			const bool bLurk = (N >= 3 && Idx == 1 && !Me->bHasBomb);
 			MySite = bLurk ? 1 - Main : Main;
 			HoldCenter = Map->GetBombsiteCenter(MySite);
-			if (Me->bHasBomb) { GoalKind = 1; GoalPos = HoldCenter + FVector(Rnd.FRandRange(-120, 120), Rnd.FRandRange(-120, 120), 0); GoalPos.Z = 0; }
+			if (Me->bHasBomb) { GoalKind = 1; GoalPos = RandomNear(HoldCenter, 150.f, 320.f); }
 			else { GoalKind = 0; GoalPos = RandomNear(HoldCenter, 200.f, 700.f); }
 		}
 		else
@@ -252,7 +252,7 @@ void AOPBotController::PickGoal(AOPCharacter* Me, AOPGameState* GS, AOPPlayerSta
 		else if (Me->bHasBomb && GoalKind != 1 && Ph == EOPRoundPhase::Live)
 		{
 			GoalKind = 1; HoldCenter = Map->GetBombsiteCenter(MySite);
-			GoalPos = FVector(HoldCenter.X + Rnd.FRandRange(-120, 120), HoldCenter.Y + Rnd.FRandRange(-120, 120), 0);
+			GoalPos = RandomNear(HoldCenter, 150.f, 320.f);
 		}
 		if (Ph == EOPRoundPhase::Planted) GoalKind = 0;
 	}
@@ -265,9 +265,6 @@ void AOPBotController::PickGoal(AOPCharacter* Me, AOPGameState* GS, AOPPlayerSta
 		if (bNearest) { GoalKind = 2; GoalPos = FVector(BL.X, BL.Y, 0); }
 		else if (GoalKind == 2) { GoalKind = 0; GoalPos = RandomNear(BL, 450.f, 900.f); bHolding = false; }
 	}
-	// rush when time is short and nothing is planted (attackers)
-	if (Team == EOPTeam::Attack && Ph == EOPRoundPhase::Live && GS->GetTimeLeft() < 25.f && GoalKind == 0 && !Bomb)
-		if (FVector::DistSquared2D(GoalPos, HoldCenter) > 1.f && false) {}
 }
 
 // ---------------- movement ----------------

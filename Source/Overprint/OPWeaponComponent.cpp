@@ -1,0 +1,660 @@
+#include "OPWeaponComponent.h"
+#include "OPCharacter.h"
+#include "OPMovementComponent.h"
+#include "OPGameState.h"
+#include "OPGrenade.h"
+#include "OPBreakable.h"
+#include "OPMap.h"
+#include "OPLagCompComponent.h"
+#include "OPVisuals.h"
+#include "Net/UnrealNetwork.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Controller.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Math/RandomStream.h"
+
+// ---------------------------------------------------------------- weapon table
+
+static void MakeRecoil(FOPWeaponStats& W, float Climb, float Sway, int32 ClimbShots = 9)
+{
+	W.Recoil.Reset();
+	for (int32 i = 0; i <= 30; ++i)
+	{
+		const float P = Climb * FMath::Min(i, ClimbShots) + 0.03f * Climb * FMath::Max(0, i - ClimbShots);
+		const float Y = i > 3 ? Sway * FMath::Sin((i - 3) * 0.75f) * FMath::Min(1.f, (i - 3) / 6.f) : 0.f;
+		W.Recoil.Add(FVector2D(Y, P));
+	}
+}
+
+static TArray<FOPWeaponStats> BuildTable()
+{
+	TArray<FOPWeaponStats> T;
+	T.SetNum((int32)EOPWeaponId::MAX);
+	// None: safe dummy
+	{
+		FOPWeaponStats& W = T[0];
+		W.Name = TEXT("-"); W.RPM = 60.f; W.Mag = 0; W.Reserve = 0; W.Recoil.Add(FVector2D::ZeroVector);
+	}
+	auto Set = [&](EOPWeaponId Id, const TCHAR* Name, int32 Price, float Body, float Head, float RPM, int32 Mag, int32 Res, float Reload,
+		float Stand, float Move, float Run, bool bAuto, bool bScope, bool bPrimary, float Climb, float Sway)
+	{
+		FOPWeaponStats& W = T[(int32)Id];
+		W.Name = Name; W.Price = Price; W.BodyDamage = Body; W.HeadDamage = Head; W.RPM = RPM; W.Mag = Mag; W.Reserve = Res;
+		W.ReloadTime = Reload; W.SpreadStand = Stand; W.SpreadMove = Move; W.RunSpeed = Run; W.bAuto = bAuto; W.bScope = bScope; W.bPrimary = bPrimary;
+		MakeRecoil(W, Climb, Sway);
+	};
+	Set(EOPWeaponId::Pistol,      TEXT("Pistolet"),            0,    28,  98,  400, 12, 36, 2.2f, 0.15f, 5.0f, 600.f, false, false, false, 0.55f, 0.25f);
+	Set(EOPWeaponId::HeavyPistol, TEXT("Ci\u0119\u017Cki pistolet"), 600, 45, 135, 200, 7, 28, 2.5f, 0.10f, 6.0f, 600.f, false, false, false, 1.60f, 0.35f);
+	Set(EOPWeaponId::SMG,         TEXT("Pistolet maszynowy"), 1400, 22,  66,  900, 30, 120, 2.2f, 0.40f, 3.5f, 600.f, true,  false, true,  0.32f, 0.30f);
+	Set(EOPWeaponId::QuietRifle,  TEXT("Karabin cichy"),      2700, 30, 105,  660, 30, 90, 2.4f, 0.10f, 6.0f, 560.f, true,  false, true,  0.50f, 0.45f);
+	Set(EOPWeaponId::HeavyRifle,  TEXT("Karabin ci\u0119\u017Cki"), 2700, 36, 144, 600, 30, 90, 2.5f, 0.10f, 7.0f, 560.f, true,  false, true,  0.85f, 0.80f);
+	Set(EOPWeaponId::Sniper,      TEXT("Snajperka"),          4500, 115, 115,   40, 5, 20, 3.2f, 0.05f, 12.0f, 500.f, false, true,  true,  3.00f, 0.20f);
+	return T;
+}
+
+const FOPWeaponStats& OPWeapon(EOPWeaponId Id)
+{
+	static const TArray<FOPWeaponStats> Table = BuildTable();
+	const int32 I = (int32)Id;
+	return Table[(I >= 0 && I < (int32)EOPWeaponId::MAX) ? I : 0];
+}
+
+int32 OPItemPrice(EOPItem Item)
+{
+	switch (Item)
+	{
+	case EOPItem::Pistol: case EOPItem::HeavyPistol: case EOPItem::SMG: case EOPItem::QuietRifle: case EOPItem::HeavyRifle: case EOPItem::Sniper:
+		return OPWeapon((EOPWeaponId)(uint8)Item).Price;
+	case EOPItem::Smoke: return 300;
+	case EOPItem::Flash: return 200;
+	case EOPItem::Charge: return 600;
+	default: return 0;
+	}
+}
+
+FString OPItemName(EOPItem Item)
+{
+	switch (Item)
+	{
+	case EOPItem::Pistol: case EOPItem::HeavyPistol: case EOPItem::SMG: case EOPItem::QuietRifle: case EOPItem::HeavyRifle: case EOPItem::Sniper:
+		return OPWeapon((EOPWeaponId)(uint8)Item).Name;
+	case EOPItem::Smoke: return TEXT("Granat dymny");
+	case EOPItem::Flash: return TEXT("Granat b\u0142yskowy");
+	case EOPItem::Charge: return TEXT("\u0141adunek wyburzeniowy");
+	default: return TEXT("-");
+	}
+}
+
+// ---------------------------------------------------------------- helpers
+
+static FVector2D RecoilAt(const FOPWeaponStats& W, float Idx)
+{
+	const int32 N = W.Recoil.Num();
+	if (N == 0) return FVector2D::ZeroVector;
+	Idx = FMath::Clamp(Idx, 0.f, (float)(N - 1));
+	const int32 I = FMath::FloorToInt(Idx);
+	const int32 J = FMath::Min(I + 1, N - 1);
+	return FMath::Lerp(W.Recoil[I], W.Recoil[J], Idx - I);
+}
+
+// ---------------------------------------------------------------- component
+
+UOPWeaponComponent::UOPWeaponComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = true;
+	SetIsReplicatedByDefault(true);
+}
+
+void UOPWeaponComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(UOPWeaponComponent, Primary);
+	DOREPLIFETIME(UOPWeaponComponent, Pistol);
+	DOREPLIFETIME(UOPWeaponComponent, Smokes);
+	DOREPLIFETIME(UOPWeaponComponent, Flashes);
+	DOREPLIFETIME(UOPWeaponComponent, Charges);
+	DOREPLIFETIME(UOPWeaponComponent, Slot);
+	DOREPLIFETIME_CONDITION(UOPWeaponComponent, bReloading, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(UOPWeaponComponent, SvAmmo, COND_OwnerOnly);
+}
+
+void UOPWeaponComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	if (GetOwner() && GetOwner()->HasAuthority())
+	{
+		FillAmmo(1, Pistol);
+		SyncAmmoNet();
+	}
+}
+
+AOPCharacter* UOPWeaponComponent::GetChar() const { return Cast<AOPCharacter>(GetOwner()); }
+
+EOPWeaponId UOPWeaponComponent::GetCurrent() const
+{
+	switch (Slot)
+	{
+	case EOPSlot::Primary: return Primary;
+	case EOPSlot::Pistol: return Pistol;
+	default: return EOPWeaponId::None;
+	}
+}
+
+int32 UOPWeaponComponent::GetAmmo() const
+{
+	return (Slot == EOPSlot::Primary || Slot == EOPSlot::Pistol) ? AmmoMag[SlotIdx()] : 0;
+}
+int32 UOPWeaponComponent::GetReserve() const
+{
+	return (Slot == EOPSlot::Primary || Slot == EOPSlot::Pistol) ? AmmoRes[SlotIdx()] : 0;
+}
+
+float UOPWeaponComponent::ComputeSpread(EOPWeaponId Id, bool bScopeState, float RecoilIndex) const
+{
+	if (Id == EOPWeaponId::None) return 0.f;
+	const FOPWeaponStats& W = OPWeapon(Id);
+	const AOPCharacter* C = GetChar();
+	float Mf = 0.f;
+	bool bCrouch = false;
+	if (C)
+	{
+		if (const UOPMovementComponent* M = C->GetOPMove()) Mf = M->GetMoveFactor();
+		bCrouch = C->bIsCrouched;
+	}
+	float S = FMath::Lerp(W.SpreadStand, W.SpreadMove, FMath::Clamp(Mf, 0.f, 1.f));
+	if (bCrouch) S *= 0.7f;
+	if (!W.bScope) S += FMath::Min(RecoilIndex, 10.f) * 0.05f;
+	else if (!bScopeState) S = FMath::Max(S, 5.f);
+	return S;
+}
+
+float UOPWeaponComponent::GetSpread() const
+{
+	return ComputeSpread(GetCurrent(), bScoped, RecoilIdx);
+}
+
+// ---- input
+
+void UOPWeaponComponent::SetTrigger(bool bDown)
+{
+	bTrigger = bDown;
+	if (bDown) bSemiReady = true;
+}
+
+void UOPWeaponComponent::SetScope(bool bDown)
+{
+	if (!bDown) return;
+	const EOPWeaponId Cur = GetCurrent();
+	if (Cur == EOPWeaponId::None || !OPWeapon(Cur).bScope || bReloading) return;
+	bScoped = !bScoped;
+	if (!GetOwner()->HasAuthority()) ServerSetScope(bScoped);
+}
+
+void UOPWeaponComponent::ServerSetScope_Implementation(bool bOn)
+{
+	const EOPWeaponId Cur = GetCurrent();
+	bScoped = bOn && Cur != EOPWeaponId::None && OPWeapon(Cur).bScope;
+}
+
+bool UOPWeaponComponent::CanSelect(EOPSlot S) const
+{
+	switch (S)
+	{
+	case EOPSlot::Primary: return Primary != EOPWeaponId::None;
+	case EOPSlot::Pistol: return Pistol != EOPWeaponId::None;
+	case EOPSlot::Smoke: return Smokes > 0;
+	case EOPSlot::Flash: return Flashes > 0;
+	case EOPSlot::Charge: return Charges > 0;
+	}
+	return false;
+}
+
+void UOPWeaponComponent::ApplySlot(EOPSlot S)
+{
+	Slot = S;
+	bReloading = false;
+	bScoped = false;
+	RecoilIdx = 0;
+	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	const double Draw = (S == EOPSlot::Primary) ? 0.4 : 0.25;
+	NextFireTime = Now + Draw;
+	bSemiReady = false;
+	if (GetOwner() && GetOwner()->HasAuthority())
+	{
+		SvDrawUntil = Now + Draw;
+		SvTokens = 1.0; SvTokenTime = Now; SvRecoilIdx = 0;
+	}
+}
+
+void UOPWeaponComponent::SelectSlot(EOPSlot S)
+{
+	if (S == Slot || !CanSelect(S)) return;
+	ApplySlot(S);
+	if (!GetOwner()->HasAuthority()) ServerSelectSlot(S);
+}
+
+void UOPWeaponComponent::ServerSelectSlot_Implementation(EOPSlot NewSlot)
+{
+	if (NewSlot == Slot || !CanSelect(NewSlot)) return;
+	ApplySlot(NewSlot);
+}
+
+// ---- reload
+
+bool UOPWeaponComponent::TryStartReload()
+{
+	AOPCharacter* C = GetChar();
+	const EOPWeaponId Cur = GetCurrent();
+	if (!C || !C->IsAlive() || Cur == EOPWeaponId::None || bReloading || !GetWorld()) return false;
+	const FOPWeaponStats& W = OPWeapon(Cur);
+	const int32 I = SlotIdx();
+	if (AmmoMag[I] >= W.Mag || AmmoRes[I] <= 0) return false;
+	bReloading = true;
+	bScoped = false;
+	ReloadEnd = GetWorld()->GetTimeSeconds() + W.ReloadTime;
+	return true;
+}
+
+void UOPWeaponComponent::FinishReload()
+{
+	bReloading = false;
+	const EOPWeaponId Cur = GetCurrent();
+	if (Cur == EOPWeaponId::None) return;
+	const FOPWeaponStats& W = OPWeapon(Cur);
+	const int32 I = SlotIdx();
+	const int32 Take = FMath::Min<int32>(W.Mag - AmmoMag[I], AmmoRes[I]);
+	if (Take > 0) { AmmoMag[I] += Take; AmmoRes[I] -= Take; }
+	if (GetOwner()->HasAuthority()) SyncAmmoNet();
+}
+
+void UOPWeaponComponent::Reload()
+{
+	if (TryStartReload() && !GetOwner()->HasAuthority()) ServerReload();
+}
+
+void UOPWeaponComponent::ServerReload_Implementation()
+{
+	TryStartReload();
+}
+
+// ---- ammo bookkeeping
+
+void UOPWeaponComponent::FillAmmo(int32 Idx, EOPWeaponId Id)
+{
+	const FOPWeaponStats& W = OPWeapon(Id);
+	AmmoMag[Idx] = (int16)W.Mag;
+	AmmoRes[Idx] = (int16)W.Reserve;
+}
+
+void UOPWeaponComponent::SyncAmmoNet()
+{
+	FOPAmmoNet N = SvAmmo;
+	N.M0 = AmmoMag[0]; N.R0 = AmmoRes[0]; N.M1 = AmmoMag[1]; N.R1 = AmmoRes[1];
+	SvAmmo = N;
+}
+
+void UOPWeaponComponent::OnRep_Ammo()
+{
+	if (GetOwner()->HasAuthority()) return;
+	if (SvAmmo.Acked != ShotCounter || bReloading) return;
+	AmmoMag[0] = SvAmmo.M0; AmmoRes[0] = SvAmmo.R0; AmmoMag[1] = SvAmmo.M1; AmmoRes[1] = SvAmmo.R1;
+}
+
+void UOPWeaponComponent::ServerResetLoadout()
+{
+	Primary = EOPWeaponId::None;
+	Pistol = EOPWeaponId::Pistol;
+	Smokes = Flashes = Charges = 0;
+	FillAmmo(0, EOPWeaponId::None);
+	FillAmmo(1, EOPWeaponId::Pistol);
+	ApplySlot(EOPSlot::Pistol);
+	SyncAmmoNet();
+}
+
+void UOPWeaponComponent::ServerRefill()
+{
+	FillAmmo(0, Primary);
+	FillAmmo(1, Pistol);
+	bReloading = false;
+	SyncAmmoNet();
+}
+
+bool UOPWeaponComponent::ServerGive(EOPItem Item)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority()) return false;
+	switch (Item)
+	{
+	case EOPItem::Pistol:
+		return false; // always owned (pistol or heavy pistol)
+	case EOPItem::HeavyPistol:
+		if (Pistol == EOPWeaponId::HeavyPistol) return false;
+		Pistol = EOPWeaponId::HeavyPistol;
+		FillAmmo(1, Pistol);
+		if (Slot == EOPSlot::Pistol) { bReloading = false; bScoped = false; }
+		break;
+	case EOPItem::SMG: case EOPItem::QuietRifle: case EOPItem::HeavyRifle: case EOPItem::Sniper:
+		Primary = (EOPWeaponId)(uint8)Item;
+		FillAmmo(0, Primary);
+		ApplySlot(EOPSlot::Primary);
+		break;
+	case EOPItem::Smoke: if (Smokes >= 1) return false; ++Smokes; break;
+	case EOPItem::Flash: if (Flashes >= 2) return false; ++Flashes; break;
+	case EOPItem::Charge: if (Charges >= 1) return false; ++Charges; break;
+	default: return false;
+	}
+	SyncAmmoNet();
+	return true;
+}
+
+// ---- utility
+
+void UOPWeaponComponent::UseUtilityLocal()
+{
+	if (GetOwner()->HasAuthority()) ServerUseUtilityInternal();
+	else ServerUseUtility();
+}
+
+void UOPWeaponComponent::ServerUseUtility_Implementation()
+{
+	ServerUseUtilityInternal();
+}
+
+void UOPWeaponComponent::ServerUseUtilityInternal()
+{
+	AOPCharacter* C = GetChar();
+	UWorld* W = GetWorld();
+	if (!C || !W || !C->IsAlive()) return;
+	const AOPGameState* GS = W->GetGameState<AOPGameState>();
+	if (GS && !GS->CanShoot()) return;
+	if (W->GetTimeSeconds() < SvDrawUntil - 0.1) return;
+	const FVector Eye = C->GetEye();
+	const FVector Dir = C->GetControlRotation().Vector();
+	switch (Slot)
+	{
+	case EOPSlot::Smoke:
+		if (Smokes == 0) return;
+		AOPGrenade::ServerThrow(C, EOPItem::Smoke, Eye, Dir);
+		--Smokes;
+		break;
+	case EOPSlot::Flash:
+		if (Flashes == 0) return;
+		AOPGrenade::ServerThrow(C, EOPItem::Flash, Eye, Dir);
+		--Flashes;
+		break;
+	case EOPSlot::Charge:
+		if (Charges == 0) return;
+		if (!AOPCharge::ServerPlace(C, Eye, Dir)) return;
+		--Charges;
+		break;
+	default: return;
+	}
+	ApplySlot(Primary != EOPWeaponId::None ? EOPSlot::Primary : EOPSlot::Pistol);
+}
+
+// ---- tracers
+
+void UOPWeaponComponent::SpawnTracer(const FVector& Start, const FVector& End)
+{
+	UWorld* W = GetWorld();
+	if (!W || !GetOwner()) return;
+	const FVector D = End - Start;
+	const float Len = D.Size();
+	if (Len < 5.f) return;
+	const double Now = W->GetTimeSeconds();
+	int32 Pick = INDEX_NONE;
+	for (int32 i = 0; i < Tracers.Num(); ++i) if (TracerExpire[i] == 0.0) { Pick = i; break; }
+	if (Pick == INDEX_NONE && Tracers.Num() < 8)
+	{
+		UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(GetOwner(), NAME_None, RF_Transient);
+		M->SetStaticMesh(OPCube());
+		M->SetMobility(EComponentMobility::Movable);
+		M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		M->SetGenerateOverlapEvents(false);
+		M->SetCastShadow(false);
+		M->SetMaterial(0, OPFlat(M, FLinearColor(1.f, 0.9f, 0.4f)));
+		M->SetVisibility(false);
+		M->RegisterComponent();
+		Pick = Tracers.Add(M);
+		TracerExpire.Add(0.0);
+	}
+	if (Pick == INDEX_NONE) { if (Tracers.Num() == 0) return; Pick = (TracerNext++) % Tracers.Num(); }
+	UStaticMeshComponent* T = Tracers[Pick];
+	if (!T) return;
+	T->SetWorldLocationAndRotation(Start + D * 0.5f, D.Rotation());
+	T->SetWorldScale3D(FVector(Len / 100.f, 0.025f, 0.025f));
+	T->SetVisibility(true);
+	TracerExpire[Pick] = Now + 0.05;
+	ActiveTracers = FMath::Max(ActiveTracers, 1);
+}
+
+void UOPWeaponComponent::UpdateTracers(double Now)
+{
+	int32 Active = 0;
+	for (int32 i = 0; i < Tracers.Num(); ++i)
+	{
+		if (TracerExpire[i] == 0.0) continue;
+		if (Now >= TracerExpire[i])
+		{
+			if (Tracers[i]) Tracers[i]->SetVisibility(false);
+			TracerExpire[i] = 0.0;
+		}
+		else ++Active;
+	}
+	ActiveTracers = Active;
+}
+
+void UOPWeaponComponent::MulticastTracer_Implementation(FVector_NetQuantize Start, FVector_NetQuantize End)
+{
+	if (GetNetMode() == NM_DedicatedServer) return;
+	const AOPCharacter* C = GetChar();
+	if (C && C->IsLocallyControlled()) return; // shooter drew a predicted tracer
+	SpawnTracer(Start, End);
+}
+
+void UOPWeaponComponent::ClientHitMarker_Implementation(bool bHead)
+{
+	if (UWorld* W = GetWorld()) LastHitTime = W->GetTimeSeconds();
+	bLastHitHead = bHead;
+}
+
+// ---- tick / local fire loop
+
+void UOPWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	UWorld* W = GetWorld();
+	AOPCharacter* C = GetChar();
+	if (!W || !C) return;
+	const double Now = W->GetTimeSeconds();
+	if (ActiveTracers > 0) UpdateTracers(Now);
+
+	const bool bAuth = C->HasAuthority();
+	const bool bLocal = C->IsLocallyControlled();
+	if (bReloading && Now >= ReloadEnd && (bAuth || bLocal)) FinishReload();
+	if (!bLocal) return;
+
+	const bool bAlive = C->IsAlive();
+	const EOPWeaponId Cur = GetCurrent();
+	const FOPWeaponStats& St = OPWeapon(Cur == EOPWeaponId::None ? EOPWeaponId::Pistol : Cur);
+	const double Interval = 60.0 / FMath::Max(1.f, St.RPM);
+
+	if (Now - LastShotTime > Interval * 1.3 + 0.05)
+		RecoilIdx = FMath::Max(0.f, RecoilIdx - DeltaTime * 10.f);
+	const FVector2D Off = bAlive ? RecoilAt(St, RecoilIdx) : FVector2D::ZeroVector;
+	C->SetViewPunch(Off);
+
+	if (!bAlive || !bTrigger) return;
+	const AOPGameState* GS = W->GetGameState<AOPGameState>();
+	if (GS && !GS->CanShoot()) return;
+
+	if (Cur == EOPWeaponId::None)
+	{
+		if (bSemiReady && Now >= NextFireTime)
+		{
+			bSemiReady = false;
+			NextFireTime = Now + 0.4;
+			UseUtilityLocal();
+		}
+		return;
+	}
+
+	for (int32 n = 0; n < 4; ++n)
+	{
+		if (!bTrigger || bReloading || Now < NextFireTime) break;
+		if (!St.bAuto && !bSemiReady) break;
+		if (AmmoMag[SlotIdx()] <= 0)
+		{
+			if (bSemiReady || St.bAuto) Reload();
+			bSemiReady = false;
+			break;
+		}
+		FireOne(Now);
+		NextFireTime = (NextFireTime > Now - DeltaTime) ? NextFireTime + Interval : Now + Interval;
+		if (!St.bAuto) bSemiReady = false;
+	}
+}
+
+void UOPWeaponComponent::FireOne(double Now)
+{
+	AOPCharacter* C = GetChar();
+	UWorld* W = GetWorld();
+	const EOPWeaponId Cur = GetCurrent();
+	if (!C || !W || Cur == EOPWeaponId::None) return;
+	const FOPWeaponStats& St = OPWeapon(Cur);
+	const int32 Idx = SlotIdx();
+
+	++ShotCounter;
+	const FRotator Ctrl = C->GetControlRotation();
+	const FVector2D Off = RecoilAt(St, RecoilIdx);
+	const FRotator Aim(Ctrl.Pitch + Off.Y, Ctrl.Yaw + Off.X, 0.f);
+	const FVector Origin = C->GetEye();
+
+	if (!C->HasAuthority()) AmmoMag[Idx] = FMath::Max<int16>(0, AmmoMag[Idx] - 1);
+
+	// predicted tracer (no spread)
+	{
+		const FVector Dir = Aim.Vector();
+		FVector End = Origin + Dir * 6000.f;
+		FHitResult H;
+		FCollisionQueryParams P(SCENE_QUERY_STAT(OPLocalShot), true, C);
+		if (W->LineTraceSingleByChannel(H, Origin, End, OP_TRACE_SHOT, P)) End = H.ImpactPoint;
+		SpawnTracer(Origin + Aim.RotateVector(FVector(40.f, 12.f, -10.f)), End);
+	}
+
+	RecoilIdx = FMath::Min(RecoilIdx + 1.f, (float)FMath::Max(0, St.Recoil.Num() - 1));
+	LastShotTime = Now;
+
+	ServerFire(UOPLagCompComponent::GetRenderTime(W), FVector_NetQuantize100(Origin), Aim, ShotCounter);
+}
+
+// ---- server: shot processing
+
+void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuantize100 Origin, FRotator Aim, uint16 Counter)
+{
+	AOPCharacter* C = GetChar();
+	UWorld* W = GetWorld();
+	if (!C || !W) return;
+	SvAmmo.Acked = Counter;
+	const double Now = W->GetTimeSeconds();
+
+	const AOPGameState* GS = W->GetGameState<AOPGameState>();
+	const EOPWeaponId Id = GetCurrent();
+	if (!C->IsAlive() || (GS && !GS->CanShoot()) || Id == EOPWeaponId::None || bReloading || Now < SvDrawUntil - 0.1)
+	{
+		SyncAmmoNet();
+		return;
+	}
+	const FOPWeaponStats& St = OPWeapon(Id);
+	const int32 Idx = SlotIdx();
+	if (AmmoMag[Idx] <= 0) { SyncAmmoNet(); return; }
+
+	const double Interval = 60.0 / FMath::Max(1.f, St.RPM);
+	SvTokens = FMath::Min(1.0 + FMath::Min(1.0, 0.1 / Interval), SvTokens + FMath::Max(0.0, Now - SvTokenTime) / Interval);
+	SvTokenTime = Now;
+	if (SvTokens < 0.9) { SyncAmmoNet(); return; }
+	SvTokens -= 1.0;
+
+	AmmoMag[Idx] -= 1;
+
+	// server-side recoil index for spread
+	{
+		const double Since = Now - SvLastShot;
+		const double Grace = Interval * 1.3 + 0.05;
+		if (Since > Grace) SvRecoilIdx = FMath::Max(0.f, SvRecoilIdx - (float)(Since - Grace) * 10.f);
+	}
+	const float Spread = ComputeSpread(Id, bScoped, SvRecoilIdx);
+	SvRecoilIdx = FMath::Min(SvRecoilIdx + 1.f, 30.f);
+	SvLastShot = Now;
+	SyncAmmoNet();
+
+	// validate input
+	FVector Start = Origin;
+	const FVector Eye = C->GetEye();
+	if (Start.ContainsNaN() || FVector::DistSquared(Start, Eye) > 120.0 * 120.0) Start = Eye;
+	if (Aim.ContainsNaN()) Aim = C->GetControlRotation();
+	if (!FMath::IsFinite(Time)) Time = Now;
+	Time = FMath::Clamp(Time, Now - UOPLagCompComponent::MaxRewind, Now);
+
+	FRandomStream Rs((int32)(Counter * 7919u + GetUniqueID()));
+	const FVector Dir = Rs.VRandCone(Aim.Vector(), FMath::DegreesToRadians(Spread));
+	const float Range = 10000.f;
+	const FVector End = Start + Dir * Range;
+
+	float Best = Range;
+	enum class EKind { None, World, Wall, Player } Kind = EKind::None;
+	FVector WallHit = FVector::ZeroVector;
+	AOPBreakable* Wall = nullptr;
+	AOPCharacter* Victim = nullptr;
+	bool bHead = false;
+
+	FHitResult H;
+	FCollisionQueryParams P(SCENE_QUERY_STAT(OPShot), true, C);
+	if (W->LineTraceSingleByChannel(H, Start, End, OP_TRACE_SHOT, P)) { Best = H.Distance; Kind = EKind::World; }
+
+	if (AOPMap* Map = AOPMap::Get(W))
+	{
+		for (AOPBreakable* B : Map->GetBreakables())
+		{
+			FVector Hit;
+			if (B && B->LineHit(Start, End, Time, Hit))
+			{
+				const float D = (float)FVector::Dist(Start, Hit);
+				if (D < Best) { Best = D; Kind = EKind::Wall; Wall = B; WallHit = Hit; }
+			}
+		}
+	}
+
+	const EOPTeam MyTeam = C->GetTeam();
+	for (TActorIterator<AOPCharacter> It(W); It; ++It)
+	{
+		AOPCharacter* V = *It;
+		if (V == C || !V->IsAlive() || !V->LagComp) continue;
+		if (MyTeam != EOPTeam::None && V->GetTeam() == MyTeam) continue;
+		FOPHitPose Pose;
+		if (!V->LagComp->GetPoseAt(Time, Pose) || !Pose.bAlive) continue;
+		float T; bool bH;
+		if (UOPLagCompComponent::TestPose(Pose, Start, End, T, bH))
+		{
+			const float D = T * Range;
+			if (D < Best) { Best = D; Kind = EKind::Player; Victim = V; bHead = bH; }
+		}
+	}
+
+	const FVector HitPoint = Start + Dir * Best;
+	if (Kind == EKind::Player && Victim)
+	{
+		const float Dmg = bHead ? St.HeadDamage : St.BodyDamage;
+		Victim->ServerDamage(Dmg, C->GetController(), Id, bHead);
+		ClientHitMarker(bHead);
+	}
+	else if (Kind == EKind::Wall && Wall)
+	{
+		const float R = (Id == EOPWeaponId::Sniper) ? 22.f : ((Id == EOPWeaponId::QuietRifle || Id == EOPWeaponId::HeavyRifle) ? 14.f : 10.f);
+		Wall->ServerBreak(WallHit, R);
+	}
+
+	MulticastTracer(FVector_NetQuantize(Start + Aim.RotateVector(FVector(40.f, 12.f, -10.f))), FVector_NetQuantize(HitPoint));
+}

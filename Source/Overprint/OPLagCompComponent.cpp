@@ -1,0 +1,205 @@
+#include "OPLagCompComponent.h"
+#include "OPCharacter.h"
+#include "Net/UnrealNetwork.h"
+#include "Engine/World.h"
+#include "Components/SceneComponent.h"
+
+namespace
+{
+	struct FEst { double Offset = 0; double LastRender = 0; bool bInit = false; };
+	TMap<TWeakObjectPtr<const UWorld>, FEst> GEst;
+}
+
+UOPLagCompComponent::UOPLagCompComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = true;
+	PrimaryComponentTick.TickGroup = TG_PostPhysics;
+	SetIsReplicatedByDefault(true);
+	Ring.SetNum(RingSize);
+}
+
+void UOPLagCompComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(UOPLagCompComponent, Snap, COND_SkipOwner);
+}
+
+// ---------------------------------------------------------------- server history
+
+bool UOPLagCompComponent::GetPoseAt(double Time, FOPHitPose& Out) const
+{
+	if (Count == 0) return false;
+	auto At = [this](int32 I) -> const FOPHitPose& { return Ring[(Head - I + RingSize) % RingSize]; };
+	const FOPHitPose& Newest = At(0);
+	if (Time >= Newest.Time) { Out = Newest; return true; }
+	for (int32 i = 1; i < Count; ++i)
+	{
+		const FOPHitPose& Older = At(i);
+		if (Older.Time <= Time)
+		{
+			const FOPHitPose& Newer = At(i - 1);
+			const double Span = FMath::Max(1e-6, Newer.Time - Older.Time);
+			const float A = (float)FMath::Clamp((Time - Older.Time) / Span, 0.0, 1.0);
+			Out.Time = Time;
+			Out.Location = FMath::Lerp(Older.Location, Newer.Location, A);
+			Out.Yaw = Older.Yaw + FMath::FindDeltaAngleDegrees(Older.Yaw, Newer.Yaw) * A;
+			Out.HalfHeight = FMath::Lerp(Older.HalfHeight, Newer.HalfHeight, A);
+			Out.bAlive = Older.bAlive;
+			return true;
+		}
+	}
+	Out = At(Count - 1);
+	return true;
+}
+
+static bool Slab(const FVector& S, const FVector& E, const FVector& Center, const FVector& Ext, float& OutT)
+{
+	const FVector Min = Center - Ext, Max = Center + Ext;
+	const FVector D = E - S;
+	double T0 = 0.0, T1 = 1.0;
+	for (int32 a = 0; a < 3; ++a)
+	{
+		if (FMath::Abs(D[a]) < 1e-9)
+		{
+			if (S[a] < Min[a] || S[a] > Max[a]) return false;
+		}
+		else
+		{
+			const double Inv = 1.0 / D[a];
+			double Ta = (Min[a] - S[a]) * Inv, Tb = (Max[a] - S[a]) * Inv;
+			if (Ta > Tb) Swap(Ta, Tb);
+			T0 = FMath::Max(T0, Ta);
+			T1 = FMath::Min(T1, Tb);
+			if (T0 > T1) return false;
+		}
+	}
+	OutT = (float)T0;
+	return true;
+}
+
+bool UOPLagCompComponent::TestPose(const FOPHitPose& Pose, const FVector& Start, const FVector& End, float& OutT, bool& bOutHead)
+{
+	const FRotator R(0.f, Pose.Yaw, 0.f);
+	const FVector S = R.UnrotateVector(Start - Pose.Location);
+	const FVector E = R.UnrotateVector(End - Pose.Location);
+	const FOPHitShapes Sh = FOPHitShapes::Make(Pose.HalfHeight);
+	float TB = 0, TH = 0;
+	const bool bB = Slab(S, E, Sh.BodyCenter, Sh.BodyExtent, TB);
+	const bool bH = Slab(S, E, Sh.HeadCenter, Sh.HeadExtent, TH);
+	if (bH && (!bB || TH <= TB)) { OutT = TH; bOutHead = true; return true; }
+	if (bB) { OutT = TB; bOutHead = false; return true; }
+	return false;
+}
+
+// ---------------------------------------------------------------- render time
+
+double UOPLagCompComponent::GetRenderTime(const UWorld* World)
+{
+	if (!World) return 0.0;
+	const double Now = World->GetTimeSeconds();
+	if (World->GetNetMode() != NM_Client) return Now;
+	FEst* E = GEst.Find(TWeakObjectPtr<const UWorld>(World));
+	if (!E || !E->bInit) return Now;
+	const double R = FMath::Max(Now + E->Offset - InterpDelay, E->LastRender);
+	E->LastRender = R;
+	return R;
+}
+
+void UOPLagCompComponent::OnRep_Snap()
+{
+	UWorld* W = GetWorld();
+	if (!W) return;
+	const double Now = W->GetTimeSeconds();
+	const double Sample = Snap.Time - Now;
+	for (auto It = GEst.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
+	FEst& E = GEst.FindOrAdd(TWeakObjectPtr<const UWorld>(W));
+	if (!E.bInit) { E.bInit = true; E.Offset = Sample; }
+	else E.Offset += (Sample - E.Offset) * (Sample > E.Offset ? 0.3 : 0.01);
+
+	if (Snaps.Num() > 0 && Snap.Time <= Snaps.Last().T) return;
+	FRec R;
+	R.T = Snap.Time; R.L = FVector(Snap.Loc); R.Yaw = Snap.Yaw * (360.f / 65536.f); R.HH = Snap.HalfH;
+	Snaps.Add(R);
+	if (Snaps.Num() > 32) Snaps.RemoveAt(0, Snaps.Num() - 32, EAllowShrinking::No);
+}
+
+// ---------------------------------------------------------------- tick
+
+void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	AOPCharacter* C = Cast<AOPCharacter>(GetOwner());
+	UWorld* W = GetWorld();
+	if (!C || !W) return;
+
+	if (C->HasAuthority())
+	{
+		const double Now = W->GetTimeSeconds();
+		FOPHitPose P = C->GetHitPose();
+		P.Time = Now;
+		Head = (Head + 1) % RingSize;
+		Ring[Head] = P;
+		Count = FMath::Min(Count + 1, RingSize);
+
+		const uint16 Yaw = (uint16)(FMath::RoundToInt(FRotator::ClampAxis(P.Yaw) * (65536.f / 360.f)) & 0xFFFF);
+		const uint8 HH = (uint8)FMath::Clamp(FMath::RoundToInt(P.HalfHeight), 0, 255);
+		const bool bChanged = FVector::DistSquared(FVector(Snap.Loc), P.Location) > 0.0025 || Snap.Yaw != Yaw || Snap.HalfH != HH;
+		if (bChanged || Now - LastSnapSend > 0.25)
+		{
+			FOPLagSnap S;
+			S.Loc = FVector_NetQuantize100(P.Location);
+			S.Yaw = Yaw; S.HalfH = HH; S.Time = Now;
+			Snap = S;
+			LastSnapSend = Now;
+		}
+	}
+	else if (C->GetLocalRole() == ROLE_SimulatedProxy)
+	{
+		UpdateVisual();
+	}
+}
+
+void UOPLagCompComponent::UpdateVisual()
+{
+	AOPCharacter* C = Cast<AOPCharacter>(GetOwner());
+	if (!C || Snaps.Num() == 0 || !C->IsAlive() || !C->VisualRoot) return;
+	const double RT = GetRenderTime(GetWorld());
+
+	int32 A = INDEX_NONE;
+	for (int32 i = Snaps.Num() - 1; i >= 0; --i) if (Snaps[i].T <= RT) { A = i; break; }
+
+	FVector Loc; float Yaw;
+	if (A == INDEX_NONE)
+	{
+		Loc = Snaps[0].L; Yaw = Snaps[0].Yaw;
+	}
+	else if (A == Snaps.Num() - 1)
+	{
+		const FRec& R = Snaps[A];
+		Loc = R.L; Yaw = R.Yaw;
+		if (A > 0)
+		{
+			const FRec& Pv = Snaps[A - 1];
+			const double Span = R.T - Pv.T;
+			if (Span > 1e-4 && FVector::Dist(R.L, Pv.L) < 300.0)
+			{
+				const double Dt = FMath::Min(RT - R.T, 0.05);
+				Loc += (R.L - Pv.L) / Span * Dt;
+			}
+		}
+	}
+	else
+	{
+		const FRec& R0 = Snaps[A];
+		const FRec& R1 = Snaps[A + 1];
+		if (FVector::Dist(R0.L, R1.L) > 300.0) { Loc = R0.L; Yaw = R0.Yaw; }
+		else
+		{
+			const float Al = (float)FMath::Clamp((RT - R0.T) / FMath::Max(1e-6, R1.T - R0.T), 0.0, 1.0);
+			Loc = FMath::Lerp(R0.L, R1.L, Al);
+			Yaw = R0.Yaw + FMath::FindDeltaAngleDegrees(R0.Yaw, R1.Yaw) * Al;
+		}
+	}
+	C->VisualRoot->SetWorldLocationAndRotation(Loc, FRotator(0.f, Yaw, 0.f));
+}

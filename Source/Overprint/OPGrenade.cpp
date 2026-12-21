@@ -173,7 +173,7 @@ void AOPGrenade::DoFlash()
 	SetLifeSpan(0.6f);
 }
 
-void AOPGrenade::MulticastPop()
+void AOPGrenade::MulticastPop_Implementation()
 {
 	PopStart = GetWorld()->GetTimeSeconds();
 	Brick->SetVisibility(false);
@@ -199,7 +199,7 @@ void AOPGrenade::ServerThrow(AOPCharacter* Thrower, EOPItem InItem, const FVecto
 	FVector Start = Eye + D * 40.f;
 	FHitResult H;
 	FCollisionQueryParams Q(NAME_None, false, Thrower);
-	if (W->SweepSingleByChannel(H, Eye, Start, FQuat::Identity, ECC_WorldStatic, FCollisionShape::MakeSphere(6.f), Q))
+	if (W->SweepSingleByChannel(H, Eye, Start, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(6.f), Q))
 		Start = Eye + (Start - Eye).GetSafeNormal() * FMath::Max(0.f, H.Distance - 1.f);
 	const FVector Vel = (D + FVector(0, 0, 0.18f)).GetSafeNormal() * 1400.f + Thrower->GetVelocity() * 0.5f;
 	FTransform T(FRotator::ZeroRotator, Start);
@@ -236,8 +236,8 @@ AOPSmoke::AOPSmoke()
 	NoCollision(Core);
 	Shell = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Shell"));
 	Shell->SetupAttachment(Body);
-	// negative X scale flips winding: the shell is visible only from inside
-	Shell->SetRelativeScale3D(FVector(-Radius * 2.f / 100.f, Radius * 2.f / 100.f, 4.f));
+	// M_Flat is two-sided, so the shell also blocks the view from inside
+	Shell->SetRelativeScale3D(FVector(Radius * 2.f / 100.f, Radius * 2.f / 100.f, 4.f));
 	NoCollision(Shell);
 }
 
@@ -423,7 +423,7 @@ void AOPCharge::Explode()
 	SetLifeSpan(0.6f);
 }
 
-void AOPCharge::MulticastExplode()
+void AOPCharge::MulticastExplode_Implementation()
 {
 	BlastStart = GetWorld()->GetTimeSeconds();
 	Brick->SetVisibility(false);

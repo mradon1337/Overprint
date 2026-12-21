@@ -262,7 +262,7 @@ void AOPPlayerController::PlayerTick(float DeltaTime)
 	if (IsInputKeyDown(EKeys::SpaceBar)) C->Jump(); else C->StopJumping();
 	const bool bCrouch = IsInputKeyDown(EKeys::LeftControl);
 	if (bCrouch && !C->bIsCrouched) C->Crouch();
-	else if (!bCrouch && C->bIsCrouched) C->UnCrouch();
+	else if (!bCrouch) C->UnCrouch();
 	if (UOPMovementComponent* Mv = C->GetOPMove()) Mv->SetWalk(IsInputKeyDown(EKeys::LeftShift));
 }
 

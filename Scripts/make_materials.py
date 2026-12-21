@@ -33,6 +33,7 @@ try:
 
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE)
+    mat.set_editor_property("two_sided", True)  # seen from inside a smoke
     mat.set_editor_property("used_with_instanced_static_meshes", True)
 
     color = lib.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -800, 0)

@@ -1,8 +1,20 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Engine/NetSerialization.h"
 #include "OPTypes.h"
 #include "OPLagCompComponent.generated.h"
+
+/** One replicated snapshot of a player, stamped with server time. */
+USTRUCT()
+struct FOPLagSnap
+{
+	GENERATED_BODY()
+	UPROPERTY() FVector_NetQuantize100 Loc = FVector_NetQuantize100(0, 0, 0);
+	UPROPERTY() uint16 Yaw = 0;
+	UPROPERTY() uint8 HalfH = 90;
+	UPROPERTY() double Time = 0;
+};
 
 /** Server: history of poses (~0.5 s). Remote clients: snapshot buffer with server time, interpolated for rendering instead of CMC smoothing. */
 UCLASS()
@@ -19,4 +31,20 @@ public:
 	static double GetRenderTime(const UWorld* World);
 	/** Ray against the two yaw aligned boxes. OutT in 0..1. */
 	static bool TestPose(const FOPHitPose& Pose, const FVector& Start, const FVector& End, float& OutT, bool& bOutHead);
+
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+protected:
+	UPROPERTY(ReplicatedUsing = OnRep_Snap) FOPLagSnap Snap;
+	UFUNCTION() void OnRep_Snap();
+
+private:
+	struct FRec { double T = 0; FVector L = FVector::ZeroVector; float Yaw = 0, HH = 90; };
+	static constexpr int32 RingSize = 96;
+	TArray<FOPHitPose> Ring;
+	int32 Head = 0, Count = 0;
+	TArray<FRec> Snaps;
+	double LastSnapSend = -10;
+	void UpdateVisual();
 };

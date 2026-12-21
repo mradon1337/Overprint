@@ -24,7 +24,7 @@ AOPBreakable::AOPBreakable()
 	SetRootComponent(Root);
 	Mesh = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Mesh"));
 	Mesh->SetupAttachment(Root);
-	Mesh->SetMobility(EComponentMobility::Static);
+	Mesh->SetMobility(EComponentMobility::Movable); // the mesh is set and rebuilt at runtime
 	Mesh->SetCastShadow(false);
 	Mesh->SetGenerateOverlapEvents(false);
 	Mesh->SetCanEverAffectNavigation(false);
