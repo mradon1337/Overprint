@@ -26,4 +26,5 @@ protected:
 	bool bLightOn = false;
 	bool bExploded = false;
 	double ExplodeTime = 0;
+	double NextBeep = 0;
 };

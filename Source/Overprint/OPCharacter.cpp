@@ -5,6 +5,7 @@
 #include "OPGameState.h"
 #include "OPGameMode.h"
 #include "OPVisuals.h"
+#include "OPSound.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SceneComponent.h"
@@ -164,6 +165,7 @@ void AOPCharacter::ServerDamage(float Amount, AController* From, EOPWeaponId Wea
 		if (FromPS && MyTeam != EOPTeam::None && FromPS->Team == MyTeam) return;
 	}
 	Health = FMath::Max(0, Health - FMath::CeilToInt(Amount));
+	if (OPIsLocalPlayerPawn(this)) OPPlaySound2D(this, EOPSound::HitBody, 0.5f); // victim on the listen host (no OnRep there)
 	if (Health > 0) return;
 	if (AOPPlayerState* PS = GetPlayerState<AOPPlayerState>()) PS->bAlive = false;
 	bUsing = false;
@@ -176,7 +178,53 @@ void AOPCharacter::FellOutOfWorld(const UDamageType& DmgType)
 	if (HasAuthority()) ServerDamage(100000.f, nullptr, EOPWeaponId::None, false);
 }
 
-void AOPCharacter::OnRep_Health() { if (Health <= 0) StartDeath(); }
+void AOPCharacter::OnRep_Health(int32 OldHealth)
+{
+	// victim feedback on clients; not for the initial state of a just created character
+	if (Health < OldHealth && GetGameTimeSinceCreation() > 0.5f && OPIsLocalPlayerPawn(this)) OPPlaySound2D(this, EOPSound::HitBody, 0.5f);
+	if (Health <= 0) StartDeath();
+}
+
+void AOPCharacter::TickFootSounds(float DT)
+{
+	const UCharacterMovementComponent* M = GetCharacterMovement();
+	if (!M || DT <= 0.f) return;
+	const FVector Pos = VisualRoot ? VisualRoot->GetComponentLocation() : GetActorLocation(); // rendered position
+	const bool bFalling = M->IsFalling();
+	const bool bOwn = OPIsLocalPlayerPawn(this);
+	if (!bStepInit || (Pos - StepLastPos).SizeSquared() > 150.f * 150.f) // first frame or teleport
+	{
+		bStepInit = true; StepLastPos = Pos; StepDist = 0.f; StepSpeed = 0.f; bStepWasFalling = bFalling; AirTime = 0.f;
+		return;
+	}
+	const float HH = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const FVector Foot = Pos - FVector(0, 0, HH);
+	const float Dist2D = FVector::Dist2D(Pos, StepLastPos);
+	StepLastPos = Pos;
+	StepSpeed += (Dist2D / DT - StepSpeed) * FMath::Min(1.f, DT / 0.08f);
+
+	if (bFalling) { AirTime += DT; StepDist = 0.f; }
+	else
+	{
+		if (bStepWasFalling && AirTime > 0.3f) // real jump or fall, not a small step
+		{
+			if (bOwn) OPPlaySound2D(this, EOPSound::Land, 0.6f); else OPPlaySound(this, EOPSound::Land, Foot);
+		}
+		AirTime = 0.f;
+		// walking (max 312 cm/s with every weapon) and crouching are silent, running (min 500 cm/s) is not
+		if (StepSpeed > 400.f)
+		{
+			StepDist += Dist2D;
+			if (StepDist >= 190.f)
+			{
+				StepDist -= 190.f;
+				if (bOwn) OPPlaySound2D(this, EOPSound::Step, 0.5f); else OPPlaySound(this, EOPSound::Step, Foot);
+			}
+		}
+		else StepDist = FMath::Min(StepDist, 95.f);
+	}
+	bStepWasFalling = bFalling;
+}
 
 void AOPCharacter::StartDeath()
 {
@@ -255,7 +303,7 @@ void AOPCharacter::Tick(float DT)
 		if (LastShapeHH > 0.f) CamSmooth += 2.f * (LastShapeHH - HH);
 		UpdateShapes(HH);
 	}
-	if (GetNetMode() != NM_DedicatedServer) RefreshColors();
+	if (GetNetMode() != NM_DedicatedServer) { RefreshColors(); if (!bDeathStarted && IsAlive()) TickFootSounds(DT); }
 
 	if (!IsLocallyControlled() || !Camera) return;
 	CamSmooth = FMath::FInterpTo(CamSmooth, 0.f, DT, 14.f);

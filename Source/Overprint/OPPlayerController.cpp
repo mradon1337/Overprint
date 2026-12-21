@@ -6,6 +6,7 @@
 #include "OPGameState.h"
 #include "Components/InputComponent.h"
 #include "OPHUD.h"
+#include "OPSound.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -57,6 +58,26 @@ void AOPPlayerController::BeginPlay()
 		if (!bDone) { bDone = true; ApplyCVars(); }
 		SetInputMode(FInputModeGameOnly());
 		bShowMouseCursor = false;
+		OPWarmUpSounds(); // build all sounds before the first shot
+	}
+}
+
+void AOPPlayerController::TickSounds()
+{
+	const AOPGameState* G = GetWorld() ? GetWorld()->GetGameState<AOPGameState>() : nullptr;
+	if (!G) return;
+	const EOPRoundPhase P = G->Phase;
+	if (!bSndInit) { bSndInit = true; SndPhase = P; return; } // joining: no sounds for the state that already exists
+	if (P == SndPhase) return;
+	const EOPRoundPhase Old = SndPhase;
+	SndPhase = P;
+	if (P == EOPRoundPhase::Live && Old == EOPRoundPhase::Buy) OPPlaySound2D(this, EOPSound::RoundStart);
+	else if (P == EOPRoundPhase::Planted) OPPlaySound2D(this, EOPSound::BombPlanted);
+	else if (P == EOPRoundPhase::RoundEnd)
+	{
+		if (Old == EOPRoundPhase::Planted && G->LastWinner == EOPTeam::Defend) OPPlaySound2D(this, EOPSound::Defused);
+		const AOPPlayerState* PS = GetPlayerState<AOPPlayerState>();
+		if (PS && PS->Team != EOPTeam::None) OPPlaySound2D(this, PS->Team == G->LastWinner ? EOPSound::RoundWin : EOPSound::RoundLose);
 	}
 }
 
@@ -165,7 +186,12 @@ void AOPPlayerController::JoinGame(const FString& Ip)
 void AOPPlayerController::ServerBuy_Implementation(EOPItem Item)
 {
 	if (UWorld* W = GetWorld())
-		if (AOPGameMode* GM = W->GetAuthGameMode<AOPGameMode>()) GM->TryBuy(this, Item);
+		if (AOPGameMode* GM = W->GetAuthGameMode<AOPGameMode>()) { if (GM->TryBuy(this, Item)) ClientBuyOk(); }
+}
+
+void AOPPlayerController::ClientBuyOk_Implementation()
+{
+	OPPlaySound2D(this, EOPSound::Buy);
 }
 
 void AOPPlayerController::BuyKey(int32 Num)
@@ -272,6 +298,7 @@ void AOPPlayerController::PlayerTick(float DeltaTime)
 	Super::PlayerTick(DeltaTime);
 	if (!IsLocalController()) return;
 	UpdateSpectate(DeltaTime);
+	TickSounds();
 #if !UE_BUILD_SHIPPING
 	TickDevTest(DeltaTime);
 #endif

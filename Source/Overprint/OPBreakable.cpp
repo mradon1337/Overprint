@@ -2,6 +2,7 @@
 #include "OPMap.h"
 #include "OPTypes.h"
 #include "OPVisuals.h"
+#include "OPSound.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
@@ -251,6 +252,12 @@ void AOPBreakable::SpawnDebris(const TArray<int32>& RemovedNow) const
 {
 	UWorld* W = GetWorld();
 	if (!W || W->GetNetMode() == NM_DedicatedServer || RemovedNow.Num() == 0) return;
+	{
+		// one break sound per event, at the centre of the removed blocks
+		FVector Sum = FVector::ZeroVector;
+		for (int32 I : RemovedNow) Sum += BlockCenterLocal(I % Nx, (I / Nx) % Ny, I / (Nx * Ny));
+		OPPlaySound(this, EOPSound::Break, GetActorLocation() + Sum / (double)RemovedNow.Num());
+	}
 	UOPDebrisSubsystem* Sub = W->GetSubsystem<UOPDebrisSubsystem>();
 	if (!Sub) return;
 	const int32 Total = RemovedNow.Num();

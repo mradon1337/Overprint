@@ -23,3 +23,6 @@ OVERPRINT_API void OPPlaySound2D(const UObject* WorldContext, EOPSound Sound, fl
 
 /** Fire sound of a weapon. */
 OVERPRINT_API EOPSound OPShotSound(EOPWeaponId Id);
+
+/** True when the pawn is controlled by a local human player (own character): its sounds are played 2D. */
+OVERPRINT_API bool OPIsLocalPlayerPawn(const class APawn* Pawn);

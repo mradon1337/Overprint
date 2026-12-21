@@ -1,5 +1,6 @@
 #include "OPBomb.h"
 #include "OPVisuals.h"
+#include "OPSound.h"
 #include "Net/UnrealNetwork.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SceneComponent.h"
@@ -77,6 +78,12 @@ void AOPBomb::Tick(float DeltaSeconds)
 		const float Urgency = 1.f - FMath::Clamp((float)(Left / 35.0), 0.f, 1.f);
 		const float Freq = FMath::Lerp(1.5f, 12.f, Urgency);
 		bOn = FMath::Frac((float)(Now * Freq)) < 0.5f;
+		if (Now >= NextBeep)
+		{
+			// beep interval shrinks from 1 s to 0.12 s over the 35 s
+			NextBeep = Now + FMath::Lerp(1.0, 0.12, (double)Urgency);
+			OPPlaySound(this, EOPSound::BombBeep, GetActorLocation());
+		}
 	}
 	if (bOn != bLightOn)
 	{
@@ -90,6 +97,7 @@ void AOPBomb::MulticastExplode_Implementation()
 	if (bExploded) return;
 	bExploded = true;
 	ExplodeTime = GetWorld()->GetTimeSeconds();
+	OPPlaySound(this, EOPSound::Explosion, GetActorLocation());
 	if (Body) Body->SetVisibility(false);
 	if (Light) Light->SetVisibility(false);
 

@@ -90,5 +90,6 @@ protected:
 	void Explode();
 	TWeakObjectPtr<AController> OwnerController;
 	double BlastStart = -1;
+	int32 LastBeep = -1;
 	FTimerHandle Timer;
 };

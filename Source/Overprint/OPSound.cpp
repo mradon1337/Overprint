@@ -2,6 +2,9 @@
 
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "Misc/CommandLine.h"
 #include "Kismet/GameplayStatics.h"
 #include "Math/RandomStream.h"
 #include "Misc/App.h"
@@ -553,6 +556,21 @@ namespace
 		return C;
 	}
 
+#if !UE_BUILD_SHIPPING
+	/** -OPSoundLog: one log line per played sound (events are logged even without an audio device). */
+	void LogSound(EOPSound S, bool b3D, const FVector& L)
+	{
+		static const bool bOn = FParse::Param(FCommandLine::Get(), TEXT("OPSoundLog"));
+		if (!bOn) return;
+		static const TCHAR* Names[] = { TEXT("ShotPistol"), TEXT("ShotHeavyPistol"), TEXT("ShotSMG"), TEXT("ShotQuiet"), TEXT("ShotHeavy"), TEXT("ShotSniper"),
+			TEXT("Reload"), TEXT("Draw"), TEXT("DryFire"), TEXT("Step"), TEXT("Land"), TEXT("HitBody"), TEXT("HitHead"), TEXT("Kill"), TEXT("Break"),
+			TEXT("SmokePop"), TEXT("FlashPop"), TEXT("ChargeBeep"), TEXT("Explosion"), TEXT("BombBeep"), TEXT("BombPlanted"), TEXT("Defused"),
+			TEXT("RoundStart"), TEXT("RoundWin"), TEXT("RoundLose"), TEXT("Buy") };
+		static_assert(UE_ARRAY_COUNT(Names) == NumSounds, "sound names");
+		UE_LOG(LogTemp, Display, TEXT("OPSND %s %s %s t=%.3f"), Names[(int32)S], b3D ? TEXT("3D") : TEXT("2D"), *L.ToString(), FPlatformTime::Seconds());
+	}
+#endif
+
 	UWorld* ResolveWorld(const UObject* Ctx)
 	{
 		if (!Ctx || !GEngine) return nullptr;
@@ -589,8 +607,12 @@ void OPWarmUpSounds()
 
 void OPPlaySound(const UObject* WorldContext, EOPSound Sound, const FVector& Location, float Volume, float Pitch)
 {
-	if (Sound >= EOPSound::MAX || Volume <= 0.f || !CanUseAudio()) return;
+	if (Sound >= EOPSound::MAX || Volume <= 0.f) return;
 	if (!ResolveWorld(WorldContext)) return;
+#if !UE_BUILD_SHIPPING
+	LogSound(Sound, true, Location);
+#endif
+	if (!CanUseAudio()) return;
 	USoundWavePCMBuffer* Wave = GetWave(Sound);
 	if (!Wave) return;
 	const FOPSoundInfo& I = Info(Sound);
@@ -601,8 +623,12 @@ void OPPlaySound(const UObject* WorldContext, EOPSound Sound, const FVector& Loc
 
 void OPPlaySound2D(const UObject* WorldContext, EOPSound Sound, float Volume, float Pitch)
 {
-	if (Sound >= EOPSound::MAX || Volume <= 0.f || !CanUseAudio()) return;
+	if (Sound >= EOPSound::MAX || Volume <= 0.f) return;
 	if (!ResolveWorld(WorldContext)) return;
+#if !UE_BUILD_SHIPPING
+	LogSound(Sound, false, FVector::ZeroVector);
+#endif
+	if (!CanUseAudio()) return;
 	USoundWavePCMBuffer* Wave = GetWave(Sound);
 	if (!Wave) return;
 	const FOPSoundInfo& I = Info(Sound);
@@ -621,4 +647,11 @@ EOPSound OPShotSound(EOPWeaponId Id)
 	case EOPWeaponId::Sniper:      return EOPSound::ShotSniper;
 	default:                       return EOPSound::ShotPistol;
 	}
+}
+
+bool OPIsLocalPlayerPawn(const APawn* Pawn)
+{
+	if (!Pawn) return false;
+	const APlayerController* PC = Cast<APlayerController>(Pawn->GetController());
+	return PC && PC->IsLocalController();
 }

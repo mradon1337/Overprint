@@ -18,7 +18,7 @@ public:
 	UOPMovementComponent* GetOPMove() const;
 
 	UPROPERTY(ReplicatedUsing = OnRep_Health) int32 Health = 100;
-	UFUNCTION() void OnRep_Health();
+	UFUNCTION() void OnRep_Health(int32 OldHealth);
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> VisualRoot;
 	UPROPERTY(Replicated) bool bHasBomb = false;   // set by the game mode
 	UPROPERTY(Replicated) bool bUsing = false;     // E held: plant / defuse; read by the game mode
@@ -66,4 +66,9 @@ protected:
 	float FlashStrength = 0, FlashDuration = 1; double FlashStart = -100;
 	double BlindUntil = 0;
 	FVector2D ViewPunch = FVector2D::ZeroVector;
+	// sounds (steps / landing from the rendered position)
+	void TickFootSounds(float DT);
+	FVector StepLastPos = FVector::ZeroVector;
+	float StepDist = 0.f, StepSpeed = 0.f, AirTime = 0.f;
+	bool bStepInit = false, bStepWasFalling = false;
 };

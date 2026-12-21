@@ -3,6 +3,7 @@
 #include "OPMap.h"
 #include "OPBreakable.h"
 #include "OPVisuals.h"
+#include "OPSound.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -176,6 +177,7 @@ void AOPGrenade::DoFlash()
 void AOPGrenade::MulticastPop_Implementation()
 {
 	PopStart = GetWorld()->GetTimeSeconds();
+	OPPlaySound(this, EOPSound::FlashPop, GetActorLocation());
 	Brick->SetVisibility(false);
 	Pop->SetVisibility(true);
 	Pop->SetRelativeScale3D(FVector(0.1f));
@@ -276,6 +278,7 @@ void AOPSmoke::BeginPlay()
 		SetActorTickEnabled(false);
 		return;
 	}
+	if (Now() - StartTime < 1.0) OPPlaySound(this, EOPSound::SmokePop, GetCenter()); // not for a smoke that was already there when we joined
 	UStaticMesh* Sph = OPSphere();
 	UMaterialInstanceDynamic* Mat = OPFlat(this, OPColor::Smoke);
 	Blobs->SetStaticMesh(Sph);
@@ -386,6 +389,8 @@ void AOPCharge::Tick(float DeltaSeconds)
 	}
 	if (BrickMat)
 	{
+		const int32 BeepIdx = (int32)FMath::FloorToInt(Now / 0.4);
+		if (BeepIdx != LastBeep) { LastBeep = BeepIdx; OPPlaySound(this, EOPSound::ChargeBeep, GetActorLocation()); }
 		const bool bOn = FMath::Fmod(Now, 0.4) < 0.2;
 		BrickMat->SetVectorParameterValue(TEXT("Color"), OPLinear(bOn ? FLinearColor(1.f, 0.1f, 0.05f) : OPColor::Bomb));
 	}
@@ -426,6 +431,7 @@ void AOPCharge::Explode()
 void AOPCharge::MulticastExplode_Implementation()
 {
 	BlastStart = GetWorld()->GetTimeSeconds();
+	OPPlaySound(this, EOPSound::Explosion, GetActorLocation());
 	Brick->SetVisibility(false);
 	Blast->SetVisibility(true);
 	Blast->SetRelativeScale3D(FVector(0.5f));
