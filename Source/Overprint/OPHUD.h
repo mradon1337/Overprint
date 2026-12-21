@@ -16,6 +16,7 @@ public:
 	bool HandleMenuClick(const FVector2D& Pos);
 
 protected:
+	UPROPERTY() TObjectPtr<class UFont> UiFont;
 	struct FBtn { float X, Y, W, H; int32 Id; };
 	TArray<FBtn> Btns;
 	TMap<int32, FSlateFontInfo> Fonts;

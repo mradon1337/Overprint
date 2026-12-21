@@ -387,7 +387,7 @@ void AOPCharge::Tick(float DeltaSeconds)
 	if (BrickMat)
 	{
 		const bool bOn = FMath::Fmod(Now, 0.4) < 0.2;
-		BrickMat->SetVectorParameterValue(TEXT("Color"), bOn ? FLinearColor(1.f, 0.1f, 0.05f) : OPColor::Bomb);
+		BrickMat->SetVectorParameterValue(TEXT("Color"), OPLinear(bOn ? FLinearColor(1.f, 0.1f, 0.05f) : OPColor::Bomb));
 	}
 }
 

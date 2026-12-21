@@ -48,6 +48,15 @@ AOPCharacter::AOPCharacter(const FObjectInitializer& OI)
 	Camera->SetRelativeLocation(FVector(0, 0, 90.f - EyeBelowTop));
 	Camera->bUsePawnControlRotation = true;
 	Camera->FieldOfView = 100.f;
+	// flat colours: fixed exposure, no film curve
+	FPostProcessSettings& PP = Camera->PostProcessSettings;
+	PP.bOverride_AutoExposureMethod = true; PP.AutoExposureMethod = AEM_Manual;
+	PP.bOverride_AutoExposureApplyPhysicalCameraExposure = true; PP.AutoExposureApplyPhysicalCameraExposure = false;
+	PP.bOverride_AutoExposureBias = true; PP.AutoExposureBias = 0.f;
+	PP.bOverride_ToneCurveAmount = true; PP.ToneCurveAmount = 0.f;
+	PP.bOverride_ExpandGamut = true; PP.ExpandGamut = 0.f;
+	PP.bOverride_BlueCorrection = true; PP.BlueCorrection = 0.f;
+	PP.bOverride_VignetteIntensity = true; PP.VignetteIntensity = 0.f;
 
 	Weapon = CreateDefaultSubobject<UOPWeaponComponent>(TEXT("Weapon"));
 	Weapon->SetIsReplicated(true);
@@ -67,11 +76,11 @@ AOPCharacter::AOPCharacter(const FObjectInitializer& OI)
 	FPRoot->SetupAttachment(Camera);
 	FPRoot->SetRelativeLocation(FVector(0, 0, 0));
 	FPGun = MakeBrick(TEXT("FPGun"), FPRoot, false, true);
-	FPGun->SetRelativeLocation(FVector(38, 17, -15));
-	FPGun->SetRelativeScale3D(FVector(0.55f, 0.07f, 0.1f));
+	FPGun->SetRelativeLocation(FVector(48, 15, -14));
+	FPGun->SetRelativeScale3D(FVector(0.42f, 0.04f, 0.065f));
 	FPGrip = MakeBrick(TEXT("FPGrip"), FPRoot, false, true);
-	FPGrip->SetRelativeLocation(FVector(28, 17, -22));
-	FPGrip->SetRelativeScale3D(FVector(0.08f, 0.06f, 0.16f));
+	FPGrip->SetRelativeLocation(FVector(36, 15, -20));
+	FPGrip->SetRelativeScale3D(FVector(0.05f, 0.035f, 0.1f));
 }
 
 UStaticMeshComponent* AOPCharacter::MakeBrick(FName Name, USceneComponent* Parent, bool bOwnerNoSee, bool bOnlyOwnerSee)
@@ -233,7 +242,7 @@ void AOPCharacter::RefreshColors()
 	if (bColorInit && View == CachedViewTeam && My == CachedMyTeam) return;
 	bColorInit = true; CachedViewTeam = View; CachedMyTeam = My;
 	const bool bEnemy = View != EOPTeam::None && My != EOPTeam::None && View != My;
-	if (BodyMat) BodyMat->SetVectorParameterValue(TEXT("Color"), bEnemy ? OPColor::Enemy : OPColor::Ally);
+	if (BodyMat) BodyMat->SetVectorParameterValue(TEXT("Color"), OPLinear(bEnemy ? OPColor::Enemy : OPColor::Ally));
 }
 
 void AOPCharacter::Tick(float DT)

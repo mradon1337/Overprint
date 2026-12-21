@@ -7,6 +7,7 @@
 #include "OPMap.h"
 #include "OPTypes.h"
 #include "Engine/Canvas.h"
+#include "Engine/Font.h"
 #include "Engine/World.h"
 #include "Engine/NetConnection.h"
 #include "Engine/Engine.h"
@@ -29,7 +30,9 @@ namespace
 const FSlateFontInfo& AOPHUD::Font(int32 Size)
 {
 	if (FSlateFontInfo* F = Fonts.Find(Size)) return *F;
-	return Fonts.Add(Size, FCoreStyle::GetDefaultFontStyle("Bold", Size));
+	// canvas text needs a UFont; a plain Slate font is skipped without any warning
+	if (!UiFont) UiFont = LoadObject<UFont>(nullptr, TEXT("/Engine/EngineFonts/Roboto.Roboto"));
+	return Fonts.Add(Size, FSlateFontInfo(UiFont.Get(), Size * 0.75f, TEXT("Bold")));
 }
 
 FVector2D AOPHUD::Measure(const FString& T, int32 Size)

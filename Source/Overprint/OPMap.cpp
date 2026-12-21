@@ -207,6 +207,9 @@ void AOPMap::BuildVisuals()
 		}
 	};
 
+	// sky: a huge box seen from inside (two-sided material)
+	Add(FVector(0, 0, 0), FVector(60000.f, 60000.f, 60000.f), OPColor::Sky, false);
+
 	// floor: one big slab, top at Z = 0
 	Add(FVector(0, 0, -50.f), FVector(GW * Cell, GH * Cell, 100.f), OPColor::Floor, true);
 

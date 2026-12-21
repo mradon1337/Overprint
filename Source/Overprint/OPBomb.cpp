@@ -81,7 +81,7 @@ void AOPBomb::Tick(float DeltaSeconds)
 	if (bOn != bLightOn)
 	{
 		bLightOn = bOn;
-		if (LightMat) LightMat->SetVectorParameterValue(TEXT("Color"), bOn ? FLinearColor(1.f, 0.08f, 0.05f) : FLinearColor(0.25f, 0.02f, 0.02f));
+		if (LightMat) LightMat->SetVectorParameterValue(TEXT("Color"), OPLinear(bOn ? FLinearColor(1.f, 0.08f, 0.05f) : FLinearColor(0.25f, 0.02f, 0.02f)));
 	}
 }
 

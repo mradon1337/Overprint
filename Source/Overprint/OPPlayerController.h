@@ -41,6 +41,9 @@ protected:
 	void BuyKey(int32 Num);
 	void SpectateNext();
 	void UpdateSpectate(float DeltaTime);
+#if !UE_BUILD_SHIPPING
+	void TickDevTest(float DeltaTime);
+#endif
 	void SaveSettings();
 	void ApplyCVars();
 

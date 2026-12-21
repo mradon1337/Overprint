@@ -17,6 +17,10 @@
 #include "GameFramework/GameUserSettings.h"
 #include "Framework/Application/SlateApplication.h"
 #include "InputCoreTypes.h"
+#include "UnrealClient.h"
+#include "Misc/Paths.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Engine/GameViewportClient.h"
 
 AOPPlayerController::AOPPlayerController()
@@ -243,11 +247,34 @@ void AOPPlayerController::UpdateSpectate(float DeltaTime)
 	else SpecTarget = nullptr;
 }
 
+#if !UE_BUILD_SHIPPING
+// Unattended test: -OPShots=<seconds between screenshots> [-OPWatch] (die at round start and watch the bots)
+void AOPPlayerController::TickDevTest(float DeltaTime)
+{
+	static float Every = -1.f; static bool bWatch = false; static double Next = 0; static int32 N = 0;
+	if (Every < 0.f) { Every = 0.f; FParse::Value(FCommandLine::Get(), TEXT("OPShots="), Every); bWatch = FParse::Param(FCommandLine::Get(), TEXT("OPWatch")); }
+	if (Every <= 0.f) return;
+	const double T = FPlatformTime::Seconds();
+	if (Next == 0) Next = T + Every;
+	AOPCharacter* Me = GetOPChar();
+	const AOPGameState* GS = GetWorld()->GetGameState<AOPGameState>();
+	if (bWatch && HasAuthority() && Me && Me->IsAlive() && GS && GS->Phase == EOPRoundPhase::Live) Me->ServerDamage(1000.f, nullptr, EOPWeaponId::None, false);
+	if (T < Next) return;
+	Next = T + Every;
+	FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/%s_%03d.png"), GetNetMode() == NM_Client ? TEXT("client") : TEXT("host"), N++), true, false);
+	UE_LOG(LogTemp, Display, TEXT("OPTEST shot %d phase %d round %d score %d:%d left %.0f dt %.2f ms chars %d"), N - 1, GS ? (int32)GS->Phase : -1, GS ? GS->Round : -1,
+		GS ? GS->ScoreAttack : 0, GS ? GS->ScoreDefend : 0, GS ? GS->GetTimeLeft() : 0.f, DeltaTime * 1000.f, GS ? GS->PlayerArray.Num() : 0);
+}
+#endif
+
 void AOPPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
 	if (!IsLocalController()) return;
 	UpdateSpectate(DeltaTime);
+#if !UE_BUILD_SHIPPING
+	TickDevTest(DeltaTime);
+#endif
 
 	AOPCharacter* C = GetOPChar();
 	if (!C || !C->IsAlive() || bMenu) return;
