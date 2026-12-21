@@ -26,7 +26,8 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
 - Granaty: na razie tylko smoke jak w CS-ie i flash. Pomysł z farbami odrzucony.
 - Anti-cheat: na razie pomijamy.
 - Gra ma działać super płynnie. To priorytet.
-- Własny, nierealistyczny styl graficzny.
+- Styl graficzny jak Valorant / Overwatch (wybór z 21.12.2026, wcześniejszy styl z płaskich kolorów i rastra odrzucony jako „tragiczny”):
+  malowane, stylizowane materiały, ciepłe słońce, miękkie chłodne cienie, czytelne postacie. Nadal nierealistycznie.
 - Niszczenie mapy w stylu Teardowna, „w pewnym sensie” (21.12.2026). Ma nie być odczuwalne w FPS-ach.
   Potwierdzone: tylko wybrane elementy, nie cała mapa, oraz kupowany ładunek wyburzeniowy
   (ok. 600, przyklejany do ściany i odpalany). Bez granatu wybuchowego.
@@ -65,9 +66,10 @@ Nie obchodź blokady przez edycję tego pliku JSON.
   - Boty: po zniszczeniu aktualizacja tylko zmienionych pól siatki A* i widoczności. Reset mapy co rundę.
   - Próg odbioru: w teście najgorszego przypadku (10 graczy strzela w ściany + wybuch) niszczenie kosztuje
     najwyżej 0,5 ms na klatkę i nie powoduje widocznych przycięć. Gdy nie mieści się w progu, zmniejszyć zakres.
-- Postacie i broń na start z prostych brył. Hitboks ma się pokrywać z widoczną bryłą.
-- Obraz: materiał Unlit z płaskimi kolorami i rastrem w przestrzeni świata, czarne kontury.
+- Hitboks ma się pokrywać z widoczną postacią.
+- Obraz: renderowanie forward z MSAA, jedno słońce z cieniami kaskadowymi, światło nieba, proceduralne „malowane” materiały.
   Kolor przeciwnika zarezerwowany tylko dla przeciwnika. Bez Lumena, Nanite, VSM, TAA i rozmycia ruchu.
+- Modele postaci (Manny/Quinn), broni (karabin, pistolet) i animacje pochodzą z szablonów silnika: `D:\UE_5.9\Templates\TemplateResources`.
 - HUD: celownik, HP, amunicja, pieniądze, czas, wynik, lista zabójstw, menu kupowania, FPS, ping, strata pakietów.
 
 ## Zasady gry (wartości startowe)

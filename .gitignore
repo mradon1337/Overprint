@@ -6,4 +6,4 @@ DerivedDataCache/
 *.sln
 *.slnx
 *.VC.db
-Dist/
+Dist*/
