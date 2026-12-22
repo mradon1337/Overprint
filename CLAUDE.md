@@ -16,7 +16,8 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
   Zbiorczy zrzut: `Scripts/sheet.ps1 -Prefix host -Idx '0,5,8' -Out sheet.png`.
 - Materiał `M_Flat` powstaje ze skryptu: `bash Scripts/materials.sh`. Kolory palety są w `OPVisuals.h`.
 - Paczka do grania: `bash Scripts/package.sh` buduje ostatni commit w osobnej kopii (`Saved/PackSrc`) do `Dist/Windows`.
-- Git lokalny, commit po każdym działającym etapie. Na GitHub wysyłać dopiero, gdy użytkownik o to poprosi.
+- Git, commit po każdym działającym etapie. Każdą wersję wgraną do `Dist` wysyłać na GitHub (prośba użytkownika, 22.12.2026):
+  `git push github main` i tag wersji (`v0.1.0`, `v0.2.0`...). Repozytorium: https://github.com/mradon1337/Overprint. Gałęzie robocze zostają lokalnie.
 - Główna sesja dyryguje i sprawdza, większe zadania piszą Sonnety na medium.
 
 ## Decyzje użytkownika
