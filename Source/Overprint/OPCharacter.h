@@ -26,6 +26,8 @@ public:
 	bool IsAlive() const { return Health > 0; }
 	EOPTeam GetTeam() const;                       // from AOPPlayerState
 	FVector GetEye() const;                        // world eye position (also crouched)
+	/** Simulated proxies: crouch and aim pitch interpolated to the render time with the position (OPLagCompComponent::UpdateVisual), used by the animation. */
+	float VisHalfHeight = 90.f, VisAimPitch = 0.f; bool bVisState = false, bVisAir = false;
 	FOPHitPose GetHitPose() const;                 // pose now
 
 	/** Server. Lowers health; on death calls AOPGameMode::OnKilled and starts the death visuals on all machines. */
@@ -51,9 +53,10 @@ public:
 	UPROPERTY(Replicated) uint8 DeathVariant = 0;   // index of the death clip, chosen by the server from the hit direction
 #if !UE_BUILD_SHIPPING
 	/** Test studio (-OPModelShots): forced look of a dummy character. */
-	struct FDbgView { bool bOn = false, bDefend = false, bEnemy = false, bCrouch = false, bDead = false, bReload = false; float Speed = 0, Angle = 0, Pitch = 0; int32 Variant = 0; EOPWeaponId W = EOPWeaponId::Pistol; EOPItem Item = EOPItem::None; };
+	struct FDbgView { bool bOn = false, bDefend = false, bEnemy = false, bCrouch = false, bDead = false, bReload = false, bAir = false; float Speed = 0, Angle = 0, Pitch = 0; int32 Variant = 0; EOPWeaponId W = EOPWeaponId::Pistol; EOPItem Item = EOPItem::None; };
 	FDbgView Dbg;
 	void LogVisible(const FString& Tag);
+	void LogHeadTable(const FString& Tag);   // -OPHeadTable: drawn head centre in the capsule frame
 	void LogFPNear(const FString& Tag);
 #endif
 	virtual void Tick(float DeltaSeconds) override;

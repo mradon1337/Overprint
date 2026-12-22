@@ -1,5 +1,6 @@
 #include "OPAnim.h"
 #include "OPCharacter.h"
+#include "OPHeadModel.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimNodeBase.h"
 #include "AnimationRuntime.h"
@@ -90,25 +91,29 @@ void UOPAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		C->FillAnimInput(GetProxyOnGameThread<FOPAnimProxy>().In, bFirstPerson, DeltaSeconds);
 }
 
+FOPLocoW OPComputeLoco(const FOPAnimSetData& S, float Speed, float AngleDeg)
+{
+	FOPLocoW R;
+	float A = FMath::Fmod(AngleDeg + 360.f, 360.f);
+	const float Sec = A / 45.f;
+	R.D0 = FMath::Clamp(FMath::FloorToInt(Sec), 0, 7); R.D1 = (R.D0 + 1) & 7; R.F = Sec - R.D0;
+	R.VWalk = FMath::Lerp(S.Walk.Speed[R.D0], S.Walk.Speed[R.D1], R.F);
+	R.VJog = FMath::Lerp(S.Jog.Speed[R.D0], S.Jog.Speed[R.D1], R.F);
+	R.WI = FMath::Clamp(1.f - (Speed - 8.f) / FMath::Max(1.f, 0.55f * R.VWalk), 0.f, 1.f);
+	R.WJ = FMath::Clamp((Speed - R.VWalk) / FMath::Max(1.f, R.VJog - R.VWalk), 0.f, 1.f);
+	return R;
+}
+
+void UOPAnimInstance::GetSmoothed(float& Speed, float& Angle, float& Drop, float& Pitch)
+{
+	const FOPAnimProxy& P = GetProxyOnGameThread<FOPAnimProxy>();
+	Speed = P.SmSpeed; Angle = FMath::Fmod(P.SmAngle + 360.f, 360.f); Drop = P.SmDrop; Pitch = P.SmPitch;
+}
+
 // ---------------------------------------------------------------- proxy
 
 namespace
 {
-	struct FLocoW { float WI = 1.f, WJ = 0.f; int32 D0 = 0, D1 = 1; float F = 0.f, VWalk = 150.f, VJog = 400.f; };
-
-	FLocoW ComputeLoco(const FOPAnimSetData& S, float Speed, float AngleDeg)
-	{
-		FLocoW R;
-		float A = FMath::Fmod(AngleDeg + 360.f, 360.f);
-		const float Sec = A / 45.f;
-		R.D0 = FMath::Clamp(FMath::FloorToInt(Sec), 0, 7); R.D1 = (R.D0 + 1) & 7; R.F = Sec - R.D0;
-		R.VWalk = FMath::Lerp(S.Walk.Speed[R.D0], S.Walk.Speed[R.D1], R.F);
-		R.VJog = FMath::Lerp(S.Jog.Speed[R.D0], S.Jog.Speed[R.D1], R.F);
-		R.WI = FMath::Clamp(1.f - (Speed - 8.f) / FMath::Max(1.f, 0.55f * R.VWalk), 0.f, 1.f);
-		R.WJ = FMath::Clamp((Speed - R.VWalk) / FMath::Max(1.f, R.VJog - R.VWalk), 0.f, 1.f);
-		return R;
-	}
-
 	void Samp(const UAnimSequence* S, double T, FPoseContext& Dst, bool bLoop)
 	{
 		Dst.ResetToRefPose();
@@ -188,10 +193,10 @@ void FOPAnimProxy::UpdateAnimationNode(const FAnimationUpdateContext& Ctx)
 		LastEquip = In.EquipCounter; LastFire = In.FireCounter; LastSet = In.Set;
 	}
 	// smoothing
-	SmSpeed = FMath::FInterpTo(SmSpeed, In.Speed, Dt, 18.f);
-	if (In.Speed > 20.f) SmAngle = FMath::Fmod(SmAngle + FMath::FindDeltaAngleDegrees(SmAngle, In.MoveAngle) * FMath::Min(1.f, Dt * 14.f) + 360.f, 360.f);
-	SmDrop = FMath::FInterpTo(SmDrop, In.CrouchDrop, Dt, 20.f);
-	SmPitch = FMath::FInterpTo(SmPitch, In.AimPitch, Dt, 30.f);
+	SmSpeed = OPHead::StepSpeed(SmSpeed, In.Speed, Dt);
+	SmAngle = OPHead::StepAngle(SmAngle, In.MoveAngle, In.Speed, Dt);
+	SmDrop = OPHead::StepDrop(SmDrop, In.CrouchDrop, Dt);
+	SmPitch = OPHead::StepPitch(SmPitch, In.AimPitch, Dt);
 	SmIK = FMath::FInterpConstantTo(SmIK, In.bLeftIK ? In.LeftIKW : 0.f, Dt, 8.f);
 
 	// events
@@ -211,7 +216,7 @@ void FOPAnimProxy::UpdateAnimationNode(const FAnimationUpdateContext& Ctx)
 	// locomotion phase: one normalised cycle shared by all directions, advanced by distance travelled
 	if (!In.bFalling && !In.bDead && SmSpeed > 8.f)
 	{
-		const FLocoW W = ComputeLoco(S, SmSpeed, SmAngle);
+		const FOPLocoW W = OPComputeLoco(S, SmSpeed, SmAngle);
 		const float Stride = FMath::Lerp(S.Walk.Stride, S.Jog.Stride, W.WJ);
 		const float Cycles = FMath::Min(SmSpeed / FMath::Max(40.f, Stride), 2.0f);
 		Phase = FMath::Frac(Phase + Dt * Cycles);
@@ -278,7 +283,7 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 			goto BaseDone;
 		}
 		const float Spd = In.bFirstPerson ? 0.f : SmSpeed;
-		const FLocoW W = ComputeLoco(S, Spd, SmAngle);
+		const FOPLocoW W = OPComputeLoco(S, Spd, SmAngle);
 		const float Wd[2] = { 1.f - W.F, W.F }; const int32 Di[2] = { W.D0, W.D1 };
 		if (W.WI > 0.01f || !S.Walk.Clip[0]) E[N++] = { S.Idle, (double)IdleT, FMath::Max(W.WI, 0.01f) };
 		const float Move = 1.f - W.WI;

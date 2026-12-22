@@ -35,6 +35,10 @@ struct FOPAnimLib
 
 OVERPRINT_API EOPAnimSet OPAnimSetFor(EOPWeaponId Id);
 
+/** Blend weights of the locomotion state (idle / walk / jog and the two neighbouring directions): used by the animation and by the head model. */
+struct FOPLocoW { float WI = 1.f, WJ = 0.f; int32 D0 = 0, D1 = 1; float F = 0.f, VWalk = 150.f, VJog = 400.f; };
+OVERPRINT_API FOPLocoW OPComputeLoco(const FOPAnimSetData& S, float Speed, float AngleDeg);
+
 /** State copied from the character every frame (game thread) and used by the animation proxy. */
 struct FOPAnimInput
 {
@@ -92,4 +96,6 @@ public:
 	bool bFirstPerson = false;
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FOPAnimProxy(this); }
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
+	/** The smoothed state the pose is built from (what is drawn). */
+	void GetSmoothed(float& Speed, float& Angle, float& Drop, float& Pitch);
 };

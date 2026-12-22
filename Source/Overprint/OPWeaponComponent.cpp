@@ -1,6 +1,7 @@
 #include "OPWeaponComponent.h"
 #include "OPBotController.h"
 #include "OPCharacter.h"
+#include "OPAnim.h"
 #include "OPMovementComponent.h"
 #include "OPGameState.h"
 #include "OPGrenade.h"
@@ -600,8 +601,11 @@ void UOPWeaponComponent::FireOne(double Now)
 			Pose.Location = V->VisualRoot->GetComponentLocation();
 			Pose.Yaw = V->VisualRoot->GetComponentRotation().Yaw;
 			Pose.HalfHeight = V->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-			Pose.Pitch = FRotator::NormalizeAxis(V->GetBaseAimRotation().Pitch);   // same inputs as AOPCharacter::GetHitPose (the box depends on them)
-			Pose.Speed = V->GetVelocity().Size2D();
+			{	// the smoothed animation state the frame really draws
+				const FOPHitPose G = V->GetHitPose(); Pose.AnimSet = G.AnimSet; Pose.bAir = G.bAir;
+				Pose.Pitch = G.Pitch; Pose.Speed = G.Speed;
+				if (UOPAnimInstance* AI = Cast<UOPAnimInstance>(V->GetMesh()->GetAnimInstance())) AI->GetSmoothed(Pose.Speed, Pose.Angle, Pose.Drop, Pose.Pitch);
+			}
 			Pose.bAlive = true;
 			float T; bool bH;
 			if (UOPLagCompComponent::TestPose(Pose, Origin, End, T, bH) && T * 10000.f < Best) { Best = T * 10000.f; Who = V->GetName(); bHd = bH; VPose = FString::Printf(TEXT("%.0f,%.0f,%.0f,y%.0f,h%.0f,p%.0f,s%.0f"), Pose.Location.X, Pose.Location.Y, Pose.Location.Z, Pose.Yaw, Pose.HalfHeight, Pose.Pitch, Pose.Speed); }
@@ -727,7 +731,7 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 			if (V2 == C) continue;
 			if (!V2->IsAlive() || !V2->LagComp || (MyTeam != EOPTeam::None && V2->GetTeam() == MyTeam) || !V2->LagComp->GetPoseAt(Time, P2))
 			{ SvPoses += FString::Printf(TEXT(" %s=SKIP(alive%d,team%d/%d,hp%d@%.0f,%.0f,%.0f)"), *V2->GetName(), V2->IsAlive() ? 1 : 0, (int32)V2->GetTeam(), (int32)MyTeam, V2->Health, V2->GetActorLocation().X, V2->GetActorLocation().Y, V2->GetActorLocation().Z); continue; }
-			const FOPHitShapes Sh2 = FOPHitShapes::Make(P2.HalfHeight, P2.Pitch, P2.Speed);
+			const FOPHitShapes Sh2 = FOPHitShapes::MakeFromPose(P2);
 			const FVector HC = P2.Location + FRotator(0.f, P2.Yaw, 0.f).RotateVector(Sh2.HeadCenter);
 			SvPoses += FString::Printf(TEXT(" %s=%.1f,%.1f,%.1f,y%.1f,h%.0f,p%.0f,s%.0f,c%.1f/%.1f/%.1f"), *V2->GetName(), P2.Location.X, P2.Location.Y, P2.Location.Z, P2.Yaw, P2.HalfHeight, P2.Pitch, P2.Speed, HC.X, HC.Y, HC.Z);
 		}

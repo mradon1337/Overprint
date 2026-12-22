@@ -1,4 +1,5 @@
 #include "OPView.h"
+#include "OPAnim.h"
 #include "OPLight.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/StaticMeshSocket.h"
@@ -399,8 +400,33 @@ namespace
 		}
 	}
 
+	void BuildHeadTable()
+	{
+		// every set x (idle, 8 walk, 8 jog directions, air): settle, then 14 samples over about one cycle
+		const FOPAnimLib& Lib = FOPAnimLib::Get();
+		const EOPWeaponId Ws[3] = { EOPWeaponId::None, EOPWeaponId::HeavyRifle, EOPWeaponId::Pistol };
+		for (int32 Set = 0; Set < 3; ++Set)
+		{
+			const EOPWeaponId W = Ws[Set];
+			for (int32 Cfg = 0; Cfg < 18; ++Cfg)
+			{
+				const int32 Dir = Cfg >= 1 && Cfg <= 16 ? (Cfg - 1) % 8 : 0; const bool bJog = Cfg >= 9 && Cfg <= 16, bAir = Cfg == 17;
+				const float Spd = Cfg == 0 || bAir ? 0.f : (bJog ? Lib.Set[Set].Jog.Speed[Dir] : Lib.Set[Set].Walk.Speed[Dir]);
+				const FString Tag = FString::Printf(TEXT("set%d %s dir%d"), Set, Cfg == 0 ? TEXT("idle") : bAir ? TEXT("air") : (bJog ? TEXT("jog") : TEXT("walk")), Dir);
+				Steps.Add({ Tag, [W, Spd, Dir, bAir](AOPCharacter* L)
+				{
+					L->SetActorHiddenInGame(true); AOPCharacter* D = GetDummy(L); if (!D) return;
+					D->Dbg.bOn = true; D->Dbg.W = W; D->Dbg.Speed = Spd; D->Dbg.Angle = Dir * 45.f; D->Dbg.Pitch = 0.f; D->Dbg.bCrouch = false; D->Dbg.bDead = false; D->Dbg.bAir = bAir;
+					Cam(L, 0.f);
+				}, 1.3f, false });
+				for (int32 k = 0; k < 14; ++k)
+					Steps.Add({ Tag, [Tag](AOPCharacter*) { if (StudioDummy.IsValid()) StudioDummy->LogHeadTable(Tag); }, 0.075f, false });
+			}
+		}
+	}
 	void Build()
 	{
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPHeadTable"))) { BuildHeadTable(); return; }
 		if (PerfN() >= 0) { Steps.Add({ TEXT("perf"), [](AOPCharacter* L) { FPView(L); L->Dbg.bOn = true; L->Dbg.bDefend = FParse::Param(FCommandLine::Get(), TEXT("OPStudioDefend")); L->Dbg.W = EOPWeaponId::HeavyRifle; if (PerfN() > 0) SpawnCrowd(L, PerfN()); }, 100000.f, false }); return; }
 		const bool bFPOnly = FParse::Param(FCommandLine::Get(), TEXT("OPStudioFP"));
 		const EOPWeaponId Ws[6] = { EOPWeaponId::Pistol, EOPWeaponId::HeavyPistol, EOPWeaponId::SMG, EOPWeaponId::QuietRifle, EOPWeaponId::HeavyRifle, EOPWeaponId::Sniper };

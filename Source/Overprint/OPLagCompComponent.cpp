@@ -1,5 +1,6 @@
 #include "OPLagCompComponent.h"
 #include "OPCharacter.h"
+#include "OPHeadModel.h"
 #include "Net/UnrealNetwork.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
@@ -56,6 +57,10 @@ bool UOPLagCompComponent::GetPoseAt(double Time, FOPHitPose& Out) const
 			Out.HalfHeight = FMath::Lerp(Older.HalfHeight, Newer.HalfHeight, A);
 			Out.Pitch = FMath::Lerp(Older.Pitch, Newer.Pitch, A);
 			Out.Speed = FMath::Lerp(Older.Speed, Newer.Speed, A);
+			Out.Angle = FMath::Fmod(Older.Angle + FMath::FindDeltaAngleDegrees(Older.Angle, Newer.Angle) * A + 360.f, 360.f);
+			Out.Drop = FMath::Lerp(Older.Drop, Newer.Drop, A);
+			Out.RawPitch = FMath::Lerp(Older.RawPitch, Newer.RawPitch, A); Out.RawSpeed = FMath::Lerp(Older.RawSpeed, Newer.RawSpeed, A);
+			Out.AnimSet = Older.AnimSet; Out.bAir = Older.bAir;
 			Out.bAlive = Older.bAlive;
 			return true;
 		}
@@ -89,12 +94,21 @@ static bool Slab(const FVector& S, const FVector& E, const FVector& Center, cons
 	return true;
 }
 
+FOPHitShapes FOPHitShapes::MakeFromPose(const FOPHitPose& Pose)
+{
+	static const bool bOld = FParse::Param(FCommandLine::Get(), TEXT("OPHeadOld"));   // measurement of the previous model: speed-only box, raw pitch and speed
+	if (bOld) return Make(Pose.HalfHeight, Pose.RawPitch, Pose.RawSpeed);
+	FOPHitShapes S = Make(Pose.HalfHeight);
+	S.HeadCenter = OPHead::Centre(Pose);
+	return S;
+}
+
 bool UOPLagCompComponent::TestPose(const FOPHitPose& Pose, const FVector& Start, const FVector& End, float& OutT, bool& bOutHead)
 {
 	const FRotator R(0.f, Pose.Yaw, 0.f);
 	const FVector S = R.UnrotateVector(Start - Pose.Location);
 	const FVector E = R.UnrotateVector(End - Pose.Location);
-	const FOPHitShapes Sh = FOPHitShapes::Make(Pose.HalfHeight, Pose.Pitch, Pose.Speed);
+	const FOPHitShapes Sh = FOPHitShapes::MakeFromPose(Pose);
 	float TB = 0, TH = 0;
 	const bool bB = Slab(S, E, Sh.BodyCenter, Sh.BodyExtent, TB);
 	const bool bH = Slab(S, E, Sh.HeadCenter, Sh.HeadExtent, TH);
@@ -145,7 +159,7 @@ void UOPLagCompComponent::OnRep_Snap()
 	{ const double G = (Snap.Time - Snaps.Last().T) * 1000.0; DbgGapSum += G; DbgGapMax = FMath::Max(DbgGapMax, G); ++DbgGapN; }
 #endif
 	FRec R;
-	R.T = Snap.Time; R.L = FVector(Snap.Loc); R.Yaw = Snap.Yaw * (360.f / 65536.f); R.HH = Snap.HalfH;
+	R.T = Snap.Time; R.L = FVector(Snap.Loc); R.Yaw = Snap.Yaw * (360.f / 65536.f); R.HH = Snap.HalfH; R.Pitch = (float)Snap.Pitch * (180.f / 255.f) - 90.f; R.bAir = (Snap.Flags & 1) != 0;
 	Snaps.Add(R);
 	if (Snaps.Num() > 32) Snaps.RemoveAt(0, Snaps.Num() - 32, EAllowShrinking::No);
 }
@@ -164,6 +178,10 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		const double Now = W->GetTimeSeconds();
 		FOPHitPose P = C->GetHitPose();
 		P.Time = Now;
+		const float RawPitch = P.Pitch; P.RawPitch = P.Pitch; P.RawSpeed = P.Speed;
+		// the same filter chain as the drawing: the head box follows the smoothed animation state, not the raw one
+		Smooth.Step(DeltaTime, P.Location, P.Yaw, P.Pitch, P.HalfHeight);
+		P.Speed = Smooth.Speed; P.Angle = Smooth.Angle; P.Pitch = Smooth.Pitch; P.Drop = Smooth.Drop;
 		// one entry per frame would give only RingSize / fps seconds of history (0.16 s at 600 fps): keep entries >= RingMinStep apart, overwrite the newest one otherwise
 		if (Count == 0 || Now - Ring[Head].Time >= RingMinStep)
 		{
@@ -175,19 +193,20 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		if (OPHeadLogOn() && P.bAlive && Now - LastHeadLog > 0.0075)
 		{
 			LastHeadLog = Now;
-			const FVector HC = P.Location + FRotator(0.f, P.Yaw, 0.f).RotateVector(FOPHitShapes::Make(P.HalfHeight, P.Pitch, P.Speed).HeadCenter);
-			UE_LOG(LogTemp, Display, TEXT("OPHS %s %.4f %.1f %.1f %.1f %.1f %.1f %.0f %.1f %.1f %.1f %.1f %d"), *C->GetName(), Now, P.Location.X, P.Location.Y, P.Location.Z, P.Yaw, P.Pitch, P.Speed, P.HalfHeight, HC.X, HC.Y, HC.Z, C->GetCharacterMovement() && C->GetCharacterMovement()->IsFalling() ? 1 : 0);
+			const FVector HC = P.Location + FRotator(0.f, P.Yaw, 0.f).RotateVector(FOPHitShapes::MakeFromPose(P).HeadCenter);
+			UE_LOG(LogTemp, Display, TEXT("OPHS %s %.4f %.1f %.1f %.1f %.1f %.1f %.0f %.1f %.1f %.1f %.1f %d"), *C->GetName(), Now, P.Location.X, P.Location.Y, P.Location.Z, P.Yaw, RawPitch, C->GetVelocity().Size2D(), P.HalfHeight, HC.X, HC.Y, HC.Z, C->GetCharacterMovement() && C->GetCharacterMovement()->IsFalling() ? 1 : 0);
 		}
 #endif
 
 		const uint16 Yaw = (uint16)(FMath::RoundToInt(FRotator::ClampAxis(P.Yaw) * (65536.f / 360.f)) & 0xFFFF);
 		const uint8 HH = (uint8)FMath::Clamp(FMath::RoundToInt(P.HalfHeight), 0, 255);
-		const bool bChanged = FVector::DistSquared(FVector(Snap.Loc), P.Location) > 0.0025 || Snap.Yaw != Yaw || Snap.HalfH != HH;
+		const uint8 Pit = (uint8)FMath::Clamp(FMath::RoundToInt((FMath::Clamp(RawPitch, -90.f, 90.f) + 90.f) * (255.f / 180.f)), 0, 255);
+		const bool bChanged = FVector::DistSquared(FVector(Snap.Loc), P.Location) > 0.0025 || Snap.Yaw != Yaw || Snap.HalfH != HH || Snap.Pitch != Pit || (Snap.Flags & 1) != (P.bAir ? 1 : 0);
 		if (bChanged || Now - LastSnapSend > 0.25)
 		{
 			FOPLagSnap S;
 			S.Loc = FVector_NetQuantize100(P.Location);
-			S.Yaw = Yaw; S.HalfH = HH; S.Time = Now;
+			S.Yaw = Yaw; S.HalfH = HH; S.Pitch = Pit; S.Flags = P.bAir ? 1 : 0; S.Time = Now;
 			Snap = S;
 			LastSnapSend = Now;
 		}
@@ -201,8 +220,8 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		{
 			LastHeadLog = Now;   // the bones are evaluated and the root has just been moved: this is what the frame draws
 			const FTransform HT = C->GetMesh()->GetSocketTransform(TEXT("head")); const FVector HP = HT.GetLocation(), RL = C->VisualRoot->GetComponentLocation(); const FQuat HQ = HT.GetRotation();
-			UE_LOG(LogTemp, Display, TEXT("OPHC %s %.4f %.1f %.1f %.1f %.4f %.4f %.4f %.4f %.1f %.1f %.1f %.1f %.1f %.1f"), *C->GetName(), GetRenderTime(W), HP.X, HP.Y, HP.Z, HQ.X, HQ.Y, HQ.Z, HQ.W, RL.X, RL.Y, RL.Z,
-				C->VisualRoot->GetComponentRotation().Yaw, FRotator::NormalizeAxis(C->GetBaseAimRotation().Pitch), DeltaTime * 1000.f);
+			UE_LOG(LogTemp, Display, TEXT("OPHC %s %.4f %.1f %.1f %.1f %.4f %.4f %.4f %.4f %.1f %.1f %.1f %.1f %.1f %.1f %d %d"), *C->GetName(), GetRenderTime(W), HP.X, HP.Y, HP.Z, HQ.X, HQ.Y, HQ.Z, HQ.W, RL.X, RL.Y, RL.Z,
+				C->VisualRoot->GetComponentRotation().Yaw, FRotator::NormalizeAxis(C->GetBaseAimRotation().Pitch), DeltaTime * 1000.f, C->GetCharacterMovement() && C->GetCharacterMovement()->IsFalling() ? 1 : 0, C->bVisAir ? 1 : 0);
 		}
 #endif
 	}
@@ -217,15 +236,15 @@ void UOPLagCompComponent::UpdateVisual()
 	int32 A = INDEX_NONE;
 	for (int32 i = Snaps.Num() - 1; i >= 0; --i) if (Snaps[i].T <= RT) { A = i; break; }
 
-	FVector Loc; float Yaw;
+	FVector Loc; float Yaw; float HHv, Pitv;
 	if (A == INDEX_NONE)
 	{
-		Loc = Snaps[0].L; Yaw = Snaps[0].Yaw;
+		Loc = Snaps[0].L; Yaw = Snaps[0].Yaw; HHv = Snaps[0].HH; Pitv = Snaps[0].Pitch;
 	}
 	else if (A == Snaps.Num() - 1)
 	{
 		const FRec& R = Snaps[A];
-		Loc = R.L; Yaw = R.Yaw;
+		Loc = R.L; Yaw = R.Yaw; HHv = R.HH; Pitv = R.Pitch;
 		if (A > 0)
 		{
 			const FRec& Pv = Snaps[A - 1];
@@ -241,13 +260,16 @@ void UOPLagCompComponent::UpdateVisual()
 	{
 		const FRec& R0 = Snaps[A];
 		const FRec& R1 = Snaps[A + 1];
-		if (FVector::Dist(R0.L, R1.L) > 300.0) { Loc = R0.L; Yaw = R0.Yaw; }
+		if (FVector::Dist(R0.L, R1.L) > 300.0) { Loc = R0.L; Yaw = R0.Yaw; HHv = R0.HH; Pitv = R0.Pitch; }
 		else
 		{
 			const float Al = (float)FMath::Clamp((RT - R0.T) / FMath::Max(1e-6, R1.T - R0.T), 0.0, 1.0);
 			Loc = FMath::Lerp(R0.L, R1.L, Al);
 			Yaw = R0.Yaw + FMath::FindDeltaAngleDegrees(R0.Yaw, R1.Yaw) * Al;
+			HHv = FMath::Lerp(R0.HH, R1.HH, Al); Pitv = FMath::Lerp(R0.Pitch, R1.Pitch, Al);
 		}
 	}
 	C->VisualRoot->SetWorldLocationAndRotation(Loc, FRotator(0.f, Yaw, 0.f));
+	static const bool bOld = FParse::Param(FCommandLine::Get(), TEXT("OPHeadOld"));
+	C->VisHalfHeight = HHv; C->VisAimPitch = Pitv; C->bVisState = !bOld; C->bVisAir = A != INDEX_NONE ? Snaps[A].bAir : Snaps[0].bAir;   // crouch and aim as they were at the render time, like the position
 }

@@ -1,4 +1,5 @@
 #include "OPCharacter.h"
+#include "OPHeadModel.h"
 #include "OPLight.h"
 #include "OPSettings.h"
 #include "OPFx.h"
@@ -218,6 +219,8 @@ FOPHitPose AOPCharacter::GetHitPose() const
 	P.Pitch = FRotator::NormalizeAxis(GetBaseAimRotation().Pitch);
 	P.Speed = GetVelocity().Size2D();
 	P.bAlive = IsAlive();
+	P.AnimSet = (uint8)OPAnimSetFor(Weapon ? Weapon->GetCurrent() : EOPWeaponId::None);
+	P.bAir = GetCharacterMovement() && GetCharacterMovement()->IsFalling();
 	return P;
 }
 
@@ -420,16 +423,17 @@ void AOPCharacter::FillAnimInput(FOPAnimInput& Out, bool bFP, float Dt)
 {
 	UpdateVisualVelocity();
 	Out.bFirstPerson = bFP;
-	const float HH = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const bool bSim = GetLocalRole() == ROLE_SimulatedProxy && bVisState;   // remote player: crouch and pitch of the render time, not the newest replicated ones
+	const float HH = bSim ? VisHalfHeight : GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	const float Yaw = VisualRoot->GetComponentRotation().Yaw;
 	const FVector V2(VisVel.X, VisVel.Y, 0.f);
 	Out.Speed = bFP ? 0.f : V2.Size();
 	const FRotator YR(0, Yaw, 0);
 	Out.MoveAngle = Out.Speed > 5.f ? FMath::RadiansToDegrees(FMath::Atan2(FVector::DotProduct(V2, YR.RotateVector(FVector(0, 1, 0))), FVector::DotProduct(V2, YR.RotateVector(FVector(1, 0, 0))))) : 0.f;
-	Out.AimPitch = FRotator::NormalizeAxis(GetBaseAimRotation().Pitch);
-	Out.CrouchDrop = bFP ? 0.f : FMath::Max(0.f, 90.f - HH) * 1.15f;
+	Out.AimPitch = bSim ? VisAimPitch : FRotator::NormalizeAxis(GetBaseAimRotation().Pitch);
+	Out.CrouchDrop = bFP ? 0.f : OPHead::DropOf(HH);
 	const UCharacterMovementComponent* M = GetCharacterMovement();
-	Out.bFalling = M && M->IsFalling();
+	Out.bFalling = bSim ? bVisAir : (M && M->IsFalling());
 	Out.bDead = !IsAlive();
 	Out.DeathVariant = DeathVariant;
 	Out.EquipCounter = EquipCounter; Out.FireCounter = FireCounter;
@@ -441,7 +445,7 @@ void AOPCharacter::FillAnimInput(FOPAnimInput& Out, bool bFP, float Dt)
 	{
 		Id = Dbg.Item == EOPItem::None ? Dbg.W : EOPWeaponId::None;
 		Out.Speed = bFP ? 0.f : Dbg.Speed; Out.MoveAngle = Dbg.Angle; Out.AimPitch = Dbg.Pitch;
-		Out.CrouchDrop = (Dbg.bCrouch && !bFP) ? 29.f : 0.f; Out.bDead = Dbg.bDead; Out.DeathVariant = Dbg.Variant; Out.bReloading = Dbg.bReload; Out.bFalling = false;
+		Out.CrouchDrop = (Dbg.bCrouch && !bFP) ? 29.f : 0.f; Out.bDead = Dbg.bDead; Out.DeathVariant = Dbg.Variant; Out.bReloading = Dbg.bReload; Out.bFalling = Dbg.bAir;
 	}
 #endif
 	Out.Set = OPAnimSetFor(Id);
@@ -734,6 +738,17 @@ void AOPCharacter::UpdateCorpse(float DT)
 }
 
 #if !UE_BUILD_SHIPPING
+void AOPCharacter::LogHeadTable(const FString& Tag)
+{
+	USkeletalMeshComponent* M = GetMesh();
+	if (!M) return;
+	M->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	M->RefreshBoneTransforms();
+	const FTransform CT(FRotator(0.f, GetActorRotation().Yaw, 0.f), GetCapsuleComponent()->GetComponentLocation());
+	const FVector P = CT.InverseTransformPosition(M->GetSocketTransform(TEXT("head")).TransformPosition(OPHead::BoneLocal()));
+	UE_LOG(LogTemp, Display, TEXT("OPHT %s | %.2f %.2f %.2f"), *Tag, P.X, P.Y, P.Z);
+}
+
 void AOPCharacter::LogVisible(const FString& Tag)
 {
 	USkeletalMeshComponent* M = GetMesh(); UCapsuleComponent* Cap = GetCapsuleComponent();

@@ -43,6 +43,12 @@ struct FOPHitPose
 	float HalfHeight = 90.f;
 	float Speed = 0.f;   // horizontal speed (running leans the head forward and down)
 	float Pitch = 0.f;   // aim pitch in degrees (the animation leans the upper body with it)
+	// the animation state the drawn head depends on, filtered with the constants of the animation (OPHeadModel.h): Speed, Pitch, Angle and Drop are the smoothed values
+	float Angle = 0.f;   // smoothed movement angle, 0..360, 0 = forward
+	float Drop = 0.f;    // smoothed crouch drop of the pelvis (cm)
+	float RawPitch = 0.f, RawSpeed = 0.f;   // unfiltered, only for the -OPHeadOld comparison
+	uint8 AnimSet = 1;   // EOPAnimSet
+	bool bAir = false;
 	bool bAlive = false;
 };
 
@@ -51,6 +57,8 @@ struct FOPHitShapes
 {
 	static constexpr float HeadPitchUp = 0.10f, HeadPitchDown = 0.28f, HeadPitchZ = 0.11f;
 	FVector BodyCenter, BodyExtent, HeadCenter, HeadExtent;
+	/** Hit boxes of a pose: the head centre comes from the animation model (OPHead::Centre). Defined in OPLagCompComponent.cpp. */
+	static FOPHitShapes MakeFromPose(const FOPHitPose& Pose);
 	static FOPHitShapes Make(float HalfHeight, float Pitch = 0.f, float Speed = 0.f)
 	{
 		FOPHitShapes S;
