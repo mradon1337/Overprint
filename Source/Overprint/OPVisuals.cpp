@@ -3,6 +3,10 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/Texture.h"
 #include "Engine/Scene.h"
+#include "OPLight.h"
+#include "OPSettings.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 UStaticMesh* OPCube() { return LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")); }
 UStaticMesh* OPSphere() { return LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")); }
@@ -27,7 +31,8 @@ void OPSetAOTexture(UTexture* Tex) { GAOTex = Tex; }
 
 UMaterialInstanceDynamic* OPPaint(UObject* Outer, const FOPPaintSpec& S)
 {
-	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Paint.M_Paint"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	static const bool bHemi = FParse::Param(FCommandLine::Get(), TEXT("OPHemi")); // dev A/B: the old constant-hemisphere ambient
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, bHemi ? TEXT("/Game/Materials/M_PaintHemi.M_PaintHemi") : TEXT("/Game/Materials/M_Paint.M_Paint"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Base) return OPFlat(Outer, S.C1);
 	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, Outer);
 	if (!M) return nullptr;
@@ -41,22 +46,38 @@ UMaterialInstanceDynamic* OPPaint(UObject* Outer, const FOPPaintSpec& S)
 	M->SetScalarParameterValue(TEXT("EdgeAmt"), S.Edge);
 	M->SetScalarParameterValue(TEXT("Emis"), S.Emis);
 	if (GAOTex.IsValid()) M->SetTextureParameterValue(TEXT("AOTex"), GAOTex.Get());
+	OPLightBind(Outer ? Outer->GetWorld() : nullptr, M);
 	return M;
+}
+
+int32 OPLookLevel()
+{
+	static int32 Dev = -2;   // dev override: -OPLook=N (otherwise the "Efekty obrazu" setting decides)
+	if (Dev == -2) { Dev = -1; FParse::Value(FCommandLine::Get(), TEXT("-OPLook="), Dev); }
+	return Dev >= 0 ? FMath::Clamp(Dev, 0, 2) : FMath::Clamp(OPS().PostFx, 0, 2);
 }
 
 void OPApplyLook(FPostProcessSettings& PP)
 {
+	const int32 Lv = OPLookLevel(); // 0 plain, 1 grading + bloom, 2 + contact AO (heavier extras)
 	PP.bOverride_AutoExposureMethod = true; PP.AutoExposureMethod = AEM_Manual;
 	PP.bOverride_AutoExposureApplyPhysicalCameraExposure = true; PP.AutoExposureApplyPhysicalCameraExposure = false;
 	PP.bOverride_AutoExposureBias = true; PP.AutoExposureBias = 0.f;
-	PP.bOverride_BloomIntensity = true; PP.BloomIntensity = 0.f;
+	PP.bOverride_BloomIntensity = true; PP.BloomIntensity = Lv >= 1 ? 0.22f : 0.f;
+	PP.bOverride_BloomThreshold = true; PP.BloomThreshold = 1.05f;
 	PP.bOverride_ToneCurveAmount = true; PP.ToneCurveAmount = 1.f;
-	PP.bOverride_FilmSlope = true; PP.FilmSlope = 0.80f;
-	PP.bOverride_FilmToe = true; PP.FilmToe = 0.45f;
-	PP.bOverride_FilmShoulder = true; PP.FilmShoulder = 0.30f;
-	PP.bOverride_ColorSaturation = true; PP.ColorSaturation = FVector4(1.10, 1.10, 1.10, 1.0);
-	PP.bOverride_VignetteIntensity = true; PP.VignetteIntensity = 0.f;
+	PP.bOverride_FilmSlope = true; PP.FilmSlope = Lv >= 1 ? 0.86f : 0.80f;
+	PP.bOverride_FilmToe = true; PP.FilmToe = Lv >= 1 ? 0.50f : 0.45f;
+	PP.bOverride_FilmShoulder = true; PP.FilmShoulder = 0.28f;
+	PP.bOverride_ColorSaturation = true; PP.ColorSaturation = FVector4(1.12, 1.12, 1.12, 1.0);
+	if (Lv >= 1)
+	{
+		// warm highlights, cool shadows (split toning)
+		PP.bOverride_ColorGainHighlights = true; PP.ColorGainHighlights = FVector4(1.03, 1.0, 0.94, 1.0);
+		PP.bOverride_ColorGainShadows = true; PP.ColorGainShadows = FVector4(0.95, 0.99, 1.08, 1.0);
+	}
+	PP.bOverride_VignetteIntensity = true; PP.VignetteIntensity = Lv >= 1 ? 0.25f : 0.f;
 	PP.bOverride_MotionBlurAmount = true; PP.MotionBlurAmount = 0.f;
-	PP.bOverride_AmbientOcclusionIntensity = true; PP.AmbientOcclusionIntensity = 0.f;
+	PP.bOverride_AmbientOcclusionIntensity = true; PP.AmbientOcclusionIntensity = 0.f;   // screen AO did nothing in forward; contact darkening comes from the light volume
 	PP.bOverride_LensFlareIntensity = true; PP.LensFlareIntensity = 0.f;
 }

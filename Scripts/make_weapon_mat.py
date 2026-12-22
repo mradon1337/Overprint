@@ -1,5 +1,9 @@
 # make_char_mat2.py - M_Char master + 4 instances (MI_Weapon_Suit / Armor / Team / Visor) for the skinned team characters. Run: bash Scripts/pyrun.sh Scripts/make_char_mat2.py
 import unreal
+import sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mat_light
+mat_light.ensure_assets()
 lib = unreal.MaterialEditingLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 PATH = "/Game/Materials"
@@ -54,7 +58,7 @@ return float4(col, rough);
 """
 EMI = r"""
 float3 N = normalize(Nrm);
-float3 amb = lerp(float3(0.20, 0.16, 0.13), float3(0.26, 0.36, 0.56), N.z * 0.5 + 0.5);
+float3 amb = max(Amb * 1.2, lerp(float3(0.30, 0.25, 0.20), float3(0.30, 0.38, 0.52), N.z * 0.5 + 0.5));   // Amb = shared irradiance (mat_light.irradiance); hemisphere stays as the readable minimum
 float3 b = Base.rgb; float ao = saturate(VC.g); int st = (int)(Style + 0.5);
 float3 e = b * amb * 1.4 * lerp(0.6, 1.0, ao) + b * Lift * 0.3;
 if (st == 3) e += Acc * 0.55 * Glow;
@@ -85,8 +89,10 @@ try:
     uv = lib.create_material_expression(m, unreal.MaterialExpressionTextureCoordinate, -900, 1000)
     col = custom(m, PRE + COL, ["Nrm", "UV", "VC", "Style", "C1", "Acc"], -400, 300, unreal.CustomMaterialOutputType.CMOT_FLOAT4)
     for k, n in (("Nrm", nrm), ("UV", uv), ("VC", vc), ("Style", st), ("C1", c1), ("Acc", acc)): lib.connect_material_expressions(n, "", col, k)
-    emi = custom(m, EMI, ["Nrm", "Base", "VC", "Style", "Lift", "Acc", "Glow"], -400, 800, unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    for k, n in (("Nrm", nrm), ("Base", col), ("VC", vc), ("Style", st), ("Lift", lift), ("Acc", acc), ("Glow", glow)): lib.connect_material_expressions(n, "", emi, k)
+    wp = lib.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -1400, 1300)
+    irr = mat_light.irradiance(m, wp, nrm, -1400, 1500)
+    emi = custom(m, EMI, ["Nrm", "Base", "VC", "Style", "Lift", "Acc", "Glow", "Amb"], -400, 800, unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    for k, n in (("Nrm", nrm), ("Base", col), ("VC", vc), ("Style", st), ("Lift", lift), ("Acc", acc), ("Glow", glow), ("Amb", irr)): lib.connect_material_expressions(n, "", emi, k)
     met = custom(m, MET, ["VC", "Style"], -400, 1100, unreal.CustomMaterialOutputType.CMOT_FLOAT1)
     lib.connect_material_expressions(vc, "", met, "VC"); lib.connect_material_expressions(st, "", met, "Style")
     mrgb = lib.create_material_expression(m, unreal.MaterialExpressionComponentMask, -100, 250)

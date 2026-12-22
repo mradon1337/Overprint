@@ -1,4 +1,7 @@
-import unreal
+import unreal, sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mat_light
+mat_light.ensure_assets()
 lib = unreal.MaterialEditingLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 PATH = "/Game/Materials"
@@ -6,10 +9,8 @@ PATH = "/Game/Materials"
 def new_mat(name):
     full = PATH + "/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(full):
-        m = unreal.EditorAssetLibrary.load_asset(full)
-        lib.delete_all_material_expressions(m)
-    else:
-        m = tools.create_asset(name, PATH, unreal.Material, unreal.MaterialFactoryNew())
+        unreal.EditorAssetLibrary.delete_asset(full)   # (delete_all_material_expressions asserts "!IsRooted" on these assets)
+    m = tools.create_asset(name, PATH, unreal.Material, unreal.MaterialFactoryNew())
     return m, full
 
 def vec(m, name, col, x, y):
@@ -55,8 +56,9 @@ SUIT_EMIS = """
 float3 N = normalize(Normal);
 float3 V = normalize(CamVec);
 float f = pow(1.0 - saturate(dot(N, V)), 3.4);
-float3 amb = lerp(float3(0.20, 0.16, 0.13), float3(0.26, 0.36, 0.56), N.z * 0.5 + 0.5);
-return Base * amb * 1.4 + Base * Lift * 0.3 + Rim * RimStrength * f * 1.2 + Rim * RimStrength * 0.015;
+// E = ambient from the light volume (sky + bounce); floor under it so a character in shade is never a dark silhouette
+float3 amb = max(E, float3(0.16, 0.17, 0.21));
+return Base * amb * 1.25 + Base * Lift * 0.3 + Rim * RimStrength * f * 1.2 + Rim * RimStrength * 0.015;
 """
 
 try:
@@ -80,7 +82,9 @@ try:
     allt = sca(m, "AllTeam", 0.0, -900, 1000)
     lib.connect_material_expressions(allt, "", c1, "AllTeam")
     lib.connect_material_expressions(team, "", c1, "Team"); lib.connect_material_expressions(dark, "", c1, "Dark")
-    c2 = custom(m, SUIT_EMIS, ["Normal", "CamVec", "Base", "Lift", "Rim", "RimStrength"], -400, 700)
+    c2 = custom(m, SUIT_EMIS, ["Normal", "CamVec", "Base", "Lift", "Rim", "RimStrength", "E"], -400, 700)
+    suitE = mat_light.irradiance(m, wp, nrm, -2600, 1500)
+    lib.connect_material_expressions(suitE, "", c2, "E")
     lib.connect_material_expressions(nrm, "", c2, "Normal"); lib.connect_material_expressions(cam, "", c2, "CamVec")
     lib.connect_material_expressions(c1, "", c2, "Base"); lib.connect_material_expressions(lift, "", c2, "Lift")
     lib.connect_material_expressions(rim, "", c2, "Rim"); lib.connect_material_expressions(rims, "", c2, "RimStrength")
@@ -104,18 +108,22 @@ try:
     lib.connect_material_expressions(col, "", mul, "A"); lib.connect_material_expressions(em, "", mul, "B")
     mul2 = lib.create_material_expression(m, unreal.MaterialExpressionMultiply, -300, 450)
     pn = lib.create_material_expression(m, unreal.MaterialExpressionPixelNormalWS, -600, 600)
+    wpp = lib.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -600, 700)
+    propE = mat_light.irradiance(m, wpp, pn, -2600, 1500)
+    # held weapon / grenade: light of the volume at its position, never darker than a cool floor (no black silhouette in shade)
     amb = custom(m, """
-float3 amb = lerp(float3(0.20, 0.16, 0.13), float3(0.26, 0.36, 0.56), normalize(N).z * 0.5 + 0.5);
-return C.rgb * amb * 1.4;
-""", ["N", "C"], -450, 520)
-    lib.connect_material_expressions(pn, "", amb, "N"); lib.connect_material_expressions(col, "", amb, "C")
-    lib.connect_material_expressions(amb, "", mul2, "A"); lib.connect_material_expressions(lf, "", mul2, "B")
+return C.rgb * max(E, float3(0.20, 0.21, 0.26)) * 1.2;
+""", ["E", "C"], -450, 520)
+    lib.connect_material_expressions(propE, "", amb, "E"); lib.connect_material_expressions(col, "", amb, "C")
+    lib.connect_material_expressions(col, "", mul2, "A"); lib.connect_material_expressions(lf, "", mul2, "B")
     add = lib.create_material_expression(m, unreal.MaterialExpressionAdd, -100, 400)
     lib.connect_material_expressions(mul, "", add, "A"); lib.connect_material_expressions(mul2, "", add, "B")
     lib.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
     lib.connect_material_property(met, "", unreal.MaterialProperty.MP_METALLIC)
     lib.connect_material_property(rg, "", unreal.MaterialProperty.MP_ROUGHNESS)
-    lib.connect_material_property(add, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    add2 = lib.create_material_expression(m, unreal.MaterialExpressionAdd, 100, 500)
+    lib.connect_material_expressions(add, "", add2, "A"); lib.connect_material_expressions(amb, "", add2, "B")
+    lib.connect_material_property(add2, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     lib.recompile_material(m); unreal.EditorAssetLibrary.save_asset(full)
     print("PY: OK " + full)
     # ------------------------------------------------------------ muzzle flash (additive star)

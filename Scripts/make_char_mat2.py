@@ -1,5 +1,9 @@
 # make_char_mat2.py - M_Char master + 4 instances (MI_Char_Suit / Armor / Team / Visor) for the skinned team characters. Run: bash Scripts/pyrun.sh Scripts/make_char_mat2.py
 import unreal
+import sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mat_light
+mat_light.ensure_assets()
 lib = unreal.MaterialEditingLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 PATH = "/Game/Materials"
@@ -86,7 +90,7 @@ EMI = r"""
 float3 N = normalize(Nrm); float3 V = normalize(Cam);
 float f = pow(1.0 - saturate(dot(N, V)), 3.0);
 // ONE ambient swap point: replace this line by the shared lighting function (branch swiatlo, Scripts/mat_light.py)
-float3 amb = lerp(float3(0.55, 0.45, 0.36), float3(0.55, 0.68, 0.92), N.z * 0.5 + 0.5);
+float3 amb = max(Amb * 1.2, lerp(float3(0.30, 0.25, 0.20), float3(0.30, 0.38, 0.52), N.z * 0.5 + 0.5));   // Amb = shared irradiance (mat_light.irradiance); hemisphere stays as the readable minimum
 float3 b = Base.rgb;
 float ao = saturate(VC.g); int st = (int)(Style + 0.5);
 float3 e = b * amb * 1.5 * lerp(0.6, 1.0, ao) + b * Lift * 0.3;
@@ -125,8 +129,10 @@ try:
     uv = lib.create_material_expression(m, unreal.MaterialExpressionTextureCoordinate, -900, 1000)
     col = custom(m, PRE + COL, ["Nrm", "UV", "VC", "Style", "C1", "C2", "Team"], -400, 300, unreal.CustomMaterialOutputType.CMOT_FLOAT4)
     for k, n in (("Nrm", nrm), ("UV", uv), ("VC", vc), ("Style", st), ("C1", c1), ("C2", c2), ("Team", team)): lib.connect_material_expressions(n, "", col, k)
-    emi = custom(m, EMI, ["Nrm", "Cam", "Base", "VC", "Style", "Lift", "Rim", "RimStr", "Team", "Glow", "UV"], -400, 800, unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    for k, n in (("Nrm", nrm), ("Cam", cam), ("Base", col), ("VC", vc), ("Style", st), ("Lift", lift), ("Rim", rim), ("RimStr", rims), ("Team", team), ("Glow", glow), ("UV", uv)): lib.connect_material_expressions(n, "", emi, k)
+    wp = lib.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -1400, 1300)
+    irr = mat_light.irradiance(m, wp, nrm, -1400, 1500)
+    emi = custom(m, EMI, ["Nrm", "Cam", "Base", "VC", "Style", "Lift", "Rim", "RimStr", "Team", "Glow", "UV", "Amb"], -400, 800, unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    for k, n in (("Nrm", nrm), ("Cam", cam), ("Base", col), ("VC", vc), ("Style", st), ("Lift", lift), ("Rim", rim), ("RimStr", rims), ("Team", team), ("Glow", glow), ("UV", uv), ("Amb", irr)): lib.connect_material_expressions(n, "", emi, k)
     met = custom(m, MET, ["VC", "Style"], -400, 1100, unreal.CustomMaterialOutputType.CMOT_FLOAT1)
     lib.connect_material_expressions(vc, "", met, "VC"); lib.connect_material_expressions(st, "", met, "Style")
     mrgb = lib.create_material_expression(m, unreal.MaterialExpressionComponentMask, -100, 250)

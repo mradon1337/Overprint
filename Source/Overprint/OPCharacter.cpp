@@ -1,4 +1,5 @@
 #include "OPCharacter.h"
+#include "OPLight.h"
 #include "OPSettings.h"
 #include "OPBotController.h"
 #include "OPMovementComponent.h"
