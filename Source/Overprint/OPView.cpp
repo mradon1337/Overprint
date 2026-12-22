@@ -3,6 +3,8 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "OPVisuals.h"
+#include "OPMap.h"
+#include "Components/DirectionalLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -249,32 +251,8 @@ void UOPWeaponModel::TickComponent(float DeltaTime, ELevelTick TickType, FActorC
 #include "UnrealClient.h"
 #include "Engine/StaticMeshActor.h"
 
-bool OPStudioActive() { static int32 V = -1; if (V < 0) V = FParse::Param(FCommandLine::Get(), TEXT("OPModelShots")) ? 1 : 0; return V == 1; }
+bool OPStudioActive() { static int32 V = -1; if (V < 0) V = (FParse::Param(FCommandLine::Get(), TEXT("OPModelShots")) || FParse::Param(FCommandLine::Get(), TEXT("OPMapShots"))) ? 1 : 0; return V == 1; }
 
-void OPTestLightTick(UWorld* W)
-{
-	static TWeakObjectPtr<UWorld> Done;
-	if (!W || Done.Get() == W) return;
-	static int32 On = -1; if (On < 0) On = FParse::Param(FCommandLine::Get(), TEXT("OPTestLight")) || OPStudioActive() ? 1 : 0;
-	if (!On) return;
-	Done = W;
-	FActorSpawnParameters P;
-	ADirectionalLight* Sun = W->SpawnActor<ADirectionalLight>(FVector(0, 0, 1000), FRotator(-48, 35, 0), P);
-	if (Sun)
-	{
-		UDirectionalLightComponent* C = Cast<UDirectionalLightComponent>(Sun->GetLightComponent());
-		Sun->SetMobility(EComponentMobility::Movable);
-		C->SetIntensity(2.6f); C->SetLightColor(FLinearColor(1.f, 0.93f, 0.8f)); C->SetCastShadows(true); C->ForwardShadingPriority = 1;
-	}
-	ASkyLight* Sky = W->SpawnActor<ASkyLight>(FVector(0, 0, 1200), FRotator::ZeroRotator, P);
-	if (Sky)
-	{
-		USkyLightComponent* C = Sky->GetLightComponent();
-		C->SetMobility(EComponentMobility::Movable);
-		C->SetIntensity(0.9f); C->SetLightColor(FLinearColor(0.55f, 0.7f, 1.f)); C->bLowerHemisphereIsBlack = false; C->SetLowerHemisphereColor(FLinearColor(0.25f, 0.22f, 0.2f));
-		C->RecaptureSky();
-	}
-}
 
 namespace
 {
@@ -293,7 +271,7 @@ namespace
 		StudioDummy = D;
 		return D;
 	}
-	void Cam(AOPCharacter* Local, float Deg, float Dist = 420.f, float Height = 125.f)
+	void Cam(AOPCharacter* Local, float Deg, float Dist = 420.f, float Height = 125.f, float Fov = 38.f)
 	{
 		UWorld* W = Local->GetWorld();
 		if (!CamActor.IsValid()) CamActor = W->SpawnActor<ACameraActor>(FVector::ZeroVector, FRotator::ZeroRotator);
@@ -302,10 +280,53 @@ namespace
 		const FVector P = DummyPos + R.Vector() * Dist + FVector(0, 0, Height - 90.f);
 		CamActor->SetActorLocation(P);
 		CamActor->SetActorRotation((Target - P).Rotation());
-		CamActor->GetCameraComponent()->SetFieldOfView(38.f);
+		CamActor->GetCameraComponent()->SetFieldOfView(Fov);
 		if (APlayerController* PC = W->GetFirstPlayerController()) PC->SetViewTarget(CamActor.Get());
 	}
 	void FPView(AOPCharacter* Local) { Local->SetActorHiddenInGame(false); if (APlayerController* PC = Local->GetWorld()->GetFirstPlayerController()) PC->SetViewTarget(Local); }
+
+	void BuildMap(AOPCharacter* Local)
+	{
+		UWorld* W = Local->GetWorld(); AOPMap* Map = AOPMap::Get(W); if (!Map) return;
+		FVector SunDir(-0.4f, -0.3f, -0.8f);
+		for (TObjectIterator<UDirectionalLightComponent> It; It; ++It) if (It->GetWorld() == W && It->GetForwardVector().Z < -0.1f) { SunDir = It->GetForwardVector(); break; }
+		struct FSpot { FVector P, Dir; bool bSun; };
+		TArray<FSpot> Sun, Shade;
+		const FVector Dirs[4] = { FVector(1, 0, 0), FVector(-1, 0, 0), FVector(0, 1, 0), FVector(0, -1, 0) };
+		for (int32 y = 2; y < AOPMap::GH - 2; ++y) for (int32 x = 2; x < AOPMap::GW - 2; ++x)
+		{
+			const FVector P = AOPMap::GetCellCenter(x, y);
+			if (!Map->IsWalkable(P)) continue;
+			for (const FVector& Dv : Dirs)
+			{
+				bool bFree = true;
+				for (int32 d = 1; d <= 36 && bFree; ++d) bFree = Map->IsWalkable(P + Dv * (d * 100.f));
+				if (!bFree) continue;
+				FHitResult H; const bool bBlocked = W->LineTraceSingleByChannel(H, P + FVector(0, 0, 150), P + FVector(0, 0, 150) - SunDir * 4000.f, ECC_Visibility);
+				TArray<FSpot>& L = bBlocked ? Shade : Sun;
+				bool bFar = true; for (const FSpot& S : L) if (FVector::Dist2D(S.P, P) < 1500.f) bFar = false;
+				if (bFar && L.Num() < 2) L.Add({ P, Dv, !bBlocked });
+				break;
+			}
+		}
+		UE_LOG(LogTemp, Display, TEXT("OPMODEL map spots sun=%d shade=%d"), Sun.Num(), Shade.Num());
+		TArray<FSpot> All = Sun; All.Append(Shade);
+		for (const FSpot& S : All)
+			for (int32 Dist : { 5, 15, 35 })
+				for (int32 En = 0; En < 2; ++En)
+				{
+					const FSpot Sc = S;
+					Steps.Add({ FString::Printf(TEXT("MAP %s %dm %s (%.0f,%.0f)"), Sc.bSun ? TEXT("sun") : TEXT("shade"), Dist, En ? TEXT("enemy") : TEXT("ally"), Sc.P.X, Sc.P.Y), [Sc, Dist, En](AOPCharacter* L)
+					{
+						L->SetActorHiddenInGame(true);
+						DummyPos = Sc.P + FVector(0, 0, 90.f); DummyYaw = Sc.Dir.Rotation().Yaw;
+						AOPCharacter* D = GetDummy(L); if (!D) return;
+						D->SetActorLocationAndRotation(DummyPos, FRotator(0, DummyYaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
+						D->Dbg.bOn = true; D->Dbg.W = EOPWeaponId::HeavyRifle; D->Dbg.bEnemy = En == 1; D->Dbg.bCrouch = false; D->Dbg.bDead = false; D->Dbg.Speed = 0; D->Dbg.Pitch = 0; D->Dbg.Angle = 0;
+						Cam(L, 0.f, Dist * 100.f, 160.f, 90.f);
+					}, 1.4f });
+				}
+	}
 
 	void Build()
 	{
@@ -364,6 +385,7 @@ void OPStudioTick(AOPCharacter* Local)
 	if (StepIdx < 0)
 	{
 		// own platform high above the map: floor, four walls, sky around
+		const bool bMapMode = FParse::Param(FCommandLine::Get(), TEXT("OPMapShots"));
 		const float Z0 = 8000.f;
 		auto Slab = [&](FVector Centre, FVector Size, FLinearColor Col)
 		{
@@ -373,15 +395,18 @@ void OPStudioTick(AOPCharacter* Local)
 			A->SetActorScale3D(Size / 100.f);
 			A->GetStaticMeshComponent()->SetMaterial(0, OPPropMaterial(A, Col, 0.f, 0.8f, 0.f));
 		};
+		if (!bMapMode) {
 		Slab(FVector(0, 0, Z0 - 50.f), FVector(6000, 6000, 100), FLinearColor(0.62f, 0.60f, 0.55f));
 		Slab(FVector(1800, 0, Z0 + 300.f), FVector(100, 4000, 600), FLinearColor(0.85f, 0.80f, 0.70f));
 		Slab(FVector(-1800, 0, Z0 + 300.f), FVector(100, 4000, 600), FLinearColor(0.80f, 0.82f, 0.88f));
 		Slab(FVector(0, 1800, Z0 + 300.f), FVector(4000, 100, 600), FLinearColor(0.78f, 0.74f, 0.66f));
 		Slab(FVector(0, -1800, Z0 + 300.f), FVector(4000, 100, 600), FLinearColor(0.78f, 0.80f, 0.74f));
-		Local->SetActorLocationAndRotation(FVector(-700, 0, Z0 + 92.f), FRotator::ZeroRotator, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		if (!bMapMode) Local->SetActorLocationAndRotation(FVector(-700, 0, Z0 + 92.f), FRotator::ZeroRotator, false, nullptr, ETeleportType::TeleportPhysics);
 		if (AController* C = Local->GetController()) C->SetControlRotation(FRotator::ZeroRotator);
 		DummyPos = FVector(-300, 0, Z0 + 90.f); DummyYaw = 180.f;
-		Build(); StepIdx = 0; StepAt = Now;
+		if (bMapMode) BuildMap(Local); else Build();
+		StepIdx = 0; StepAt = Now;
 		Steps[0].Do(Local);
 		return;
 	}

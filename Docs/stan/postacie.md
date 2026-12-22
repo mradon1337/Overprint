@@ -1,0 +1,46 @@
+# Stan: postacie (branch postacie, kopia D:\Overprint\Saved\Wk_postacie)
+
+Kompiluje sie (edytor, Development). NIE sprawdzono: cel standalone `Overprint Win64 Development` (zrobic przed mergem do main).
+Mapa (branch mapa 847fb35) jest zmergowana. Testowe swiatla usuniete (flaga -OPTestLight nie istnieje).
+
+## Jak to dziala
+- Animacja: `OPAnim.*`. Natywny `UOPAnimInstance` + `FOPAnimProxy` (bez AnimBP). Probkuje klipy Epic Manny (`Content/Characters/Mannequins/Anims`),
+  mieszanie 8 kierunkow walk/jog fazą z dystansu (brak slizgania), idle, jump/fall/land, gorna polowa: reload/equip, additive fire.
+  Celowanie: 60% pitch na kregoslup, 40% na obojczyki, szyja/glowa dostaja reszte (glowa patrzy wzdluz celu).
+  Kucanie: pelvis w dol (CrouchDrop = 1.8*(90-HH) = 45 cm) + dwustawowe IK nog. Smierc: 6 klipow wg kierunku (DeathVariant, replikowany), ostatnia klatka + dociagniecie przewrotu, bez ragdolla.
+  Lewa reka: IK dwustawowe na punkt chwytu broni (`OPLeftGrip` w OPView.cpp, przestrzen modelu broni; tylko SMG i karabiny).
+- Wizualna predkosc liczona z ruchu `VisualRoot` (dziala dla zdalnych graczy z interpolacja OPLagComp).
+- Widok FP (`OPCharacter::UpdateFirstPerson`): ramiona `FPArms` na kamerze (FirstPerson primitive, FOV 80, skala 0.5). Poza bazowa jedna klatka klipu pistoletowego (rece wyciagniete, tulow za kamera).
+  Kotwica: socket HandGrip_R trafia w stala pozycje (`-OPFPOff=x,y,z`, `-OPFPRot=p,y,r`, `-OPFPScale=`). Procedura: sway myszy, bob, oddech, kick, dip skoku, PRZEŁADOWANIE i DOBYCIE proceduralne (bez klipow, wiec nic sie nie rwie). Lewa reka podczas reloadu schodzi do magazynka (LeftExtra).
+  Ramiona bez ukrywania kosci (stare zerowanie skali rwalo skore).
+- Bron: `OPView.*` `UOPWeaponModel`: 6 modeli z SM_Rifle/SM_Pistol + ksztalty silnika; te same w FP i TP. Blysk: 3 plaszczyzny z materialem M_Flash (gwiazda, addytywny), tylko 0.05 s, bez swiatla.
+  Luneta snajperki: tuba + dzwon + szkla (nie czarne dyski).
+- Wyposazenie TP (`AOPCharacter::BuildGear`): helm + pas druzyny, kamizelka + panel druzyny, kieszenie, pas, kieszenie ud, ochraniacze kolan, buty, rekawice (FP tez ma rekawice). Czesci doczepione do kosci, ustawione z pozycji ref-pose.
+- Materialy: `Scripts/make_char_materials.py` (uruchom `bash Scripts/pyrun.sh Scripts/make_char_materials.py`): M_Suit (dwa tony wg wysokosci, parametr AllTeam dla ramion FP, rim 3.4 potega), M_Prop, M_Flash.
+  Ambient polkuli jak w M_Paint (ziemia 0.20,0.16,0.13 -> niebo 0.26,0.36,0.56) w emissive M_Suit i M_Prop.
+- Test: `bash Scripts/run.sh 190 300 -OPModelShots -OPShowHit` (bron FP + postac z 3 stron na platformie Z=8000) i `-OPMapShots` (w prawdziwej mapie: 2 miejsca slonce + 2 cien, 5/15/35 m, sojusznik/wrog).
+  Zdjecia w Saved/Shots (run.sh czysci). Zbiorczy arkusz: `powershell -File Scripts/sheet.ps1 -Prefix model -Idx '0,3,12' -Out s.png`.
+  UWAGA: po zmianie materialu pierwszy bieg ma "Preparing Shaders" -> postacie czarne; powtorzyc bieg.
+
+## Lista przegladu koordynatora
+1. Ramiona FP rwane / otwarta lewa dlon: DONE w wiekszosci (brak rwania, IK lewej dloni na rifle; pistolet bez IK, 2 rece z klipu). Do sprawdzenia: pozycja reki przy reloadzie, rekawice FP sa czarnymi kulami (za duze).
+   Brak "kamera we wnetrzu ramion": nie widac juz na zdjeciach, nie przetestowano po rundzie startu.
+2. Os broni na celownik, nisko po prawej: HALF (pistolet OK, karabiny ok, ale ustawienie wymaga dostrojenia -OPFPOff). Blysk: DONE (gwiazda).
+3. Luneta: DONE (do oceny wizualnej w TP/FP z bliska).
+4. Hitboxy: HALF. Wizualny kucniecie zjezdza 45 cm (bylo 25) zeby glowa weszla w box; boki: glowa/klatka wystaja czesciowo w widoku z boku, nie przemierzone ponownie.
+   PROPOZYCJA (OPLagComp nietkniety): glowa srodek (Z=HH-13, przesuniecie do przodu +4 -> 0..+2), ekstent glowy 12x11x13 -> 13x13x13; cialo ekstent 18x27 -> 20x24, kucanie: HH 65 odpowiada widocznej wysokosci ~135 cm (przy 45 cm zjezdzie ok. 135), wiec albo HH kucania 68, albo zjazd 50 cm.
+5. Pitch rozlozony: DONE w kodzie (60/40), nie ogladane na zdjeciach po zmianie.
+6. Wyposazenie zolnierza: DONE (pierwsza wersja). Zbyt czarne (kamizelka/helm prawie czarne, helm za duzy). Rim zmniejszony (wrog 0.7, sojusznik 0.25).
+7. Ramiona FP w seriach TP: DONE (lokalny pionek chowany).
+Ambient w materialach (M_Suit, M_Prop): DONE; M_Flash addytywny nie wymaga. Zdjecia z mapy: wrog widoczny w slonce i cieniu na 5/15/35 m (czerwony vs niebieski), ale postaci z gearem sa ciemne w cieniu — rozjasnic Vest/Dark.
+
+## Nastepne kroki
+1. Zbudowac standalone: `"/d/UE_5.9/Engine/Build/BatchFiles/Build.bat" Overprint Win64 Development "D:/Overprint/Saved/Wk_postacie/Overprint.uproject" -WaitMutex`.
+2. Rozjasnic gear (Vest 0.09->0.16, helm mniejszy 21x25x18 -> 19x22x15), rekawice FP mniejsze (8.5 -> 6).
+3. Przejrzec zdjecia kucania/smierci/celowania po zmianach, dostroic pitch.
+4. Dostroic FP pozycje (-OPFPOff) per bron, IK lewej reki dla pistoletow nie potrzebne.
+5. Wyczyscic niepotrzebne assety Content/Characters (126 MB: Unarmed, HitReact, Textures, Quinn) i sprawdzic brak ostrzezen o brakujacych referencjach.
+6. Pomiar kosztu: `stat anim`/`stat game` przy 10 postaciach; test klienta sieciowego (nie testowane).
+
+## Zdjecia
+- D:\Overprint\Saved\Wk_postacie\Saved\Keep\ (sheetF.png FP+TP, sheetMap.png mapa, map_sun_15m_enemy.png, map_sun_35m_enemy.png, map_shade_5m.png, model_3/12/24/27/36/42.png)

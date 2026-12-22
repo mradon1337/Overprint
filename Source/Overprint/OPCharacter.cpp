@@ -557,7 +557,6 @@ void AOPCharacter::Tick(float DT)
 	if (GetNetMode() != NM_DedicatedServer)
 	{
 #if !UE_BUILD_SHIPPING
-		OPTestLightTick(GetWorld());
 		if (OPStudioActive() && IsLocallyControlled()) OPStudioTick(this);
 #endif
 		UpdateVisualVelocity();

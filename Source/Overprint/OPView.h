@@ -46,5 +46,4 @@ OVERPRINT_API UMaterialInstanceDynamic* OPPropMaterial(UObject* Outer, const FLi
 OVERPRINT_API bool OPStudioActive();
 OVERPRINT_API void OPStudioTick(class AOPCharacter* Local);
 /** -OPTestLight: temporary sun + sky so lit materials can be judged in a map that has no lights yet. */
-OVERPRINT_API void OPTestLightTick(class UWorld* World);
 #endif
