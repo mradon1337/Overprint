@@ -18,7 +18,7 @@ public:
 	/** 2 full, 1 without facade details, 0 also without the skyline (cosmetic only). */
 	void SetDecorLevel(int32 Level);
 	int32 CountVisibleDecor() const;
-	static int32 AreaOf(int32 X, int32 Y);
+	int32 AreaOf(int32 X, int32 Y) const;
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
