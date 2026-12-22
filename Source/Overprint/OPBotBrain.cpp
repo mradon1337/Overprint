@@ -260,7 +260,7 @@ void FOPTeamBrain::Update(UWorld* W, AOPGameState* GS, double Now)
 	if (Team == EOPTeam::Defend && !bPlanted && Nav.bValid)
 	{
 		static double LastRot = -100; // per process is fine: one match at a time
-		if (Now - LastRot > 5.0)
+		if (Now - LastRot > 8.0)
 		{
 			int32 Sight[2] = { 0, 0 }, Sound[2] = { 0, 0 };
 			for (const FIntel& I : Intel) if (I.Avail <= Now && Now - I.Seen < 6.0 && I.Site >= 0) { if (I.bSound) Sound[I.Site]++; else Sight[I.Site]++; }
@@ -268,7 +268,7 @@ void FOPTeamBrain::Update(UWorld* W, AOPGameState* GS, double Now)
 			if (Hot >= 0)
 			{
 				int32 AtSite = 0; for (const FRole& R : Roles) if (R.Site == Hot && R.Kind != 2) ++AtSite;
-				if (AtSite < 3)
+				if (AtSite < 2)
 				{
 					// best candidate: mid first, else from a site with at least two
 					FRole* Pick = nullptr; float Bd = 1e9f;
