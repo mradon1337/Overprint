@@ -36,13 +36,31 @@ def norm(ch):
     return [[(v - lo) / (hi - lo) for v in r] for r in ch]
 # keep the mean at 0.5 and the contrast of the original (value noise 0..1); fBm is stretched like the original sum (0..1 range weights sum to 1) -> no normalisation of R/B, plain clamp of G/A
 raw = []
+def q16(v): return min(65535, max(0, int(v * 65535 + 0.5)))
 for y in range(S):
     row = bytearray()
     for x in range(S):
-        row += bytes((min(255, max(0, int(R[y][x] * 255 + 0.5))), min(255, max(0, int(G[y][x] * 255 + 0.5))), min(255, max(0, int(B[y][x] * 255 + 0.5))), min(255, max(0, int(A[y][x] * 255 + 0.5)))))
+        row += struct.pack(">HHHH", q16(R[y][x]), q16(G[y][x]), q16(B[y][x]), q16(A[y][x]))
     raw.append(b"\x00" + bytes(row))
 data = b"".join(raw)
 def chunk(t, d): c = struct.pack(">I", len(d)) + t + d; return c + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
-png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", S, S, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(data, 6)) + chunk(b"IEND", b"")
+png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", S, S, 16, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(data, 6)) + chunk(b"IEND", b"")
 os.makedirs("Saved/gen", exist_ok=True)
 open("Saved/gen/T_KitNoiseBank.png", "wb").write(png); print("written", len(png))
+
+# ---- derivative bank T_KitNoiseBankD: R,G = dG/dp (x,y; per noise cell, 64 cells per tile), B,A = same for A. Encoded v = 0.5 + d / 6 (decoded in the shader as (v - 0.5) * 6)
+def deriv(F):
+    k = S / 64.0   # texels per cell
+    dx = [[(F[y][(x + 1) % S] - F[y][(x - 1) % S]) * 0.5 * k for x in range(S)] for y in range(S)]
+    dy = [[(F[(y + 1) % S][x] - F[(y - 1) % S][x]) * 0.5 * k for x in range(S)] for y in range(S)]
+    return dx, dy
+gx, gy = deriv(G); ax, ay = deriv(A)
+def enc(d): return min(65535, max(0, int((0.5 + d / 6.0) * 65535 + 0.5)))
+raw = []
+for y in range(S):
+    row = bytearray()
+    for x in range(S):
+        row += struct.pack(">HHHH", enc(gx[y][x]), enc(gy[y][x]), enc(ax[y][x]), enc(ay[y][x]))
+    raw.append(b"\x00" + bytes(row))
+png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", S, S, 16, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"".join(raw), 6)) + chunk(b"IEND", b"")
+open("Saved/gen/T_KitNoiseBankD.png", "wb").write(png); print("written D", len(png))

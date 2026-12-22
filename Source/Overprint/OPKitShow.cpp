@@ -23,6 +23,11 @@ namespace
 {
 	const FVector OE(-14000.f, -6000.f, 0.f);   // -OPMatBench: wall that fills the screen 2 m in front of the camera
 	UStaticMeshComponent* GBenchWall = nullptr;
+	// -OPKitGraze: eight 3 x 3 m walls (one style each) whose plane is almost parallel to the sun (sun yaw 35) -> grazing light shows slope errors of the bump
+	const FVector OF(-14000.f, -12000.f, 0.f);
+	FVector EC(int32 I) { const float Y = FMath::DegreesToRadians(43.f); return OF + FVector(FMath::Cos(Y), FMath::Sin(Y), 0.f) * (I * 330.f) + FVector(0, 0, 150.f); }
+	FVector ECam(int32 I, float D) { const float N = FMath::DegreesToRadians(133.f); return EC(I) + FVector(FMath::Cos(N), FMath::Sin(N), 0.f) * D; }
+	const TCHAR* GGrazeSlots[] = { TEXT("Plaster"), TEXT("Stone"), TEXT("Terracotta"), TEXT("Wood"), TEXT("Iron"), TEXT("Fabric"), TEXT("PaintBlue"), TEXT("Paving") };
 	const FVector OA(-14000.f, 0.f, 0.f), OB(-14000.f, 6000.f, 0.f), OC(-14000.f, 12000.f, 0.f);
 	FVector V(float X, float Y, float Z) { return FVector(X, Y, Z); }
 	const FVector OD(-2750.f, -1350.f, 0.f); // 8 x 8 m open floor inside the real map (and inside the light volume), for -OPKitInMap
@@ -55,6 +60,8 @@ void AOPKitShow::BeginPlay()
 		GBenchWall->SetCollisionEnabled(ECollisionEnabled::NoCollision); GBenchWall->SetCastShadow(false); GBenchWall->RegisterComponent();
 		return;
 	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPKitGraze")))
+		for (int32 i = 0; i < 8; ++i) Block(EC(i), V(300.f, 30.f, 300.f), GGrazeSlots[i], 43.f);
 	FOPKitPlacer K(this, Root);
 	auto Put = [&](const TCHAR* Name, const FVector& O, float Yaw, float LX, float LY, float Z, const FLinearColor& Tint = FLinearColor::White, float Scale = 1.f, float ExtraYaw = 0.f, FName Slot1 = NAME_None)
 	{
@@ -282,6 +289,21 @@ void AOPKitShow::Tick(float Dt)
 		{ OC + V(3500, -2200, 200), 90.f, 2.f, 70.f, TEXT("C_bridge_clock_20m") },
 		{ OD + V(-370, -370, 165), 45.f, -4.f, 95.f, TEXT("D_inmap_a") },
 		{ OD + V(370, -370, 165), 135.f, -4.f, 95.f, TEXT("D_inmap_b") },
+		{ ECam(0, 100.f), -47.f, 0.f, 70.f, TEXT("E_s0_1m") },
+		{ ECam(1, 100.f), -47.f, 0.f, 70.f, TEXT("E_s1_1m") },
+		{ ECam(2, 100.f), -47.f, 0.f, 70.f, TEXT("E_s2_1m") },
+		{ ECam(3, 100.f), -47.f, 0.f, 70.f, TEXT("E_s3_1m") },
+		{ ECam(4, 100.f), -47.f, 0.f, 70.f, TEXT("E_s4_1m") },
+		{ ECam(5, 100.f), -47.f, 0.f, 70.f, TEXT("E_s5_1m") },
+		{ ECam(6, 100.f), -47.f, 0.f, 70.f, TEXT("E_s6_1m") },
+		{ ECam(7, 100.f), -47.f, 0.f, 70.f, TEXT("E_s7_1m") },
+		{ ECam(1, 50.f), -47.f, 0.f, 70.f, TEXT("E_stone_05m") },
+		{ ECam(1, 300.f), -47.f, 0.f, 60.f, TEXT("E_stone_3m") },
+		{ ECam(0, 50.f), -47.f, 0.f, 70.f, TEXT("E_plaster_05m") },
+		{ ECam(3, 50.f), -47.f, 0.f, 70.f, TEXT("E_wood_05m") },
+		{ ECam(3, 300.f), -47.f, 0.f, 60.f, TEXT("E_wood_3m") },
+		{ ECam(7, 50.f), -47.f, 0.f, 70.f, TEXT("E_paving_05m") },
+
 	};
 	constexpr int32 N = UE_ARRAY_COUNT(Views);
 	const bool bPerf = FParse::Param(FCommandLine::Get(), TEXT("OPKitPerf"));
@@ -292,7 +314,7 @@ void AOPKitShow::Tick(float Dt)
 		FActorSpawnParameters P; P.ObjectFlags |= RF_Transient;
 		Cam = W->SpawnActor<ACameraActor>(FVector::ZeroVector, FRotator::ZeroRotator, P);
 		if (ACameraActor* C = Cast<ACameraActor>(Cam)) C->GetCameraComponent()->bConstrainAspectRatio = false;
-		Step = bPerf ? 6 : 0; Wait = 0;
+		Step = bPerf ? 6 : (FParse::Param(FCommandLine::Get(), TEXT("OPKitGraze")) ? 21 : 0); Wait = 0;
 	}
 	PC->SetViewTarget(Cam); if (PC->MyHUD) PC->MyHUD->bShowHUD = false;
 	if (Step >= N) { if (Wait++ > 5) FPlatformMisc::RequestExit(false); return; }

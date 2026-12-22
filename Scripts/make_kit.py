@@ -186,6 +186,13 @@ def arch_mesh(W, spring, rise, depth, T=34, n=11, jamb_mat=0):
         for ang in (a2, b2):
             fr.append(((0, 0, zc), (math.cos(ang), 0, math.sin(ang)), (0, 1, 0)))
         m.loft(prof, fr, mat=0, var=hash01(n, i, 5), wear=1.0, jit=0.5, seed=i + 100 * n)
+    # solid dark backing behind the voussoir joints (recessed 5 cm from both faces): no sky/light shines through the mortar slits, joints stay dark
+    nb = 16
+    bfr = []
+    for k in range(nb + 1):
+        ang = math.radians(th0 + (th1 - th0) * k / nb)
+        bfr.append(((0, 0, zc), (math.cos(ang), 0, math.sin(ang)), (0, 1, 0)))
+    m.loft(rect(Ri + 2.0, -(D - 10) / 2, Ri + T - 2.0, (D - 10) / 2), bfr, mat=0, var=0.2, wear=0.0, ao=lambda p: 0.28, jit=0.0, seed=7)
     # jambs
     for sx in (-1, 1):
         z = 0.0; i = 0

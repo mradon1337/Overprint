@@ -14,6 +14,8 @@ PRELUDE = r"""
 #define NB4(p) Texture2DSampleBias(NBank, NBankSampler, (p) * (1.0 / 64.0), -1.0)
 #define VN(p) (NB4(p).r)
 #define FB3(p,w) (NB4(p).g)
+// baked analytic gradient of the fBm channel G (d/dp per noise cell; decoded from 0..1 -> -3..3): smooth normals, no ddx blocks
+#define NBD(p) ((Texture2DSampleBias(NBankD, NBankDSampler, (p) * (1.0 / 64.0), -1.0).rg - 0.5) * 6.0)
 float nl = dot(N, N);
 N = (nl > 1e-6) ? N * rsqrt(nl) : float3(0.0, 0.0, 1.0);
 float3 A = abs(N);
@@ -200,38 +202,45 @@ return float4(col, clamp(rough, 0.05, 1.0));
 # height in cm used for the screen-space bump; cheap versions of the same noises
 HEIGHT = r"""
 float h = 0.0;
+float2 gq = float2(0.0, 0.0);   // baked-gradient part of dh/dq (q = the two world axes of the face)
 float fd = saturate(1.0 - aa / 6.0);
 float ga = (Alt < 0.5) ? LP.z : ((Alt < 1.5) ? LP.x : LP.y);
 float gc = (Alt < 0.5) ? LP.x + LP.y : ((Alt < 1.5) ? LP.y + LP.z : LP.x + LP.z);
 if (st == 0) {
-  h = 0.35 * FB3(float2(q.x / 7.0, q.y / 70.0) + sd * 2.0, aa / 7.0) + 0.5 * FB3(float2(q.x / 26.0 + q.y / 90.0, q.y / 11.0) + sd, aa / 11.0)
-    + 0.12 * lerp(0.5, VN(q / 0.45 + sd * 5.0), saturate(1.0 - aa / 0.25));
+  float2 d1 = NBD(float2(q.x / 7.0, q.y / 70.0) + sd * 2.0);
+  float2 d2 = NBD(float2(q.x / 26.0 + q.y / 90.0, q.y / 11.0) + sd);
+  gq = 0.35 * d1 * float2(1.0 / 7.0, 1.0 / 70.0) + 0.5 * float2(d2.x / 26.0, d2.x / 90.0 + d2.y / 11.0);
+  h = 0.06 * lerp(0.5, VN(q / 0.45 + sd * 5.0), saturate(1.0 - aa / 0.25));
 }
 else if (st == 1) {
-  h = 0.8 * FB3(q / 3.0 + sd, aa / 3.0) + 0.3 * lerp(0.5, VN(float2(q.x / 1.8, q.y / 0.18) + sd), saturate(1.0 - aa / 0.4))
-    - 0.25 * smoothstep(0.80, 0.86, lerp(0.5, VN(q / 1.3 + sd * 3.0), saturate(1.0 - aa / 0.7)));
+  gq = 0.6 * NBD(q / 3.0 + sd) / 3.0;   // scratches and pits stay colour-only (their slopes broke into 2x2 blocks in grazing light)
 }
-else if (st == 2) { h = 0.5 * FB3(q / 5.0 + sd, aa / 5.0); }
+else if (st == 2) { gq = 0.5 * NBD(q / 5.0 + sd) / 5.0; }
 else if (st == 3 || st == 7) {
   float pl = floor(gc / 14.0 + sd);
-  h = 0.45 * FB3(float2(gc * 0.9 + pl * 7.0, ga / 28.0) + sd, aa / 1.1)
-    - 0.9 * (1.0 - smoothstep(0.25, 0.25 + aa * 0.7 + 0.25, min(frac(gc / 14.0), 1.0 - frac(gc / 14.0)) * 14.0));
+  h = 0.30 * FB3(float2(gc * 0.9 + pl * 7.0, ga / 28.0) + sd, aa / 1.1)
+    - 0.30 * (1.0 - smoothstep(0.25, 0.25 + aa * 0.7 + 0.55, min(frac(gc / 14.0), 1.0 - frac(gc / 14.0)) * 14.0));
 }
-else if (st == 4) { h = 0.35 * FB3(q / 2.2 + sd, aa / 2.2); }
+else if (st == 4) { gq = 0.35 * NBD(q / 2.2 + sd) / 2.2; }
 else if (st == 8) {
   float ts = 50.0 * Scale; float2 f = frac(q / ts);
   float d = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * ts;
-  h = 0.35 * FB3(q / 4.0 + sd, aa / 4.0) - 0.9 * (1.0 - smoothstep(0.6 - aa * 0.5, 0.6 + aa + 0.4, d)) - 0.5 * (1.0 - smoothstep(0.0, 2.5 + aa, d));
+  gq = 0.35 * NBD(q / 4.0 + sd) / 4.0;
+  h = -0.35 * (1.0 - smoothstep(0.6 - aa * 0.5, 0.6 + aa + 0.7, d)) - 0.5 * (1.0 - smoothstep(0.0, 2.5 + aa, d));
 }
 else if (st == 5) { h = 0.25 * lerp(0.5, VN(float2(q.x / 0.9, q.y / 0.9)), saturate(1.0 - aa / 0.5)); }
-h *= fd * BumpAmt;
+h *= fd * BumpAmt; gq *= fd * BumpAmt;
+float3 tqx = bTop ? float3(1, 0, 0) : ((A.x > A.y) ? float3(0, 1, 0) : float3(1, 0, 0));
+float3 tqy = bTop ? float3(0, 1, 0) : float3(0, 0, 1);
+float3 gw = gq.x * tqx + gq.y * tqy;
+gw -= dot(gw, N) * N;
 float3 dpx = ddx(P), dpy = ddy(P);
 float dhx = ddx(h), dhy = ddy(h);
 float3 r1 = cross(dpy, N), r2 = cross(N, dpx);
 float det = dot(dpx, r1);
 float3 grad = sign(det) * (dhx * r1 + dhy * r2);
-float3 nn = normalize(abs(det) * N - grad);
-return (det == 0.0 || !all(isfinite(nn))) ? N : nn;
+float3 nn = normalize(N - grad / max(abs(det), 1e-8) - gw);
+return (det == 0.0 || !all(isfinite(nn))) ? normalize(N - gw) : nn;
 """
 
 def vparam(mat, name, default, x, y):
@@ -260,19 +269,19 @@ def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr):
     mat_light.ensure_assets()
     return mat_light.lit_color(mat, base_rgb, normal_expr, wpos_expr, "", -1200, 1500)
 
-def noise_texture():
-    """Tileable noise bank (Scripts/gen_noise_bank.py -> Saved/gen/T_KitNoiseBank.png), imported once as /Game/Kit/Textures/T_KitNoiseBank (linear, BC7, mips, wrap)."""
-    tp = "/Game/Kit/Textures/T_KitNoiseBank"
+def noise_texture(name="T_KitNoiseBank"):
+    """Tileable noise bank (Scripts/gen_noise_bank.py -> Saved/gen/T_KitNoiseBank.png), imported once as /Game/Kit/Textures/T_KitNoiseBank (16-bit linear uncompressed, mips, wrap)."""
+    tp = "/Game/Kit/Textures/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(tp):
         return unreal.EditorAssetLibrary.load_asset(tp)
     import os
-    png = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Saved", "gen", "T_KitNoiseBank.png"))
+    png = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Saved", "gen", name + ".png"))
     t = unreal.AssetImportTask(); t.set_editor_property("filename", png); t.set_editor_property("destination_path", "/Game/Kit/Textures")
-    t.set_editor_property("destination_name", "T_KitNoiseBank"); t.set_editor_property("replace_existing", True); t.set_editor_property("automated", True); t.set_editor_property("save", False)
+    t.set_editor_property("destination_name", name); t.set_editor_property("replace_existing", True); t.set_editor_property("automated", True); t.set_editor_property("save", False)
     tools.import_asset_tasks([t])
     tex = unreal.EditorAssetLibrary.load_asset(tp)
     tex.set_editor_property("srgb", False)
-    tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+    tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_HDR)
     tex.set_editor_property("address_x", unreal.TextureAddress.TA_WRAP); tex.set_editor_property("address_y", unreal.TextureAddress.TA_WRAP)
     tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_FROM_TEXTURE_GROUP)
     tex.set_editor_property("never_stream", True)
@@ -328,12 +337,14 @@ def make_master(style):
     srcs.update({k: names[k] for k in ("Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Cube")}); srcs["SZ"] = szr
     nbk = lib.create_material_expression(mat, unreal.MaterialExpressionTextureObject, -1600, 1500)
     nbk.set_editor_property("texture", noise_texture()); srcs["NBank"] = nbk
+    nbd = lib.create_material_expression(mat, unreal.MaterialExpressionTextureObject, -1600, 1580)
+    nbd.set_editor_property("texture", noise_texture("T_KitNoiseBankD")); srcs["NBankD"] = nbd
     for k in ins:
         if k == "VA": lib.connect_material_expressions(vc, "A", col, "VA")
         else: lib.connect_material_expressions(srcs[k], "", col, k)
-    bump = custom(mat, PRE + HEIGHT, ["P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 800)
+    bump = custom(mat, PRE + HEIGHT, ["P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank", "NBankD"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 800)
     srcs["BumpAmt"] = names["BumpAmt"]
-    for k in ("P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank"): lib.connect_material_expressions(srcs[k], "", bump, k)
+    for k in ("P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank", "NBankD"): lib.connect_material_expressions(srcs[k], "", bump, k)
     mrgb = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -100, 250)
     mrgb.set_editor_property("r", True); mrgb.set_editor_property("g", True); mrgb.set_editor_property("b", True); mrgb.set_editor_property("a", False)
     lib.connect_material_expressions(col, "", mrgb, "")
