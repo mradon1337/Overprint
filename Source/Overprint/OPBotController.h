@@ -32,11 +32,12 @@ public:
 	/** Called by the weapon component on the server for every accepted shot (sound for the other team). */
 	static void NotifyShot(AOPCharacter* Shooter, EOPWeaponId Id, const FVector& Pos);
 	/** Seen / heard bookkeeping that the brain reads. */
-	bool IsFighting() const { return bFightNow; }
+	bool IsStuck() const { return StuckCycles > 0 || StuckStage >= 2; }
+	/** Goals dropped this round because the bot could not get to them; the brain picks another spot. */
+	int32 GetGiveUps() const { return GiveUps; }
 	FVector SharedPos = FVector::ZeroVector; double SharedTime = -100;
 	FVector Heard = FVector::ZeroVector; double HeardTime = -100;
-	bool bOrderDone = false; double LastEnemySeen = -100; FVector LastEnemyPos = FVector::ZeroVector;
-	bool bThrowPending = false;
+	double LastEnemySeen = -100;
 	double RoundStartAt = 0;
 
 protected:
@@ -50,18 +51,37 @@ protected:
 	void TurnTo(AOPCharacter* Me, float Dt, const FRotator& Desired, float DegPerSec);
 	bool SolveThrow(AOPCharacter* Me, const FVector& Aim, FRotator& OutRot) const;
 	void OnStuck(AOPCharacter* Me, const FOPOrder& O, double Now, float Secs);
+	void EndStuckWatch(double Until);
+	void GiveUpGoal(AOPCharacter* Me, double Now);
+	bool WalkCells(AOPCharacter* Me, const TArray<FVector>& Cells, int32& Idx);
+	bool ShouldWalk(AOPCharacter* Me, const FOPOrder& O, double Now) const;
+	// the steps of Tick
+	void Sense(AOPCharacter* Me, AOPGameState* GS, double Now);
+	void UpdateOrder(AOPCharacter* Me, double Now);
+	bool TickRetreat(AOPCharacter* Me, float Dt, double Now);
+	bool TickThrow(AOPCharacter* Me, float Dt, double Now);
+	void TickOrder(AOPCharacter* Me, AOPGameState* GS, const class AOPBomb* Bomb, float Dt, double Now);
+	void TickBreach(AOPCharacter* Me, float Dt, double Now);
+	void TickStuckShooting(AOPCharacter* Me, double Now);
+	void UpdateUse(AOPCharacter* Me, bool bWant);
+	bool MustFinishUse(AOPCharacter* Me, AOPGameState* GS, const class AOPBomb* Bomb) const;
+	FRotator ChooseLook(AOPCharacter* Me, double Now) const;
+	void StartThrow(AOPCharacter* Me, const FOPOrder& N, double Now);
+	void AbortThrow();
+	void ReserveThrow(bool bOn);
 
 	// buying
 	bool bBought = false; double BuyAt = 0; EOPRoundPhase LastPhase = EOPRoundPhase::Warmup;
 	// orders
-	FOPOrder Order; double NextThinkAt = 0; bool bHaveOrder = false; double OrderSince = 0;
-	bool bArrived = false; double ArrivedAt = 0; bool bGateWait = false; double GateSince = 0;
+	FOPOrder Order; double NextThinkAt = 0; bool bHaveOrder = false;
+	bool bArrived = false; bool bPreAimRoll = false;
 	// path following
 	TArray<FVector> Path; int32 PathIdx = 0; FVector PathDest = FVector::ZeroVector; uint32 Ticket = 0; double PathAt = 0, PathAskedAt = 0; bool bPathFail = false;
 	FVector MoveDir = FVector::ForwardVector;
 	// stuck
 	FVector StuckRef = FVector::ZeroVector; double StuckSince = 0; double StuckCheckAt = 0; int32 StuckStage = 0; bool bStuckLogged = false; float StuckSecs = 0;
-	double LastWantMove = 0; double AvoidUntil = 0;
+	double LastWantMove = 0; double AvoidUntil = 0; bool bRecover = false; int32 StuckCycles = 0, GiveUps = 0;
+	TArray<FVector> Detour, Retreat; int32 DetourIdx = 0, RetreatIdx = 0; double DetourUntil = 0;
 	// perception / combat
 	TArray<TWeakObjectPtr<AOPCharacter>> Allies, Enemies;
 	TWeakObjectPtr<AOPCharacter> Target; bool bTargetVisible = false, bHeadVisible = false, bAimHead = false, bFightNow = false;
@@ -70,12 +90,11 @@ protected:
 	int32 LastHealth = 100; double AlertUntil = 0; FVector AlertPos = FVector::ZeroVector;
 	FVector2D AimOffset = FVector2D::ZeroVector; double NextOffsetAt = 0;
 	int32 BurstLeft = 0; double PauseUntil = 0; int32 LastAmmo = 0; bool bTriggerDown = false;
-	double NextShotAt = 0; float StrafeDir = 0; double StrafeUntil = 0; double SeenFirstAt = 0;
-	FVector PreAimPoint = FVector::ZeroVector; double PreAimAt = 0; bool bHavePreAim = false;
+	double NextShotAt = 0; float StrafeDir = 0; double StrafeUntil = 0;
 	// utility
 	int32 ThrowState = 0; EOPItem ThrowItem = EOPItem::None; double ThrowAt = 0; FRotator ThrowRot = FRotator::ZeroRotator; double ThrowGiveUp = 0;
-	FVector ThrowAimW = FVector::ZeroVector; int32 ThrowLane = -1, ThrowSite = 0; double NextThrowTry = 0; bool UseSet = false;
-	double BreachStart = 0; bool bBreachShooting = false;
+	FVector ThrowAimW = FVector::ZeroVector; int32 ThrowLane = -1, ThrowSite = 0; double NextThrowTry = 0; EOPTeam ThrowTeam = EOPTeam::None;
+	double BreachStart = 0; bool bBreachShooting = false; int32 ChargesAtBreach = 0; double ChargeUntil = 0; FVector ChargePos = FVector::ZeroVector;
 	double NextMaintAt = 0;
 	FRandomStream Rnd;
 };
