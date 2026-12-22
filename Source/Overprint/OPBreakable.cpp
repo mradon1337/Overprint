@@ -35,6 +35,8 @@ AOPBreakable::AOPBreakable()
 	Mesh->SetCollisionObjectType(ECC_WorldStatic);
 	Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
 	Mesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+	Mesh->SetCollisionResponseToChannel(OP_PAWN_ATTACK, ECR_Block);
+	Mesh->SetCollisionResponseToChannel(OP_PAWN_DEFEND, ECR_Block);
 	Mesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	Mesh->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
 	Mesh->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
@@ -376,14 +378,15 @@ bool AOPBreakable::IsColumnOpen(const FVector& P) const
 	const float R = 35.f;
 	// quick reject on the whole box
 	if (P.X + R < Loc.X - Half.X || P.X - R > Loc.X + Half.X || P.Y + R < Loc.Y - Half.Y || P.Y - R > Loc.Y + Half.Y) return true;
-	if (Loc.Z + Half.Z <= 45.f || Loc.Z - Half.Z >= 180.f) return true;
+	const float Base = Loc.Z - Half.Z; // floor under the wall: the walking band is measured from here, not from world zero
+	if (Loc.Z + Half.Z <= Base + 45.f || Loc.Z - Half.Z >= Base + 180.f) return true;
 	const FVector Org = Loc - Half; // world corner of block (0,0,0)
 	const int32 X0 = FMath::Max(0, FMath::FloorToInt((P.X - R - Org.X) / Block)), X1 = FMath::Min(Nx - 1, FMath::FloorToInt((P.X + R - Org.X) / Block));
 	const int32 Y0 = FMath::Max(0, FMath::FloorToInt((P.Y - R - Org.Y) / Block)), Y1 = FMath::Min(Ny - 1, FMath::FloorToInt((P.Y + R - Org.Y) / Block));
 	for (int32 Z = 0; Z < Nz; ++Z)
 	{
 		const float ZMin = Org.Z + Z * Block, ZMax = ZMin + Block;
-		if (ZMax <= 45.f || ZMin >= 180.f) continue;
+		if (ZMax <= Base + 45.f || ZMin >= Base + 180.f) continue;
 		for (int32 Y = Y0; Y <= Y1; ++Y) for (int32 X = X0; X <= X1; ++X)
 		{
 			if (IsRemoved(Idx(X, Y, Z))) continue;

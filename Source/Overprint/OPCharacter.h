@@ -51,6 +51,8 @@ public:
 	/** Test studio (-OPModelShots): forced look of a dummy character. */
 	struct FDbgView { bool bOn = false, bEnemy = false, bCrouch = false, bDead = false, bReload = false; float Speed = 0, Angle = 0, Pitch = 0; int32 Variant = 0; EOPWeaponId W = EOPWeaponId::Pistol; EOPItem Item = EOPItem::None; };
 	FDbgView Dbg;
+	void LogVisible(const FString& Tag);
+	void LogFPNear(const FString& Tag);
 #endif
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void BeginPlay() override;
@@ -62,6 +64,7 @@ public:
 protected:
 	void StartDeath();
 	void RefreshColors();
+	void UpdateTeamCollision();                   // server and every client, so that movement prediction agrees
 	void UpdateModels();
 	void UpdateFirstPerson(float DT);
 	void UpdateVisualVelocity();
@@ -69,6 +72,8 @@ protected:
 	UPROPERTY() TObjectPtr<USkeletalMeshComponent> FPArms;
 	UPROPERTY() TObjectPtr<UOPWeaponModel> TPModel;
 	UPROPERTY() TObjectPtr<UOPWeaponModel> FPModel;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> HelmetComp;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> VestComp;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SuitMat;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> ArmsMat;
 	bool bDeathStarted = false;

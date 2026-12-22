@@ -1,5 +1,6 @@
 #include "OPCharacter.h"
 #include "OPSettings.h"
+#include "OPBotController.h"
 #include "OPMovementComponent.h"
 #include "OPWeaponComponent.h"
 #include "OPLagCompComponent.h"
@@ -111,45 +112,57 @@ void AOPCharacter::BuildGear(bool bFirstPerson)
 		while (I != INDEX_NONE) { T = T * RS.GetRefBonePose()[I]; I = RS.GetParentIndex(I); }
 		return T;
 	};
-	const FLinearColor Dark(0.045f, 0.05f, 0.06f), Vest(0.09f, 0.10f, 0.115f), Strap(0.025f, 0.028f, 0.035f);
+	// painted mid tones (sRGB as seen on screen): slate armour, warm tan pouches, dark-grey straps, team accent
+	const FLinearColor Helm(0.34f, 0.38f, 0.43f), Vest(0.30f, 0.34f, 0.39f), Strap(0.20f, 0.22f, 0.26f), Tan(0.52f, 0.46f, 0.34f), Pad(0.40f, 0.44f, 0.50f), Glove(0.24f, 0.26f, 0.30f), Trim(0.55f, 0.59f, 0.64f);
+	const FLinearColor White(1, 1, 1);
 	// Part in mesh-space axes (X side, Y forward, Z up), centre given relative to the bone, optionally towards a child bone
-	auto Add = [&](const TCHAR* Bone, const TCHAR* Child, float Along, FVector Off, FVector Size, UStaticMesh* Shape, FLinearColor Col, float Met, float Rg, bool bTeam, bool bShadow)
+	auto Add = [&](const TCHAR* Bone, const TCHAR* Child, float Along, FVector Off, FVector Size, UStaticMesh* Shape, FLinearColor Col, float Met, float Rg, bool bTeam, bool bShadow, FRotator Rot = FRotator::ZeroRotator) -> UStaticMeshComponent*
 	{
-		bool bOk, bOk2; const FTransform B = RefCS(FName(Bone), bOk); if (!bOk) return;
+		bool bOk, bOk2; const FTransform B = RefCS(FName(Bone), bOk); if (!bOk) return nullptr;
 		FVector Centre = B.GetLocation() + Off;
 		if (Child) { const FTransform Ch = RefCS(FName(Child), bOk2); if (bOk2) Centre += (Ch.GetLocation() - B.GetLocation()) * Along; }
 		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient);
 		C->SetStaticMesh(Shape); C->SetMobility(EComponentMobility::Movable); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetGenerateOverlapEvents(false);
-		UMaterialInstanceDynamic* M = OPPropMaterial(C, Col, Met, Rg, 0.f);
+		UMaterialInstanceDynamic* M = OPPropMaterial(C, Col, Met, Rg, 0.f, 0.9f);
 		if (bTeam) GearTeam.Add(M);
 		C->SetMaterial(0, M);
 		C->SetupAttachment(SkM, FName(Bone));
-		C->SetRelativeLocationAndRotation(B.InverseTransformPosition(Centre), B.GetRotation().Inverse());
+		C->SetRelativeLocationAndRotation(B.InverseTransformPosition(Centre), B.GetRotation().Inverse() * Rot.Quaternion());
 		C->SetRelativeScale3D(Size / 100.f);
 		if (bFirstPerson) { C->SetCastShadow(false); C->SetOnlyOwnerSee(true); C->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson); }
 		else { C->SetCastShadow(bShadow); C->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::WorldSpaceRepresentation); }
 		C->RegisterComponent();
+		return C;
 	};
-	UStaticMesh* Cube = OPCube(); UStaticMesh* Sph = OPSphere();
-	// gloves (both views)
-	Add(TEXT("hand_l"), TEXT("middle_01_l"), 0.75f, FVector::ZeroVector, FVector(8.5f, 11.f, 8.5f), Sph, Strap, 0.f, 0.7f, false, false);
-	Add(TEXT("hand_r"), TEXT("middle_01_r"), 0.75f, FVector::ZeroVector, FVector(8.5f, 11.f, 8.5f), Sph, Strap, 0.f, 0.7f, false, false);
+	UStaticMesh* Cube = OPCube(); UStaticMesh* Sph = OPSphere(); UStaticMesh* Cyl = OPCylinder();
+	// gloves (both views): small padded backs of the hands, not balls
+	Add(TEXT("hand_l"), TEXT("middle_01_l"), 0.35f, FVector(0, 0, 0.8f), FVector(5.6f, 8.f, 3.6f), Cube, Glove, 0.f, 0.7f, false, false);
+	Add(TEXT("hand_r"), TEXT("middle_01_r"), 0.35f, FVector(0, 0, 0.8f), FVector(5.6f, 8.f, 3.6f), Cube, Glove, 0.f, 0.7f, false, false);
 	if (bFirstPerson) return;
-	// helmet with a team band, vest with pouches, belt, knee pads, boots
-	Add(TEXT("head"), nullptr, 0.f, FVector(0, 0.5f, 10.5f), FVector(21.f, 25.f, 18.f), Sph, Dark, 0.1f, 0.6f, false, true);
-	Add(TEXT("head"), nullptr, 0.f, FVector(0, 2.f, 6.5f), FVector(22.f, 26.f, 2.2f), Cube, FLinearColor(1, 1, 1), 0.f, 0.4f, true, false);
-	Add(TEXT("spine_04"), nullptr, 0.f, FVector(0, 0.5f, -3.f), FVector(35.f, 22.f, 30.f), Cube, Vest, 0.1f, 0.7f, false, true);
-	Add(TEXT("spine_04"), nullptr, 0.f, FVector(0, 11.5f, 1.f), FVector(16.f, 1.5f, 10.f), Cube, FLinearColor(1, 1, 1), 0.f, 0.4f, true, false);
-	Add(TEXT("spine_02"), nullptr, 0.f, FVector(-9.f, 11.f, -2.f), FVector(8.f, 5.f, 10.f), Cube, Strap, 0.1f, 0.7f, false, false);
-	Add(TEXT("spine_02"), nullptr, 0.f, FVector(0.f, 11.f, -2.f), FVector(8.f, 5.f, 10.f), Cube, Strap, 0.1f, 0.7f, false, false);
-	Add(TEXT("spine_02"), nullptr, 0.f, FVector(9.f, 11.f, -2.f), FVector(8.f, 5.f, 10.f), Cube, Strap, 0.1f, 0.7f, false, false);
-	Add(TEXT("pelvis"), nullptr, 0.f, FVector(0, 0, 8.f), FVector(35.f, 24.f, 5.f), Cube, Strap, 0.1f, 0.6f, false, false);
-	Add(TEXT("thigh_l"), TEXT("calf_l"), 0.35f, FVector(-7.f, 0, 0), FVector(5.f, 9.f, 13.f), Cube, Vest, 0.1f, 0.7f, false, false);
-	Add(TEXT("thigh_r"), TEXT("calf_r"), 0.35f, FVector(7.f, 0, 0), FVector(5.f, 9.f, 13.f), Cube, Vest, 0.1f, 0.7f, false, false);
-	Add(TEXT("calf_l"), nullptr, 0.f, FVector(0, 6.f, 1.f), FVector(10.f, 7.f, 12.f), Sph, Strap, 0.1f, 0.6f, false, false);
-	Add(TEXT("calf_r"), nullptr, 0.f, FVector(0, 6.f, 1.f), FVector(10.f, 7.f, 12.f), Sph, Strap, 0.1f, 0.6f, false, false);
-	Add(TEXT("foot_l"), TEXT("ball_l"), 0.4f, FVector(0, 0, 3.f), FVector(10.f, 25.f, 12.f), Cube, Strap, 0.1f, 0.6f, false, false);
-	Add(TEXT("foot_r"), TEXT("ball_r"), 0.4f, FVector(0, 0, 3.f), FVector(10.f, 25.f, 12.f), Cube, Strap, 0.1f, 0.6f, false, false);
+	// helmet: small shell hugging the skull, side plates and a team stripe on top (no brim)
+	HelmetComp = Add(TEXT("head"), nullptr, 0.f, FVector(0, 0.5f, 9.5f), FVector(17.5f, 21.f, 15.f), Sph, Helm, 0.15f, 0.55f, false, true);
+	Add(TEXT("head"), nullptr, 0.f, FVector(0, 0.5f, 16.8f), FVector(3.2f, 17.f, 2.f), Cube, White, 0.f, 0.4f, true, false);
+	Add(TEXT("head"), nullptr, 0.f, FVector(-8.2f, 0.5f, 9.f), FVector(1.6f, 9.f, 5.5f), Cube, White, 0.f, 0.4f, true, false);
+	Add(TEXT("head"), nullptr, 0.f, FVector(8.2f, 0.5f, 9.f), FVector(1.6f, 9.f, 5.5f), Cube, White, 0.f, 0.4f, true, false);
+	Add(TEXT("head"), nullptr, 0.f, FVector(0, 8.5f, 6.2f), FVector(12.f, 3.f, 3.2f), Cube, Strap, 0.2f, 0.4f, false, false);   // visor strip
+	// vest: shell, shoulder straps, team chest plate, pouches, belt
+	VestComp = Add(TEXT("spine_04"), nullptr, 0.f, FVector(0, 0.5f, -3.f), FVector(32.f, 19.f, 25.f), Cube, Vest, 0.1f, 0.65f, false, true);
+	Add(TEXT("spine_04"), nullptr, 0.f, FVector(-9.f, 0.5f, 10.5f), FVector(7.f, 15.f, 3.f), Cube, Pad, 0.1f, 0.6f, false, false);
+	Add(TEXT("spine_04"), nullptr, 0.f, FVector(9.f, 0.5f, 10.5f), FVector(7.f, 15.f, 3.f), Cube, Pad, 0.1f, 0.6f, false, false);
+	Add(TEXT("spine_04"), nullptr, 0.f, FVector(0, 10.2f, 1.f), FVector(15.f, 1.6f, 10.f), Cube, White, 0.f, 0.4f, true, false);
+	Add(TEXT("spine_04"), nullptr, 0.f, FVector(0, 10.4f, -8.5f), FVector(26.f, 1.4f, 1.6f), Cube, Trim, 0.2f, 0.4f, false, false);
+	Add(TEXT("spine_02"), nullptr, 0.f, FVector(-9.f, 10.f, -1.f), FVector(8.f, 4.f, 9.f), Cube, Tan, 0.1f, 0.7f, false, false);
+	Add(TEXT("spine_02"), nullptr, 0.f, FVector(0.f, 10.f, -1.f), FVector(8.f, 4.f, 9.f), Cube, Tan, 0.1f, 0.7f, false, false);
+	Add(TEXT("spine_02"), nullptr, 0.f, FVector(9.f, 10.f, -1.f), FVector(8.f, 4.f, 9.f), Cube, Tan, 0.1f, 0.7f, false, false);
+	Add(TEXT("pelvis"), nullptr, 0.f, FVector(0, 0, 8.f), FVector(31.f, 20.f, 4.5f), Cube, Strap, 0.1f, 0.6f, false, false);
+	Add(TEXT("pelvis"), nullptr, 0.f, FVector(0, 10.2f, 8.f), FVector(5.f, 1.6f, 4.f), Cube, Trim, 0.5f, 0.3f, false, false);
+	Add(TEXT("thigh_l"), TEXT("calf_l"), 0.35f, FVector(-6.5f, 0, 0), FVector(4.5f, 8.f, 12.f), Cube, Tan, 0.1f, 0.7f, false, false);
+	Add(TEXT("thigh_r"), TEXT("calf_r"), 0.35f, FVector(6.5f, 0, 0), FVector(4.5f, 8.f, 12.f), Cube, Tan, 0.1f, 0.7f, false, false);
+	Add(TEXT("calf_l"), nullptr, 0.f, FVector(0, 5.5f, 1.f), FVector(9.f, 6.f, 10.f), Sph, Pad, 0.1f, 0.6f, false, false);
+	Add(TEXT("calf_r"), nullptr, 0.f, FVector(0, 5.5f, 1.f), FVector(9.f, 6.f, 10.f), Sph, Pad, 0.1f, 0.6f, false, false);
+	Add(TEXT("foot_l"), TEXT("ball_l"), 0.4f, FVector(0, 0, 3.f), FVector(10.f, 24.f, 11.f), Cube, Strap, 0.1f, 0.6f, false, false);
+	Add(TEXT("foot_r"), TEXT("ball_r"), 0.4f, FVector(0, 0, 3.f), FVector(10.f, 24.f, 11.f), Cube, Strap, 0.1f, 0.6f, false, false);
+	(void)Cyl;
 }
 
 void AOPCharacter::BeginPlay()
@@ -177,7 +190,7 @@ void AOPCharacter::BeginPlay()
 	}
 	else
 	{
-		BuildGear(false); BuildGear(true);
+		if (!FParse::Param(FCommandLine::Get(), TEXT("OPNoGear"))) { BuildGear(false); BuildGear(true); }
 		if (ArmsMat) ArmsMat->SetScalarParameterValue(TEXT("AllTeam"), 1.f);
 		if (UOPAnimInstance* AI = Cast<UOPAnimInstance>(FPArms->GetAnimInstance())) AI->bFirstPerson = true;
 	}
@@ -252,6 +265,7 @@ void AOPCharacter::ServerDamage(float Amount, AController* From, EOPWeaponId Wea
 	if (const AOPGameState* GS = GetWorld()->GetGameState<AOPGameState>())
 		if (GS->Phase == EOPRoundPhase::MatchEnd) return;
 	const bool bSelf = From && From->GetPawn() == this;
+	if (From && !bSelf) FOPBotStats::OnHit(From, Amount);
 	if (From && !bSelf)
 	{
 		const AOPPlayerState* FromPS = From->GetPlayerState<AOPPlayerState>();
@@ -372,7 +386,7 @@ float AOPCharacter::GetFlashAlpha() const
 // ---------------------------------------------------------------- visuals
 
 static bool GShowHit() { static int32 V = -1; if (V < 0) V = FParse::Param(FCommandLine::Get(), TEXT("OPShowHit")) ? 1 : 0; return V == 1; }
-static float GFPScale() { static float V = -1.f; if (V < 0) { V = 0.85f; FParse::Value(FCommandLine::Get(), TEXT("OPFPScale="), V); } return V; }
+static float GFPScale() { static float V = -1.f; if (V < 0) { V = 0.74f; FParse::Value(FCommandLine::Get(), TEXT("OPFPScale="), V); } return V; }
 static FVector GFPRot()
 {
 	static bool bInit = false; static FVector V(0, 0, 0);
@@ -431,7 +445,7 @@ void AOPCharacter::FillAnimInput(FOPAnimInput& Out, bool bFP, float Dt)
 	const FRotator YR(0, Yaw, 0);
 	Out.MoveAngle = Out.Speed > 5.f ? FMath::RadiansToDegrees(FMath::Atan2(FVector::DotProduct(V2, YR.RotateVector(FVector(0, 1, 0))), FVector::DotProduct(V2, YR.RotateVector(FVector(1, 0, 0))))) : 0.f;
 	Out.AimPitch = FRotator::NormalizeAxis(GetBaseAimRotation().Pitch);
-	Out.CrouchDrop = bFP ? 0.f : FMath::Max(0.f, 90.f - HH) * 1.8f;
+	Out.CrouchDrop = bFP ? 0.f : FMath::Max(0.f, 90.f - HH) * 1.15f;
 	const UCharacterMovementComponent* M = GetCharacterMovement();
 	Out.bFalling = M && M->IsFalling();
 	Out.bDead = !IsAlive();
@@ -445,7 +459,7 @@ void AOPCharacter::FillAnimInput(FOPAnimInput& Out, bool bFP, float Dt)
 	{
 		Id = Dbg.Item == EOPItem::None ? Dbg.W : EOPWeaponId::None;
 		Out.Speed = bFP ? 0.f : Dbg.Speed; Out.MoveAngle = Dbg.Angle; Out.AimPitch = Dbg.Pitch;
-		Out.CrouchDrop = (Dbg.bCrouch && !bFP) ? 45.f : 0.f; Out.bDead = Dbg.bDead; Out.DeathVariant = Dbg.Variant; Out.bReloading = Dbg.bReload; Out.bFalling = false;
+		Out.CrouchDrop = (Dbg.bCrouch && !bFP) ? 29.f : 0.f; Out.bDead = Dbg.bDead; Out.DeathVariant = Dbg.Variant; Out.bReloading = Dbg.bReload; Out.bFalling = false;
 	}
 #endif
 	Out.Set = OPAnimSetFor(Id);
@@ -533,7 +547,7 @@ void AOPCharacter::UpdateFirstPerson(float DT)
 		if (bIdle) { const FTransform ST = FPArms->GetSocketTransform(TEXT("HandGrip_R"), RTS_Component); AnchorHand = ST.GetLocation(); AnchorRot = ST.GetRotation(); bAnchor = true; }
 	}
 	const bool bPistol = FPModel->GetModel() == EOPModel::Pistol || FPModel->GetModel() == EOPModel::HeavyPistol;
-	const FVector Target = GFPOff() + (bPistol ? FVector(-4.f, -3.f, 3.f) : FVector::ZeroVector);
+	const FVector Target = GFPOff() + (bPistol ? FVector(-6.f, -4.f, 8.f) : FVector::ZeroVector);
 	// weapon frame -> camera frame: weapon +Y (muzzle) = camera forward, plus a slight turn toward the centre
 	const FQuat Wanted = FRotator(GFPRot().X - Sway.Y * 0.3f, -90.f + GFPRot().Y + Sway.X * 0.5f, GFPRot().Z).Quaternion();
 	const FQuat Rm = Wanted;
@@ -559,10 +573,23 @@ void AOPCharacter::UpdateFirstPerson(float DT)
 	const float DrawAge = FMath::Clamp((float)(GetWorld()->GetTimeSeconds() - LastEquipVisual) / DrawLen, 0.f, 1.f);
 	const float DrawW = 1.f - FMath::SmoothStep(0.f, 1.f, DrawAge);
 	FPLeftExtra = FVector(0, -15.f, -13.f) * RelW;
-	const FQuat Wanted2 = Wanted * FRotator(-14.f * DrawW + 6.f * RelW, 0.f, 28.f * RelW + 12.f * DrawW).Quaternion();
-	const FVector Aim = Target + FVector(0, 0, -9.f * RelW - 16.f * DrawW) + FVector(Kick, FMath::Sin(BobTime) * 0.7f * Amp + Sway.X * -0.4f, FMath::Abs(FMath::Sin(BobTime)) * -0.9f * Amp + Breath + DipZ - Sway.Y * 0.4f);
+	// reload / draw tilt is a rotation about the CAMERA (not about the hand): the torso of the arms mesh stays behind the near plane
+	const FQuat Qrel = FRotator(-12.f * DrawW + 5.f * RelW, 0.f, 18.f * RelW + 10.f * DrawW).Quaternion();
+	const FQuat Wanted2 = Qrel * Wanted;
+	const FVector Aim = Qrel.RotateVector(Target + FVector(0, 0, -6.f * RelW - 12.f * DrawW)) + FVector(Kick, FMath::Sin(BobTime) * 0.7f * Amp + Sway.X * -0.4f, FMath::Abs(FMath::Sin(BobTime)) * -0.9f * Amp + Breath + DipZ - Sway.Y * 0.4f);
 	const FQuat Rf = Wanted2;
 	FPArms->SetRelativeLocationAndRotation(Aim - Rf.RotateVector(Hand), Rf.Rotator());
+}
+
+void AOPCharacter::UpdateTeamCollision()
+{
+	const EOPTeam My = GetTeam();
+	if (My == CachedMyTeam) return;
+	CachedMyTeam = My;
+	UCapsuleComponent* Cap = GetCapsuleComponent();
+	Cap->SetCollisionObjectType(My == EOPTeam::Attack ? OP_PAWN_ATTACK : (My == EOPTeam::Defend ? OP_PAWN_DEFEND : ECC_Pawn));
+	Cap->SetCollisionResponseToChannel(OP_PAWN_ATTACK, My == EOPTeam::Attack ? ECR_Ignore : ECR_Block);
+	Cap->SetCollisionResponseToChannel(OP_PAWN_DEFEND, My == EOPTeam::Defend ? ECR_Ignore : ECR_Block);
 }
 
 void AOPCharacter::RefreshColors()
@@ -593,12 +620,13 @@ void AOPCharacter::RefreshColors()
 	}
 	if (SuitMat) SuitMat->SetScalarParameterValue(TEXT("BaseZ"), GetMesh()->GetComponentLocation().Z);
 	if (ArmsMat) ArmsMat->SetScalarParameterValue(TEXT("BaseZ"), FPArms->GetComponentLocation().Z);
-	if (SuitMat && FMath::Abs(HH - LastHH) > 0.01f) { LastHH = HH; SuitMat->SetScalarParameterValue(TEXT("Drop"), FMath::Max(0.f, 90.f - HH)); }
+	if (SuitMat && FMath::Abs(HH - LastHH) > 0.01f) { LastHH = HH; SuitMat->SetScalarParameterValue(TEXT("Drop"), FMath::Max(0.f, 90.f - HH) * 1.15f); }
 }
 
 void AOPCharacter::Tick(float DT)
 {
 	Super::Tick(DT);
+	UpdateTeamCollision();
 	UCapsuleComponent* Cap = GetCapsuleComponent();
 	const float HH = Cap->GetScaledCapsuleHalfHeight();
 	if (LastShapeHHCam > 0.f && FMath::Abs(HH - LastShapeHHCam) > 0.01f) CamSmooth += 2.f * (LastShapeHHCam - HH);
@@ -633,3 +661,49 @@ void AOPCharacter::Tick(float DT)
 	Camera->ClearAdditiveOffset();
 	Camera->AddAdditiveOffset(FTransform(FRotator(ViewPunch.Y, ViewPunch.X, 0.f)), 0.f);
 }
+
+#if !UE_BUILD_SHIPPING
+void AOPCharacter::LogVisible(const FString& Tag)
+{
+	USkeletalMeshComponent* M = GetMesh(); UCapsuleComponent* Cap = GetCapsuleComponent();
+	if (!M || !HelmetComp) return;
+	const float HH = Cap->GetScaledCapsuleHalfHeight();
+	const FTransform CT(FRotator(0.f, GetActorRotation().Yaw, 0.f), Cap->GetComponentLocation());
+	auto L = [&](const TCHAR* B) { return CT.InverseTransformPosition(M->GetBoneLocation(FName(B))); };
+	// tight local AABB of a scaled unit mesh (sphere or cube of 100 cm): support function of its oriented box
+	auto Ext = [&](UStaticMeshComponent* C, FVector& Mn, FVector& Mx)
+	{
+		const FVector Sc = C->GetComponentScale() * 50.f; const FQuat Q = C->GetComponentQuat();
+		const FVector Ax[3] = { Q.GetAxisX(), Q.GetAxisY(), Q.GetAxisZ() };
+		FVector E = FVector::ZeroVector;
+		for (int32 a = 0; a < 3; ++a) { double Sum = 0; for (int32 j = 0; j < 3; ++j) { const FVector Lj = CT.InverseTransformVectorNoScale(Ax[j]); Sum += FMath::Square(Lj[a] * Sc[j]); } E[a] = FMath::Sqrt(Sum); }
+		const FVector Ct = CT.InverseTransformPosition(C->GetComponentLocation()); Mn = Ct - E; Mx = Ct + E;
+	};
+	FVector HMn0, HMx0; Ext(HelmetComp, HMn0, HMx0);
+	FVector Mn(1e9, 1e9, 1e9), Mx(-1e9, -1e9, -1e9);
+	if (VestComp) Ext(VestComp, Mn, Mx);
+	for (const TCHAR* B : { TEXT("pelvis"), TEXT("upperarm_l"), TEXT("upperarm_r") })
+	{ const FVector P = L(B); Mn = Mn.ComponentMin(P - FVector(5, 5, 0)); Mx = Mx.ComponentMax(P + FVector(5, 5, 0)); }
+	const FOPHitShapes S = FOPHitShapes::Make(HH);
+	const FVector BMn = S.BodyCenter - S.BodyExtent, BMx = S.BodyCenter + S.BodyExtent, HMn = S.HeadCenter - S.HeadExtent, HMx = S.HeadCenter + S.HeadExtent;
+	UE_LOG(LogTemp, Display, TEXT("OPMEAS %s HH=%.0f | head vis X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] box X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] | torso vis X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] box X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] | headbone %s"),
+		*Tag, HH, HMn0.X, HMx0.X, HMn0.Y, HMx0.Y, HMn0.Z, HMx0.Z, HMn.X, HMx.X, HMn.Y, HMx.Y, HMn.Z, HMx.Z,
+		Mn.X, Mx.X, Mn.Y, Mx.Y, Mn.Z, Mx.Z, BMn.X, BMx.X, BMn.Y, BMx.Y, BMn.Z, BMx.Z, *L(TEXT("head")).ToString());
+}
+#endif
+
+#if !UE_BUILD_SHIPPING
+void AOPCharacter::LogFPNear(const FString& Tag)
+{
+	if (!FPArms || !Camera) return;
+	const FTransform CT = Camera->GetComponentTransform();
+	float MinX = 1e9f; FString Who; float MaxAbsY = 0.f;
+	for (const TCHAR* B : { TEXT("clavicle_l"), TEXT("clavicle_r"), TEXT("upperarm_l"), TEXT("upperarm_r"), TEXT("lowerarm_l"), TEXT("lowerarm_r"), TEXT("hand_l"), TEXT("hand_r"), TEXT("spine_05"), TEXT("neck_01") })
+	{
+		const FVector P = CT.InverseTransformPosition(FPArms->GetBoneLocation(FName(B)));
+		if (P.X < MinX) { MinX = P.X; Who = B; }
+	}
+	// the draw is scaled about the camera by FirstPersonScale (0.5): visual distance = 0.5 * X
+	UE_LOG(LogTemp, Display, TEXT("OPFPNEAR %s minfwd %.1f (visual %.1f) bone %s"), *Tag, MinX, MinX * 0.5f, *Who);
+}
+#endif

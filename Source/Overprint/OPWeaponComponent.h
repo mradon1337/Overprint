@@ -34,6 +34,7 @@ public:
 	EOPSlot GetSlot() const { return Slot; }
 	EOPWeaponId GetCurrent() const;   // None while holding a utility item
 	int32 GetAmmo() const; int32 GetReserve() const;
+	FVector2D GetRecoilOffset() const;   // (yaw, pitch) deg added to the aim by the fixed pattern right now (bots pull it back)
 	float GetSpread() const;          // deg, current; HUD crosshair
 	/** HUD hit marker: local world time of the last confirmed hit and whether it was a head. */
 	double LastHitTime = -10; bool bLastHitHead = false;

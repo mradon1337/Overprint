@@ -4,6 +4,9 @@
 
 /** Trace channel for bullets. Map blocks it, pawns and AOPBreakable ignore it (both are tested by hand at rewound time). */
 #define OP_TRACE_SHOT ECC_GameTraceChannel1
+/** Object channels of the player capsules, one per team: mates walk through each other, enemies block (see AOPCharacter::UpdateTeamCollision). */
+#define OP_PAWN_ATTACK ECC_GameTraceChannel2
+#define OP_PAWN_DEFEND ECC_GameTraceChannel3
 
 UENUM() enum class EOPTeam : uint8 { None, Attack, Defend };
 UENUM() enum class EOPRoundPhase : uint8 { Warmup, Buy, Live, Planted, RoundEnd, MatchEnd };
@@ -48,11 +51,11 @@ struct FOPHitShapes
 	static FOPHitShapes Make(float HalfHeight)
 	{
 		FOPHitShapes S;
-		S.HeadExtent = FVector(12, 11, 13);
-		S.HeadCenter = FVector(4, 0, HalfHeight - 13);
+		S.HeadExtent = FVector(13, 13, 13);   // measured against the helmet in idle/run/crouch/aim, see Docs/stan/postacie.md
+		S.HeadCenter = FVector(6, 5, HalfHeight - 20);
 		const float Top = HalfHeight - 26;
-		S.BodyExtent = FVector(18, 27, (Top + HalfHeight) * 0.5f);
-		S.BodyCenter = FVector(0, 0, (Top - HalfHeight) * 0.5f);
+		S.BodyExtent = FVector(21, 27, (Top + HalfHeight) * 0.5f);
+		S.BodyCenter = FVector(-3, 0, (Top - HalfHeight) * 0.5f);
 		return S;
 	}
 };
