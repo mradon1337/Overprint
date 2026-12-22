@@ -12,15 +12,22 @@ public:
 	UOPMovementComponent();
 	bool bWantsWalk = false;      // Shift: silent walk, 52% speed
 	void SetWalk(bool b) { bWantsWalk = b; }
+	/** Frozen in the buy phase. The client starts by the server clock, without waiting for the news of the round start, and every move carries
+	 *  its own answer (FLAG_Custom_1), so server, prediction and replay agree: no correction at the start of a round. */
+	bool MayMove() const;
+	bool bHold = false;
 	/** 0 = standing, 1 = full run speed or in the air. Used for spread. */
 	float GetMoveFactor() const;
 
 	virtual float GetMaxSpeed() const override;
 	virtual void CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration) override;
 	virtual void UpdateFromCompressedFlags(uint8 Flags) override;
+	virtual void TickComponent(float DeltaTime, enum ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	virtual bool ClientUpdatePositionAfterServerUpdate() override;
 	virtual class FNetworkPredictionData_Client* GetPredictionData_Client() const override;
 
-	float GroundFrictionOP = 5.2f, StopSpeedOP = 190.f, GroundAccelOP = 5.5f, AirAccelOP = 5.5f, AirWishCap = 75.f;
+	// Responsiveness first (user's rule): 90 % of run speed after ~185 ms, stop ~265 ms, counter-strafe ~78 ms (CS2-like 5.2/190/5.5 gave 375/410/125).
+	float GroundFrictionOP = 7.f, StopSpeedOP = 260.f, GroundAccelOP = 9.f, AirAccelOP = 5.5f, AirWishCap = 75.f;
 
 #if !UE_BUILD_SHIPPING
 	/** Net test: server corrections received by this (autonomous) client since the last reset, and the biggest one in cm. */
@@ -37,7 +44,7 @@ class FSavedMove_OP : public FSavedMove_Character
 {
 public:
 	typedef FSavedMove_Character Super;
-	bool bSavedWantsWalk = false;
+	bool bSavedWantsWalk = false, bSavedHold = false;
 	virtual void Clear() override;
 	virtual uint8 GetCompressedFlags() const override;
 	virtual bool CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* InCharacter, float MaxDelta) const override;

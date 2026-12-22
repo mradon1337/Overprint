@@ -26,6 +26,8 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
 - Granaty: na razie tylko smoke jak w CS-ie i flash. Pomysł z farbami odrzucony.
 - Anti-cheat: na razie pomijamy.
 - Gra ma działać super płynnie. To priorytet.
+- Gra i ruch gracza mają być maksymalnie responsywne (22.12.2026): ważniejsze niż grafika. Żadnego wygładzania myszy i kamery ani dodatkowych klatek opóźnienia,
+  Reflex domyślnie włączony, ruch na serwer 128 Hz, zero korekt ruchu w sieci. Każdą większą zmianę sprawdzać pod tym kątem.
 - Styl graficzny jak Valorant / Overwatch (wybór z 21.12.2026, wcześniejszy styl z płaskich kolorów i rastra odrzucony jako „tragiczny”):
   malowane, stylizowane materiały, ciepłe słońce, miękkie chłodne cienie, czytelne postacie. Nadal nierealistycznie.
 - Mapa ma być duża, porównywalna z mapami Valoranta (22.12.2026; wersja 60 x 48 m była za mała). Skala liczona czasem dojścia:
