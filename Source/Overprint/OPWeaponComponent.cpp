@@ -727,7 +727,9 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 			if (V2 == C) continue;
 			if (!V2->IsAlive() || !V2->LagComp || (MyTeam != EOPTeam::None && V2->GetTeam() == MyTeam) || !V2->LagComp->GetPoseAt(Time, P2))
 			{ SvPoses += FString::Printf(TEXT(" %s=SKIP(alive%d,team%d/%d,hp%d@%.0f,%.0f,%.0f)"), *V2->GetName(), V2->IsAlive() ? 1 : 0, (int32)V2->GetTeam(), (int32)MyTeam, V2->Health, V2->GetActorLocation().X, V2->GetActorLocation().Y, V2->GetActorLocation().Z); continue; }
-			SvPoses += FString::Printf(TEXT(" %s=%.0f,%.0f,%.0f,y%.0f,h%.0f,p%.0f,s%.0f"), *V2->GetName(), P2.Location.X, P2.Location.Y, P2.Location.Z, P2.Yaw, P2.HalfHeight, P2.Pitch, P2.Speed);
+			const FOPHitShapes Sh2 = FOPHitShapes::Make(P2.HalfHeight, P2.Pitch, P2.Speed);
+			const FVector HC = P2.Location + FRotator(0.f, P2.Yaw, 0.f).RotateVector(Sh2.HeadCenter);
+			SvPoses += FString::Printf(TEXT(" %s=%.1f,%.1f,%.1f,y%.1f,h%.0f,p%.0f,s%.0f,c%.1f/%.1f/%.1f"), *V2->GetName(), P2.Location.X, P2.Location.Y, P2.Location.Z, P2.Yaw, P2.HalfHeight, P2.Pitch, P2.Speed, HC.X, HC.Y, HC.Z);
 		}
 	if (bLogShot)
 		UE_LOG(LogTemp, Display, TEXT("OPNET server n=%u hit=%d head=%d kind=%d victim=%s rewindMs=%.1f dist=%.0f block=%s time=%.3f now=%.3f org=%.1f,%.1f,%.1f aim=%.2f,%.2f poses=%s"), (uint32)Counter, Kind == EKind::Player ? 1 : 0, bHead ? 1 : 0, (int32)Kind, Victim ? *Victim->GetName() : TEXT("-"), RewindMs, Best, *SvBlock, Time, Now, Start.X, Start.Y, Start.Z, Aim.Pitch, Aim.Yaw, *SvPoses);

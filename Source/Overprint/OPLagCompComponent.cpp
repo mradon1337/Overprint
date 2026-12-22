@@ -1,14 +1,23 @@
 #include "OPLagCompComponent.h"
 #include "OPCharacter.h"
 #include "Net/UnrealNetwork.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
 #include "Components/SceneComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace
 {
 	struct FEst { double Offset = 0; double LastRender = 0; bool bInit = false; };
 	TMap<TWeakObjectPtr<const UWorld>, FEst> GEst;
 }
+
+#if !UE_BUILD_SHIPPING
+/** -OPHeadLog: head box (server) and drawn head (client) over time, compared by Scripts/headbox_an.py. */
+static bool OPHeadLogOn() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OPHeadLog")); return b; }
+#endif
 
 UOPLagCompComponent::UOPLagCompComponent()
 {
@@ -162,6 +171,14 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 			Count = FMath::Min(Count + 1, RingSize);
 		}
 		Ring[Head] = P;
+#if !UE_BUILD_SHIPPING
+		if (OPHeadLogOn() && P.bAlive && Now - LastHeadLog > 0.0075)
+		{
+			LastHeadLog = Now;
+			const FVector HC = P.Location + FRotator(0.f, P.Yaw, 0.f).RotateVector(FOPHitShapes::Make(P.HalfHeight, P.Pitch, P.Speed).HeadCenter);
+			UE_LOG(LogTemp, Display, TEXT("OPHS %s %.4f %.1f %.1f %.1f %.1f %.1f %.0f %.1f %.1f %.1f %.1f %d"), *C->GetName(), Now, P.Location.X, P.Location.Y, P.Location.Z, P.Yaw, P.Pitch, P.Speed, P.HalfHeight, HC.X, HC.Y, HC.Z, C->GetCharacterMovement() && C->GetCharacterMovement()->IsFalling() ? 1 : 0);
+		}
+#endif
 
 		const uint16 Yaw = (uint16)(FMath::RoundToInt(FRotator::ClampAxis(P.Yaw) * (65536.f / 360.f)) & 0xFFFF);
 		const uint8 HH = (uint8)FMath::Clamp(FMath::RoundToInt(P.HalfHeight), 0, 255);
@@ -178,6 +195,16 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	else if (C->GetLocalRole() == ROLE_SimulatedProxy)
 	{
 		UpdateVisual();
+#if !UE_BUILD_SHIPPING
+		const double Now = W->GetTimeSeconds();
+		if (OPHeadLogOn() && C->IsAlive() && C->VisualRoot && Now - LastHeadLog > 0.03 && C->GetMesh() && C->GetMesh()->WasRecentlyRendered(0.1f))
+		{
+			LastHeadLog = Now;   // the bones are evaluated and the root has just been moved: this is what the frame draws
+			const FTransform HT = C->GetMesh()->GetSocketTransform(TEXT("head")); const FVector HP = HT.GetLocation(), RL = C->VisualRoot->GetComponentLocation(); const FQuat HQ = HT.GetRotation();
+			UE_LOG(LogTemp, Display, TEXT("OPHC %s %.4f %.1f %.1f %.1f %.4f %.4f %.4f %.4f %.1f %.1f %.1f %.1f %.1f %.1f"), *C->GetName(), GetRenderTime(W), HP.X, HP.Y, HP.Z, HQ.X, HQ.Y, HQ.Z, HQ.W, RL.X, RL.Y, RL.Z,
+				C->VisualRoot->GetComponentRotation().Yaw, FRotator::NormalizeAxis(C->GetBaseAimRotation().Pitch), DeltaTime * 1000.f);
+		}
+#endif
 	}
 }
 

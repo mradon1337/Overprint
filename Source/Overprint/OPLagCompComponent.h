@@ -53,5 +53,8 @@ private:
 	int32 Head = 0, Count = 0;
 	TArray<FRec> Snaps;
 	double LastSnapSend = -10;
+#if !UE_BUILD_SHIPPING
+	double LastHeadLog = -10;
+#endif
 	void UpdateVisual();
 };
