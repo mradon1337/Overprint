@@ -1,6 +1,7 @@
 #include "OPSettings.h"
 #include "OPSound.h"
 #include "OPEnv.h"
+#include "OPLoading.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Engine/GameViewportClient.h"
@@ -48,10 +49,10 @@ namespace
 	{
 		switch (P)
 		{
-		case EOPGfxPreset::Low:    S.RenderScale = 75;  S.AA = 1; S.Shadows = 1; S.Aniso = 2;  S.Decor = 1; S.Effects = 0; break;
-		case EOPGfxPreset::Medium: S.RenderScale = 100; S.AA = 2; S.Shadows = 2; S.Aniso = 4;  S.Decor = 1; S.Effects = 1; break;
-		case EOPGfxPreset::High:   S.RenderScale = 100; S.AA = 3; S.Shadows = 3; S.Aniso = 8;  S.Decor = 2; S.Effects = 2; break;
-		case EOPGfxPreset::Ultra:  S.RenderScale = 125; S.AA = 3; S.Shadows = 3; S.Aniso = 16; S.Decor = 2; S.Effects = 2; break;
+		case EOPGfxPreset::Low:    S.RenderScale = 75;  S.AA = 1; S.Shadows = 1;  S.Decor = 1; S.Effects = 0; break;
+		case EOPGfxPreset::Medium: S.RenderScale = 100; S.AA = 2; S.Shadows = 2;  S.Decor = 1; S.Effects = 1; break;
+		case EOPGfxPreset::High:   S.RenderScale = 100; S.AA = 3; S.Shadows = 3;  S.Decor = 2; S.Effects = 2; break;
+		case EOPGfxPreset::Ultra:  S.RenderScale = 125; S.AA = 3; S.Shadows = 3;  S.Decor = 2; S.Effects = 2; break;
 		default: break;
 		}
 	}
@@ -76,7 +77,7 @@ void FOPSettings::DetectPreset()
 	for (int32 p = 0; p < 4; ++p)
 	{
 		FOPSettings T; PresetValues((EOPGfxPreset)p, T);
-		if (T.RenderScale == RenderScale && T.AA == AA && T.Shadows == Shadows && T.Aniso == Aniso && T.Decor == Decor && T.Effects == Effects) { Preset = (EOPGfxPreset)p; return; }
+		if (T.RenderScale == RenderScale && T.AA == AA && T.Shadows == Shadows && T.Decor == Decor && T.Effects == Effects) { Preset = (EOPGfxPreset)p; return; }
 	}
 	Preset = EOPGfxPreset::Custom;
 }
@@ -89,7 +90,6 @@ void FOPSettings::Clamp()
 	RenderScale = FMath::Clamp(RenderScale, 50, 150);
 	AA = FMath::Clamp(AA, 0, 3);
 	Shadows = FMath::Clamp(Shadows, 0, 3);
-	Aniso = FMath::Clamp(Aniso, 1, 16);
 	Decor = FMath::Clamp(Decor, 0, 2);
 	Effects = FMath::Clamp(Effects, 0, 2);
 	Sens = FMath::Clamp(Sens, 0.05f, 20.f);
@@ -110,7 +110,7 @@ void FOPSettings::Load()
 	auto B = [&](const TCHAR* K, bool& V) { bool T; if (GConfig->GetBool(GSec, K, T, GGameUserSettingsIni)) V = T; };
 	F(TEXT("Fov"), Fov); F(TEXT("Gamma"), Gamma); I(TEXT("MenuFps"), MenuFps); B(TEXT("ShowStats"), bShowStats); B(TEXT("LowLatency"), bLowLatency);
 	int32 P = (int32)Preset; I(TEXT("Preset"), P); Preset = (EOPGfxPreset)FMath::Clamp(P, 0, 4);
-	I(TEXT("RenderScale"), RenderScale); I(TEXT("AA"), AA); I(TEXT("Shadows"), Shadows); I(TEXT("Aniso"), Aniso); I(TEXT("Decor"), Decor); I(TEXT("Effects"), Effects);
+	I(TEXT("RenderScale"), RenderScale); I(TEXT("AA"), AA); I(TEXT("Shadows"), Shadows); I(TEXT("Decor"), Decor); I(TEXT("Effects"), Effects);
 	F(TEXT("Sensitivity"), Sens); F(TEXT("ScopeMul"), ScopeMul); B(TEXT("InvertY"), bInvertY);
 	FString Col; if (GConfig->GetString(GSec, TEXT("XhColor"), Col, GGameUserSettingsIni) && Col.Len() == 6) XhColor = FColor::FromHex(Col);
 	F(TEXT("XhLen"), XhLen); F(TEXT("XhGap"), XhGap); F(TEXT("XhThick"), XhThick); F(TEXT("XhOpacity"), XhOpacity);
@@ -140,7 +140,7 @@ void FOPSettings::Save() const
 	auto B = [&](const TCHAR* K, bool V) { GConfig->SetBool(GSec, K, V, GGameUserSettingsIni); };
 	F(TEXT("Fov"), Fov); F(TEXT("Gamma"), Gamma); I(TEXT("MenuFps"), MenuFps); B(TEXT("ShowStats"), bShowStats); B(TEXT("LowLatency"), bLowLatency);
 	I(TEXT("Preset"), (int32)Preset);
-	I(TEXT("RenderScale"), RenderScale); I(TEXT("AA"), AA); I(TEXT("Shadows"), Shadows); I(TEXT("Aniso"), Aniso); I(TEXT("Decor"), Decor); I(TEXT("Effects"), Effects);
+	I(TEXT("RenderScale"), RenderScale); I(TEXT("AA"), AA); I(TEXT("Shadows"), Shadows); I(TEXT("Decor"), Decor); I(TEXT("Effects"), Effects);
 	F(TEXT("Sensitivity"), Sens); F(TEXT("ScopeMul"), ScopeMul); B(TEXT("InvertY"), bInvertY);
 	GConfig->SetString(GSec, TEXT("XhColor"), *FString::Printf(TEXT("%02X%02X%02X"), XhColor.R, XhColor.G, XhColor.B), GGameUserSettingsIni);
 	F(TEXT("XhLen"), XhLen); F(TEXT("XhGap"), XhGap); F(TEXT("XhThick"), XhThick); F(TEXT("XhOpacity"), XhOpacity);
@@ -240,16 +240,22 @@ void OPSettingsPreload()
 void OPApplyGraphics(UWorld*)
 {
 	const FOPSettings& S = OPS();
+	// another AA method / sample count means new pipeline states: show the warm-up screen again until they are built
+	static int32 LastAA = -1;
+	if (LastAA >= 0 && LastAA != S.AA) OPLoading::Restart();
+	LastAA = S.AA;
 	SetCV(TEXT("r.ScreenPercentage"), (float)S.RenderScale);
 	SetCVi(TEXT("r.AntiAliasingMethod"), S.AA == 0 ? 0 : (S.AA == 1 ? 1 : 3));
 	SetCVi(TEXT("r.MSAACount"), S.AA == 2 ? 2 : 4);
-	SetCVi(TEXT("r.MaxAnisotropy"), S.Aniso);
 	static const int32 Res[4] = { 256, 512, 1024, 2048 };
 	static const int32 Casc[4] = { 1, 1, 2, 3 };
 	static const float Dist[4] = { 0.4f, 0.5f, 0.75f, 1.f };
 	SetCVi(TEXT("r.Shadow.MaxCSMResolution"), Res[S.Shadows]);
 	SetCVi(TEXT("r.Shadow.CSM.MaxCascades"), Casc[S.Shadows]);
 	SetCV(TEXT("r.Shadow.DistanceScale"), Dist[S.Shadows]);
+#if !UE_BUILD_SHIPPING
+	{ int32 F; if (FParse::Value(FCommandLine::Get(), TEXT("OPMsaa="), F)) SetCVi(TEXT("r.MSAACount"), F); }   // test of a cold pipeline cache
+#endif
 	if (GEngine) GEngine->DisplayGamma = S.Gamma;
 }
 

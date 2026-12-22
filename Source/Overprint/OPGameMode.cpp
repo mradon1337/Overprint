@@ -1,4 +1,6 @@
 #include "OPGameMode.h"
+#include "OPLoading.h"
+#include "OPBench.h"
 #include "OPGameState.h"
 #include "OPBomb.h"
 #include "OPMap.h"
@@ -61,6 +63,7 @@ void AOPGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 {
 	Super::InitGame(MapName, Options, ErrorMessage);
 	bUseSeamlessTravel = false;
+	AOPBotController::InitFlags(Options);
 	bUseBots = true;
 	if (UGameplayStatics::HasOption(Options, TEXT("Bots")))
 	{
@@ -217,6 +220,13 @@ void AOPGameMode::PostLogin(APlayerController* NewPlayer)
 	P->Team = (A <= D) ? EOPTeam::Attack : EOPTeam::Defend;
 	P->Money = MoneyStart;
 	P->bAlive = false;
+	if (AOPBotController::bStatsMode)
+	{
+		P->Team = EOPTeam::None;
+		if (!bWarmupArmed) { bWarmupArmed = true; G->PhaseEnd = G->GetServerWorldTimeSeconds() + 1.0; }
+		FillBots(false);
+		return;
+	}
 
 	const double Now = G->GetServerWorldTimeSeconds();
 	if (G->Phase == EOPRoundPhase::Warmup)
@@ -315,6 +325,7 @@ void AOPGameMode::DropBomb(AOPCharacter* Carrier)
 void AOPGameMode::OnKilled(AOPCharacter* Victim, AController* Killer, EOPWeaponId WeaponId, bool bHead)
 {
 	if (!Victim) return;
+	FOPBotStats::OnKill(Victim, Killer, WeaponId, bHead);
 	AController* VC = Victim->GetController();
 	AOPPlayerState* VP = PS(VC);
 	if (Victim->bHasBomb) DropBomb(Victim);
@@ -677,6 +688,8 @@ void AOPGameMode::Tick(float DeltaSeconds)
 	switch (G->Phase)
 	{
 	case EOPRoundPhase::Warmup:
+		// the first round waits until the local player's machine finished building its pipelines (loading screen)
+		if (!OPLoading::IsLocalReady(GetWorld()) || OPBenchHold()) { if (G->PhaseEnd - Now < 1.0) G->PhaseEnd = Now + 1.5; break; }
 		if (bWarmupArmed && Now >= G->PhaseEnd) StartRound();
 		break;
 	case EOPRoundPhase::Buy:

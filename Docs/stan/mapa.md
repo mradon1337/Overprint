@@ -1,66 +1,65 @@
-# Stan: duza mapa (etap 1) — 22.12.2026
+# Stan: duża mapa (etap 1b: nowy układ A/B, mid, obszary, sloty) — 22.12.2026
 
-**Stan kodu: kompiluje sie (commit 847fb35 + merge galezi `probna`). Etap 1 NIE jest zaczety w kodzie — jest tylko plan.**
-Po merge z `probna` (HEAD e5e721e) nie budowalem ani nie uruchamialem gry; trzeba zbudowac edytor i standalone przed dalsza praca.
-Moj OPEnv.cpp zostal zachowany (Glyph/skyline nadal w pliku).
+**Etap 1b zrobiony** (branch `mapa`): układ 112 x 100 m bez lustra, 25 zniszczalnych, walidator, nazwy obszarów, sloty dekoracji. Wygląd to tylko bryły ze starymi materiałami (bez fasad); dekoracja to etap 2.
+Pomiary i wyniki meczu botów: sekcja „Wyniki” na dole.
 
-## Co jest zrobione (poprzednie zadanie, wyglad)
-Swiatlo, niebo, M_Paint/M_Sky, fasady, litery A/B, skyline, `-OPTour`, `-OPPerf`. Szczegoly w raporcie z 22.12 i w commicie 847fb35.
+## Skąd się biorą dane
+`Scripts/map_design.py` (ręczny projekt: A i B nie są lustrem, nazwy obszarów, rekwizyty, punkty) + `Scripts/map_layout.py` (analiza, pliki generowane). `python Scripts/map_layout.py` zapisuje:
+- `OPMapConst.h`, `OPMapLayout.inc` (teren, strefy, wysokości, rampy, punkty, chokes, sloty spawnu, kamery, **GArea** = id obszaru na komórkę, **GBld** = wysokość budynku 4–9 m na komórkach ściany, **GCut** = ścięte narożniki, nazwy obszarów),
+- `OPMapSlots.inc` + `Scripts/map_slots.json` (sloty dekoracji), `Scripts/map_layout.json`, `Saved/Shots/plan.png` (z nazwami obszarów), metryki w konsoli.
+Po zmianie układu: uruchom skrypt, zbuduj. Żadnych literałów rozmiaru mapy w C++.
+Znaki terenu bez zmian: `#` ściana, `.` podłoga, `T`/`D` pokoje spawnu, `A`/`B` witryna, `c` 1 m, `C` 2 m (blokuje wzrok), `F`, `w`, `k`.
+Orientacja: atak zachód, obrona wschód, A północ (mały y), B południe. Komórka 1 m. Typ rekwizytu (crate, barrel, stall, tent, planter, cart, well…) decyduje o znaku i trafia do slotów.
 
-## Plan etapu 1 (do zrobienia)
-Zrodlo prawdy dla ukladu: **Scripts/map_layout.py** (budowniczy w Pythonie) -> generuje `Source/Overprint/OPMapLayout.inc`
-(siatka znakow terenu, siatka wysokosci co 10 cm, lista ramp, lista zniszczalnych, nazwane punkty/chokes, strefy z nazwami do HUD)
-oraz `Saved/Shots/plan.png` (widok z gory z podpisami). Python liczy tez BFS-owe czasy do szybkiej iteracji, bez budowania C++.
-Ten sam plik danych ma pozniej pisac edytorowy skrypt do `.umap` (wymaganie (a) koordynatora).
+## Układ (etap 1b, 22.12.2026)
+**A (północ) zostaje otwarta:** Pasaż A → Targ (lobby, kramy) → „A long” 6 m szeroko, ok. 44 m → Dziedziniec → Tunel A (rampa 4 m) → Site A (150 cm, Heaven 270 cm). Boczne: Kantor (pokój przy Targu), Piwnica (zamknięta, tylko przez zniszczalne), Ogród (wąskie drugie wejście), A short (rampa z mida), Brama A (rampa od obrony), Podwórze A (5 m szeroki).
+**B (południe) to ciasne uliczki:** Pasaż B (4 m, stos kontenerów łamie linię do spawnu) → Skład (lobby L) → Szewska → Kolanko (przesunięcie o 6 rzędów, brak linii prostej) → Rzeźnicza (S-zakręt ze skrzyń) → **Arkady** (kryty przejazd 4 m z zatokami co 5 m) → Site B (17 x 22 m, poziom 60 cm). Druga droga: **Kręta** (4 m, cztery zakręty, wejście od zachodu na południu witryny). Wewnątrz witryny: **Studnia** (zapadnięty dziedziniec 0 cm, schody z zachodu i wschodu, studnia 2x2), **Balkon** (150 cm, po wschodniej stronie, schody od północy; A ma Heaven na północy), kontenery tną linię link–arkady. B short: rampa z placu, korytarz z dwoma zakrętami, wejście od północy. Boczne: Sklep, Magazyn (zniszczalna deska), Podwórze B (L), Brama B (rampa).
+**Mid:** zjazd z bazy → przedsionek (przegroda, brak linii spawn–mid) → dwie ulice rozdzielone rzędem domów: **Rynek** (południe, 9 m, namioty w schodkach tną każdy rząd poza pasem snajperskim y 56–58, 44 m) i **Zaułek** (północ, 5 m, +40 cm, szykana ze skrzyń). **Okno** = zniszczalne deski w domu między nimi (alkowy po obu stronach). **Nisze** = 4 kieszenie 3x2. **Plac** na wschodzie (budynek i kiosk zasłaniają wylot Przejazdu, A short i B short zaczynają się tu).
+**Obrona:** Garaż 14 x 10 m (spawn w dwóch rzędach, każdy slot patrzy w otwartą przestrzeń ≥ 7 m), na północ Podwórze A, na południe Podwórze B, na zachód Przejazd (do mida). Rzędy są tuż przy wylotach, więc bliska witryna 5,9–6,9 s, dalsza do 7,4 s, a rotacja przez obronę nadal 13,3 s (rotacja = bliska + dalsza, więc nie da się mieć obu bliżej bez zejścia poniżej 13 s).
+Zniszczalne: 25 (4 ściany na A, Okno, Magazyn, skrzynie).
 
-Rozmiar: Cell = 100 cm, GW = 112, GH = 100 (ok. 11200 komorek). Stale w jednym miejscu (OPMap.h), usunac literaly 60/48/30/24/3000/2400/240/192 z OPEnv.cpp (tekstura AO, skyline, litery na scianie x=2400, kamera wycieczki).
-Orientacja jak dotad: atak na zachodzie (maly x), obrona na wschodzie, A na polnocy (maly y), B na poludniu.
+## Kod
+- `OPMap.h/.cpp`: interfejs bez zmian + nowe: `AreaName(FVector)` (FName, polska nazwa), `AreaText`, `AreaKey` (ascii), `AreaId(x,y)`, `AreaCount/AreaNameById/AreaKeyById`, `BuildingHeightM(x,y)`, `GetSlots()` (`OPMapSlots.cpp`).
+- **Wysokości budynków**: ściana ma teraz wierzch = najwyższa sąsiednia podłoga + 4…9 m (z GBld), czyli ten sam blok służy wyglądowi i wysokiej kolizji; niskie mury ogrodu/podwórzy 4 m. Wysokość zmienia się co ok. 7 m ulicy, wieże 9 m przy landmarkach.
+- **Ścięte narożniki 45°**: włączone (7 sztuk, `GCut`). Komórka zostaje w siatce pełną ścianą (A*, LOS, kapsuła nic nie wiedzą), a kolizja i wygląd to jeden obrócony blok wzdłuż przekątnej plus podłoga pod komórką (`OPMap.cpp`, pętla „corner cuts”). Wybierane tylko na wypukłych narożnikach w jednym obszarze i tej samej wysokości, nie przy chokes ani zniszczalnych. Walidator sprawdza kapsułę.
+- `OPMapCheck.cpp`: dodane: czasy slotów obrony (dwa rzędy, blisko/daleko), linie wzroku ≥ 38 m tylko w midzie i A long (z nazwami obszarów końców), miara symetrii, widok ze spawnu (ślad 7 m z oczu), liczba obszarów (≥ 14), liczba slotów.
 
-Szkic (komorki, x 0..111, y 0..99), jeszcze niesprawdzony czasami:
-- Spawn ataku: x 2..16, y 38..62. Spawn obrony: x 96..109, y 38..62.
-- Z dziedzinca ataku trzy wyjscia: polnoc -> lobby A -> A main (dlugi korytarz y 14..20, x 24..60, jedyna dluga linia ok. 40 m);
-  srodek -> mid (obnizony, dwa wyjscia: ku A i ku B, tez jedna dluga linia); poludnie -> lobby B -> B main.
-- Dodatkowo: A short/link (waskie, schody z mida), drugie waskie wejscie na B, laczniki za witrynami (strona obrony).
-- Witryny ok. 20 x 18 m: A x 64..84, y 12..30 (podwyzszona platforma "heaven" ok. 2,4 m ze schodami), B lustrzanie, wejscie na B rampa, obnizony dziedziniec.
-- Cele czasowe (5 m/s): atak->choke 9-12 s (45-60 m), atak->wejscie na witryne 14-17 s (70-85 m), obrona->witryna 5-7 s (25-35 m),
-  rotacja A<->B przez obrone 13-17 s, przez mid 10-13 s. Jesli nie wychodzi — zmienic rozmiar.
-- Zniszczalne 25-35 szt. (skroty, zabite deskami okna, cienkie sciany przy chokach, skrzynie/barykady na witrynach), nic nie otwiera LOS spawn-spawn.
-- Duze elementy z kolizja (fontanna, drzewo na dziedzincu) jako prawdziwe przeszkody w siatce; miejsce na balkony i luki nad uliczkami (tylko dekoracja >2,3 m).
+## Sloty dekoracji (`GetSlots()` / `Scripts/map_slots.json`)
+Każdy slot: `Kind, Tag, Area` (klucz ascii), `Loc` (świat, Z = podłoga lub wysokość montażu), `Yaw` (wzdłuż ściany: patrzy w przestrzeń), `Len`, `Height` (m), `Info` (`k=v;...`).
+- `wall`: odcinek ściany ≤ 10 m, Tag = obszar, Height = wysokość budynku, Info `bh=6;c0=inner|outer|flat;c1=...;n0=<indeks sąsiada>;n1=...;house|low`.
+- `window` (Tag ground/upper, sill w Info), `door` (shop/room), `awning`, `balcony`, `boards` (zniszczalne), `arch` (Tag choke lub lane, `span=`), `cut` (narożnik, `orient=`), `rope` (sznur z praniem przez wąską ulicę, `span=`), `tree`.
+- `prop`: Tag = crate, crate2, barrel, barrels, stall, cart, planter, well, tent (`size=WxH`), `landmark`: Tag = typ (po jednym na obszar, 37 sztuk).
+Modele: tabela nazwa → mesh, a sloty wybierają po Kind/Tag.
 
-## Wysokosci (decyzje)
-- Jedna poziom chodny na komorke, 0..300 cm. Wysokosc komorki w siatce (jednostka 10 cm). Rampy: lista (prostokat, kierunek, h0, h1), kolizja jako obrocony box; schody = sasiednie komorki co 20 cm.
-- A*: krok miedzy komorkami dozwolony przy |dh| <= 32 cm; zejscie w dol 32..180 cm dozwolone jednokierunkowo z kara; w gore nigdy. Wysokosc Z w sciezce bota = wysokosc komorki.
-- Sciany: od najnizszej podlogi do (najwyzsza sasiednia podloga + 400). Kolizja podlogi: scalone prostokaty o rownej wysokosci (ukryte), widoczna podloga tak samo + material per strefa.
-- Zniszczalne: wysokosc bazowa = wysokosc komorki; AOPBreakable bez zmian poza z.
-- Interfejs AOPMap uzywany przez reszte gry jest maly (GetSpawn, IsInBuyZone, GetBombsite(Center), FindPath, IsWalkable, GetRandomWalkable, GetBreakables, ResetBreakables) — zachowac sygnatury; GetSpawn/GetRandomWalkable maja zwracac Z = wysokosc podlogi.
+## Bot stojący przy zniszczalnej ścianie — ustalenie
+Niepotwierdzone na żywo (nie udało się odtworzyć na starej mapie), ale w kodzie są dwie rzeczy, które to powodują:
+1. `WalkTo`: gdy `FindPath` zawodzi (cel w pokoju osiągalnym tylko przez nienaruszoną zniszczalną ścianę), bot dostaje ścieżkę „prosto do celu” (`Path.Add(D2)`) i idzie w ścianę. Skok i obejście po 0,7 s też planują do tego samego celu, więc nic nie zmieniają. To jest zgodne z objawem (nos w ścianie, 30 s).
+2. Cele wybierane przez `RandomNear` sprawdzały tylko `IsWalkable`, nie osiągalność. Nowe `IsReachable` / `GetRandomWalkable` (tylko komórki połączone ze spawnem przy nienaruszonych ścianach) i `GridVersion` są w interfejsie; naprawę po stronie bota (porzucenie celu, strzał w ścianę) robi agent „Boty”.
+Poprawione po stronie mapy: A* i kolizja korzystają z tej samej definicji „komórka chodna” (walidator ze sweepem kapsuły to pilnuje), a pasmo przejścia przez dziurę w ścianie jest liczone od podłogi.
 
-## A* i wydajnosc (plan)
-Obecny FindPath alokuje tablice GW*GH na kazde zapytanie i ma liniowe string pulling po 25 cm; przy 11200 komorek x 10 botow to za duzo.
-Zamiana: bufory wielokrotnego uzytku (stamp zamiast Init), kopiec z TArray::Heap, limit rozwinietych wezlow, log czasu zapytania,
-kolejka zapytan botow rozlozona na klatki (max 1-2 szukania/klatke).
+## Wyniki (walidator `-OPMapCheck`: PASS, 0 braków; prędkość karabinu 5,6 m/s)
+| Cel | Wymagane | Zmierzone |
+| --- | --- | --- |
+| atak → bramy A / mid / B | 9–12 s | 10,8 / 10,4 / 10,7 s |
+| atak → wejście A main / garden / short | 14–17 s | 15,6 / 16,5 / 14,9 s |
+| atak → wejście B arkady / kręta / short | 14–17 s | 14,9 / 16,2 / 15,0 s |
+| obrona, rząd północny → A / → B (dalsza) | 5–7 / 5–7,5 s | 5,9–6,5 / 6,9–7,4 s |
+| obrona, rząd południowy → B / → A (dalsza) | 5–7 / 5–7,5 s | 6,3–6,9 / 6,4–7,1 s |
+| rotacja A↔B przez obronę / przez mid | 13–17 / 10–13 s | 13,3 / 12,2 s |
+| szerokość chokes (8) | 3–4 m | 4 m każdy |
+| linie wzroku | ≥ 38 m tylko mid i A long, ≤ 45 m | 45 (A long), 44 i 42 (pas Rynku), reszta ≤ 37 |
+| spawn → choke / bramy / drugi spawn | brak | 0 (siatka + 1904 promienie) |
+| widok ze spawnu | ≥ 7 m wolnego | min 7,8 m |
+| symetria B względem odbitego A | < 60 % | 30,6 % komórek otwartych w którejkolwiek połowie (65,4 % wszystkich, bo ściany) |
+| obszary z nazwą | ≥ 14 | 37 |
+| kapsuła | 0 | 0 z 4041 komórek, 0 z 12994 kroków |
+Dojście do A: kryjówka co ≤ 5 m na ostatnich 46 m dla A main i garden (4 m dla short), kątów obrońców (sektory 30° widoczne z wejścia) po 4 przy każdym wejściu A; chokes 4 m = dymne. B: 5–6 sektorów (ciasne, bliskie).
 
-## Walidator (plan, flaga -OPMapCheck + automatycznie w buildach dev)
-Osiagalnosc spawnow -> obie witryny; czasy = dlugosc A*/5 m/s; szerokosc chokow; najdluzsze linie widzenia; ekspozycja spawnow (brak LOS spawn->choke i spawn->spawn);
-test sweep kapsuly dla kazdej komorki, ktora A* uznaje za chodna.
+Mecz botów offscreen (6 rund, bez crashy): B podłożone w rundach 1, 4, 5 (19,5 / 23,5 / 22 s), na A nigdy: w rundach 2, 3, 6 do A idą tylko 2 boty (reszta na B) i giną w 18–21 s. To rozdział botów na witryny (agent „Boty”), nie szerokość wejść. Boty stojące ≥ 3 s: 100 wpisów, najdłuższy 18 s, 18 przy ścianie (prawie wszystkie to obrońcy przy barykadach `k`), żaden nie utknął w ścianie.
 
-## Bot stojacy 30 s przy zniszczalnej scianie — hipoteza (NIEZBADANA)
-Nie zdazylem zbadac. Podejrzenia do sprawdzenia w tej kolejnosci:
-1. `CellWalkable` traktuje 'w'/'k' jako przechodnie, gdy `BreakOpen != 0`; `BreakOpen` liczy `AOPBreakable::IsColumnOpen` (kapsula R=35, tylko pasmo wysokosci 45..180 cm), a prawdziwa kolizja `Mesh` ISM bloczkow ma pelna wysokosc i blokuje Pawn dla kazdego pozostalego bloczku (np. dolne bloczki <45 cm) -> A* mowi "przejscie", ruch stoi na dolnych bloczkach.
-2. `OnBreakableChanged` odswieza tylko po zmianie; `RegisterBreakable` na kliencie/hoscie moze zdarzyc sie przed `OnRep_Removed`.
-3. Kolizje skrzynek 'c'/'C' sa scalane w prostokaty, a A* uzywa komorek 1 m z promieniem 35 w LineClear — rozne okna tolerancji.
-Naprawa: jedna definicja "chodnej komorki" = sweep kapsuly (walidator), a w bocie wykrywanie zaciecia (brak postepu > 1.5 s -> przeplanowanie/strzal w sciane) z logiem.
+## Propozycje czasów rund (nie zastosowane)
+Czas rundy 100 s wystarcza na dojście (16 s) + podłożenie + rotację (15 s) + 35 s bomby; w testach rundy kończą się eliminacją po 17–48 s. Proponuję zostawić 100 s i ewentualnie 105 s po podłożeniu na A (rotacja obrońców 15 s + rozbrajanie 6 s zamyka się w 35 s bomby tylko przy sprawnej obronie), czas kupowania 12 s zostawić.
 
-## Pieczenie swiatla (GPU Lightmass) — ocena wstepna (z dysku, bez wdrazania)
-- Plugin istnieje: `D:\UE_5.9\Engine\Plugins\Experimental\GPULightmass` (eksperymentalny, edytorowy).
-- Wymaga `r.AllowStaticLighting=True` w projekcie (u nas False) oraz zmiany mobilnosci swiatel (Static/Stationary) i meshy na Static z lightmapami (UV2/rozdzielczosc lightmapy);
-  sciany/podlogi/dekoracje musza byc aktorami StaticMesh w poziomie `.umap`, nie komponentami budowanymi w BeginPlay — czyli wymaga skryptu edytorowego zapisujacego te same dane do mapy.
-- Forward shading + statyczne oswietlenie: wspierane (lightmapy dzialaja w forward), ale MSAA 4x i ISM: instancje ISM maja swoje lightmapy per-instancja (ograniczona jakosc), lepsze sa osobne StaticMeshActory dla duzych brył.
-- Zniszczalne (AOPBreakable, ISM Movable, zmienne w czasie gry) NIE moga miec wypieczonego swiatla — zostaja dynamiczne (ruchome) i potrzebuja dobrego ambientu (nasz emissive w M_Paint) oraz ewentualnie wolumenow Indirect Lighting Cache; po zniszczeniu odslonieta geometria za sciana nie ma wypieczonego cienia.
-- Nasz sposob ambientu w materiale (emissive polkula) trzeba wylaczyc dla powierzchni z lightmapa, zeby nie liczyc dwa razy.
-- Wniosek: wykonalne dla statycznej geometrii; ryzyka: (1) eksperymentalny plugin, (2) dwa tryby oswietlenia (baked vs dynamic) w jednym projekcie wymagaja przeniesienia ustawien renderera, (3) czas pieczenia i rozmiar lightmap (mapa 110x100 m). NIE zweryfikowane uruchomieniem.
-
-## Kolejne kroki (komendy)
-1. `cd D:/Overprint/Saved/Wk_mapa; "/d/UE_5.9/Engine/Build/BatchFiles/Build.bat" OverprintEditor Win64 Development "D:/Overprint/Saved/Wk_mapa/Overprint.uproject" -WaitMutex` (sprawdzic merge z `probna`), potem tez target `Overprint`.
-2. Napisac Scripts/map_layout.py (+ plan.png), wygenerowac OPMapLayout.inc, przepisac AOPMap (stale, wysokosci, A*), OPEnv (stale, bez fasad w etapie 1), OPBotController (wysokosci, detekcja zaciecia).
-3. Walidator `-OPMapCheck`, potem mecz 5 rund botow: `bash Scripts/watch.sh 600 5 -OPWatch` i log zaciec.
-4. Tour: `UnrealEditor.exe Overprint.uproject -game -RenderOffscreen -windowed -ResX=1600 -ResY=900 -unattended -nosplash -nosound -OPTour` (czeka na kompilacje shaderow; pierwsza kompilacja po zmianie materialu trwa kilka minut).
+## Pieczenie światła (GPU Lightmass) — ocena wstępna (bez zmian)
+- Plugin: `D:\UE_5.9\Engine\Plugins\Experimental\GPULightmass` (eksperymentalny, edytorowy). Wymaga `r.AllowStaticLighting=True` i aktorów StaticMesh w poziomie `.umap`, czyli skryptu edytorowego, który zapisze te same dane (`map_layout.json`, `GetBlocks()`).
+- Zniszczalne (ISM, ruchome) nie mogą mieć wypieczonego światła. Ryzyka: eksperymentalny plugin, dwa tryby oświetlenia, czas pieczenia mapy 112 x 100 m. NIE zweryfikowane uruchomieniem.

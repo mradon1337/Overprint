@@ -39,7 +39,7 @@ private:
 };
 
 /** Shared material helper: /Game/Materials/M_Prop instance with Color, Metallic, Roughness, Emissive. */
-OVERPRINT_API UMaterialInstanceDynamic* OPPropMaterial(UObject* Outer, const FLinearColor& SRGBColor, float Metal, float Rough, float Emissive);
+OVERPRINT_API UMaterialInstanceDynamic* OPPropMaterial(UObject* Outer, const FLinearColor& SRGBColor, float Metal, float Rough, float Emissive, float Lift = -1.f);
 
 #if !UE_BUILD_SHIPPING
 /** -OPModelShots: scripted series of pictures (weapons in first person, a dummy from three sides). */
