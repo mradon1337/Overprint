@@ -235,18 +235,25 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 		const UAnimSequence* D = L.Death[FMath::Clamp(In.DeathVariant, 0, 5)];
 		if (D)
 		{
-			Samp(D, DeathT, Out, false);
-			// the Epic clips end in mid-fall (the template hands over to a ragdoll): finish the fall by tipping the whole body onto the floor
+			// The Epic clips end in mid-fall (the template hands over to a ragdoll), so only the hit reaction of the clip is used (first 40%),
+			// then the whole body tips over its feet onto the floor (direction by variant), is laid flat and held.
 			const float Len = D->GetPlayLength();
-			const float T = FMath::Clamp((DeathT - 0.55f * Len) / (0.45f * Len + 0.35f), 0.f, 1.f);
+			Samp(D, FMath::Min(DeathT, 0.4f * Len), Out, false);
+			const float T = FMath::Clamp(DeathT / 0.75f, 0.f, 1.f);
 			const float W = T * T * (3.f - 2.f * T);
-			if (W > 0.001f)
+			if (W > 0.001f && BPelvis != INDEX_NONE)
 			{
+				FCompactPose& P = Out.Pose;
 				const int32 V = FMath::Clamp(In.DeathVariant, 0, 5);
-				const float Ang = FMath::DegreesToRadians(84.f * W * DeathTipSign);
-				FQuat Q = V <= 2 ? FQuat(FVector(1, 0, 0), Ang) : (V == 3 ? FQuat(FVector(1, 0, 0), -Ang) : FQuat(FVector(0, 1, 0), V == 4 ? Ang : -Ang));
+				const FVector Fd = V <= 2 ? FVector(0, -1, 0) : (V == 3 ? FVector(0, 1, 0) : (V == 4 ? FVector(-1, 0, 0) : FVector(1, 0, 0)));
+				const FVector Axis = FVector::CrossProduct(FVector(0, 0, 1), Fd).GetSafeNormal();
+				const FQuat Q(Axis, HALF_PI * W);
+				float MinZ = 1e9f;
+				for (int32 B : { BPelvis, BSpine[0], BSpine[3], BNeck[2], BHandL, BHandR, BFoot[0], BFoot[1], BUpL, BClav[0], BClav[1] })
+					if (B != INDEX_NONE) MinZ = FMath::Min(MinZ, Q.RotateVector(CSOf(P, FCompactPoseBoneIndex(B)).GetLocation()).Z);
+				const FVector PelRot = Q.RotateVector(CSOf(P, FCompactPoseBoneIndex(BPelvis)).GetLocation());
 				FTransform& R = Out.Pose[FCompactPoseBoneIndex(0)];
-				R = FTransform(Q, FVector(0, 0, 13.f * W)) * R;
+				R = FTransform(Q, FVector(-PelRot.X * W, -PelRot.Y * W, (12.f - MinZ) * W)) * R;
 			}
 			return true;
 		}
@@ -322,13 +329,13 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 		FAnimationRuntime::AccumulateAdditivePose(Base, Add, 0.8f * (1.f - LandT / S.Land->GetPlayLength()), S.Land->GetAdditiveAnimType());
 	}
 
-	// ---- aim pitch: 60% on the spine, 40% on the shoulders (arms follow the aim), head keeps looking along the aim
+	// ---- aim pitch: 40% on the spine, 50% on the shoulders (arms follow the aim), head keeps looking along the aim
 	if (!bFP && FMath::Abs(SmPitch) > 0.3f)
 	{
 		const float Pt = SmPitch * PitchSign;
-		const FQuat QS(FVector(1, 0, 0), FMath::DegreesToRadians(Pt * 0.15f));
+		const FQuat QS(FVector(1, 0, 0), FMath::DegreesToRadians(Pt * 0.10f));
 		for (int32 i = 0; i < 4; ++i) if (BSpine[i] != INDEX_NONE) RotateCS(Out.Pose, FCompactPoseBoneIndex(BSpine[i]), QS);
-		const FQuat QC(FVector(1, 0, 0), FMath::DegreesToRadians(Pt * 0.4f));
+		const FQuat QC(FVector(1, 0, 0), FMath::DegreesToRadians(Pt * 0.5f));
 		for (int32 i = 0; i < 2; ++i) if (BClav[i] != INDEX_NONE) RotateCS(Out.Pose, FCompactPoseBoneIndex(BClav[i]), QC);
 		const FQuat QN(FVector(1, 0, 0), FMath::DegreesToRadians(Pt * 0.4f * 0.34f));
 		for (int32 i = 0; i < 3; ++i) if (BNeck[i] != INDEX_NONE) RotateCS(Out.Pose, FCompactPoseBoneIndex(BNeck[i]), QN);
