@@ -401,6 +401,43 @@ namespace
 		Sm->Destroy();
 	}
 
+	/** -OPFxHitch: frame time right after the first and the later occurrences of shot / smoke / explosion / flash / wall break. */
+	bool HitchTick(UWorld* W, APlayerController* PC, AOPMap* Map, float Dt)
+	{
+		static int32 Ev = 0, Round = 0, Fr = 0, Stage = 0; static float Mx = 0.f, Base = 0.f; static double T0 = 0; static int32 BaseN = 0;
+		const double Now = FPlatformTime::Seconds();
+		static const TCHAR* Names[] = { TEXT("shot"), TEXT("impact"), TEXT("smoke"), TEXT("bomb_blast"), TEXT("flash_pop"), TEXT("wall_break") };
+		if (T0 == 0) T0 = Now;
+		if (Now - T0 < 3.0) return true;                    // settle after loading
+		if (Stage == 0) { Mx = 0.f; Fr = 0; Stage = 1; }
+		if (Stage == 1)                                      // 20 quiet frames, then the event, then 30 frames of watching
+		{
+			++Fr;
+			if (Fr == 20)
+			{
+				FMath::RandInit(3);
+				const FVector T = GWallN.Cross(FVector(0, 0, 1)).GetSafeNormal();
+				switch (Ev)
+				{
+				case 0: { if (AOPCharacter* C = Cast<AOPCharacter>(PC->GetPawn())) C->OnShotVisual(); OPFx::Tracer(W, GWallP + GWallN * 600.f + T * 90.f - FVector(0, 0, 40), GWallP, true, EOPWeaponId::HeavyRifle); break; }
+				case 1: OPFx::Impact(W, GWallP, GWallN, GWallSurf, EOPWeaponId::HeavyRifle); OPFx::BodyHit(W, GWallP + GWallN * 200.f + FVector(0, 0, 100), -GWallN, true); break;
+				case 2: { FActorSpawnParameters P; P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn; GSmoke = W->SpawnActor<AOPSmoke>(AOPSmoke::StaticClass(), GGroundP, FRotator::ZeroRotator, P); break; }
+				case 3: OPFx::BombBlast(W, (GWallP + GWallN * 600.f + FVector(0, 0, 6))); break;
+				case 4: OPFx::FlashPop(W, GWallP + GWallN * 300.f + FVector(0, 0, 160)); break;
+				default: for (AOPBreakable* B : Map->GetBreakables()) if (B && FVector::Dist(B->GetActorLocation(), GWallP) < 400.f) { B->ServerBreak(B->GetActorLocation(), 90.f); break; }
+				}
+			}
+			if (Fr > 20) Mx = FMath::Max(Mx, Dt * 1000.f); else Base = FMath::Max(Base, Fr > 5 ? Dt * 1000.f : 0.f);
+			if (Fr >= 50)
+			{
+				UE_LOG(LogTemp, Display, TEXT("OPHITCH round %d %s max_frame_ms_after=%.2f max_before=%.2f"), Round, Names[Ev], Mx, Base);
+				Base = 0.f; Stage = 0; if (GSmoke.IsValid() && Ev == 2) GSmoke->Destroy();
+				if (++Ev >= 6) { Ev = 0; if (++Round >= 3) { GFxDone = true; FPlatformMisc::RequestExit(false); } }
+			}
+		}
+		return true;
+	}
+
 	// ---- cost benchmark
 	struct FFxPhase { FString Name; bool bFx; double Secs; };
 	TArray<FFxPhase> GPhases; int32 GPh = 0, GPRound = 0, GPRounds = 4, GPStage = 0, GPFr = 0;
@@ -505,6 +542,8 @@ namespace
 			}
 		}
 		if (AActor* C = GFxCam.Get()) { if (!(GSc < GScenes.Num() && GScenes[GSc].bPawnView)) PC->SetViewTarget(C); }
+
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPFxHitch"))) return HitchTick(W, PC, Map, Dt);
 
 		if (FxShowOn())
 		{

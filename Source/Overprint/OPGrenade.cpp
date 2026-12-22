@@ -247,13 +247,13 @@ void AOPSmoke::BuildLayout(int32 Seed, FSphere* Out)
 {
 	FRandomStream R(Seed * 7919 + 13);
 	int32 n = 0;
-	Out[n++] = { FVector((float)R.FRandRange(-12, 12), (float)R.FRandRange(-12, 12), 50.f), 190.f + (float)R.FRandRange(-6, 6) };
+	Out[n++] = { FVector((float)R.FRandRange(-12, 12), (float)R.FRandRange(-12, 12), 28.f), 195.f + (float)R.FRandRange(-6, 6) };
 	const float Ph = R.FRandRange(0.f, 45.f);
 	for (int32 k = 0; k < 8; ++k)
 	{
 		const float A = FMath::DegreesToRadians(Ph + k * 45.f + R.FRandRange(-8.f, 8.f));
 		const float D = 125.f + R.FRandRange(-14.f, 14.f);
-		Out[n++] = { FVector(FMath::Cos(A) * D, FMath::Sin(A) * D, 50.f + (float)R.FRandRange(-8.f, 8.f)), 165.f + (float)R.FRandRange(-10.f, 10.f) };
+		Out[n++] = { FVector(FMath::Cos(A) * D, FMath::Sin(A) * D, 24.f + (float)R.FRandRange(-6.f, 6.f)), 172.f + (float)R.FRandRange(-8.f, 8.f) };
 	}
 	const float Ph2 = R.FRandRange(0.f, 72.f);
 	for (int32 k = 0; k < 5; ++k)
