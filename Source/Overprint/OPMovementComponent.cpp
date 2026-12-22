@@ -148,3 +148,15 @@ void FSavedMove_OP::PrepMoveFor(ACharacter* C)
 }
 
 FSavedMovePtr FNetworkPredictionData_Client_OP::AllocateNewMove() { return MakeShared<FSavedMove_OP>(); }
+
+#if !UE_BUILD_SHIPPING
+void UOPMovementComponent::OnClientCorrectionReceived(FNetworkPredictionData_Client_Character& ClientData, float TimeStamp, FVector NewLocation, FVector NewVelocity, FMovementBaseInterfaceData* NewMovementBaseInterfaceData, FName NewBaseBoneName, bool bHasBase, bool bBaseRelativePosition, uint8 ServerMovementMode, FVector ServerGravityDirection)
+{
+	const FVector ClientLoc = ClientData.LastAckedMove.IsValid() ? ClientData.LastAckedMove->SavedLocation : UpdatedComponent->GetComponentLocation();
+	const float D = (float)FVector::Dist(ClientLoc, NewLocation);
+	++DbgCorrections; DbgMaxCorr = FMath::Max(DbgMaxCorr, D);
+	UE_LOG(LogTemp, Display, TEXT("OPNET corr t=%.3f dist=%.2f clientVel=(%.0f,%.0f,%.0f) serverVel=(%.0f,%.0f,%.0f) mode=%d->%d"), TimeStamp, D,
+		Velocity.X, Velocity.Y, Velocity.Z, NewVelocity.X, NewVelocity.Y, NewVelocity.Z, (int32)MovementMode, (int32)ServerMovementMode);
+	Super::OnClientCorrectionReceived(ClientData, TimeStamp, NewLocation, NewVelocity, NewMovementBaseInterfaceData, NewBaseBoneName, bHasBase, bBaseRelativePosition, ServerMovementMode, ServerGravityDirection);
+}
+#endif

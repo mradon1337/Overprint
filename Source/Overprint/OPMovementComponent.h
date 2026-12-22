@@ -22,6 +22,12 @@ public:
 
 	float GroundFrictionOP = 5.2f, StopSpeedOP = 190.f, GroundAccelOP = 5.5f, AirAccelOP = 5.5f, AirWishCap = 75.f;
 
+#if !UE_BUILD_SHIPPING
+	/** Net test: server corrections received by this (autonomous) client since the last reset, and the biggest one in cm. */
+	int32 DbgCorrections = 0; float DbgMaxCorr = 0.f;
+	virtual void OnClientCorrectionReceived(FNetworkPredictionData_Client_Character& ClientData, float TimeStamp, FVector NewLocation, FVector NewVelocity, FMovementBaseInterfaceData* NewMovementBaseInterfaceData, FName NewBaseBoneName, bool bHasBase, bool bBaseRelativePosition, uint8 ServerMovementMode, FVector ServerGravityDirection) override;
+#endif
+
 protected:
 	/** Run speed of the held weapon (no walk / crouch factors). */
 	float GetBaseRunSpeed() const;
@@ -43,6 +49,7 @@ class FNetworkPredictionData_Client_OP : public FNetworkPredictionData_Client_Ch
 {
 public:
 	typedef FNetworkPredictionData_Client_Character Super;
-	FNetworkPredictionData_Client_OP(const UCharacterMovementComponent& ClientMovement) : Super(ClientMovement) {}
+	/** One saved move per frame: at 500+ fps and 100+ ms ping the engine default of 96 runs out (moves stop being predicted), so allow 2x. */
+	FNetworkPredictionData_Client_OP(const UCharacterMovementComponent& ClientMovement) : Super(ClientMovement) { MaxSavedMoveCount = 192; }
 	virtual FSavedMovePtr AllocateNewMove() override;
 };

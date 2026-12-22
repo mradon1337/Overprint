@@ -106,10 +106,21 @@ double UOPLagCompComponent::GetRenderTime(const UWorld* World)
 	return R;
 }
 
+#if !UE_BUILD_SHIPPING
+double UOPLagCompComponent::DbgGapSum = 0; double UOPLagCompComponent::DbgGapMax = 0; int32 UOPLagCompComponent::DbgGapN = 0;
+#endif
+
+double UOPLagCompComponent::DebugOffset(const UWorld* World)
+{
+	const FEst* E = GEst.Find(TWeakObjectPtr<const UWorld>(World));
+	return E && E->bInit ? E->Offset : 0.0;
+}
+
 void UOPLagCompComponent::OnRep_Snap()
 {
 	UWorld* W = GetWorld();
 	if (!W) return;
+	if (Snap.Time <= 0.0) return; // default value before the first real snapshot
 	const double Now = W->GetTimeSeconds();
 	const double Sample = Snap.Time - Now;
 	for (auto It = GEst.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
@@ -118,6 +129,10 @@ void UOPLagCompComponent::OnRep_Snap()
 	else E.Offset += (Sample - E.Offset) * (Sample > E.Offset ? 0.3 : 0.01);
 
 	if (Snaps.Num() > 0 && Snap.Time <= Snaps.Last().T) return;
+#if !UE_BUILD_SHIPPING
+	if (Snaps.Num() > 0 && FVector::DistSquared(FVector(Snap.Loc), Snaps.Last().L) > 1.f && Snap.Time - Snaps.Last().T < 0.2)
+	{ const double G = (Snap.Time - Snaps.Last().T) * 1000.0; DbgGapSum += G; DbgGapMax = FMath::Max(DbgGapMax, G); ++DbgGapN; }
+#endif
 	FRec R;
 	R.T = Snap.Time; R.L = FVector(Snap.Loc); R.Yaw = Snap.Yaw * (360.f / 65536.f); R.HH = Snap.HalfH;
 	Snaps.Add(R);
@@ -138,9 +153,13 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		const double Now = W->GetTimeSeconds();
 		FOPHitPose P = C->GetHitPose();
 		P.Time = Now;
-		Head = (Head + 1) % RingSize;
+		// one entry per frame would give only RingSize / fps seconds of history (0.16 s at 600 fps): keep entries >= RingMinStep apart, overwrite the newest one otherwise
+		if (Count == 0 || Now - Ring[Head].Time >= RingMinStep)
+		{
+			Head = (Head + 1) % RingSize;
+			Count = FMath::Min(Count + 1, RingSize);
+		}
 		Ring[Head] = P;
-		Count = FMath::Min(Count + 1, RingSize);
 
 		const uint16 Yaw = (uint16)(FMath::RoundToInt(FRotator::ClampAxis(P.Yaw) * (65536.f / 360.f)) & 0xFFFF);
 		const uint8 HH = (uint8)FMath::Clamp(FMath::RoundToInt(P.HalfHeight), 0, 255);

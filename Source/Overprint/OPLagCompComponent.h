@@ -29,6 +29,12 @@ public:
 	bool GetPoseAt(double Time, FOPHitPose& Out) const;
 	/** Client: server time of the world that is drawn now for remote players; on the server: now. Sent with every shot. */
 	static double GetRenderTime(const UWorld* World);
+	/** Debug (net test): current estimate of serverTime - clientTime, 0 if none yet. */
+	static double DebugOffset(const UWorld* World);
+#if !UE_BUILD_SHIPPING
+	/** Net test: gaps between server timestamps of consecutive snapshots of moving players (ms), reset by the reader. */
+	static double DbgGapSum; static double DbgGapMax; static int32 DbgGapN;
+#endif
 	/** Ray against the two yaw aligned boxes. OutT in 0..1. */
 	static bool TestPose(const FOPHitPose& Pose, const FVector& Start, const FVector& End, float& OutT, bool& bOutHead);
 
@@ -41,7 +47,8 @@ protected:
 
 private:
 	struct FRec { double T = 0; FVector L = FVector::ZeroVector; float Yaw = 0, HH = 90; };
-	static constexpr int32 RingSize = 96;
+	static constexpr int32 RingSize = 160;       // entries at >= 4 ms spacing = at least 0.64 s, independent of the server frame rate
+	static constexpr double RingMinStep = 0.004;
 	TArray<FOPHitPose> Ring;
 	int32 Head = 0, Count = 0;
 	TArray<FRec> Snaps;

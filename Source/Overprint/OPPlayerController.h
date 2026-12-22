@@ -43,6 +43,15 @@ protected:
 	void UpdateSpectate(float DeltaTime);
 #if !UE_BUILD_SHIPPING
 	void TickDevTest(float DeltaTime);
+	/** -OPAuto: the local player plays by itself (buy, walk to nearest enemy, strafe, aim at the rendered body, fire) and logs OPNET stats. */
+	void TickAuto(float DeltaTime);
+	bool bAutoOn = false, bAutoJump = false, bAutoCrouch = false;
+	FVector AutoMove = FVector::ZeroVector;     // world space movement direction (zero = stand)
+	float AutoStrafe = 0.f; double AutoStrafeUntil = 0, AutoJumpAt = 0, AutoJumpUntil = 0, AutoCrouchAt = 0, AutoCrouchUntil = 0, AutoBuyAt = 0;
+	TArray<FVector> AutoPath; int32 AutoPathIdx = 0; double AutoRepathAt = 0; FVector AutoStuckRef = FVector::ZeroVector; double AutoStuckT = 0;
+	struct FAutoJit { FVector Prev = FVector::ZeroVector; float PrevDisp = 0.f, Acc = 0.f; bool bInit = false, bHaveDisp = false; };
+	TMap<TWeakObjectPtr<AOPCharacter>, FAutoJit> AutoJit;
+	double AutoStatT = 0; float AutoJitJump = 0.f, AutoJitDev = 0.f; int32 AutoStalls = 0, AutoFrames = 0; float AutoMaxDt = 0.f, AutoPrevDt = 0.016f;
 #endif
 	void SaveSettings();
 	void ApplyCVars();

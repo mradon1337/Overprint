@@ -1,4 +1,6 @@
-#include "OPMap.h"
+﻿#include "OPMap.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "OPBreakable.h"
 #include "OPVisuals.h"
 #include "Components/StaticMeshComponent.h"
@@ -237,6 +239,11 @@ void AOPMap::BuildVisuals()
 	AddRects(Merge([&](int32 x, int32 y) { return G(x, y) == 'B'; }), 0.2f, 1.f, TintB, false);
 	AddRects(Merge([&](int32 x, int32 y) { return G(x, y) == 'T'; }), 0.2f, 1.f, TintT, false);
 	AddRects(Merge([&](int32 x, int32 y) { return G(x, y) == 'D'; }), 0.2f, 1.f, TintD, false);
+#if !UE_BUILD_SHIPPING
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPMapDump")))
+		for (int32 i = 0; i < Pieces.Num(); ++i)
+			UE_LOG(LogTemp, Display, TEXT("OPNET piece %d loc=%s scale=%s coll=%d net=%d"), i, *Pieces[i]->GetRelativeLocation().ToString(), *Pieces[i]->GetRelativeScale3D().ToString(), (int32)Pieces[i]->GetCollisionEnabled(), (int32)GetNetMode());
+#endif
 }
 
 void AOPMap::SpawnBreakables()

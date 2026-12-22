@@ -11,9 +11,21 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Math/RandomStream.h"
+#include "Misc/CommandLine.h"
+#include "GameFramework/GameStateBase.h"
+#include "Components/CapsuleComponent.h"
+
+#if !UE_BUILD_SHIPPING
+// Net test flags: -OPNoSpread zeroes spread and recoil on this machine; -OPNetLog / -OPAuto / -OPNoSpread enable OPNET shot logs.
+static bool OPNoSpread() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OPNoSpread")); return b; }
+static bool OPNetLogOn() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OPNetLog")) || FParse::Param(FCommandLine::Get(), TEXT("OPAuto")) || OPNoSpread(); return b; }
+#else
+static bool OPNoSpread() { return false; }
+#endif
 
 // ---------------------------------------------------------------- weapon table
 
@@ -92,7 +104,7 @@ FString OPItemName(EOPItem Item)
 static FVector2D RecoilAt(const FOPWeaponStats& W, float Idx)
 {
 	const int32 N = W.Recoil.Num();
-	if (N == 0) return FVector2D::ZeroVector;
+	if (N == 0 || OPNoSpread()) return FVector2D::ZeroVector;
 	Idx = FMath::Clamp(Idx, 0.f, (float)(N - 1));
 	const int32 I = FMath::FloorToInt(Idx);
 	const int32 J = FMath::Min(I + 1, N - 1);
@@ -154,7 +166,7 @@ int32 UOPWeaponComponent::GetReserve() const
 
 float UOPWeaponComponent::ComputeSpread(EOPWeaponId Id, bool bScopeState, float RecoilIndex) const
 {
-	if (Id == EOPWeaponId::None) return 0.f;
+	if (Id == EOPWeaponId::None || OPNoSpread()) return 0.f;
 	const FOPWeaponStats& W = OPWeapon(Id);
 	const AOPCharacter* C = GetChar();
 	float Mf = 0.f;
@@ -547,7 +559,40 @@ void UOPWeaponComponent::FireOne(double Now)
 	RecoilIdx = FMath::Min(RecoilIdx + 1.f, (float)FMath::Max(0, St.Recoil.Num() - 1));
 	LastShotTime = Now;
 
-	ServerFire(UOPLagCompComponent::GetRenderTime(W), FVector_NetQuantize100(Origin), Aim, ShotCounter);
+	const double RenderT = UOPLagCompComponent::GetRenderTime(W);
+#if !UE_BUILD_SHIPPING
+	if (OPNetLogOn() && Cast<APlayerController>(C->GetController()))
+	{
+		// what a trace against the pose drawn right now hits (same boxes the server uses), same origin and direction as sent
+		const FVector End = Origin + Aim.Vector() * 10000.f;
+		float Best = 10000.f; FString Who = TEXT("-"); bool bHd = false; FString VPose;
+		FHitResult H; FCollisionQueryParams P2(SCENE_QUERY_STAT(OPLocalShotLog), true, C);
+		FString WorldName = TEXT("-");
+		if (W->LineTraceSingleByChannel(H, Origin, End, OP_TRACE_SHOT, P2)) { Best = H.Distance; WorldName = FString::Printf(TEXT("%s@%.0f,%.0f,%.0f"), *GetNameSafe(H.GetComponent()), H.ImpactPoint.X, H.ImpactPoint.Y, H.ImpactPoint.Z); }
+		if (AOPMap* Map = AOPMap::Get(W))
+			for (AOPBreakable* B : Map->GetBreakables())
+			{
+				FVector Hit;
+				if (B && B->LineHit(Origin, End, RenderT, Hit) && FVector::Dist(Origin, Hit) < Best) { Best = (float)FVector::Dist(Origin, Hit); WorldName = GetNameSafe(B); }
+			}
+		const EOPTeam MyTeam = C->GetTeam();
+		for (TActorIterator<AOPCharacter> It(W); It; ++It)
+		{
+			const AOPCharacter* V = *It;
+			if (V == C || !V->IsAlive() || !V->VisualRoot || (MyTeam != EOPTeam::None && V->GetTeam() == MyTeam)) continue;
+			FOPHitPose Pose;
+			Pose.Location = V->VisualRoot->GetComponentLocation();
+			Pose.Yaw = V->VisualRoot->GetComponentRotation().Yaw;
+			Pose.HalfHeight = V->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+			Pose.bAlive = true;
+			float T; bool bH;
+			if (UOPLagCompComponent::TestPose(Pose, Origin, End, T, bH) && T * 10000.f < Best) { Best = T * 10000.f; Who = V->GetName(); bHd = bH; VPose = FString::Printf(TEXT("%.0f,%.0f,%.0f,y%.0f,h%.0f"), Pose.Location.X, Pose.Location.Y, Pose.Location.Z, Pose.Yaw, Pose.HalfHeight); }
+		}
+		UE_LOG(LogTemp, Display, TEXT("OPNET shot n=%u clientHit=%d head=%d victim=%s dist=%.0f block=%s renderT=%.3f offset=%.3f gsServerT=%.3f now=%.3f org=%.1f,%.1f,%.1f aim=%.2f,%.2f vpose=%s"), (uint32)ShotCounter, Who != TEXT("-") ? 1 : 0, bHd ? 1 : 0, *Who, Best,
+			*WorldName, RenderT, UOPLagCompComponent::DebugOffset(W), W->GetGameState() ? W->GetGameState()->GetServerWorldTimeSeconds() : 0.0, Now, Origin.X, Origin.Y, Origin.Z, Aim.Pitch, Aim.Yaw, *VPose);
+	}
+#endif
+	ServerFire(RenderT, FVector_NetQuantize100(Origin), Aim, ShotCounter);
 }
 
 // ---- server: shot processing
@@ -559,22 +604,30 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 	if (!C || !W) return;
 	SvAmmo.Acked = Counter;
 	const double Now = W->GetTimeSeconds();
+#if !UE_BUILD_SHIPPING
+	const bool bLogShot = OPNetLogOn() && !C->IsLocallyControlled();
+	const double RewindMs = FMath::IsFinite(Time) ? (Now - Time) * 1000.0 : -1.0;
+#define OPREJECT(Why) do { if (bLogShot) UE_LOG(LogTemp, Display, TEXT("OPNET server n=%u hit=0 reject=%s rewindMs=%.1f"), (uint32)Counter, TEXT(Why), RewindMs); } while (0)
+#else
+#define OPREJECT(Why)
+#endif
 
 	const AOPGameState* GS = W->GetGameState<AOPGameState>();
 	const EOPWeaponId Id = GetCurrent();
 	if (!C->IsAlive() || (GS && !GS->CanShoot()) || Id == EOPWeaponId::None || bReloading || Now < SvDrawUntil - 0.1)
 	{
+		OPREJECT("state");
 		SyncAmmoNet();
 		return;
 	}
 	const FOPWeaponStats& St = OPWeapon(Id);
 	const int32 Idx = SlotIdx();
-	if (AmmoMag[Idx] <= 0) { SyncAmmoNet(); return; }
+	if (AmmoMag[Idx] <= 0) { OPREJECT("ammo"); SyncAmmoNet(); return; }
 
 	const double Interval = 60.0 / FMath::Max(1.f, St.RPM);
-	SvTokens = FMath::Min(1.0 + FMath::Min(1.0, 0.1 / Interval), SvTokens + FMath::Max(0.0, Now - SvTokenTime) / Interval);
+	SvTokens = FMath::Min(1.0 + FMath::Min(3.0, 0.25 / Interval), SvTokens + FMath::Max(0.0, Now - SvTokenTime) / Interval); // lag jitter delivers shots in bursts: allow 0.25 s of debt
 	SvTokenTime = Now;
-	if (SvTokens < 0.9) { SyncAmmoNet(); return; }
+	if (SvTokens < 0.9) { OPREJECT("rate"); SyncAmmoNet(); return; }
 	SvTokens -= 1.0;
 
 	AmmoMag[Idx] -= 1;
@@ -612,7 +665,8 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 
 	FHitResult H;
 	FCollisionQueryParams P(SCENE_QUERY_STAT(OPShot), true, C);
-	if (W->LineTraceSingleByChannel(H, Start, End, OP_TRACE_SHOT, P)) { Best = H.Distance; Kind = EKind::World; }
+	FString SvBlock = TEXT("-");
+	if (W->LineTraceSingleByChannel(H, Start, End, OP_TRACE_SHOT, P)) { Best = H.Distance; Kind = EKind::World; SvBlock = FString::Printf(TEXT("%s@%.0f,%.0f,%.0f"), *GetNameSafe(H.GetComponent()), H.ImpactPoint.X, H.ImpactPoint.Y, H.ImpactPoint.Z); }
 
 	if (AOPMap* Map = AOPMap::Get(W))
 	{
@@ -622,7 +676,7 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 			if (B && B->LineHit(Start, End, Time, Hit))
 			{
 				const float D = (float)FVector::Dist(Start, Hit);
-				if (D < Best) { Best = D; Kind = EKind::Wall; Wall = B; WallHit = Hit; }
+				if (D < Best) { Best = D; Kind = EKind::Wall; Wall = B; WallHit = Hit; SvBlock = GetNameSafe(B); }
 			}
 		}
 	}
@@ -644,6 +698,20 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 	}
 
 	const FVector HitPoint = Start + Dir * Best;
+#if !UE_BUILD_SHIPPING
+	FString SvPoses;
+	if (bLogShot)
+		for (TActorIterator<AOPCharacter> It2(W); It2; ++It2)
+		{
+			AOPCharacter* V2 = *It2; FOPHitPose P2;
+			if (V2 == C) continue;
+			if (!V2->IsAlive() || !V2->LagComp || (MyTeam != EOPTeam::None && V2->GetTeam() == MyTeam) || !V2->LagComp->GetPoseAt(Time, P2))
+			{ SvPoses += FString::Printf(TEXT(" %s=SKIP(alive%d,team%d/%d,hp%d@%.0f,%.0f,%.0f)"), *V2->GetName(), V2->IsAlive() ? 1 : 0, (int32)V2->GetTeam(), (int32)MyTeam, V2->Health, V2->GetActorLocation().X, V2->GetActorLocation().Y, V2->GetActorLocation().Z); continue; }
+			SvPoses += FString::Printf(TEXT(" %s=%.0f,%.0f,%.0f,y%.0f,h%.0f"), *V2->GetName(), P2.Location.X, P2.Location.Y, P2.Location.Z, P2.Yaw, P2.HalfHeight);
+		}
+	if (bLogShot)
+		UE_LOG(LogTemp, Display, TEXT("OPNET server n=%u hit=%d head=%d kind=%d victim=%s rewindMs=%.1f dist=%.0f block=%s time=%.3f now=%.3f org=%.1f,%.1f,%.1f aim=%.2f,%.2f poses=%s"), (uint32)Counter, Kind == EKind::Player ? 1 : 0, bHead ? 1 : 0, (int32)Kind, Victim ? *Victim->GetName() : TEXT("-"), RewindMs, Best, *SvBlock, Time, Now, Start.X, Start.Y, Start.Z, Aim.Pitch, Aim.Yaw, *SvPoses);
+#endif
 	if (Kind == EKind::Player && Victim)
 	{
 		const float Dmg = bHead ? St.HeadDamage : St.BodyDamage;
@@ -658,3 +726,4 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 
 	MulticastTracer(FVector_NetQuantize(Start + Aim.RotateVector(FVector(40.f, 12.f, -10.f))), FVector_NetQuantize(HitPoint));
 }
+#undef OPREJECT
