@@ -1,4 +1,5 @@
 #include "OPCharacter.h"
+#include "OPLight.h"
 #include "OPSettings.h"
 #include "OPMovementComponent.h"
 #include "OPWeaponComponent.h"
@@ -166,6 +167,7 @@ void AOPCharacter::BeginPlay()
 	{
 		SuitMat = UMaterialInstanceDynamic::Create(SuitBase, this);
 		ArmsMat = UMaterialInstanceDynamic::Create(SuitBase, this);
+		OPLightBind(GetWorld(), SuitMat); OPLightBind(GetWorld(), ArmsMat);
 		for (int32 i = 0; i < Body->GetNumMaterials(); ++i) Body->SetMaterial(i, SuitMat);
 		for (int32 i = 0; i < FPArms->GetNumMaterials(); ++i) FPArms->SetMaterial(i, ArmsMat);
 	}

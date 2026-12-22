@@ -3,6 +3,7 @@
 #include "OPMap.h"
 #include "OPBreakable.h"
 #include "OPVisuals.h"
+#include "OPLight.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -10,6 +11,7 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/Texture2D.h"
+#include "Engine/TextureCube.h"
 #include "TimerManager.h"
 #include "ShaderCompiler.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -163,7 +165,10 @@ void AOPEnv::BuildLighting()
 	Dome->RegisterComponent();
 	Keep.Add(Dome);
 
-	// ambient: cool sky light captured from the dome
+	// ambient: with the baked volume the SkyLight stays off (it has no occlusion and would double the ambient). -OPSkyOn / -OPSky=cube|boost: dev tests.
+	FString SkyMode; FParse::Value(FCommandLine::Get(), TEXT("-OPSky="), SkyMode); // dev: "cube" = engine cubemap, "boost" = captured x10
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPSkyOn")) || !SkyMode.IsEmpty())
+	{
 	USkyLightComponent* Sky = NewObject<USkyLightComponent>(this, TEXT("SkyLight"));
 	Sky->SetMobility(EComponentMobility::Movable);
 	Sky->SetupAttachment(Root);
@@ -174,6 +179,11 @@ void AOPEnv::BuildLighting()
 	Sky->SetIntensity(SkyLux);
 	Sky->SetLightColor(FLinearColor(0.78f, 0.88f, 1.0f));
 	Sky->SetCastShadows(false);
+	if (!FParse::Param(FCommandLine::Get(), TEXT("OPSkyOldThreshold"))) Sky->SkyDistanceThreshold = 20000.f; // the dome is 600 m away: nearer than the default 1.5 km it counted as geometry, not sky -> black capture
+	{
+		if (SkyMode == TEXT("cube")) { Sky->SourceType = SLS_SpecifiedCubemap; Sky->Cubemap = LoadObject<UTextureCube>(nullptr, TEXT("/Engine/MapTemplates/Sky/DaylightAmbientCubemap.DaylightAmbientCubemap")); }
+		if (SkyMode == TEXT("boost")) Sky->SetIntensity(SkyLux * 10.f);
+	}
 	Sky->RegisterComponent();
 	Sky->RecaptureSky();
 	Keep.Add(Sky);
@@ -183,6 +193,34 @@ void AOPEnv::BuildLighting()
 		if (SkyLightComp) SkyLightComp->RecaptureSky();
 		if (++SkyCaptures >= 4) GetWorldTimerManager().ClearTimer(SkyTimer);
 	}), 1.5f, true);
+
+	}
+
+	// baked irradiance volume (own bounce light); the sun above stays dynamic
+	if (UOPLightSubsystem* LS = UOPLightSubsystem::Get(GetWorld()))
+	{
+		FOPLightParams LP;
+		LP.ToSun = -SunRot.Vector();
+		LP.SunRadiometry = FLinearColor(1.0f, 0.88f, 0.68f) * SunLux;
+		AOPMap* M = Map;
+		LS->Build(M, LP, [M](int32 X, int32 Y, EOPSurf K) -> FLinearColor
+		{
+			const FLook& Lk = LookOf(AreaOf(X, Y));
+			switch (K)
+			{
+			case EOPSurf::Floor: return (Lk.FloorA + Lk.FloorB) * 0.5f;
+			case EOPSurf::Crate: return FLinearColor(0.74f, 0.52f, 0.30f);
+			case EOPSurf::Breakable: return OPColor::Breakable;
+			default:
+			{
+				FLinearColor Acc(0, 0, 0, 0); int32 N = 0;
+				static const int32 D[4][2] = { {1,0},{-1,0},{0,1},{0,-1} };
+				for (auto& d : D) { if (M->GetCell(X + d[0], Y + d[1]) != '#') { Acc += LookOf(AreaOf(X + d[0], Y + d[1])).Wall; ++N; } }
+				return N ? Acc * (1.f / N) : Lk.Wall;
+			}
+			}
+		});
+	}
 
 	// light distance haze
 	UExponentialHeightFogComponent* Fog = NewObject<UExponentialHeightFogComponent>(this, TEXT("Fog"));

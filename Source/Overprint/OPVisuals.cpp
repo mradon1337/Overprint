@@ -3,6 +3,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/Texture.h"
 #include "Engine/Scene.h"
+#include "OPLight.h"
 
 UStaticMesh* OPCube() { return LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")); }
 UStaticMesh* OPSphere() { return LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")); }
@@ -41,6 +42,7 @@ UMaterialInstanceDynamic* OPPaint(UObject* Outer, const FOPPaintSpec& S)
 	M->SetScalarParameterValue(TEXT("EdgeAmt"), S.Edge);
 	M->SetScalarParameterValue(TEXT("Emis"), S.Emis);
 	if (GAOTex.IsValid()) M->SetTextureParameterValue(TEXT("AOTex"), GAOTex.Get());
+	OPLightBind(Outer ? Outer->GetWorld() : nullptr, M);
 	return M;
 }
 

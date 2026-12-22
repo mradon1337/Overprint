@@ -4,6 +4,7 @@
 #include "OPBreakable.h"
 #include "OPVisuals.h"
 #include "OPEnv.h"
+#include "OPLight.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SceneComponent.h"
@@ -463,6 +464,7 @@ void AOPMap::OnBreakableChanged(AOPBreakable* Wall)
 {
 	BuildGrid();
 	if (!Wall) return;
+	if (UOPLightSubsystem* LS = UOPLightSubsystem::Get(GetWorld())) LS->NotifyBreakable(Wall);
 	TArray<int32> Cells;
 	BreakableCells(Wall, Cells);
 	for (int32 I : Cells)
