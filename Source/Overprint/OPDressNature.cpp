@@ -2,6 +2,7 @@
 #include "OPDressNature.h"
 #include "OPMap.h"
 #include "OPKitNature.h"
+#include "OPDressMarks.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Misc/CommandLine.h"
 #include "HAL/PlatformTime.h"
@@ -193,6 +194,7 @@ namespace OPDressNature
 				const float Wc = FMath::Min(Wd - 10.f, Pw);
 				const float Uc = I.A + Wd * 0.5f + (Wd - Wc) * (H01(w, ii, 13) - 0.5f) * 0.5f;
 				const float Sy = FMath::Clamp(Wc / Pw, 0.4f, 1.f);
+				if (OPMarks::Occupied(F.P(Uc - Wc * 0.5f, 0.f, Fz), F.P(Uc + Wc * 0.5f, 0.f, Fz))) continue;   // shelves, gates and signs of OPDressMarks stay free
 				if (bIvy) Put(TEXT("IvyWall"), F.P(Uc, 0.5f, Fz + 41.f), W.Yaw, FVector(0.95f, Sy, 1.f), CMid, 0);
 				else Put(TEXT("BougainWall"), F.P(Uc, 0.5f, Fz + 50.f), W.Yaw, FVector(0.6f, Sy, 1.f), CMid, 0, H01(w, ii, 14) < 0.75f ? 0 : 2);
 				++NClimb;
