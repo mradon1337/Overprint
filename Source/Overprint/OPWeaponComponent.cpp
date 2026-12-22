@@ -321,7 +321,7 @@ float UOPWeaponComponent::GetSpread() const
 void UOPWeaponComponent::SetTrigger(bool bDown)
 {
 	bTrigger = bDown;
-	if (bDown) bSemiReady = true;
+	if (bDown) bSemiReady = bClick = true;
 }
 
 void UOPWeaponComponent::SetScope(bool bDown)
@@ -362,7 +362,7 @@ void UOPWeaponComponent::ApplySlot(EOPSlot S)
 	const double Draw = (S == EOPSlot::Primary) ? 0.4 : 0.25;
 	// the next shot waits for both the draw and the cooldown this weapon still has from its last shot
 	DrawUntil = Now + Draw;
-	bSemiReady = false;
+	bSemiReady = bClick = false;
 	if (GetOwner() && GetOwner()->HasAuthority())
 	{
 		SvDrawUntil = Now + Draw;
@@ -637,7 +637,9 @@ void UOPWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	const FVector2D Off = bAlive ? GetRecoilOffset() : FVector2D::ZeroVector;
 	C->SetViewPunch(Off);
 
-	if (!bAlive || !bTrigger) return;
+	const bool bClicked = bClick;   // a press and release inside one frame still fires once
+	bClick = false;
+	if (!bAlive || !(bTrigger || bClicked)) return;
 	const AOPGameState* GS = W->GetGameState<AOPGameState>();
 	if (GS && !GS->CanShoot()) return;
 
@@ -655,7 +657,7 @@ void UOPWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	for (int32 n = 0; n < 4; ++n)
 	{
 		const double Ready = FMath::Max(NextFire[(int32)Slot], DrawUntil);
-		if (!bTrigger || bReloading || Now < Ready) break;
+		if (!(bTrigger || (bClicked && n == 0)) || bReloading || Now < Ready) break;
 		if (!St.bAuto && !bSemiReady) break;
 		if (AmmoMag[SlotIdx()] <= 0)
 		{

@@ -112,6 +112,7 @@ private:
 	int16 AmmoRes[2] = { 0, 0 };
 	uint16 ShotCounter = 0;
 	bool bTrigger = false, bSemiReady = false;
+	bool bClick = false;   // pressed since the last tick, even if already released
 	static constexpr int32 NumSlots = 5;
 	/** Earliest next shot of the weapon in each slot (survives switching) and end of the current draw. */
 	double NextFire[NumSlots] = {}, DrawUntil = 0;

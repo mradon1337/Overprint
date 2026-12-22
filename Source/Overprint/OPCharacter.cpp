@@ -170,6 +170,10 @@ void AOPCharacter::BuildGear(bool bFirstPerson)
 void AOPCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	// one frame, in order: controller input (already before movement), movement, weapon (fires from the new position and aim), then this
+	// actor, which puts the view punch on the camera
+	Weapon->AddTickPrerequisiteComponent(GetCharacterMovement());
+	AddTickPrerequisiteComponent(Weapon);
 	USkeletalMeshComponent* Body = GetMesh();
 	static UMaterialInterface* SuitBase = nullptr;
 	if (!SuitBase)
