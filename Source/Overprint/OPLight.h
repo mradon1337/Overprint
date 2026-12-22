@@ -13,11 +13,11 @@ struct FOPLightParams
 {
 	FVector ToSun = FVector(0.5, -0.4, 0.77);                    // unit vector towards the sun
 	FLinearColor SunRadiometry = FLinearColor(9.f, 7.5f, 5.4f);  // sun colour * lux (same numbers as the dynamic light)
-	FLinearColor SkyZenith = FLinearColor(0.20f, 0.34f, 0.62f);  // sky radiance as seen from the ground
-	FLinearColor SkyHorizon = FLinearColor(0.42f, 0.44f, 0.50f);
+	FLinearColor SkyZenith = FLinearColor(0.17f, 0.30f, 0.62f);  // sky radiance as seen from the ground
+	FLinearColor SkyHorizon = FLinearColor(0.40f, 0.42f, 0.50f);
 	int32 Rays = 256;       // per probe
 	int32 Bounces = 3;
-	float Gain = 1.f;       // overall multiplier of the stored irradiance
+	float Gain = 0.85f;      // overall multiplier of the stored irradiance
 	float SkyOcclusionBoost = 1.f;
 };
 

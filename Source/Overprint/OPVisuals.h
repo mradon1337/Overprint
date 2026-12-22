@@ -31,3 +31,5 @@ OVERPRINT_API void OPSetAOTexture(class UTexture* Tex);
 
 /** Fixed exposure, soft tone curve, slight saturation: same look for the player camera, the spectator and the post process volume. */
 OVERPRINT_API void OPApplyLook(FPostProcessSettings& PP);
+/** 0 plain, 1 grading + bloom + split toning, 2 + contact AO + cloud shadows + light shafts. Dev: -OPLook=N (to be wired to the settings menu). */
+OVERPRINT_API int32 OPLookLevel();

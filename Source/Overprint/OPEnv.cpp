@@ -142,6 +142,12 @@ void AOPEnv::BuildLighting()
 	Sun->CascadeTransitionFraction = 0.12f;
 	Sun->ShadowDistanceFadeoutFraction = 0.2f;
 	Sun->LightSourceAngle = 1.2f;
+	if (OPLookLevel() >= 2)
+	{
+		// slowly moving soft cloud shadows (light function) and cheap sun shafts
+		if (UMaterialInterface* Cl = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Cloud.M_Cloud"), nullptr, LOAD_NoWarn | LOAD_Quiet)) Sun->SetLightFunctionMaterial(Cl);
+		Sun->bEnableLightShaftBloom = true; Sun->BloomScale = 0.07f; Sun->BloomThreshold = 0.f; Sun->BloomTint = FColor(255, 224, 170);
+	}
 	Sun->RegisterComponent();
 	Keep.Add(Sun);
 
@@ -232,6 +238,7 @@ void AOPEnv::BuildLighting()
 	Fog->SetFogMaxOpacity(0.75f);
 	Fog->SetFogCutoffDistance(30000.f);
 	Fog->SetVolumetricFog(false);
+	Fog->SetDirectionalInscatteringColor(FLinearColor(1.0f, 0.78f, 0.5f)); Fog->SetDirectionalInscatteringExponent(10.f); Fog->SetDirectionalInscatteringStartDistance(1500.f);
 	Fog->RegisterComponent();
 	Keep.Add(Fog);
 
@@ -682,12 +689,13 @@ void AOPEnv::TickPerf(float Dt)
 	if (Now - PerfStart > 25.0)
 	{
 		bPerfDone = true;
-		auto Stat = [](TArray<float>& A, float& Avg, float& Min, float& P95)
+		float GMedian = 0, Med1 = 0;
+		auto Stat = [&GMedian](TArray<float>& A, float& Avg, float& Min, float& P95)
 		{
-			A.Sort(); Avg = 0; for (float V : A) Avg += V; Avg /= FMath::Max(1, A.Num()); Min = A.Num() ? A[0] : 0; P95 = A.Num() ? A[(int32)(A.Num() * 0.95f)] : 0;
+			A.Sort(); GMedian = A.Num() ? A[A.Num() / 2] : 0.f; Avg = 0; for (float V : A) Avg += V; Avg /= FMath::Max(1, A.Num()); Min = A.Num() ? A[0] : 0; P95 = A.Num() ? A[(int32)(A.Num() * 0.95f)] : 0;
 		};
-		float A1, M1, P1, A2, M2, P2; Stat(Dts, A1, M1, P1); Stat(Gpus, A2, M2, P2);
-		UE_LOG(LogTemp, Display, TEXT("OPPERF frames %d  frame dt ms avg %.2f min %.2f p95 %.2f | gpu ms avg %.2f min %.2f p95 %.2f"), Dts.Num(), A1, M1, P1, A2, M2, P2);
+		float A1, M1, P1, A2, M2, P2; Stat(Dts, A1, M1, P1); Med1 = GMedian; Stat(Gpus, A2, M2, P2);
+		UE_LOG(LogTemp, Display, TEXT("OPPERF frames %d  frame dt ms avg %.2f med %.2f min %.2f p95 %.2f | gpu ms avg %.2f med %.2f min %.2f p95 %.2f"), Dts.Num(), A1, Med1, M1, P1, A2, GMedian, M2, P2);
 	}
 }
 
