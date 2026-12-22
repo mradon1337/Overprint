@@ -26,7 +26,7 @@
 
 namespace
 {
-	const FLinearColor& cText = OPUi::Text;
+	const FLinearColor& cHudText = OPUi::Text;
 	const FLinearColor White(1, 1, 1, 1);
 	const TCHAR* TeamName(EOPTeam T) { return T == EOPTeam::Attack ? TEXT("Atak") : T == EOPTeam::Defend ? TEXT("Obrona") : TEXT("-"); }
 	FLinearColor A(const FLinearColor& C, float Alpha) { FLinearColor R = C; R.A *= Alpha; return R; }
@@ -140,7 +140,7 @@ void AOPHUD::DrawStatus(AOPCharacter* Ch, AOPPlayerState* PS)
 	const float M = 28.f * S, Pw = 340.f * S, Ph = 120.f * S;
 	const float X = M, Y = H - M - Ph, Pad = 18.f * S;
 	const int32 Hp = FMath::Max(0, Ch->Health);
-	const FLinearColor Hc = Hp > 50 ? cText : (Hp > 30 ? OPUi::Warn : OPUi::Danger);
+	const FLinearColor Hc = Hp > 50 ? cHudText : (Hp > 30 ? OPUi::Warn : OPUi::Danger);
 	PanelBox(X, Y, Pw, Ph, OPUi::HudPanel, &OPUi::Accent);
 	Text(TEXT("ZDROWIE"), X + Pad, Y + 14.f * S, 16, OPUi::Muted);
 	Text(FString::Printf(TEXT("%d"), Hp), X + Pad, Y + 30.f * S, 58, Hc);
@@ -169,7 +169,7 @@ void AOPHUD::DrawStatus(AOPCharacter* Ch, AOPPlayerState* PS)
 	{
 		const int32 Ammo = Wp->GetAmmo();
 		const int32 Mag = FMath::Max(1, OPWeapon(Cur).Mag);
-		const FLinearColor Ac = Ammo == 0 ? OPUi::Danger : (Ammo * 4 <= Mag ? OPUi::Warn : cText);
+		const FLinearColor Ac = Ammo == 0 ? OPUi::Danger : (Ammo * 4 <= Mag ? OPUi::Warn : cHudText);
 		TextBox(OPWeapon(Cur).Name, Rx + Pad, Y + 10.f * S, Rw - 2.f * Pad, 26.f * S, 20, OPUi::Muted);
 		const FString Big = FString::Printf(TEXT("%d"), Ammo);
 		Text(Big, Rx + Pad, Y + 30.f * S, 56, Ac);
@@ -197,7 +197,7 @@ void AOPHUD::DrawStatus(AOPCharacter* Ch, AOPPlayerState* PS)
 		float Kw = 0.f;
 		KeyCap(OPKeyName(OPS().Keys[(int32)Act][0]), Cl + 12.f * S, Cy + 5.f * S, Chh - 10.f * S, 17, bSel ? OPUi::Accent : OPUi::Muted, &Kw);
 		const float Tx = Cl + 12.f * S + Kw + 10.f * S;
-		TextBox(N, Tx, Cy, Cl + Cw - 60.f * S - Tx, Chh, 19, bSel ? OPUi::Accent : cText, 0);
+		TextBox(N, Tx, Cy, Cl + Cw - 60.f * S - Tx, Chh, 19, bSel ? OPUi::Accent : cHudText, 0);
 		TextBox(FString::Printf(TEXT("×%d"), Cnt), Cl + Cw - 14.f * S - 40.f * S, Cy, 40.f * S, Chh, 19, bSel ? OPUi::Accent : OPUi::Muted, 2);
 		Cy -= Chh + 6.f * S;
 	};
@@ -234,7 +234,7 @@ void AOPHUD::DrawTop(AOPPlayerState* PS)
 	TextBox(TeamName(Other), X + Pw * 0.66f, Y + 42.f * S, Pw * 0.34f, 20.f * S, 16, OPUi::Muted, 1);
 	const int32 T = FMath::Max(0, FMath::CeilToInt(GS->GetTimeLeft()));
 	TextBox(FString::Printf(TEXT("%d:%02d"), T / 60, T % 60), X + Pw * 0.34f, Y + 6.f * S, Pw * 0.32f, 40.f * S, 40,
-		bPlanted ? A(OPUi::Danger, 0.7f + 0.3f * Pulse) : (T <= 10 && GS->Phase == EOPRoundPhase::Live ? OPUi::Warn : cText), 1);
+		bPlanted ? A(OPUi::Danger, 0.7f + 0.3f * Pulse) : (T <= 10 && GS->Phase == EOPRoundPhase::Live ? OPUi::Warn : cHudText), 1);
 	TextBox(bPlanted ? FString(TEXT("BOMBA")) : (GS->Round > 0 ? FString::Printf(TEXT("RUNDA %d"), GS->Round) : FString()), X + Pw * 0.34f, Y + 42.f * S, Pw * 0.32f, 20.f * S, 16, bPlanted ? OPUi::Danger : OPUi::Muted, 1);
 
 	// players alive: one pip per player
@@ -247,7 +247,7 @@ void AOPHUD::DrawTop(AOPPlayerState* PS)
 	Pips(X + Pw * 0.17f, AliveOwn, TotOwn, OPUi::Ally);
 	Pips(X + Pw * 0.83f, AliveEnemy, TotEnemy, OPUi::Enemy);
 
-	const TCHAR* Banner = nullptr; FLinearColor Bc = cText; FString Tmp;
+	const TCHAR* Banner = nullptr; FLinearColor Bc = cHudText; FString Tmp;
 	switch (GS->Phase)
 	{
 	case EOPRoundPhase::Buy: Banner = TEXT("CZAS ZAKUPÓW"); Bc = OPUi::Warn; break;
@@ -339,14 +339,14 @@ void AOPHUD::DrawHints(AOPCharacter* Me, AOPPlayerState* PS)
 		Rect(X, Y + Hh - Bar, Tot, Bar, OPUi::Warn);
 		Rect(X + 14.f * S, Y + 5.f * S, Kw, Hh - 13.f * S, OPUi::Btn);
 		TextBox(Key, X + 14.f * S, Y + 5.f * S, Kw, Hh - 13.f * S, 22, OPUi::Warn, 1);
-		TextBox(Hint, X + 28.f * S + Kw, Y, Tw + 4.f, Hh - Bar, 24, cText);
+		TextBox(Hint, X + 28.f * S + Kw, Y, Tw + 4.f, Hh - Bar, 24, cHudText);
 	}
 
 	if (GS->UsePlayer && PS && GS->UsePlayer == PS && GS->UseProgress > 0.f)
 	{
 		const float Bw = 380.f * S, Bh = 12.f * S, X = (W - Bw) * 0.5f, Y = H * 0.70f;
 		PanelBox(X - 16.f * S, Y - 46.f * S, Bw + 32.f * S, Bh + 66.f * S, OPUi::HudChip, nullptr);
-		TextBox(Bomb && Bomb->bPlanted ? TEXT("Rozbrajanie…") : TEXT("Podkładanie…"), X, Y - 42.f * S, Bw, 30.f * S, 22, cText, 1);
+		TextBox(Bomb && Bomb->bPlanted ? TEXT("Rozbrajanie…") : TEXT("Podkładanie…"), X, Y - 42.f * S, Bw, 30.f * S, 22, cHudText, 1);
 		Rect(X, Y, Bw, Bh, OPUi::Track);
 		Rect(X, Y, Bw * FMath::Clamp(GS->UseProgress, 0.f, 1.f), Bh, OPUi::Warn);
 	}
@@ -392,7 +392,7 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS)
 		Rect(Ix, Y, Iw, Rh, OPUi::Row);
 		Rect(Ix + 8.f * S, Y + 7.f * S, Rh - 14.f * S, Rh - 14.f * S, bOk ? OPUi::AccentDim : OPUi::Btn);
 		TextBox(FString::Printf(TEXT("%d"), i), Ix + 8.f * S, Y + 7.f * S, Rh - 14.f * S, Rh - 14.f * S, 20, bOk ? OPUi::Accent : OPUi::Muted, 1);
-		TextBox(OPItemName(It), Ix + Rh + 12.f * S, Y, Iw - Rh - 140.f * S, Rh, 21, bOk ? cText : OPUi::Muted);
+		TextBox(OPItemName(It), Ix + Rh + 12.f * S, Y, Iw - Rh - 140.f * S, Rh, 21, bOk ? cHudText : OPUi::Muted);
 		TextBox(FString::Printf(TEXT("$%d"), Price), Ix, Y, Iw - 16.f * S, Rh, 21, bOk ? OPUi::Accent : OPUi::Muted, 2);
 	}
 	const float Fy = Y0 + Ph - 52.f * S;
@@ -436,7 +436,7 @@ void AOPHUD::DrawScoreboard(AOPPlayerState* PS)
 		for (AOPPlayerState* O : L[t])
 		{
 			const bool bMe = O == PS;
-			const FLinearColor C = bMe ? OPUi::Accent : (O->bAlive ? cText : OPUi::Muted);
+			const FLinearColor C = bMe ? OPUi::Accent : (O->bAlive ? cHudText : OPUi::Muted);
 			Rect(Ix, Y, Iw, Rh - 3.f * S, bMe ? OPUi::AccentDim : ((n++ & 1) ? OPUi::Row : A(OPUi::Row, 0.5f)));
 			TextBox(O->GetPlayerName(), Ix + 18.f * S, Y, Iw * 0.45f, Rh - 3.f * S, 21, C);
 			TextBox(FString::Printf(TEXT("%d"), O->Kills), Ix + Iw * 0.52f, Y, 80.f * S, Rh - 3.f * S, 21, C, 2);
@@ -484,7 +484,7 @@ void AOPHUD::DrawSpectator(AOPCharacter* View, AOPCharacter* Own, AOPPlayerState
 	else TextBox(Title, X, Y, Tot, Hh, 28, OPUi::Danger, 1);
 	if (bSpec)
 	{
-		TextBox(Name, X + 28.f * S, Y + 30.f * S, Nw + 4.f, 36.f * S, 30, cText);
+		TextBox(Name, X + 28.f * S, Y + 30.f * S, Nw + 4.f, 36.f * S, 30, cHudText);
 		TextBox(Hint, X + Tot - 28.f * S - Hw - 4.f, Y + 3.f * S, Hw + 4.f, Hh, 19, OPUi::Muted);
 	}
 }
@@ -497,11 +497,11 @@ void AOPHUD::DrawLoading()
 	Rect(0, H * 0.55f, W, H * 0.45f, OPUi::Col(12, 16, 23));
 	const float Cx = W * 0.5f, Cy = H * 0.5f;
 	Rect(Cx - 60.f * S, Cy - 150.f * S, 120.f * S, 4.f * S, OPUi::Accent);
-	TextBox(TEXT("OVERPRINT"), Cx - 400.f * S, Cy - 140.f * S, 800.f * S, 100.f * S, 78, cText, 1);
+	TextBox(TEXT("OVERPRINT"), Cx - 400.f * S, Cy - 140.f * S, 800.f * S, 100.f * S, 78, cHudText, 1);
 	TextBox(TEXT("5 na 5 · bomba"), Cx - 400.f * S, Cy - 50.f * S, 800.f * S, 34.f * S, 22, OPUi::Muted, 1);
 	const int32 Dots = 1 + (int32)(HudTime * 2.f) % 3;
 	const FString Head = FString(TEXT("Przygotowywanie grafiki")) + FString::ChrN(Dots, TEXT('.'));
-	TextBox(Head, Cx - 400.f * S, Cy + 30.f * S, 800.f * S, 40.f * S, 30, cText, 1);
+	TextBox(Head, Cx - 400.f * S, Cy + 30.f * S, 800.f * S, 40.f * S, 30, cHudText, 1);
 	const float Bw = 560.f * S, Bh = 8.f * S, X = Cx - Bw * 0.5f, Y = Cy + 90.f * S;
 	const float Pr = FMath::Clamp(I.Progress, 0.f, 1.f);
 	Rect(X, Y, Bw, Bh, OPUi::Track);
