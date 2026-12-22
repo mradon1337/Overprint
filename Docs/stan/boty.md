@@ -25,3 +25,13 @@ Zob. raport: stary `WalkTo` przy nieudanym A\* dodawał prostą linię do celu, 
 
 ## Otwarte punkty
 Patrz raport końcowy w rozmowie oraz sekcja „Wyniki” poniżej (uzupełniana po testach).
+
+## Wyniki (mapa 52817fc, 112 x 100, poziom normal, `-benchmark -fps=60`)
+- Szukanie ścieżek (mapa): mediana 0,12 ms, p95 0,52 ms, najgorsze 1,05 ms; syntetyczna 112x100: mediana 0,09, najgorsze 1,5 ms. 10 botów co 1,5 s: średnio 0,03 ms/klatkę, najgorsza klatka 0,9 ms (kończące się szukanie + wygładzanie).
+- Analiza mapy przy ładowaniu: 8,4 ms. Wszystkie boty razem: średnio 0,08 ms/klatkę (z pompą ścieżek 0,0015), skoki do 7 ms (początek rundy).
+- 30 rund: atak 63 %, podłożenie 77 %, 5 rozbrojeń, 2 zawieszenia. 28 rund (druga seria po zmianie rotacji, przerwana): atak 54 %, podłożenie 68 %, 4 zawieszenia.
+- Rzuty: ~50 smoke i ~70 flash na 30 rund. Przebicie ładunkiem (breach): 0 w testach, nieprzetestowane.
+## Otwarte
+- Zawieszenia przy komórce (100,67/100,68) na wysokości 90: siatka mówi „przejście”, kolizja (OPBlk_397) nie. Naprawa po stronie siatki mapy (`CanStep` vs. rzeczywista kolizja); boty uczą się komórki, ale uczenie ginie przy przebudowie rund. Czasy 44–53 s.
+- Mid = 0 punktów na nowej mapie (rozwidlenie 5397 nie daje kandydatów).
+- Poziomy easy/hard nie mierzone statystycznie; brak wyboru w menu.
