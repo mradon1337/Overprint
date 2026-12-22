@@ -1,4 +1,6 @@
 #include "OPHUD.h"
+#include "CanvasItem.h"
+#include "Camera/PlayerCameraManager.h"
 #include "OPPlayerController.h"
 #include "OPCharacter.h"
 #include "OPWeaponComponent.h"
@@ -122,10 +124,13 @@ void AOPHUD::DrawCrosshair(AOPCharacter* Ch)
 	OPDrawCrosshair(this, Cx, Cy, FMath::Tan(FMath::DegreesToRadians(Spread)) * PxPerRad, S);
 
 	const double Age = GetWorld()->GetTimeSeconds() - Wp->LastHitTime;
-	if (Age >= 0 && Age < 0.15)
+	if (Age >= 0 && Age < (Wp->LastHitKind >= 2 ? 0.35 : 0.15))
 	{
-		const FLinearColor Hc = Wp->bLastHitHead ? FLinearColor(1.f, 0.2f, 0.2f, 1.f) : White;
-		const float A = 6 * S, B = 14 * S, Th = FMath::Max(2.f, 2 * S);
+		// body: white, head: warm yellow, kill: larger gold marker that stays a bit longer (never red/blue = team colours)
+		const bool bKill = Wp->LastHitKind >= 2;
+		const FLinearColor Hc = bKill ? FLinearColor(1.f, 0.78f, 0.15f, 1.f) : (Wp->bLastHitHead ? FLinearColor(1.f, 0.9f, 0.3f, 1.f) : White);
+		const float Grow = bKill ? 1.5f : (Wp->bLastHitHead ? 1.2f : 1.f);
+		const float A = 6 * S * Grow, B = 14 * S * Grow, Th = FMath::Max(2.f, 2 * S) * (bKill ? 1.3f : 1.f);
 		DrawLine(Cx - A, Cy - A, Cx - B, Cy - B, Hc, Th);
 		DrawLine(Cx + A, Cy - A, Cx + B, Cy - B, Hc, Th);
 		DrawLine(Cx - A, Cy + A, Cx - B, Cy + B, Hc, Th);
@@ -583,6 +588,20 @@ void AOPHUD::DrawHUD()
 
 	if (Own && Own->IsAlive())
 	{
+		FVector AiPos; const float Ai = Own->GetAfterImage(AiPos);
+		if (Ai > 0.01f && Canvas && PC)
+		{
+			// after-image: dark soft blob where the flash was, fixed to the world direction
+			FVector2D Sp; const FVector Dir = AiPos - Own->GetEye();
+			if (FVector::DotProduct(Dir, PC->PlayerCameraManager->GetActorForwardVector()) > 0.f && PC->ProjectWorldLocationToScreen(AiPos, Sp, false))
+				for (int32 k = 0; k < 7; ++k)
+				{
+					const float R = (0.55f - k * 0.07f) * H * 0.5f;
+					FCanvasNGonItem Item(Sp, FVector2D(R, R), 28, GWhiteTexture, FLinearColor(0.04f, 0.10f, 0.09f, Ai * 0.20f));
+					Item.BlendMode = SE_BLEND_Translucent;
+					Canvas->DrawItem(Item);
+				}
+		}
 		const float Fa = Own->GetFlashAlpha();
 		if (Fa > 0.f) Rect(0, 0, W, H, FLinearColor(1, 1, 1, FMath::Clamp(Fa, 0.f, 1.f)));
 	}

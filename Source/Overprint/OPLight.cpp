@@ -1,4 +1,7 @@
 #include "OPLight.h"
+#if WITH_EDITOR
+#include "TextureCompiler.h"
+#endif
 #include "OPMap.h"
 #include "OPBreakable.h"
 #include "OPVisuals.h"
@@ -458,6 +461,11 @@ void UOPLightSubsystem::UploadStage()
 	}
 	else
 	{
+#if WITH_EDITOR
+		// an unfinished asynchronous build of the placeholder would call UpdateResource later and bring the 1x1 texture back
+		UTexture* const Wait[1] = { T };
+		FTextureCompilingManager::Get().FinishCompilation(MakeArrayView(Wait, 1));
+#endif
 		FTexturePlatformData* PD = new FTexturePlatformData();
 		PD->SizeX = SX; PD->SizeY = SY; PD->SetNumSlices(SZ); PD->PixelFormat = PF_FloatRGBA;
 		FTexture2DMipMap* Mip = new FTexture2DMipMap(SX, SY, SZ);
@@ -507,6 +515,18 @@ void UOPLightSubsystem::Tick(float)
 		if (I.JobDone.IsValid() && I.JobDone->Load()) UploadStage();   // one texture per frame
 		return;
 	}
+	// The engine may rebuild the resource from the asset (1x1 placeholder): upload everything again instead of writing out of bounds.
+	if (bReady)
+	{
+		bool bLost = false;
+		for (int32 c = 0; c < 4; ++c) if (Tex[c] && Tex[c]->GetPlatformData() && Tex[c]->GetPlatformData()->SizeX != I.PX) bLost = true;
+		if (bLost && !I.bUpRunning)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("OPLIGHT texture was reset by the engine, uploading again"));
+			for (Stage = 0; Stage < 4;) UploadStage();
+			return;
+		}
+	}
 	if (I.bUpRunning)
 	{
 		if (I.UpJob.IsReady()) { I.UpJob.Get(); I.bUpRunning = false; I.bUploadDue = true; }
@@ -536,7 +556,7 @@ void UOPLightSubsystem::Tick(float)
 			const FUpdateTextureRegion3D Region(I.UpMin.X, I.UpMin.Y, 0, 0, 0, 0, W, H, OPL_K);
 			ENQUEUE_RENDER_COMMAND(OPLightRegion)([Res, Region, W, H, Data = MoveTemp(Buf)](FRHICommandListImmediate& RHICmdList)
 			{
-				if (Res && Res->TextureRHI.IsValid())
+				if (Res && Res->TextureRHI.IsValid() && int32(Region.DestX + Region.Width) <= Res->TextureRHI->GetSizeXYZ().X && int32(Region.DestY + Region.Height) <= Res->TextureRHI->GetSizeXYZ().Y)
 				{
 					RHICmdList.UpdateTexture3D(Res->TextureRHI, 0, Region, W * 8, W * H * 8, (const uint8*)Data.GetData());
 					RHICmdList.ImmediateFlush(EImmediateFlushType::FlushRHIThread);
