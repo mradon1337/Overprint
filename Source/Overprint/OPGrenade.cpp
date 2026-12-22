@@ -17,6 +17,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Engine/DirectionalLight.h"
+#include "Camera/PlayerCameraManager.h"
 #include "TimerManager.h"
 #include "Net/UnrealNetwork.h"
 
@@ -240,19 +242,88 @@ AOPSmoke::AOPSmoke()
 	RootComponent = Root;
 	Body = CreateDefaultSubobject<USceneComponent>(TEXT("Body"));
 	Body->SetupAttachment(Root);
-	Body->SetRelativeLocation(FVector(0, 0, 120.f));
+	Inst = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Puffs"));
+	Inst->SetupAttachment(Body);
+	NoCollision(Inst);
+	Fog = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Fog"));
+	Fog->SetupAttachment(Root);
+	NoCollision(Fog);
+	Fog->SetVisibility(false);
+	Fog->SetUsingAbsoluteLocation(true);
+	Fog->SetUsingAbsoluteRotation(true);
+	Fog->SetUsingAbsoluteScale(true);
+	Fog->SetCastShadow(false);
+}
 
-	Shell = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Shell"));
-	Shell->SetupAttachment(Body);
-	// visible volume == blocking volume (see HasLineOfSight): horizontal Radius*0.85, vertical 200*0.85, +1 % for the polygonal sphere
-	Shell->SetRelativeScale3D(FVector(Radius * 2.f * BlockFactor * 1.01f / 100.f, Radius * 2.f * BlockFactor * 1.01f / 100.f, 400.f * BlockFactor * 1.01f / 100.f));
-	NoCollision(Shell);
+/** 16 spheres: flat-bottomed cauliflower dome about 5.7 m wide and 3.9 m high. Pure function of the seed. */
+void AOPSmoke::BuildLayout(int32 Seed, FSphere* Out)
+{
+	FRandomStream R(Seed * 7919 + 13);
+	int32 n = 0;
+	Out[n++] = { FVector((float)R.FRandRange(-12, 12), (float)R.FRandRange(-12, 12), 28.f), 195.f + (float)R.FRandRange(-6, 6) };
+	const float Ph = R.FRandRange(0.f, 45.f);
+	for (int32 k = 0; k < 8; ++k)
+	{
+		const float A = FMath::DegreesToRadians(Ph + k * 45.f + R.FRandRange(-8.f, 8.f));
+		const float D = 125.f + R.FRandRange(-14.f, 14.f);
+		Out[n++] = { FVector(FMath::Cos(A) * D, FMath::Sin(A) * D, 24.f + (float)R.FRandRange(-6.f, 6.f)), 172.f + (float)R.FRandRange(-8.f, 8.f) };
+	}
+	const float Ph2 = R.FRandRange(0.f, 72.f);
+	for (int32 k = 0; k < 5; ++k)
+	{
+		const float A = FMath::DegreesToRadians(Ph2 + k * 72.f + R.FRandRange(-10.f, 10.f));
+		const float D = 85.f + R.FRandRange(-14.f, 14.f);
+		Out[n++] = { FVector(FMath::Cos(A) * D, FMath::Sin(A) * D, 190.f + (float)R.FRandRange(-18.f, 18.f)), 135.f + (float)R.FRandRange(-8.f, 8.f) };
+	}
+	Out[n++] = { FVector((float)R.FRandRange(-20, 20), (float)R.FRandRange(-20, 20), 245.f), 148.f };
+	const float Ab = FMath::DegreesToRadians(R.FRandRange(0.f, 360.f));
+	Out[n++] = { FVector(FMath::Cos(Ab) * 170.f, FMath::Sin(Ab) * 170.f, 130.f), 100.f };
+}
+
+void AOPSmoke::SetupLayout()
+{
+	if (bLayoutReady) return;
+	bLayoutReady = true;
+	BuildLayout(LayoutSeed, Spheres);
+	BoundC = FVector(0, 0, 150.f);
+	BoundR = 0.f;
+	for (const FSphere& S : Spheres) BoundR = FMath::Max(BoundR, FVector::Dist(S.C, BoundC) + S.R);
+}
+
+bool AOPSmoke::BlocksSegment(const FVector& A, const FVector& B) const
+{
+	const float G = GetGrowth();
+	if (G < 0.05f || !bLayoutReady) return false;
+	const FVector O = GetActorLocation();
+	{	// bounding sphere first
+		const FVector PA = A - (O + BoundC * G), PB = B - (O + BoundC * G);
+		const float Rb = BoundR * G;
+		if (SegDistSqOrigin(PA, PB) >= Rb * Rb) return false;
+	}
+	for (const FSphere& S : Spheres)
+	{
+		const FVector C = O + S.C * G;
+		const float R = S.R * G;
+		if (SegDistSqOrigin(A - C, B - C) < R * R) return true;
+	}
+	return false;
+}
+
+bool AOPSmoke::ContainsPoint(const FVector& P) const
+{
+	const float G = GetGrowth();
+	if (G < 0.05f || !bLayoutReady) return false;
+	const FVector O = GetActorLocation();
+	for (const FSphere& S : Spheres)
+		if (FVector::DistSquared(P, O + S.C * G) < FMath::Square(S.R * G)) return true;
+	return false;
 }
 
 void AOPSmoke::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AOPSmoke, StartTime);
+	DOREPLIFETIME(AOPSmoke, LayoutSeed);
 }
 
 double AOPSmoke::Now() const
@@ -275,9 +346,12 @@ void AOPSmoke::BeginPlay()
 	Super::BeginPlay();
 	if (HasAuthority())
 	{
+		static int32 Counter = 0;
 		StartTime = Now();
+		LayoutSeed = (++Counter * 2654435) ^ int32(GetTypeHash(GetActorLocation().GridSnap(1.f)) & 0x7fffffff);
 		SetLifeSpan(Lifetime);
 	}
+	SetupLayout();
 	GSmokes.Add(this);
 	if (GetNetMode() == NM_DedicatedServer)
 	{
@@ -285,17 +359,42 @@ void AOPSmoke::BeginPlay()
 		return;
 	}
 	if (Now() - StartTime < 1.0) OPPlaySound(this, EOPSound::SmokePop, GetCenter()); // not for a smoke that was already there when we joined
-	if (Now() - StartTime < 1.0) OPFx::SmokePop(GetWorld(), GetCenter() - FVector(0, 0, 100.f));
-	Shell->SetStaticMesh(OPSphere());
-	if (UMaterialInterface* Base = OPFx::SmokeMaterial())
+	if (Now() - StartTime < 1.0) OPFx::SmokePop(GetWorld(), GetActorLocation() + FVector(0, 0, 20.f));
+	Inst->SetStaticMesh(OPSphere());
+	Fog->SetStaticMesh(OPSphere());
+	UMaterialInterface* Base = OPFx::SmokeMaterial();
+	if (Base)
 	{
 		ShellMat = UMaterialInstanceDynamic::Create(Base, this);
-		const FVector L = GetActorLocation();
-		ShellMat->SetScalarParameterValue(TEXT("Seed"), FMath::Frac(FMath::Abs(L.X * 0.0137f + L.Y * 0.0291f)) * 5.f);
-		ShellMat->SetVectorParameterValue(TEXT("Center"), FLinearColor(GetCenter().X, GetCenter().Y, GetCenter().Z, 0.f));
-		Shell->SetMaterial(0, ShellMat);
+		Inst->SetMaterial(0, ShellMat);
 	}
-	else SetupVisual(Shell, OPSphere(), OPColor::Smoke);
+	else Inst->SetMaterial(0, OPFlat(this, OPColor::Smoke));
+	if (UMaterialInterface* FB = OPFx::SmokeFogMaterial()) { FogMat = UMaterialInstanceDynamic::Create(FB, this); Fog->SetMaterial(0, FogMat); }
+	for (const FSphere& S : Spheres)
+		Inst->AddInstance(FTransform(FQuat::Identity, S.C, FVector(S.R * 2.02f / 100.f)), false);   // +1 % for the polygonal sphere
+	Inst->SetBoundsScale(1.5f);
+	// the same 16 spheres go to both materials (the shader smooths the normals between them, the fog test uses them as well)
+	auto Feed = [this](UMaterialInstanceDynamic* M)
+	{
+		if (!M) return;
+		const FVector O = GetActorLocation();
+		M->SetVectorParameterValue(TEXT("Origin"), FLinearColor(O.X, O.Y, O.Z, 0.f));
+		for (int32 i = 0; i < NumSpheres; ++i)
+			M->SetVectorParameterValue(*FString::Printf(TEXT("S%d"), i), FLinearColor(Spheres[i].C.X, Spheres[i].C.Y, Spheres[i].C.Z, 0.f));
+		for (int32 q = 0; q < 6; ++q)
+		{
+			auto Rr = [&](int32 k) { return k < NumSpheres ? Spheres[k].R : 0.f; };
+			M->SetVectorParameterValue(*FString::Printf(TEXT("R%d"), q), FLinearColor(Rr(q * 3), Rr(q * 3 + 1), Rr(q * 3 + 2), 0.f));
+		}
+	};
+	Feed(ShellMat); Feed(FogMat);
+	if (ShellMat)
+	{
+		ShellMat->SetScalarParameterValue(TEXT("Seed"), float(LayoutSeed & 1023) * 0.37f);
+		FVector Sun(-0.4f, -0.3f, 0.8f);
+		for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It) { Sun = -It->GetActorForwardVector(); break; }
+		ShellMat->SetVectorParameterValue(TEXT("SunDir"), FLinearColor(Sun.X, Sun.Y, Sun.Z, 0.f));
+	}
 	UpdateScale();
 }
 
@@ -316,6 +415,26 @@ void AOPSmoke::UpdateScale()
 		const float Diss = G >= 0.995f ? 0.f : FMath::Pow(1.f - G, 1.5f) * 0.8f;
 		if (Diss != LastDissolve && (Diss == 0.f || !FMath::IsNearlyEqual(Diss, LastDissolve, 0.004f))) { LastDissolve = Diss; ShellMat->SetScalarParameterValue(TEXT("Dissolve"), Diss); }
 	}
+	if (G != LastG)
+	{
+		LastG = G;
+		if (ShellMat) ShellMat->SetScalarParameterValue(TEXT("G"), G);
+		if (FogMat) FogMat->SetScalarParameterValue(TEXT("G"), G);
+	}
+	// fog bubble follows the viewer's camera while it is inside the union (same for players and spectators)
+	bool bIn = false;
+	if (FogMat && G > 0.05f)
+	{
+		const UWorld* W = GetWorld();
+		const APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;
+		if (PC && PC->PlayerCameraManager)
+		{
+			const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
+			bIn = ContainsPoint(Cam);
+			if (bIn) Fog->SetWorldLocationAndRotation(Cam, FQuat::Identity), Fog->SetWorldScale3D(FVector(1.2f));
+		}
+	}
+	if (Fog->IsVisible() != bIn) Fog->SetVisibility(bIn);
 }
 
 void AOPSmoke::Tick(float DeltaSeconds)
@@ -330,19 +449,12 @@ bool AOPSmoke::HasLineOfSight(const UWorld* World, const FVector& A, const FVect
 	FHitResult H;
 	if (World->LineTraceSingleByChannel(H, A, B, ECC_Visibility)) return false;
 	if (bIgnoreSmoke) return true;
-	constexpr float ZSquash = Radius / 200.f; // vertical half-extent 200 vs horizontal radius
 	for (int32 i = GSmokes.Num() - 1; i >= 0; --i)
 	{
 		const AOPSmoke* S = GSmokes[i].Get();
 		if (!S) { GSmokes.RemoveAtSwap(i); continue; }
 		if (S->GetWorld() != World) continue;
-		const float G = S->GetGrowth();
-		if (G < 0.05f) continue;
-		const float R = Radius * G * BlockFactor;
-		const FVector C = S->GetCenter();
-		FVector PA = A - C, PB = B - C;
-		PA.Z *= ZSquash; PB.Z *= ZSquash;
-		if (SegDistSqOrigin(PA, PB) < R * R) return false;
+		if (S->BlocksSegment(A, B)) return false;
 	}
 	return true;
 }

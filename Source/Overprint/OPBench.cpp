@@ -12,6 +12,9 @@
 #include "RenderTimer.h"
 #include "GameFramework/WorldSettings.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "OPVisuals.h"
+#include "Engine/StaticMesh.h"
+#include "StaticMeshResources.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -213,7 +216,7 @@ namespace
 	TWeakObjectPtr<ACameraActor> GFxCam;
 	FVector GWallP = FVector::ZeroVector, GWallN = FVector(1, 0, 0), GGroundP = FVector::ZeroVector, GBase = FVector::ZeroVector;
 	EOPSurface GWallSurf = EOPSurface::Plaster;
-	TWeakObjectPtr<AOPSmoke> GSmoke;
+	TWeakObjectPtr<AOPSmoke> GSmoke, GSmoke2;
 
 	bool FindWall(UWorld* W, const FVector& Base)
 	{
@@ -303,24 +306,37 @@ namespace
 			};
 			Add(S);
 		}
-		for (int32 k = 0; k < 3; ++k)   // smoke: outside, close to the edge, inside
 		{
-			static const TCHAR* Names[3] = { TEXT("smoke_out"), TEXT("smoke_edge"), TEXT("smoke_in") };
-			FScene S; S.Name = Names[k]; S.Times = { 0.f, 0.3f, 0.6f, 1.0f, 3.0f, 17.0f, 17.8f, 18.5f }; S.Dilation = 0.5f; S.Settle = 0.3f;
-			S.Setup = [k](UWorld*, AOPMap*, APlayerController*, ACameraActor* C)
+			// smoke scenes: camera placement relative to the smoke on the ground (GGroundP); wall scene next to a wall
+			struct FSm { const TCHAR* Name; int32 Kind; };
+			static const FSm Defs[] = { {TEXT("smoke_out5"), 0}, {TEXT("smoke_out15"), 1}, {TEXT("smoke_out30"), 2}, {TEXT("smoke_edge_stand"), 3}, {TEXT("smoke_edge_crouch"), 4}, {TEXT("smoke_in"), 5}, {TEXT("smoke_two"), 6}, {TEXT("smoke_wall"), 7} };
+			for (const FSm& D : Defs)
 			{
-				const FVector Ctr = GGroundP + FVector(0, 0, 120);
-				if (k == 0) Aim(C, GGroundP + FVector(-900, 0, 220), Ctr);
-				else if (k == 1) Aim(C, GGroundP + FVector(-330, 0, 170), Ctr);
-				else Aim(C, Ctr + FVector(40, 0, 20), Ctr + FVector(300, 80, 0));
-			};
-			S.Trigger = [](UWorld* W, AOPMap*, APlayerController*)
-			{
-				FActorSpawnParameters P; P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-				GSmoke = W->SpawnActor<AOPSmoke>(AOPSmoke::StaticClass(), GGroundP, FRotator::ZeroRotator, P);
-			};
-			S.Cleanup = [](UWorld*) { if (GSmoke.IsValid()) GSmoke->Destroy(); };
-			Add(S);
+				const int32 k = D.Kind;
+				FScene S; S.Name = D.Name; S.Times = { 0.f, 0.3f, 0.6f, 1.0f, 3.0f, 17.0f, 17.8f, 18.5f }; S.Dilation = 0.5f; S.Settle = 0.3f;
+				S.Setup = [k](UWorld* W, AOPMap*, APlayerController*, ACameraActor* C)
+				{
+					const FVector Ctr = GGroundP + FVector(0, 0, 150);
+					if (k == 0) Aim(C, GGroundP + FVector(-500, 0, 170), Ctr + FVector(0, 0, 40));
+					else if (k == 1) Aim(C, GGroundP + FVector(-1500, 0, 170), Ctr);
+					else if (k == 2) Aim(C, GGroundP + FVector(-3000, 0, 170), Ctr);
+					else if (k == 3) Aim(C, GGroundP + FVector(-420, 0, 170), GGroundP + FVector(0, 0, 100));
+					else if (k == 4) Aim(C, GGroundP + FVector(-420, 0, 25), GGroundP + FVector(0, 0, 25));
+					else if (k == 5) Aim(C, Ctr + FVector(40, 0, 20), Ctr + FVector(300, 80, 0));
+					else if (k == 6) Aim(C, GGroundP + FVector(-900, 0, 200), Ctr);
+					else { FVector P = GWallP + GWallN * 200.f; FHitResult H; if (W->LineTraceSingleByChannel(H, P + FVector(0, 0, 200), P - FVector(0, 0, 400), OP_TRACE_SHOT)) P = H.ImpactPoint; const FVector T = GWallN.Cross(FVector(0, 0, 1)).GetSafeNormal(); Aim(C, P + GWallN * 700.f + T * 500.f + FVector(0, 0, 190), P + FVector(0, 0, 150)); }
+				};
+				S.Trigger = [k](UWorld* W, AOPMap*, APlayerController*)
+				{
+					FActorSpawnParameters P; P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+					FVector At = GGroundP;
+					if (k == 7) { At = GWallP + GWallN * 200.f; FHitResult H; if (W->LineTraceSingleByChannel(H, At + FVector(0, 0, 200), At - FVector(0, 0, 400), OP_TRACE_SHOT)) At = H.ImpactPoint; }
+					GSmoke = W->SpawnActor<AOPSmoke>(AOPSmoke::StaticClass(), At, FRotator::ZeroRotator, P);
+					if (k == 6) GSmoke2 = W->SpawnActor<AOPSmoke>(AOPSmoke::StaticClass(), GGroundP + FVector(330, 150, 0), FRotator::ZeroRotator, P);
+				};
+				S.Cleanup = [](UWorld*) { if (GSmoke.IsValid()) GSmoke->Destroy(); if (GSmoke2.IsValid()) GSmoke2->Destroy(); };
+				Add(S);
+			}
 		}
 		const EOPWeaponId Ws[] = { EOPWeaponId::Pistol, EOPWeaponId::SMG, EOPWeaponId::QuietRifle, EOPWeaponId::HeavyRifle, EOPWeaponId::Sniper };
 		const TCHAR* Wn[] = { TEXT("pistol"), TEXT("smg"), TEXT("quiet"), TEXT("heavy"), TEXT("sniper") };
@@ -336,6 +352,90 @@ namespace
 			S.Trigger = [](UWorld*, AOPMap*, APlayerController* PC) { FMath::RandInit(11); if (AOPCharacter* C = Cast<AOPCharacter>(PC->GetPawn())) C->OnShotVisual(); };
 			Add(S);
 		}
+	}
+
+
+	/** -OPFxSmokeTest: analytic line of sight against the traced render mesh of the 16 instanced spheres. */
+	void SmokeCoverageTest(UWorld* W)
+	{
+		FActorSpawnParameters P; P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AOPSmoke* Sm = W->SpawnActor<AOPSmoke>(AOPSmoke::StaticClass(), GGroundP, FRotator::ZeroRotator, P);
+		if (!Sm) { UE_LOG(LogTemp, Display, TEXT("OPSMOKETEST FAIL no smoke")); return; }
+		Sm->ForceFullGrowthForTest();
+		UStaticMesh* M = OPSphere();
+		const FStaticMeshLODResources& L = M->GetRenderData()->LODResources[0];
+		TArray<FVector> V; TArray<uint32> I;
+		if (!L.IndexBuffer.GetAllowCPUAccess() || !L.VertexBuffers.PositionVertexBuffer.GetAllowCPUAccess()) { UE_LOG(LogTemp, Display, TEXT("OPSMOKETEST SKIP no CPU access to the mesh")); Sm->Destroy(); return; }
+		for (uint32 i = 0; i < L.VertexBuffers.PositionVertexBuffer.GetNumVertices(); ++i) V.Add((FVector)L.VertexBuffers.PositionVertexBuffer.VertexPosition(i));
+		{ FIndexArrayView IV = L.IndexBuffer.GetArrayView(); for (int32 i = 0; i < IV.Num(); ++i) I.Add(IV[i]); }
+		const FVector O = Sm->GetActorLocation();
+		// the instances: same transforms the renderer uses (world space, at full growth)
+		TArray<FTransform> Tr; UInstancedStaticMeshComponent* IC = Sm->GetInstances();
+		for (int32 i = 0; i < IC->GetInstanceCount(); ++i) { FTransform T; IC->GetInstanceTransform(i, T, false); T.AddToTranslation(O); Tr.Add(T); }
+		int32 Mism = 0, Blocked = 0; const int32 N = 2000;
+		FRandomStream R(4242);
+		for (int32 n = 0; n < N; ++n)
+		{
+			auto Pt = [&]() { const FVector D = R.VRand(); return O + FVector(0, 0, 150) + FVector(D.X, D.Y, FMath::Abs(D.Z)) * R.FRandRange(450.f, 900.f); };
+			const FVector A = Pt(), B = Pt();
+			const bool bAn = Sm->BlocksSegment(A, B);
+			bool bMesh = false;
+			for (const FTransform& T : Tr)
+			{
+				const FVector a = T.InverseTransformPosition(A), b = T.InverseTransformPosition(B), d = b - a;
+				for (int32 t = 0; t + 2 < I.Num() && !bMesh; t += 3)
+				{
+					const FVector& v0 = V[I[t]]; const FVector e1 = V[I[t + 1]] - v0, e2 = V[I[t + 2]] - v0;
+					const FVector pv = FVector::CrossProduct(d, e2); const double det = FVector::DotProduct(e1, pv);
+					if (FMath::Abs(det) < 1e-9) continue;
+					const FVector tv = a - v0; const double u = FVector::DotProduct(tv, pv) / det; if (u < 0 || u > 1) continue;
+					const FVector qv = FVector::CrossProduct(tv, e1); const double v = FVector::DotProduct(d, qv) / det; if (v < 0 || u + v > 1) continue;
+					const double tt = FVector::DotProduct(e2, qv) / det; if (tt >= 0 && tt <= 1) bMesh = true;
+				}
+				if (bMesh) break;
+			}
+			if (bAn) ++Blocked;
+			if (bAn != bMesh) ++Mism;
+		}
+		UE_LOG(LogTemp, Display, TEXT("OPSMOKETEST segments=%d blocked=%d mismatches=%d (%.2f %%)"), N, Blocked, Mism, 100.0 * Mism / N);
+		Sm->Destroy();
+	}
+
+	/** -OPFxHitch: frame time right after the first and the later occurrences of shot / smoke / explosion / flash / wall break. */
+	bool HitchTick(UWorld* W, APlayerController* PC, AOPMap* Map, float Dt)
+	{
+		static int32 Ev = 0, Round = 0, Fr = 0, Stage = 0; static float Mx = 0.f, Base = 0.f; static double T0 = 0; static int32 BaseN = 0;
+		const double Now = FPlatformTime::Seconds();
+		static const TCHAR* Names[] = { TEXT("shot"), TEXT("impact"), TEXT("smoke"), TEXT("bomb_blast"), TEXT("flash_pop"), TEXT("wall_break") };
+		if (T0 == 0) T0 = Now;
+		if (Now - T0 < 3.0) return true;                    // settle after loading
+		if (Stage == 0) { Mx = 0.f; Fr = 0; Stage = 1; }
+		if (Stage == 1)                                      // 20 quiet frames, then the event, then 30 frames of watching
+		{
+			++Fr;
+			if (Fr == 20)
+			{
+				FMath::RandInit(3);
+				const FVector T = GWallN.Cross(FVector(0, 0, 1)).GetSafeNormal();
+				switch (Ev)
+				{
+				case 0: { if (AOPCharacter* C = Cast<AOPCharacter>(PC->GetPawn())) C->OnShotVisual(); OPFx::Tracer(W, GWallP + GWallN * 600.f + T * 90.f - FVector(0, 0, 40), GWallP, true, EOPWeaponId::HeavyRifle); break; }
+				case 1: OPFx::Impact(W, GWallP, GWallN, GWallSurf, EOPWeaponId::HeavyRifle); OPFx::BodyHit(W, GWallP + GWallN * 200.f + FVector(0, 0, 100), -GWallN, true); break;
+				case 2: { FActorSpawnParameters P; P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn; GSmoke = W->SpawnActor<AOPSmoke>(AOPSmoke::StaticClass(), GGroundP, FRotator::ZeroRotator, P); break; }
+				case 3: OPFx::BombBlast(W, (GWallP + GWallN * 600.f + FVector(0, 0, 6))); break;
+				case 4: OPFx::FlashPop(W, GWallP + GWallN * 300.f + FVector(0, 0, 160)); break;
+				default: for (AOPBreakable* B : Map->GetBreakables()) if (B && FVector::Dist(B->GetActorLocation(), GWallP) < 400.f) { B->ServerBreak(B->GetActorLocation(), 90.f); break; }
+				}
+			}
+			if (Fr > 20) Mx = FMath::Max(Mx, Dt * 1000.f); else Base = FMath::Max(Base, Fr > 5 ? Dt * 1000.f : 0.f);
+			if (Fr >= 50)
+			{
+				UE_LOG(LogTemp, Display, TEXT("OPHITCH round %d %s max_frame_ms_after=%.2f max_before=%.2f"), Round, Names[Ev], Mx, Base);
+				Base = 0.f; Stage = 0; if (GSmoke.IsValid() && Ev == 2) GSmoke->Destroy();
+				if (++Ev >= 6) { Ev = 0; if (++Round >= 3) { GFxDone = true; FPlatformMisc::RequestExit(false); } }
+			}
+		}
+		return true;
 	}
 
 	// ---- cost benchmark
@@ -415,6 +515,7 @@ namespace
 			FString E; if (FParse::Value(FCommandLine::Get(), TEXT("OPFxEffects="), E)) OPS().Effects = FCString::Atoi(*E);
 			OPApplyGraphics(W); OPApplyWorld(W);
 			{ FHitResult Hg; const FVector Gp = GWallP + GWallN * 600.f; GBlastP = Gp; if (W->LineTraceSingleByChannel(Hg, Gp + FVector(0, 0, 200), Gp - FVector(0, 0, 400), OP_TRACE_SHOT)) GBlastP = Hg.ImpactPoint + FVector(0, 0, 6); }
+			if (FParse::Param(FCommandLine::Get(), TEXT("OPFxSmokeTest"))) { SmokeCoverageTest(W); GFxDone = true; FPlatformMisc::RequestExit(false); return true; }
 			if (FxShowOn()) BuildScenes();
 			else
 			{
@@ -437,9 +538,12 @@ namespace
 				Ph(TEXT("noblast"), false, 6.0);
 				Ph(TEXT("smoke_in"), true, 3.0);
 				Ph(TEXT("smoke_out"), false, 3.0);
+				Ph(TEXT("smoke_two"), true, 3.0);      // two smokes seen from 10 m
 			}
 		}
 		if (AActor* C = GFxCam.Get()) { if (!(GSc < GScenes.Num() && GScenes[GSc].bPawnView)) PC->SetViewTarget(C); }
+
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPFxHitch"))) return HitchTick(W, PC, Map, Dt);
 
 		if (FxShowOn())
 		{
@@ -493,10 +597,18 @@ namespace
 		case 0:
 			for (AOPBreakable* B : Map->GetBreakables()) if (B) B->ServerReset();
 			if (GSmoke.IsValid()) GSmoke->Destroy();
+			if (GSmoke2.IsValid()) GSmoke2->Destroy();
 			if (bSmoke)
 			{
 				const FVector Ctr = GGroundP + FVector(0, 0, 120);
 				Aim(GFxCam.Get(), Ph.Name == TEXT("smoke_in") ? Ctr : GGroundP + FVector(-900, 0, 220), Ph.Name == TEXT("smoke_in") ? Ctr + FVector(300, 80, 0) : Ctr);
+				if (Ph.Name == TEXT("smoke_two"))
+				{
+					FActorSpawnParameters P; P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+					GSmoke = W->SpawnActor<AOPSmoke>(AOPSmoke::StaticClass(), GGroundP, FRotator::ZeroRotator, P);
+					GSmoke2 = W->SpawnActor<AOPSmoke>(AOPSmoke::StaticClass(), GGroundP + FVector(330, 150, 0), FRotator::ZeroRotator, P);
+					Aim(GFxCam.Get(), GGroundP + FVector(-1000, 0, 200), Ctr);
+				}
 				if (Ph.Name == TEXT("smoke_in"))
 				{
 					FActorSpawnParameters P; P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;

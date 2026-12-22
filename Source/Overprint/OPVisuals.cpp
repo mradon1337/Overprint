@@ -31,8 +31,9 @@ void OPSetAOTexture(UTexture* Tex) { GAOTex = Tex; }
 
 UMaterialInstanceDynamic* OPPaint(UObject* Outer, const FOPPaintSpec& S)
 {
-	static const bool bHemi = FParse::Param(FCommandLine::Get(), TEXT("OPHemi")); // dev A/B: the old constant-hemisphere ambient
-	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, bHemi ? TEXT("/Game/Materials/M_PaintHemi.M_PaintHemi") : TEXT("/Game/Materials/M_Paint.M_Paint"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	// one master per style (each compiles only its own branch): /Game/Materials/M_Paint_S<n>
+	const int32 StyleId = (int32)(uint8)S.Style;
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Materials/M_Paint_S%d.M_Paint_S%d"), StyleId, StyleId), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Base) return OPFlat(Outer, S.C1);
 	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, Outer);
 	if (!M) return nullptr;

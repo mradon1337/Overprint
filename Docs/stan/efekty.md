@@ -61,3 +61,13 @@ Surowe CSV: `Saved/Bench/fxbench_*.csv` (podsumowanie: `python Scripts/fxsum.py 
 ## Ryzyko scalania
 `OPWeaponComponent` (RPC: `ClientHitConfirm`, `MulticastTracer`), `OPCharacter` (`ClientFlash` ma teraz pozycję, `GetAfterImage`, wstrząs w kamerze), `OPView` (nowa `BuildMuzzleFlash`, `FlashMuzzle`/`Tick` modelu),
 `OPGrenade` (smoke = jedna elipsoida; `Blobs/Core` usunięte), `OPBomb` (wybuch), `OPBreakable::SpawnDebris`, `OPHUD` (marker, powidok), `OPSettings/OPMenu` (`bCamShake`), `OPLoading`, `OPBench`.
+
+## Smoke v2 (22.12.2026): suma 16 kul
+- Objętość = 16 kul (`AOPSmoke::BuildLayout(seed)`, seed replikowany): płaska podstawa na ziemi, ok. 5,7 m szerokości i 3,9 m wysokości, kalafiorowa. Zewnętrzny pierścień kul ma środki tuż nad podłogą (z=24), więc brzeg przy podłodze jest prawie pionowy i nie ma szczeliny.
+- Wygląd i linia wzroku to te same kule: `UInstancedStaticMeshComponent` (16 instancji, 1 draw call) i `BlocksSegment` (kula otaczająca, potem odcinek-kula dla każdej). Skalowanie wzrostu to skala `Body` (kule rosną razem z promieniami).
+- Materiał `M_FxSmoke`: nieprzezroczyste kłęby, normalne zmiękczone między kulami (wykładnicze wagi), ciepłe światło od słońca, chłodny cień, malarski ton na kulę, miękkie ściemnienie w załamaniach, wolne „pęcznienie” tylko w cieniowaniu. Dither tylko podczas wzrostu/zaniku.
+- Wnętrze: gdy kamera jest w sumie kul, cały smoke rysuje się jednym jasnoszarym kolorem, a `M_FxSmokeFog` (kula przy kamerze, translucent, bez testu głębi, krycie z `SceneDepth`: 0 przy 25 cm, 1 przy 100 cm) ucina widok do ok. 1 m. Jednakowe dla wszystkich ustawień i obserwatorów (kamera z `PlayerCameraManager`).
+- Czasy: wzrost 0,9 s, 18 s, zanik 1,2 s (bez zmian).
+- Test: `-OPFxBench -OPFxSmokeTest`: 2000 losowych odcinków, analityczny wynik vs. przecięcie z trójkątami siatki renderu: 1 niezgodność na 2000 (0,05 %).
+- Test zacięć: `-OPFxBench -OPFxHitch` (strzał, trafienie, smoke, wybuch, flash, zniszczenie ściany; 3 rundy). Pierwsze użycie nie odbiega od kolejnych poza pierwszym `wall_break` (13,9 ms przy 6 ms bazowo; reszta ≤ +0,5 ms).
+- Rozgrzewka (`OPLoading`): materiały smoke i fog także na instancjonowanych siatkach.

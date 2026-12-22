@@ -81,7 +81,7 @@ def make_flat():
 # ---------------------------------------------------------------- M_Paint (stylised lit master)
 PAINT = r"""
 #define H2(p) frac(sin(dot((p), float2(127.1, 311.7))) * 43758.5453)
-#define VN(p) lerp(lerp(H2(floor((p))), H2(floor((p)) + float2(1,0)), smoothstep(0,1,frac((p)).x)), lerp(H2(floor((p)) + float2(0,1)), H2(floor((p)) + float2(1,1)), smoothstep(0,1,frac((p)).x)), smoothstep(0,1,frac((p)).y))
+#define VN(p) (Texture2DSampleBias(NBank, NBankSampler, (p) * (1.0 / 64.0), -1.0).r)
 float nl = dot(N, N);
 N = (nl > 1e-6) ? N * rsqrt(nl) : float3(0.0, 0.0, 1.0);
 float3 A = abs(N);
@@ -258,7 +258,7 @@ if (!all(isfinite(col))) col = C1;
 return float4(col, clamp(rough, 0.05, 1.0));
 """
 
-def make_paint(name="M_Paint", hemi=False):
+def make_paint(name="M_Paint", hemi=False, style_n=None):
     mat, full = get_mat(name)
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE)
@@ -304,8 +304,8 @@ def make_paint(name="M_Paint", hemi=False):
         r = lib.create_material_expression(mat, unreal.MaterialExpressionSquareRoot, -950, y)
         lib.connect_material_expressions(d, "", r, "")
         return d, r
-    names = ["P", "N", "LP", "SX", "SY", "SZ", "C1", "C2", "Style", "Seed", "Wear", "Scale", "Alt", "EdgeAmt", "AOTex"]
-    code = "float3 S = float3(SX, SY, SZ);\n" + PAINT
+    names = ["P", "N", "LP", "SX", "SY", "SZ", "C1", "C2"] + ([] if style_n is not None else ["Style"]) + ["Seed", "Wear", "Scale", "Alt", "EdgeAmt", "AOTex", "NBank"]
+    code = "float3 S = float3(SX, SY, SZ);\n" + (PAINT if style_n is None else PAINT.replace("int st = (int)(Style + 0.5);", "int st = %d;" % style_n))
     c = custom(mat, code, names, unreal.CustomMaterialOutputType.CMOT_FLOAT4, -300, 300)
     lib.connect_material_expressions(wpos, "", c, "P")
     lib.connect_material_expressions(vn, "", c, "N")
@@ -314,7 +314,9 @@ def make_paint(name="M_Paint", hemi=False):
         t = sc_nodes[i]
         d, r = length_of(t, 300 + i * 100)
         lib.connect_material_expressions(r, "", c, nm)
-    for nm, e in (("C1", c1), ("C2", c2), ("Style", style), ("Seed", seed), ("Wear", wear), ("Scale", scale), ("Alt", alt), ("EdgeAmt", edge), ("AOTex", tex)):
+    nbk = lib.create_material_expression(mat, unreal.MaterialExpressionTextureObject, -1600, 1500)
+    nbk.set_editor_property("texture", unreal.EditorAssetLibrary.load_asset("/Game/Kit/Textures/T_KitNoiseBank"))
+    for nm, e in (("NBank", nbk),) + (("C1", c1), ("C2", c2)) + ((("Style", style),) if style_n is None else ()) + (("Seed", seed), ("Wear", wear), ("Scale", scale), ("Alt", alt), ("EdgeAmt", edge), ("AOTex", tex)):
         lib.connect_material_expressions(e, "", c, nm)
     mrgb = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -100, 250)
     mrgb.set_editor_property("r", True); mrgb.set_editor_property("g", True); mrgb.set_editor_property("b", True); mrgb.set_editor_property("a", False)
@@ -425,15 +427,22 @@ def make_cloud():
     unreal.EditorAssetLibrary.save_asset(full)
     print("OK: " + full)
 
+def make_paint_styles():
+    # one master per style (constant style -> the compiler drops the other branches); the generic M_Paint and the dev-only M_PaintHemi are removed
+    for n in range(9):
+        make_paint("M_Paint_S%d" % n, False, n)
+    for old in ("M_Paint", "M_PaintHemi"):
+        if unreal.EditorAssetLibrary.does_asset_exist(PATH + "/" + old): unreal.EditorAssetLibrary.delete_asset(PATH + "/" + old)
+
 def make_paint_hemi():
-    make_paint("M_PaintHemi", True)
+    pass
 
 def check(name):
     m = unreal.load_asset(PATH + "/" + name)
     lib.recompile_material(m)
     print("ERREXPR " + name + " " + str(lib.get_material_error_expressions(m)))
 
-for fn in (make_flat, make_paint, make_sky, make_cloud, make_paint_hemi):
+for fn in (make_flat, make_paint_styles, make_sky, make_cloud):
     try:
         fn()
     except Exception as e:
@@ -442,5 +451,5 @@ for fn in (make_flat, make_paint, make_sky, make_cloud, make_paint_hemi):
 
 import os
 if os.environ.get('OP_CHECK'):
-    for n in ('M_Paint', 'M_Sky', 'M_Cloud', 'M_PaintHemi'):
+    for n in ['M_Paint_S%d' % i for i in range(9)] + ['M_Sky', 'M_Cloud']:
         check(n)

@@ -1,0 +1,12 @@
+OVERPRINT - warunki korzystania z gry
+
+1. Mozesz bezplatnie pobrac te gre i w nia grac. To wersja testowa.
+2. Gra jest udostepniana "taka, jaka jest", bez zadnych gwarancji. Autor nie odpowiada za szkody wynikle z jej uzywania.
+3. Gra uzywa Unreal Engine. Unreal(R) jest znakiem towarowym lub zarejestrowanym znakiem towarowym Epic Games, Inc. w USA i innych krajach.
+   Epic Games nie sklada zadnych oswiadczen ani gwarancji, nie ustala zadnych warunkow i nie ponosi zadnej odpowiedzialnosci
+   w zwiazku z technologia Unreal Engine uzyta w tej grze.
+4. Nie wolno wyodrebniac z gry elementow Unreal Engine ani uzywac ich we wlasnych projektach.
+Informacje o skladnikach innych firm: NOTICES.txt
+
+In English: the game is provided free of charge, "as is", without warranty. Epic Games, Inc. disclaims all representations, warranties,
+conditions and liabilities related to the Unreal Engine technology used in this game.

@@ -47,6 +47,8 @@ namespace OPFx
 	/** Materials (loaded once, null when the asset is missing). */
 	OVERPRINT_API UMaterialInterface* MuzzleMaterial();
 	OVERPRINT_API UMaterialInterface* SmokeMaterial();
+	OVERPRINT_API UMaterialInterface* SmokeFogMaterial();
+	UMaterialInterface* SmokeFogMaterial();
 	/** Warm-up: draws every effect kind once so the first shot of the match compiles nothing (call from the loading screen). */
 	OVERPRINT_API void WarmUp(const UWorld* W, const FVector& Where);
 

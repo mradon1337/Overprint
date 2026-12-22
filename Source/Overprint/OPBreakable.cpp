@@ -2,6 +2,7 @@
 #include "OPFx.h"
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
+#include "OPKit.h"
 #include "OPSettings.h"
 #include "OPMap.h"
 #include "OPTypes.h"
@@ -93,6 +94,7 @@ void AOPBreakable::BeginPlay()
 		Mesh->SetStaticMesh(OPCube());
 		FOPPaintSpec S; S.Style = EOPPaint::Breakable; S.C1 = FMath::Lerp(Color, FLinearColor(0.86f, 0.66f, 0.40f), 0.7f); S.C2 = FLinearColor(0.98f, 0.88f, 0.62f); S.Edge = 1.f;
 		Mesh->SetMaterial(0, OPPaint(this, S));
+		if (UMaterialInterface* KM = FOPKit::Material(TEXT("WallPlank"))) Mesh->SetMaterial(0, KM);   // one recognisable look: framed planks with iron bands
 	}
 	if (HasAuthority())
 	{

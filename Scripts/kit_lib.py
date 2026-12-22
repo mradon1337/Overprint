@@ -343,6 +343,10 @@ def save_static_mesh(path, name, m, materials, lod_ratios=(1.0, 0.4, 0.15), min_
     """materials: list of unreal.MaterialInterface by slot id. Recreates the asset. Returns triangle counts per LOD."""
     import unreal
     full = path + "/" + name
+    # material ids may have gaps (e.g. 0 and 2); compact them to 0..n-1 so that static-mesh slot i is exactly material i of the sorted list
+    used_ids = sorted(set(m.M)); remap = {mid: i for i, mid in enumerate(used_ids)}
+    m = m.copy(); m.M = [remap[x] for x in m.M]
+    materials = [materials[mid] for mid in used_ids]
     if unreal.EditorAssetLibrary.does_asset_exist(full):
         unreal.EditorAssetLibrary.delete_asset(full)
     dms = []; counts = []; mats0 = None

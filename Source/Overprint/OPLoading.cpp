@@ -104,12 +104,17 @@ namespace
 			}
 		}
 		// additive muzzle material and unlit sky material on static meshes
-		for (const TCHAR* Path : { TEXT("/Game/Materials/M_Flash.M_Flash"), TEXT("/Game/Materials/M_Sky.M_Sky"), TEXT("/Game/Materials/M_FxSmoke.M_FxSmoke"), TEXT("/Game/Materials/M_FxMuzzle.M_FxMuzzle") })
+		for (const TCHAR* Path : { TEXT("/Game/Materials/M_Flash.M_Flash"), TEXT("/Game/Materials/M_Sky.M_Sky"), TEXT("/Game/Materials/M_FxSmoke.M_FxSmoke"), TEXT("/Game/Materials/M_FxSmokeFog.M_FxSmokeFog"), TEXT("/Game/Materials/M_FxMuzzle.M_FxMuzzle") })
 		{
 			UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
 			if (!M || !Meshes[0]) continue;
-			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(A);
-			C->SetStaticMesh(Meshes[0]); C->SetMaterial(0, M); Common(C, false); Place(C, 0.2f); C->RegisterComponent();
+			for (int32 inst = 0; inst < 2; ++inst)   // plain and instanced (the smoke is 16 instanced spheres)
+			{
+				UStaticMeshComponent* C;
+				if (inst == 0) C = NewObject<UStaticMeshComponent>(A);
+				else { UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(A); I->AddInstance(FTransform::Identity); C = I; }
+				C->SetStaticMesh(Meshes[0]); C->SetMaterial(0, M); Common(C, inst == 1); Place(C, 0.2f); C->RegisterComponent();
+			}
 		}
 		OPFx::WarmUp(W, Loc);   // creates the effect pools now (no hitch at the first shot) and draws every sprite kind once
 		// the real weapon / grenade models, first and third person
