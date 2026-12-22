@@ -36,6 +36,13 @@ def sparam(mat, name, default, x, y):
     e.set_editor_property("default_value", default)
     return e
 
+
+# ---------------------------------------------------------------- shared: irradiance from the OPLight volume -> Scripts/mat_light.py
+import sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mat_light
+mat_light.ensure_assets()
+
 # ---------------------------------------------------------------- M_Flat (unlit, used by grenades, bomb, tracers, UI props)
 FLAT = """
 float3 N = normalize(Normal);
@@ -251,8 +258,8 @@ if (!all(isfinite(col))) col = C1;
 return float4(col, clamp(rough, 0.05, 1.0));
 """
 
-def make_paint():
-    mat, full = get_mat("M_Paint")
+def make_paint(name="M_Paint", hemi=False):
+    mat, full = get_mat(name)
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE)
     mat.set_editor_property("two_sided", False)
@@ -332,8 +339,16 @@ def make_paint():
     scol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 260); scol.set_editor_property("constant", unreal.LinearColor(0.26, 0.36, 0.56, 0))
     lp2 = lib.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -850, 200)
     lib.connect_material_expressions(gcol, "", lp2, "A"); lib.connect_material_expressions(scol, "", lp2, "B"); lib.connect_material_expressions(a1, "", lp2, "Alpha")
-    amb = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -700, 220)
-    lib.connect_material_expressions(mrgb, "", amb, "A"); lib.connect_material_expressions(lp2, "", amb, "B")
+    if hemi:
+        # A/B baseline only (M_PaintHemi): the old constant hemisphere ambient
+        gcol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 200); gcol.set_editor_property("constant", unreal.LinearColor(0.20, 0.16, 0.13, 0))
+        scol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 260); scol.set_editor_property("constant", unreal.LinearColor(0.26, 0.36, 0.56, 0))
+        lp2 = lib.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -850, 200)
+        lib.connect_material_expressions(gcol, "", lp2, "A"); lib.connect_material_expressions(scol, "", lp2, "B"); lib.connect_material_expressions(a1, "", lp2, "Alpha")
+        amb = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -700, 220)
+        lib.connect_material_expressions(mrgb, "", amb, "A"); lib.connect_material_expressions(lp2, "", amb, "B")
+    else:
+        amb = mat_light.lit_color(mat, mrgb, vn, wpos, "", -2200, 1500)
     tot = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -500, 600)
     lib.connect_material_expressions(amb, "", tot, "A"); lib.connect_material_expressions(mul, "", tot, "B")
     lib.connect_material_property(tot, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -387,12 +402,38 @@ def make_sky():
     unreal.EditorAssetLibrary.save_asset(full)
     print("OK: " + full)
 
+
+# ---------------------------------------------------------------- M_Cloud (light function of the sun: slow soft cloud shadows)
+CLOUD = r"""
+#define H2(p) frac(sin(dot((p), float2(127.1, 311.7))) * 43758.5453)
+#define VN(p) lerp(lerp(H2(floor((p))), H2(floor((p)) + float2(1,0)), smoothstep(0,1,frac((p)).x)), lerp(H2(floor((p)) + float2(0,1)), H2(floor((p)) + float2(1,1)), smoothstep(0,1,frac((p)).x)), smoothstep(0,1,frac((p)).y))
+float2 uv = P.xy - float2(0.62, -0.46) * (P.z / 0.77);   // project along the sun onto the ground
+uv = uv / 2800.0 + float2(T * 0.0007, T * 0.0003);       // ~28 m clouds, ~0.7 m/s drift
+float n = VN(uv) * 0.6 + VN(uv * 2.3 + 5.0) * 0.3 + VN(uv * 5.1 + 2.0) * 0.1;
+float m = smoothstep(0.40, 0.85, n);
+return lerp(1.0, 0.84, m);
+"""
+def make_cloud():
+    mat, full = get_mat("M_Cloud")
+    mat.set_editor_property("material_domain", unreal.MaterialDomain.MD_LIGHT_FUNCTION)
+    wp = lib.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -800, 0)
+    tm = lib.create_material_expression(mat, unreal.MaterialExpressionTime, -800, 200)
+    c = custom(mat, CLOUD, ("P", "T"), unreal.CustomMaterialOutputType.CMOT_FLOAT1, -400, 0)
+    lib.connect_material_expressions(wp, "", c, "P")
+    lib.connect_material_expressions(tm, "", c, "T")
+    lib.connect_material_property(c, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    unreal.EditorAssetLibrary.save_asset(full)
+    print("OK: " + full)
+
+def make_paint_hemi():
+    make_paint("M_PaintHemi", True)
+
 def check(name):
     m = unreal.load_asset(PATH + "/" + name)
     lib.recompile_material(m)
     print("ERREXPR " + name + " " + str(lib.get_material_error_expressions(m)))
 
-for fn in (make_flat, make_paint, make_sky):
+for fn in (make_flat, make_paint, make_sky, make_cloud, make_paint_hemi):
     try:
         fn()
     except Exception as e:
@@ -401,5 +442,5 @@ for fn in (make_flat, make_paint, make_sky):
 
 import os
 if os.environ.get('OP_CHECK'):
-    for n in ('M_Paint', 'M_Sky'):
+    for n in ('M_Paint', 'M_Sky', 'M_Cloud', 'M_PaintHemi'):
         check(n)

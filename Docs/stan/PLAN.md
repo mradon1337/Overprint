@@ -33,6 +33,7 @@ Paczki: `Dist_mapa/Windows/Overprint.exe` (najnowsza grywalna), `Dist/Windows` (
 - `Scripts/package.sh` odłącza `Saved/PackSrc` od gałęzi; przed poprawką w kopii wróć na gałąź.
 - Pola tylko z edytora (np. `MipGenSettings`) psują paczkę; budować też cel `Overprint`.
 - SkyLight nic nie daje w tym ustawieniu; materiały mają własne światło otoczenia.
+- Światło (gałąź `swiatlo`, 22.12): własny wolumen irradiancji na dużej mapie, wspólna funkcja materiałów `Scripts/mat_light.py` (bez bindowania w C++), opis i pomiary w `Docs/stan/swiatlo.md`. Nowe materiały (M_Kit, M_Leaf, M_Cloth, M_Far) mają wołać `mat_light.lit_color`.
 - Tekst na Canvasie wymaga `UFont`; sam font Slate jest po cichu pomijany.
 
 ## Stan z 22.12.2026, ok. 11:00 (nowszy niż reszta tego pliku)
