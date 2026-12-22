@@ -30,6 +30,8 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
   malowane, stylizowane materiały, ciepłe słońce, miękkie chłodne cienie, czytelne postacie. Nadal nierealistycznie.
 - Mapa ma być duża, porównywalna z mapami Valoranta (22.12.2026; wersja 60 x 48 m była za mała). Skala liczona czasem dojścia:
   atak do site'u 14–17 s, obrona 5–7 s, rotacja 13–17 s. Trzy linie, różne wysokości, jeden poziom chodzenia na pole.
+- Grafika ma robić wrażenie: stylizowana, ale jakości filmu 4K (22.12.2026), czyli filmowe światło, bogaty detal, ostre materiały z bliska.
+  Płynność nadal jest priorytetem, więc najcięższe efekty da się wyłączyć w ustawieniach.
 - Niszczenie mapy w stylu Teardowna, „w pewnym sensie” (21.12.2026). Ma nie być odczuwalne w FPS-ach.
   Potwierdzone: tylko wybrane elementy, nie cała mapa, oraz kupowany ładunek wyburzeniowy
   (ok. 600, przyklejany do ściany i odpalany). Bez granatu wybuchowego.
@@ -71,6 +73,8 @@ Nie obchodź blokady przez edycję tego pliku JSON.
 - Hitboks ma się pokrywać z widoczną postacią.
 - Obraz: renderowanie forward z MSAA, jedno słońce z cieniami kaskadowymi, światło nieba, proceduralne „malowane” materiały.
   Kolor przeciwnika zarezerwowany tylko dla przeciwnika. Bez Lumena, Nanite, VSM, TAA i rozmycia ruchu.
+  Kierunek do sprawdzenia: mapa zapisana skryptem jako poziom .umap ze światłem wypalonym w GPU Lightmass (odbite światło prawie bez kosztu
+  w grze), a słońce i cienie postaci dynamiczne. Zniszczalne elementy muszą wyglądać dobrze także po usunięciu.
 - Modele postaci (Manny/Quinn), broni (karabin, pistolet) i animacje pochodzą z szablonów silnika: `D:\UE_5.9\Templates\TemplateResources`.
 - HUD: celownik, HP, amunicja, pieniądze, czas, wynik, lista zabójstw, menu kupowania, FPS, ping, strata pakietów.
 
