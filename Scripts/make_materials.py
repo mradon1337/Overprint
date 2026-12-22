@@ -81,7 +81,9 @@ def make_flat():
 # ---------------------------------------------------------------- M_Paint (stylised lit master)
 PAINT = r"""
 #define H2(p) frac(sin(dot((p), float2(127.1, 311.7))) * 43758.5453)
-#define VN(p) (Texture2DSampleBias(NBank, NBankSampler, (p) * (1.0 / 64.0), -1.0).r)
+#define NB(p) Texture2DSampleBias(NBank, NBankSampler, (p) * (1.0 / 64.0), -1.0)
+#define VN(p) (NB(p).r)
+#define CTR(x) (saturate(((x) - 0.5) * 2.6 + 0.5))
 float nl = dot(N, N);
 N = (nl > 1e-6) ? N * rsqrt(nl) : float3(0.0, 0.0, 1.0);
 float3 A = abs(N);
@@ -100,18 +102,68 @@ float ao = 1.0;
 int st = (int)(Style + 0.5);
 
 if (st == 0) {
-  // plaster: brush strokes, painted dark bottom, worn patches
+  // plaster, all in world space: soft brush variation (2-6 m), sun-bleached top, dark greenish painted base band,
+  // then (Detail > 0): rain streaks, patches with bare brick, hairline cracks, repaired areas, trowel marks, edge chips
+  float3 cen = P - LP * S;
+  float hs = H2(floor(cen.xy / 25.0) + floor(cen.z / 25.0) * 0.37);
   float f1 = saturate(1.0 - aa * 2.5 / 260.0), f2 = saturate(1.0 - aa * 2.5 / 60.0), f3 = saturate(1.0 - aa * 2.5 / 18.0);
-  float n1 = lerp(0.5, VN(q * float2(1.0/260.0, 1.0/120.0) + sd), f1);
-  float n2 = lerp(0.5, VN(q * float2(1.0/64.0, 1.0/16.0) + sd + 9.0), f2);
-  float n3 = lerp(0.5, VN(q * float2(1.0/18.0, 1.0/5.0) + sd + 3.0), f3);
-  col = C1 * (0.88 + 0.24 * n1) * (0.95 + 0.07 * n2) * (0.97 + 0.05 * n3);
+  float4 nL = NB(q * float2(1.0 / 420.0, 1.0 / 170.0) + sd);
+  float n1 = lerp(0.5, CTR(nL.g), f1);
+  float nh = lerp(0.5, CTR(nL.b), f1);
+  float n2 = lerp(0.5, NB(q * float2(1.0 / 64.0, 1.0 / 16.0) + sd + 9.0).r, f2);
+  float n3 = lerp(0.5, NB(q * float2(1.0 / 18.0, 1.0 / 5.0) + sd + 3.0).r, f3);
+  col = C1 * (0.78 + 0.44 * n1) * (0.90 + 0.20 * CTR(NB(q * float2(1.0 / 95.0, 1.0 / 70.0) + sd + 13.0).g)) * (0.965 + 0.07 * NB(q * (1.0 / 38.0) + sd + 31.0).b) * (0.95 + 0.07 * n2) * (0.97 + 0.05 * n3);
+  col *= lerp(float3(1.05, 1.0, 0.92), float3(0.94, 1.02, 0.97), nh);      // warm <-> green drift, never violet
+  col *= lerp(float3(1.02, 1.0, 0.96), float3(0.97, 1.01, 0.98), hs) * (0.97 + 0.06 * frac(hs * 7.3));
+  float topB = vert * smoothstep(250.0, 520.0, zz);
+  col = lerp(col, col * float3(1.05, 1.05, 1.03) + 0.025, topB * (0.6 + 0.4 * n1));
+  float edgeW = NB(float2(q.x / 55.0, 0.37) + sd).g;
+  float edgeZ = 55.0 + 70.0 * CTR(nL.a) + (edgeW - 0.5) * 34.0;
+  float bandM = vert * (1.0 - smoothstep(edgeZ - 2.0 - aa * 0.5, edgeZ + 2.0 + aa * 0.5, zz));
+  float lip = vert * smoothstep(edgeZ, edgeZ + 1.5, zz) * (1.0 - smoothstep(edgeZ + 1.5, edgeZ + 5.0, zz)) * 0.07;
+  col *= lerp(float3(1, 1, 1), float3(0.80, 0.85, 0.72), bandM * (0.75 + 0.25 * n1));
+  col *= 1.0 + lip * saturate(1.0 - aa / 8.0);
   float low = vert * (1.0 - smoothstep(30.0, 150.0, zz));
-  float patch = lerp(0.5, VN(q / 38.0 + sd), saturate(1.0 - aa / 12.0)) * 0.65 + lerp(0.5, VN(q / 11.0 + sd), saturate(1.0 - aa / 4.0)) * 0.35;
-  float wornMask = smoothstep(0.76, 0.82, patch + low * 0.30 + edgeHL * 0.25) * Wear;
-  col = lerp(col, C2, wornMask * 0.9);
-  col = lerp(col, C2 * 0.75, low * 0.55 * smoothstep(0.35, 0.6, n1));
-  col += 0.05 * vert * smoothstep(300.0, 400.0, zz);
+  if (Detail > 0.5) {
+    float g = saturate(1.0 - aa / 22.0);
+    float sN = NB(float2(q.x / 13.0, zz / 300.0) + sd).g * 0.6 + NB(float2(q.x / 5.5, zz / 110.0) + sd + 4.0).a * 0.4;
+    float streak = smoothstep(0.50, 0.62, sN) * smoothstep(180.0, 330.0, zz) * vert * g;
+    col *= lerp(float3(1, 1, 1), float3(0.84, 0.89, 0.84), streak * 0.8);
+    float2 hq = q + sd * 3.0;
+    float sparse = NB(hq * (1.0 / 210.0)).g;
+    float2 hsc = float2(1.0 / 30.0, 1.0 / 22.0);
+    float shape = NB(hq * hsc + 5.0).a;
+    float shapeUp = NB((hq + float2(0.0, 4.0)) * hsc + 5.0).a;
+    float gate = max(1.0 - smoothstep(55.0, 115.0, zz), smoothstep(215.0, 270.0, zz)) * vert;   // eye level (0.8-2 m) stays calm
+    float dd = (shape + sparse) * 0.5;
+    float holeUp = smoothstep(0.634, 0.646, (shapeUp + sparse) * 0.5) * gate;
+    float hole = smoothstep(0.634, 0.646, dd) * gate;
+    float rim = smoothstep(0.609, 0.632, dd) * (1.0 - smoothstep(0.632, 0.646, dd)) * gate;
+    float2 bq = q / float2(12.0, 5.5); bq.x += floor(bq.y) * 0.5;
+    float2 bid = floor(bq); float2 bf = frac(bq);
+    float md = min(min(bf.x, 1.0 - bf.x) * 12.0, min(bf.y, 1.0 - bf.y) * 5.5);
+    float mortar = 1.0 - smoothstep(0.45, 0.95 + aa * 0.7, md);
+    float3 bc = lerp(float3(0.50, 0.30, 0.20), float3(0.56, 0.45, 0.32), step(0.55, hs));
+    float3 inner = lerp(bc * (0.85 + 0.30 * H2(bid + sd)), float3(0.62, 0.55, 0.42), mortar * 0.85);
+    inner = lerp(bc * 0.95, inner, g);
+    inner *= (0.62 + 0.38 * smoothstep(0.646, 0.69, dd)) * (1.0 - 0.45 * (1.0 - holeUp));
+    col = lerp(col, inner, hole);
+    col *= 1.0 + 0.10 * rim * g;
+    float cw = NB(q * (1.0 / 70.0) + sd + 1.7).r;
+    float cg = smoothstep(0.50, 0.60, NB(q * (1.0 / 230.0) + sd + 8.0).b);
+    float crack = (1.0 - smoothstep(0.0, 0.003 + aa * 0.0008, abs(cw - 0.5))) * cg * vert * g * (1.0 - hole);
+    col *= 1.0 - 0.35 * crack;
+    float rp = NB(q * float2(1.0 / 130.0, 1.0 / 90.0) + sd + 12.0).a;
+    float rg = smoothstep(0.50, 0.60, NB(q * (1.0 / 330.0) + sd + 20.0).g);
+    float rep = smoothstep(0.47, 0.56, rp) * rg * vert * (1.0 - hole);
+    float rh = H2(floor(q / 130.0) + sd);
+    col = lerp(col, col * lerp(float3(0.90, 0.94, 0.92), float3(1.08, 1.07, 1.0), step(0.5, rh)), rep * 0.85);
+    float gcl = saturate(1.0 - aa / 3.0);
+    float u1 = q.x * 0.819 + q.y * 0.574, v1 = -q.x * 0.574 + q.y * 0.819;
+    col *= 1.0 + 0.07 * (NB(float2(u1 / 14.0, v1 / 2.2) + sd).g - 0.5) * gcl;
+    float chip = smoothstep(0.74, 0.82, NB(q / 3.0 + sd + 6.0).r) * (1.0 - smoothstep(0.0, 8.0 + aa, edgeD)) * gcl * (1.0 - hole);
+    col = lerp(col, float3(0.80, 0.76, 0.68), chip * 0.6);
+  }
   ao = lerp(1.0, lerp(0.55, 1.0, smoothstep(0.0, 160.0, zz)), vert);
   rough = 0.9;
 }
@@ -134,17 +186,32 @@ else if (st == 1) {
   float grain = lerp(0.5, VN(q / 6.0 + id * 3.0), saturate(1.0 - aa / 2.0));
   col *= 0.95 + 0.1 * grain;
   col = lerp(col, C1 * 0.35, mortar * lerp(0.9, 0.5, saturate(aa / 8.0)));
+  {
+    float4 nS = NB(q * float2(1.0 / 380.0, 1.0 / 200.0) + sd + 30.0);
+    col *= 0.84 + 0.32 * lerp(0.5, CTR(nS.g), saturate(1.0 - aa * 2.5 / 240.0));
+    float damp = vert * (1.0 - smoothstep(20.0, 40.0 + 70.0 * nS.a, zz));   // damp, slightly green base (stone keeps its own colour)
+    col *= lerp(float3(1, 1, 1), float3(0.80, 0.86, 0.74), damp * 0.7);
+    col = lerp(col, col * float3(1.05, 1.05, 1.02) + 0.02, vert * smoothstep(250.0, 520.0, zz) * 0.5);
+    if (Detail > 0.5) {
+      float sN = NB(float2(q.x / 15.0, zz / 260.0) + sd).g;
+      col *= lerp(1.0, 0.88, smoothstep(0.52, 0.66, sN) * smoothstep(200.0, 320.0, zz) * vert * saturate(1.0 - aa / 22.0));
+      float chip = smoothstep(0.72, 0.80, NB(q / 3.5 + id * 5.0).r) * (1.0 - smoothstep(0.0, 4.0 + aa, d)) * saturate(1.0 - aa / 3.0);
+      col = lerp(col, C2 * 1.1, chip * 0.45);
+    }
+  }
   ao = lerp(1.0, lerp(0.7, 1.0, smoothstep(0.0, 120.0, zz)), vert);
   rough = 0.92;
 }
 else if (st == 2) {
-  // floor tiles / paving
+  // floor tiles: per-tile value+hue, walking lines in lanes, dirt along walls, cracked / sunken tiles
   float ts = 50.0 * Scale;
   float2 id = floor(q / ts);
   float2 f = frac(q / ts);
   float chk = fmod(abs(id.x + id.y), 2.0);
   float h = H2(id + sd);
-  col = lerp(C1, C2, chk * 0.85 + (h - 0.5) * 0.35) * (0.9 + 0.2 * H2(id * 2.3 + 5.0));
+  float h2 = H2(id * 1.7 + sd + 4.0);
+  col = lerp(C1, C2, chk * 0.85 + (h - 0.5) * 0.35) * (0.86 + 0.28 * H2(id * 2.3 + 5.0));
+  col *= lerp(float3(1.03, 1.0, 0.94), float3(0.96, 1.01, 0.97), h2);
   float d = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * ts;
   float gw = 0.9;
   float groutM = 1.0 - smoothstep(gw - aa * 0.5, gw + aa + 0.5, d);
@@ -152,9 +219,26 @@ else if (st == 2) {
   col *= 1.0 + bev * saturate(1.0 - aa / 6.0);
   float dirt = lerp(0.5, VN(q / 90.0 + sd), saturate(1.0 - aa / 40.0)) * 0.6 + lerp(0.5, VN(q / 22.0 + sd), saturate(1.0 - aa / 9.0)) * 0.4;
   col *= 0.88 + 0.22 * dirt;
-  col = lerp(col, col * 0.45, groutM * saturate(1.0 - aa / 14.0 + 0.35));
+  col *= 0.88 + 0.24 * lerp(0.5, CTR(NB(q * (1.0 / 260.0) + sd + 3.0).g), saturate(1.0 - aa * 2.5 / 260.0));
+  float de = min(q3.x, q3.y);
+  float lw = min(S.x, S.y) * 50.0;
+  float lane = (lw < 450.0) ? smoothstep(0.30, 0.80, de / max(lw, 1.0)) : 0.0;
+  col = lerp(col, col * 1.08 + 0.02, lane * (0.35 + 0.35 * lerp(0.5, NB(q * (1.0 / 60.0) + sd).g, saturate(1.0 - aa / 20.0))));
   float2 tuv = (P.xy + float2(3000.0, 2400.0)) / float2(6000.0, 4800.0);
   float wallAO = Texture2DSample(AOTex, AOTexSampler, tuv).r;
+  col = lerp(col, col * float3(0.82, 0.80, 0.68), (1.0 - wallAO) * 0.55);
+  if (Detail > 0.5) {
+    float g = saturate(1.0 - aa / 14.0);
+    float ch = H2(id * 3.1 + sd + 9.0);
+    float sunk = step(0.93, ch);
+    float crk = step(0.84, ch) * (1.0 - sunk);
+    float cl = abs(dot(f - 0.5, float2(0.62, -0.78)) + (h2 - 0.5) * 0.4) * ts;
+    col *= 1.0 - 0.35 * (1.0 - smoothstep(0.25, 0.6 + aa * 0.6, cl)) * crk * g;
+    col *= 1.0 - sunk * (0.08 + 0.12 * (1.0 - smoothstep(0.0, 6.0 + aa, d))) * g;
+    float chip = smoothstep(0.74, 0.82, NB(q / 3.0 + sd + 2.0).r) * (1.0 - smoothstep(0.0, 3.0 + aa, d)) * saturate(1.0 - aa / 3.0);
+    col = lerp(col, col * 1.18 + 0.03, chip * 0.6);
+  }
+  col = lerp(col, col * 0.45, groutM * saturate(1.0 - aa / 14.0 + 0.35));
   ao = lerp(0.50, 1.0, wallAO);
   rough = 0.85;
 }
@@ -292,6 +376,7 @@ def make_paint(name="M_Paint", hemi=False, style_n=None):
     alt = sparam(mat, "Alt", 0.0, -1400, 1100)
     edge = sparam(mat, "EdgeAmt", 1.0, -1400, 1150)
     emis = sparam(mat, "Emis", 0.0, -1400, 1200)
+    detail = sparam(mat, "Detail", 1.0, -1400, 1250)
     tex = lib.create_material_expression(mat, unreal.MaterialExpressionTextureObjectParameter, -1400, 1300)
     tex.set_editor_property("parameter_name", "AOTex")
     tex.set_editor_property("texture", unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture"))
@@ -304,7 +389,7 @@ def make_paint(name="M_Paint", hemi=False, style_n=None):
         r = lib.create_material_expression(mat, unreal.MaterialExpressionSquareRoot, -950, y)
         lib.connect_material_expressions(d, "", r, "")
         return d, r
-    names = ["P", "N", "LP", "SX", "SY", "SZ", "C1", "C2"] + ([] if style_n is not None else ["Style"]) + ["Seed", "Wear", "Scale", "Alt", "EdgeAmt", "AOTex", "NBank"]
+    names = ["P", "N", "LP", "SX", "SY", "SZ", "C1", "C2"] + ([] if style_n is not None else ["Style"]) + ["Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Detail", "AOTex", "NBank"]
     code = "float3 S = float3(SX, SY, SZ);\n" + (PAINT if style_n is None else PAINT.replace("int st = (int)(Style + 0.5);", "int st = %d;" % style_n))
     c = custom(mat, code, names, unreal.CustomMaterialOutputType.CMOT_FLOAT4, -300, 300)
     lib.connect_material_expressions(wpos, "", c, "P")
@@ -316,7 +401,7 @@ def make_paint(name="M_Paint", hemi=False, style_n=None):
         lib.connect_material_expressions(r, "", c, nm)
     nbk = lib.create_material_expression(mat, unreal.MaterialExpressionTextureObject, -1600, 1500)
     nbk.set_editor_property("texture", unreal.EditorAssetLibrary.load_asset("/Game/Kit/Textures/T_KitNoiseBank"))
-    for nm, e in (("NBank", nbk),) + (("C1", c1), ("C2", c2)) + ((("Style", style),) if style_n is None else ()) + (("Seed", seed), ("Wear", wear), ("Scale", scale), ("Alt", alt), ("EdgeAmt", edge), ("AOTex", tex)):
+    for nm, e in (("NBank", nbk),) + (("C1", c1), ("C2", c2)) + ((("Style", style),) if style_n is None else ()) + (("Seed", seed), ("Wear", wear), ("Scale", scale), ("Alt", alt), ("EdgeAmt", edge), ("Detail", detail), ("AOTex", tex)):
         lib.connect_material_expressions(e, "", c, nm)
     mrgb = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -100, 250)
     mrgb.set_editor_property("r", True); mrgb.set_editor_property("g", True); mrgb.set_editor_property("b", True); mrgb.set_editor_property("a", False)

@@ -46,6 +46,7 @@ UMaterialInstanceDynamic* OPPaint(UObject* Outer, const FOPPaintSpec& S)
 	M->SetScalarParameterValue(TEXT("Alt"), S.Alt);
 	M->SetScalarParameterValue(TEXT("EdgeAmt"), S.Edge);
 	M->SetScalarParameterValue(TEXT("Emis"), S.Emis);
+	M->SetScalarParameterValue(TEXT("Detail"), OPLookLevel() >= 1 ? 1.f : 0.f);   // Low: no medium / close wall and floor detail
 	if (GAOTex.IsValid()) M->SetTextureParameterValue(TEXT("AOTex"), GAOTex.Get());
 	OPLightBind(Outer ? Outer->GetWorld() : nullptr, M);
 	return M;
