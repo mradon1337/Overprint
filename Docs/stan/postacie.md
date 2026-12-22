@@ -78,3 +78,9 @@ Ambient w materialach (M_Suit, M_Prop): DONE; M_Flash addytywny nie wymaga. Zdje
 - Trup: po 1.1 s mesh opuszczany na podloge (najnizszy wierzcholek), bron odpiety i lezy obok.
 - Modele smoke/flash/ladunek/bomba wpiete w `OPGrenade`/`OPBomb`. Kolory akcentow: bez fioletu/rozu/czerwieni.
 - Znane: pozy twarza do ziemi (wariant "back") nadal leza na rekach i lekko "wisza"; `OPLight` wywala sie asercja `UpdateTexture3D` (DestX+Width) po zniszczeniu sciany w meczu botow (kod z galezi swiatlo).
+
+## Siec: korekta (22.12, wieczor)
+- Commit fd64417 NIE jest poprawka gry. Zmienia tylko dziennik diagnostyczny (blok w `FireOne` pod `#if !UE_BUILD_SHIPPING` i `OPNetLogOn()`): klient liczy tam pitch i predkosc ofiary jak `GetHitPose`. Decyzje o trafieniu podejmuje jak dotad `ServerFire` na wlasnej pozie.
+- Wyniki sieci z biegow r1-r7 (-PktLag=30 po obu stronach) nie dowodza niczego o grze: biegi r3-r5 byly przy obciazonej maszynie, r1/r6/r7 wybrane po fakcie. Prawdziwy pomiar jest nadal do zrobienia: widoczna kosc glowy/klatki ofiary na kliencie vs ksztalty serwera z `GetPoseAt(Time)` dla tego samego strzalu.
+- Podejrzenie do sprawdzenia: na kliencie pitch i predkosc zdalnego gracza to ostatnie zreplikowane wartosci, a pozycja/yaw z migawki w RenderT; serwer cofa pitch i speed do RenderT. Jesli to widac w liczbach: dodac pitch i speed do bufora migawek i uzywac ich i do animacji, i do logu.
+- Korekcje 158-175 cm (r3, r6): nie wyjasnione, brak analizy po czasach z logu.
