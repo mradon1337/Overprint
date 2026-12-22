@@ -85,6 +85,13 @@ void AOPPlayerController::TickSounds()
 	}
 }
 
+void AOPPlayerController::PawnLeavingGame()
+{
+	if (UWorld* W = GetWorld())
+		if (AOPGameMode* GM = W->GetAuthGameMode<AOPGameMode>()) GM->OnPawnLeaving(Cast<AOPCharacter>(GetPawn()));
+	Super::PawnLeavingGame();
+}
+
 void AOPPlayerController::SaveSettings()
 {
 	GConfig->SetString(TEXT("Overprint"), TEXT("LastIp"), *IpText, GGameUserSettingsIni);

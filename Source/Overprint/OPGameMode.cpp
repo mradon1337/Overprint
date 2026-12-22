@@ -256,15 +256,17 @@ void AOPGameMode::PostLogin(APlayerController* NewPlayer)
 	}
 }
 
+void AOPGameMode::OnPawnLeaving(AOPCharacter* Ch)
+{
+	if (!Ch || !GetWorld() || GetWorld()->bIsTearingDown) return;
+	if (Ch->bHasBomb) { UE_LOG(LogTemp, Display, TEXT("OPBOMB carrier left the game, bomb dropped")); DropBomb(Ch); }
+	if (UseChar.Get() == Ch) CancelUse();
+}
+
 void AOPGameMode::Logout(AController* Exiting)
 {
 	if (Exiting)
 	{
-		if (AOPCharacter* Ch = Cast<AOPCharacter>(Exiting->GetPawn()))
-		{
-			if (Ch->bHasBomb) DropBomb(Ch);
-			if (UseChar.Get() == Ch) CancelUse();
-		}
 		Saved.Remove(Exiting);
 	}
 	Super::Logout(Exiting);

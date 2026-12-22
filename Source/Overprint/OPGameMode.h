@@ -16,6 +16,8 @@ public:
 	bool TryBuy(AController* Buyer, EOPItem Item);
 	void OnKilled(AOPCharacter* Victim, AController* Killer, EOPWeaponId WeaponId, bool bHead);
 	AOPBomb* GetBomb() const { return Bomb; }
+	/** A human is leaving: called while he still has his pawn (at Logout it is already destroyed). */
+	void OnPawnLeaving(AOPCharacter* Ch);
 
 	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 	virtual void StartPlay() override;
