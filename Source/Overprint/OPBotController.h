@@ -32,7 +32,7 @@ public:
 	/** Called by the weapon component on the server for every accepted shot (sound for the other team). */
 	static void NotifyShot(AOPCharacter* Shooter, EOPWeaponId Id, const FVector& Pos);
 	/** Seen / heard bookkeeping that the brain reads. */
-	bool IsStuck() const { return StuckCycles > 0 || StuckStage >= 2; }
+	bool IsStuck() const { return !bArrived && (StuckCycles > 0 || StuckStage >= 2); }
 	/** Goals dropped this round because the bot could not get to them; the brain picks another spot. */
 	int32 GetGiveUps() const { return GiveUps; }
 	FVector SharedPos = FVector::ZeroVector; double SharedTime = -100;
