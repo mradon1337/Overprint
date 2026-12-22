@@ -9,7 +9,7 @@ Zacznij tutaj. Szczegóły każdego obszaru: `siec.md`, `mapa.md`, `postacie.md`
 | `probna` | `Saved/PackSrc` | dźwięki + nowa mała mapa; z niej jest paczka `Dist_mapa` |
 | `mapa` | `Saved/Wk_mapa` | `probna` + plan dużej mapy; po scaleniu niebudowana |
 | `ustawienia` | `Saved/Wk_ustawienia` | menu ustawień działa w testach; brak ekranu ładowania |
-| `postacie` | `Saved/Wk_postacie` | f0fad36, scalona z `mapa`; edytor się buduje, samodzielna gra niesprawdzona. Do poprawy: za duże czarne rękawice i hełm, za ciemny ekwipunek, ułożenie broni, hitboksy z boku; koszt i sieć niezmierzone |
+| `postacie` | `Saved/Wk_postacie` | f0fad36, scalona z `mapa`; edytor się buduje, samodzielna gra niesprawdzona. Do poprawy: za duże czarne rękawice i hełm, za ciemny ekwipunek, ułożenie broni, lewa ręka nie trzyma SMG w widoku z boku (sheetF.png), tułów wystaje z hitboksu w biegu, hitboksy z boku; koszt i sieć niezmierzone |
 
 Paczki: `Dist_mapa/Windows/Overprint.exe` (najnowsza grywalna), `Dist/Windows` (stary wygląd + dźwięki).
 
