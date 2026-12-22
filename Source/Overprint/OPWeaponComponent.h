@@ -84,6 +84,8 @@ private:
 	void ServerUseUtilityInternal();
 	void SyncAmmoNet();
 	void FillAmmo(int32 Idx, EOPWeaponId Id);
+	/** A different weapon in this slot: its cooldown starts over. */
+	void ResetCooldown(EOPSlot S);
 	int32 SlotIdx() const { return Slot == EOPSlot::Primary ? 0 : 1; }
 	void SpawnTracer(FVector Start, const FVector& End, bool bOwn);
 	float ComputeSpread(EOPWeaponId Id, bool bScopeState, float RecoilIndex) const;
@@ -92,11 +94,14 @@ private:
 	int16 AmmoRes[2] = { 0, 0 };
 	uint16 ShotCounter = 0;
 	bool bTrigger = false, bSemiReady = false;
-	double NextFireTime = 0, ReloadEnd = 0, LastShotTime = -10;
+	static constexpr int32 NumSlots = 5;
+	/** Earliest next shot of the weapon in each slot (survives switching) and end of the current draw. */
+	double NextFire[NumSlots] = {}, DrawUntil = 0;
+	double ReloadEnd = 0, LastShotTime = -10;
 	float RecoilIdx = 0;
 
 	// server validation state
-	double SvTokenTime = 0, SvTokens = 2, SvDrawUntil = 0, SvLastShot = -10;
+	double SvTokenTime[NumSlots] = {}, SvTokens[NumSlots] = { 2, 2, 2, 2, 2 }, SvDrawUntil = 0, SvLastShot = -10;
 	float SvRecoilIdx = 0;
 
 };

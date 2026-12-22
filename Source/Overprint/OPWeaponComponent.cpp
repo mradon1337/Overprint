@@ -321,13 +321,20 @@ void UOPWeaponComponent::ApplySlot(EOPSlot S)
 	RecoilIdx = 0;
 	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
 	const double Draw = (S == EOPSlot::Primary) ? 0.4 : 0.25;
-	NextFireTime = Now + Draw;
+	// the next shot waits for both the draw and the cooldown this weapon still has from its last shot
+	DrawUntil = Now + Draw;
 	bSemiReady = false;
 	if (GetOwner() && GetOwner()->HasAuthority())
 	{
 		SvDrawUntil = Now + Draw;
-		SvTokens = 1.0; SvTokenTime = Now; SvRecoilIdx = 0;
+		SvRecoilIdx = 0;
 	}
+}
+
+void UOPWeaponComponent::ResetCooldown(EOPSlot S)
+{
+	const int32 I = (int32)S;
+	NextFire[I] = 0; SvTokens[I] = 2; SvTokenTime[I] = 0;
 }
 
 void UOPWeaponComponent::SelectSlot(EOPSlot S)
@@ -419,6 +426,7 @@ void UOPWeaponComponent::ServerResetLoadout()
 	Primary = EOPWeaponId::None;
 	Pistol = EOPWeaponId::Pistol;
 	Smokes = Flashes = Charges = 0;
+	for (int32 i = 0; i < NumSlots; ++i) ResetCooldown((EOPSlot)i);
 	FillAmmo(0, EOPWeaponId::None);
 	FillAmmo(1, EOPWeaponId::Pistol);
 	ApplySlot(EOPSlot::Pistol);
@@ -444,11 +452,13 @@ bool UOPWeaponComponent::ServerGive(EOPItem Item)
 		if (Pistol == EOPWeaponId::HeavyPistol) return false;
 		Pistol = EOPWeaponId::HeavyPistol;
 		FillAmmo(1, Pistol);
+		ResetCooldown(EOPSlot::Pistol);
 		if (Slot == EOPSlot::Pistol) { bReloading = false; bScoped = false; }
 		break;
 	case EOPItem::SMG: case EOPItem::QuietRifle: case EOPItem::HeavyRifle: case EOPItem::Sniper:
 		Primary = (EOPWeaponId)(uint8)Item;
 		FillAmmo(0, Primary);
+		ResetCooldown(EOPSlot::Primary);
 		ApplySlot(EOPSlot::Primary);
 		break;
 	case EOPItem::Smoke: if (Smokes >= 1) return false; ++Smokes; break;
@@ -575,10 +585,10 @@ void UOPWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 
 	if (Cur == EOPWeaponId::None)
 	{
-		if (bSemiReady && Now >= NextFireTime)
+		if (bSemiReady && Now >= FMath::Max(NextFire[(int32)Slot], DrawUntil))
 		{
 			bSemiReady = false;
-			NextFireTime = Now + 0.4;
+			NextFire[(int32)Slot] = Now + 0.4;
 			UseUtilityLocal();
 		}
 		return;
@@ -586,7 +596,8 @@ void UOPWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 
 	for (int32 n = 0; n < 4; ++n)
 	{
-		if (!bTrigger || bReloading || Now < NextFireTime) break;
+		const double Ready = FMath::Max(NextFire[(int32)Slot], DrawUntil);
+		if (!bTrigger || bReloading || Now < Ready) break;
 		if (!St.bAuto && !bSemiReady) break;
 		if (AmmoMag[SlotIdx()] <= 0)
 		{
@@ -599,7 +610,7 @@ void UOPWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 			break;
 		}
 		FireOne(Now);
-		NextFireTime = (NextFireTime > Now - DeltaTime) ? NextFireTime + Interval : Now + Interval;
+		NextFire[(int32)Slot] = (Ready > Now - DeltaTime) ? Ready + Interval : Now + Interval;
 		if (!St.bAuto) bSemiReady = false;
 	}
 }
@@ -695,10 +706,13 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 	if (AmmoMag[Idx] <= 0) { OPREJECT("ammo"); SyncAmmoNet(); return; }
 
 	const double Interval = 60.0 / FMath::Max(1.f, St.RPM);
-	SvTokens = FMath::Min(1.0 + FMath::Min(3.0, 0.25 / Interval), SvTokens + FMath::Max(0.0, Now - SvTokenTime) / Interval); // lag jitter delivers shots in bursts: allow 0.25 s of debt
-	SvTokenTime = Now;
-	if (SvTokens < 0.9) { OPREJECT("rate"); SyncAmmoNet(); return; }
-	SvTokens -= 1.0;
+	// one bucket per slot, so switching away and back does not refill it
+	double& Tokens = SvTokens[(int32)Slot];
+	double& TokenTime = SvTokenTime[(int32)Slot];
+	Tokens = FMath::Min(1.0 + FMath::Min(3.0, 0.25 / Interval), Tokens + FMath::Max(0.0, Now - TokenTime) / Interval); // lag jitter delivers shots in bursts: allow 0.25 s of debt
+	TokenTime = Now;
+	if (Tokens < 0.9) { OPREJECT("rate"); SyncAmmoNet(); return; }
+	Tokens -= 1.0;
 
 	AmmoMag[Idx] -= 1;
 
