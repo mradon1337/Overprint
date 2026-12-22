@@ -30,6 +30,7 @@
 #include "OPLagCompComponent.h"
 #include "OPLoading.h"
 #include "OPBench.h"
+#include "OPBomb.h"
 #include "Overprint.h"
 
 AOPPlayerController::AOPPlayerController()
@@ -411,6 +412,52 @@ void AOPPlayerController::TickAuto(float DeltaTime)
 		}
 	}
 
+	// -OPUseTest: go to the bomb site (with the bomb) or to the planted bomb, holding the use key all the way (must not stop us), then
+	// hold, let go for half a second and hold again, pushing sideways and clicking all the time (must not move or shoot while holding)
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPUseTest")))
+	{
+		static double Arrived = -1, NextLog = 0, NextClick = 0;
+		const int32 Mode = Me->UseModeHere();
+		bool bHold = true;
+		if (Mode == 0)
+		{
+			Arrived = -1;
+			AOPMap* M = AOPMap::Get(W);
+			FVector Goal = Me->GetActorLocation();
+			if (M && Me->bHasBomb && GS->Phase == EOPRoundPhase::Live) Goal = M->GetBombsiteCenter(0);
+			else if (MyPS->Team == EOPTeam::Defend && GS->Phase == EOPRoundPhase::Planted)
+				for (TActorIterator<AOPBomb> It(W); It; ++It) Goal = It->GetActorLocation();
+			const FVector From(Me->GetActorLocation().X, Me->GetActorLocation().Y, 0.f), To(Goal.X, Goal.Y, 0.f);
+			if (M && FVector::Dist2D(From, To) > 60.f)
+			{
+				if (AutoPath.Num() == 0 || Now >= AutoRepathAt)
+				{
+					AutoPath.Reset();
+					if (!M->FindPath(From, To, AutoPath) || AutoPath.Num() == 0) { AutoPath.Reset(); AutoPath.Add(To); }
+					AutoPathIdx = 0; AutoRepathAt = Now + 1.0;
+				}
+				while (AutoPathIdx < AutoPath.Num() - 1 && FVector::DistSquared2D(From, AutoPath[AutoPathIdx]) < 70.f * 70.f) ++AutoPathIdx;
+				AutoMove = (AutoPath[AutoPathIdx] - From).GetSafeNormal2D();
+			}
+		}
+		else
+		{
+			if (Arrived < 0) Arrived = Now;
+			const double T = Now - Arrived;
+			bHold = !(T > 1.5 && T < 2.0);
+			AutoMove = FRotationMatrix(FRotator(0.f, GetControlRotation().Yaw, 0.f)).GetUnitAxis(EAxis::Y) * ((int32)(T * 2.0) % 2 ? 0.3f : -0.3f);
+			if (Now >= NextClick) { NextClick = Now + 0.3; Wp->SetTrigger(true); Wp->SetTrigger(false); }
+		}
+		if (bHold != Me->bWantsUse) Me->SetUsing(bHold);
+		if (Now >= NextLog)
+		{
+			NextLog = Now + 0.25;
+			UE_LOG(LogTemp, Display, TEXT("OPUSETEST t=%.2f mode=%d key=%d stand=%d speed=%.0f ammo=%d progress=%.2f"), Now, Mode, Me->bWantsUse ? 1 : 0, Me->GetOPMove()->bUseHold ? 1 : 0,
+				Me->GetVelocity().Size2D(), Wp->GetAmmo(), GS->UseProgress);
+		}
+		return;
+	}
+
 	// ---- aim and fire
 	if (Vis)
 	{
@@ -496,6 +543,11 @@ void AOPPlayerController::PlayerTick(float DeltaTime)
 	UpdateSpectate(DeltaTime);
 	TickSounds();
 #if !UE_BUILD_SHIPPING
+	{
+		static float QuitAfter = -1.f; static double Start = 0; static bool bDone = false;
+		if (QuitAfter < 0.f) { QuitAfter = 0.f; FParse::Value(FCommandLine::Get(), TEXT("OPQuitAfter="), QuitAfter); Start = FPlatformTime::Seconds(); }
+		if (QuitAfter > 0.f && !bDone && FPlatformTime::Seconds() - Start > QuitAfter) { bDone = true; UE_LOG(LogTemp, Display, TEXT("OPTEST quitting")); ConsoleCommand(TEXT("quit")); }
+	}
 	TickDevTest(DeltaTime);
 	TickAuto(DeltaTime);
 	TickHostStats(GetWorld(), DeltaTime);
