@@ -18,6 +18,18 @@ struct FOPAmmoNet
 	UPROPERTY() uint16 Acked = 0;
 };
 
+/** A change of the held weapon that the server made itself (purchase, throw, round start), for the owning client.
+ *  NewPrimary / NewPistol count new weapons put into those slots (their cooldown starts over). */
+USTRUCT()
+struct FOPForcedSlot
+{
+	GENERATED_BODY()
+	UPROPERTY() uint8 Serial = 0;
+	UPROPERTY() EOPSlot Slot = EOPSlot::Pistol;
+	UPROPERTY() uint8 NewPrimary = 0;
+	UPROPERTY() uint8 NewPistol = 0;
+};
+
 UCLASS()
 class OVERPRINT_API UOPWeaponComponent : public UActorComponent
 {
@@ -60,6 +72,11 @@ protected:
 	UPROPERTY(ReplicatedUsing = OnRep_Reloading) bool bReloading = false;
 	UFUNCTION() void OnRep_Reloading();
 	bool bScoped = false;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Forced) FOPForcedSlot Forced;
+	UFUNCTION() void OnRep_Forced(const FOPForcedSlot& Old);
+	/** Server: apply a slot the owner did not ask for and tell it. */
+	void ForceSlot(EOPSlot S);
 
 	UPROPERTY(ReplicatedUsing = OnRep_Ammo) FOPAmmoNet SvAmmo;
 	UFUNCTION() void OnRep_Ammo();

@@ -243,7 +243,8 @@ void UOPWeaponComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(UOPWeaponComponent, Smokes);
 	DOREPLIFETIME(UOPWeaponComponent, Flashes);
 	DOREPLIFETIME(UOPWeaponComponent, Charges);
-	DOREPLIFETIME(UOPWeaponComponent, Slot);
+	DOREPLIFETIME_CONDITION(UOPWeaponComponent, Slot, COND_SkipOwner);   // the owner predicts it; forced changes come in Forced
+	DOREPLIFETIME_CONDITION(UOPWeaponComponent, Forced, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UOPWeaponComponent, bReloading, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(UOPWeaponComponent, SvAmmo, COND_OwnerOnly);
 }
@@ -373,6 +374,26 @@ void UOPWeaponComponent::ResetCooldown(EOPSlot S)
 {
 	const int32 I = (int32)S;
 	NextFire[I] = 0; SvTokens[I] = 2; SvTokenTime[I] = 0;
+	if (S == EOPSlot::Primary) ++Forced.NewPrimary;
+	else if (S == EOPSlot::Pistol) ++Forced.NewPistol;
+}
+
+void UOPWeaponComponent::ForceSlot(EOPSlot S)
+{
+	ApplySlot(S);
+	++Forced.Serial;
+	Forced.Slot = S;
+}
+
+void UOPWeaponComponent::OnRep_Forced(const FOPForcedSlot& Old)
+{
+	if (Forced.NewPrimary != Old.NewPrimary) NextFire[(int32)EOPSlot::Primary] = 0;
+	if (Forced.NewPistol != Old.NewPistol) NextFire[(int32)EOPSlot::Pistol] = 0;
+	if (Forced.Serial == Old.Serial) return;
+	ApplySlot(Forced.Slot);   // scope, reload, recoil and draw start over, as on the server
+	OnRep_Ammo();
+	// a switch of our own may still be on the way to the server and would undo the forced one there: say what we hold now
+	ServerSelectSlot(Forced.Slot);
 }
 
 void UOPWeaponComponent::SelectSlot(EOPSlot S)
@@ -467,7 +488,7 @@ void UOPWeaponComponent::ServerResetLoadout()
 	for (int32 i = 0; i < NumSlots; ++i) ResetCooldown((EOPSlot)i);
 	FillAmmo(0, EOPWeaponId::None);
 	FillAmmo(1, EOPWeaponId::Pistol);
-	ApplySlot(EOPSlot::Pistol);
+	ForceSlot(EOPSlot::Pistol);
 	SyncAmmoNet();
 }
 
@@ -491,13 +512,13 @@ bool UOPWeaponComponent::ServerGive(EOPItem Item)
 		Pistol = EOPWeaponId::HeavyPistol;
 		FillAmmo(1, Pistol);
 		ResetCooldown(EOPSlot::Pistol);
-		if (Slot == EOPSlot::Pistol) { bReloading = false; bScoped = false; }
+		if (Slot == EOPSlot::Pistol) ForceSlot(EOPSlot::Pistol);
 		break;
 	case EOPItem::SMG: case EOPItem::QuietRifle: case EOPItem::HeavyRifle: case EOPItem::Sniper:
 		Primary = (EOPWeaponId)(uint8)Item;
 		FillAmmo(0, Primary);
 		ResetCooldown(EOPSlot::Primary);
-		ApplySlot(EOPSlot::Primary);
+		ForceSlot(EOPSlot::Primary);
 		break;
 	case EOPItem::Smoke: if (Smokes >= 1) return false; ++Smokes; break;
 	case EOPItem::Flash: if (Flashes >= 2) return false; ++Flashes; break;
@@ -550,7 +571,7 @@ void UOPWeaponComponent::ServerUseUtilityInternal()
 		break;
 	default: return;
 	}
-	ApplySlot(Primary != EOPWeaponId::None ? EOPSlot::Primary : EOPSlot::Pistol);
+	ForceSlot(Primary != EOPWeaponId::None ? EOPSlot::Primary : EOPSlot::Pistol);
 }
 
 // ---- tracers
