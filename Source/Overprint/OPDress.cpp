@@ -38,6 +38,7 @@ namespace OPDr
 		friend uint32 GetTypeHash(const FBKey& K) { return HashCombine(HashCombine(HashCombine(GetTypeHash(K.P), GetTypeHash(K.S0)), GetTypeHash(K.S1)), HashCombine(GetTypeHash(K.CX * 131 + K.CY), GetTypeHash((int32)(K.Cls * 2 + (K.bSh ? 1 : 0))))); }
 	};
 
+	TArray<FVector> GArches;   // arches of this build (one per opening), cleared in Build
 	TArray<FPlaced> GPlaced;
 	struct FMarksCache { TArray<FBox> Boxes; TArray<FName> Names; TMap<int64, TArray<int32>> Grid; TArray<FBox> Roofs; bool bReady = false; };
 	TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> GComps[3];
@@ -636,7 +637,7 @@ namespace OPDr
 		if (P.IsNone()) return;
 		AOPMap* M = C.Map; const float Half = Span * 50.f + 50.f;
 		auto Wall = [&](const FVector& Q) { int32 X, Y; return M->WorldToCell(Q, X, Y) && M->GetCell(X, Y) == '#'; };
-		static TArray<FVector> Placed; if (Idx == 0 || Placed.Num() > 400) Placed.Reset();
+		TArray<FVector>& Placed = GArches;
 		for (const FVector& Pq : Placed) if (FVector::DistSquared2D(Pq, S.Loc) < 600.f * 600.f) return;   // one arch per opening
 		Placed.Add(S.Loc);
 		const FVector L = S.Loc;
@@ -1080,7 +1081,7 @@ namespace OPDress
 		using namespace OPDr;
 		if (!Owner || !Root || !Map || FParse::Param(FCommandLine::Get(), TEXT("OPNoDress"))) return false;
 		const double T0 = FPlatformTime::Seconds();
-		GPlaced.Reset(); for (auto& A : GComps) A.Reset(); GLink = 0;
+		GPlaced.Reset(); GArches.Reset(); for (auto& A : GComps) A.Reset(); GLink = 0;
 		FCtx C; C.Map = Map; const TArray<FOPMapSlot>& S = Map->GetSlots(); C.Slots = &S;
 		for (const FOPMapSlot& K : S) if (K.Kind == TEXT("cut")) { int32 X, Y; if (Map->WorldToCell(K.Loc, X, Y)) C.CutCells.Add(Y * AOPMap::GW + X); }
 		// children (windows, shop doors, awnings, balconies) belong to the wall slot whose face they stand on
