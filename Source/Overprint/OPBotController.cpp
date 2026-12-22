@@ -611,7 +611,7 @@ void AOPBotController::Tick(float DeltaSeconds)
 			case 6: Scale = 1.f; if (Lt < 0.1 && Me->GetCharacterMovement()->IsMovingOnGround()) Me->Jump(); break;
 			default: Scale = FMath::Frac(Lt * 2.0) < 0.5 ? 1.f : 0.f; break;
 			}
-			if (bCrouch) Me->GetCharacterMovement()->Crouch(true); else Me->GetCharacterMovement()->UnCrouch(true);
+			if (bCrouch) Me->Crouch(); else Me->UnCrouch();   // the real input path (ACharacter::Crouch sets bWantsToCrouch), not the movement component directly
 			// turns like a player (540 deg/s) instead of jumping to the new heading in one frame
 			const float Yaw = GetControlRotation().Yaw + FMath::Clamp(FMath::FindDeltaAngleDegrees(GetControlRotation().Yaw, H), -540.f * DeltaSeconds, 540.f * DeltaSeconds);
 			const FRotator N(Pitch, Yaw, 0.f);
