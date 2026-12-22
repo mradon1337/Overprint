@@ -76,7 +76,7 @@ if (st == 0) {
       float2 hq = float2(q.x, hz);
     float2 cid = float2(floor(q.x / 300.0 + 0.0), 0.0);
     float h1 = H2(cid + 3.7), h2 = H2(cid + 11.3), h3 = H2(cid + 19.9), h4 = H2(cid + 27.1);
-    float wallClean = step(0.34, frac(hs * 3.1 + 0.17));                 // about a third of the walls stay nearly clean
+    float wallClean = step(0.30, H2(float2(floor(cid.x / 3.0) + 41.3, floor(hs * 7.0) + 5.1)));   // about a third of the stretches (9 m) stay clean, by place and not by house colour
     float has = step(0.28, h1) * wallClean;
     float2 pc = float2((cid.x + 0.25 + 0.5 * h2) * 300.0, (h4 < 0.5) ? 20.0 + 25.0 * h3 : 270.0 + 40.0 * h3);   // near the ground or high up, never at eye level
     float2 pr = (h4 < 0.5) ? float2(80.0 + 40.0 * h3, 35.0 + 25.0 * h2) : float2(60.0 + 40.0 * h3, 40.0 + 30.0 * h2);
