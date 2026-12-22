@@ -3,10 +3,10 @@
 Rozmawiaj po polsku. Użytkownik (Mateusz) dużo grał w CS:GO, CS2 i Valoranta, na co dzień pisze w C#/.NET.
 Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw grywalność, potem ozdoby.
 
-## Stan na 21.12.2026
-- Kod gry istnieje i działa: mapa, ruch, bronie, runda z bombą, ekonomia, boty 5 na 5, smoke, flash, ładunek, niszczenie ścian, HUD, menu.
-  Boty same rozegrały pełną rundę (podłożenie i wybuch). Klatka zwykle ok. 1–1,5 ms w 1600x900, z pojedynczymi przycięciami do wyjaśnienia.
-- Niezmierzone: gra sieciowa z opóźnieniem, koszt niszczenia. Odczucie ruchu ocenia użytkownik.
+## Stan na 22.12.2026
+- **Zacznij od `Docs/stan/PLAN.md`**: gałęzie, co działa, kolejność następnych kroków, na co czekamy.
+- Gra działa: mecz 5 na 5 z botami, runda z bombą, ekonomia, bronie, dźwięki, niszczenie, gra sieciowa (sprawdzona na jednym komputerze do 100 ms).
+- W trakcie: duża mapa, nowe postacie i widok z oczu, menu ustawień, ekran ładowania.
 - Specyfikacja (starsza niż decyzje poniżej): https://claude.ai/artifact/KiDDJSHTupr5XCPzxe5P77
 - Gdy specyfikacja mówi coś innego niż ten plik, obowiązuje ten plik.
 
