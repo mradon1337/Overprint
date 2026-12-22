@@ -107,7 +107,7 @@ class Mesh:
         nn = cross(sub(s.P[b], s.P[a]), sub(s.P[c], s.P[a]))
         if length(nn) < 1e-7: return
         avg = add(add(s.N[a], s.N[b]), s.N[c])
-        if dot(nn, avg) < 0: b, c = c, b
+        if dot(nn, avg) > 0: b, c = c, b      # UE wants the numeric normal of (b-a)x(c-a) pointing INTO the solid (checked in render)
         s.T.append((a, b, c)); s.M.append(m)
 
     def quad(s, a, b, c, d, m=0):
@@ -124,14 +124,26 @@ class Mesh:
     def copy(s):
         o = Mesh(); o.P = list(s.P); o.N = list(s.N); o.UV = list(s.UV); o.C = list(s.C); o.T = list(s.T); o.M = list(s.M); return o
 
-    def add(s, o, R=IDENT, t=(0, 0, 0), sc=1.0, mat=None, mirror_x=False):
+    def add(s, o, R=IDENT, t=(0, 0, 0), sc=1.0, mat=None, mirror_x=False, matmap=None):
         base = len(s.P)
         for p, n, uv, c in zip(o.P, o.N, o.UV, o.C):
             if mirror_x: p = (-p[0], p[1], p[2]); n = (-n[0], n[1], n[2])
             s.P.append(add(mul(mat_vec(R, p), sc), t)); s.N.append(norm(mat_vec(R, n))); s.UV.append(uv); s.C.append(c)
         for (a, b, c), m in zip(o.T, o.M):
             if mirror_x: b, c = c, b
-            s.T.append((a + base, b + base, c + base)); s.M.append(m if mat is None else mat)
+            s.T.append((a + base, b + base, c + base)); s.M.append((matmap.get(m, m) if matmap else m) if mat is None else mat)
+        return s
+
+    def smooth_normals(s):
+        acc = {}
+        for (a, b, c) in s.T:
+            n = cross(sub(s.P[b], s.P[a]), sub(s.P[c], s.P[a]))
+            for v in (a, b, c):
+                k = (round(s.P[v][0], 2), round(s.P[v][1], 2), round(s.P[v][2], 2)); acc[k] = add(acc.get(k, (0, 0, 0)), n)
+        for i, p in enumerate(s.P):
+            k = (round(p[0], 2), round(p[1], 2), round(p[2], 2)); n = norm(acc[k])
+            if dot(n, s.N[i]) < 0: n = mul(n, -1)
+            s.N[i] = n
         return s
 
     def bounds(s):
@@ -256,12 +268,13 @@ class Mesh:
             return out
         B = [bps(0), bps(1), bps(2)]
         Rz = rot_z(rotz)
-        def place(p):
+        def place(p, axis_=(0,)):
             if r < 0.02: return p, None, 0.0
             q = (clamp(p[0], -k[0], k[0]), clamp(p[1], -k[1], k[1]), clamp(p[2], -k[2], k[2]))
             d = sub(p, q); l = length(d)
             n = mul(d, 1.0 / l) if l > 1e-9 else (0, 0, 1)
-            return add(q, mul(n, r)), n, clamp(l / r) if r > 0 else 0.0
+            dt = list(d); dt[axis_[0]] = 0.0
+            return add(q, mul(n, r)), n, clamp(length(tuple(dt)) / r)
         face_def = {"x": (0, -1), "X": (0, 1), "y": (1, -1), "Y": (1, 1), "z": (2, -1), "Z": (2, 1)}
         for f in faces:
             ax, sg = face_def[f]; a1, a2 = [i for i in range(3) if i != ax]
@@ -272,7 +285,7 @@ class Mesh:
                 for jb, w in enumerate(B[a2]):
                     p = [0, 0, 0]; p[ax] = sg * h[ax]; p[a1] = u; p[a2] = w
                     p = tuple(p)
-                    pos, n, ef = place(p)
+                    pos, n, ef = place(p, (ax,))
                     if n is None: n = tuple(nrm); ef = 0.0
                     if jit > 0:
                         kk = (round(p[0] * 2), round(p[1] * 2), round(p[2] * 2), seed)

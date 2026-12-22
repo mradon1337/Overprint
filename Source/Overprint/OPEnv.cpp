@@ -3,6 +3,7 @@
 #include "OPMap.h"
 #include "OPBreakable.h"
 #include "OPVisuals.h"
+#include "OPKit.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -84,6 +85,9 @@ void AOPEnv::Prepare(AOPMap* InMap)
 	Map->EnsureGrid();
 	BuildAOTexture();
 	BuildLighting();
+#if !UE_BUILD_SHIPPING
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPKitShow"))) OPKitShowStart(GetWorld());
+#endif
 #if !UE_BUILD_SHIPPING
 	if (FParse::Param(FCommandLine::Get(), TEXT("OPTour")) || FParse::Param(FCommandLine::Get(), TEXT("OPPerf"))) SetActorTickEnabled(true);
 #endif
