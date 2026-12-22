@@ -1,4 +1,5 @@
 #include "OPBreakable.h"
+#include "OPSettings.h"
 #include "OPMap.h"
 #include "OPTypes.h"
 #include "OPVisuals.h"
@@ -433,6 +434,7 @@ void UOPDebrisSubsystem::Burst(const FVector& WorldPos, const FVector& Origin, i
 {
 	EnsurePool();
 	if (!PoolISM) return;
+	Count = FMath::FloorToInt(Count * OPDebrisScale() + FMath::FRand()); // Effects setting (cosmetic debris only)
 	for (int32 n = 0; n < Count; ++n)
 	{
 		int32 Slot = INDEX_NONE;

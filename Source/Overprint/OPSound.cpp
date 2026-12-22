@@ -1,4 +1,5 @@
 #include "OPSound.h"
+#include "OPSettings.h"
 
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -617,7 +618,7 @@ void OPPlaySound(const UObject* WorldContext, EOPSound Sound, const FVector& Loc
 	if (!Wave) return;
 	const FOPSoundInfo& I = Info(Sound);
 	UGameplayStatics::PlaySoundAtLocation(WorldContext, Wave, Location, FRotator::ZeroRotator,
-		Volume * I.Volume, FMath::Clamp(Pitch, 0.1f, 4.f) * Jitter(Sound), 0.f,
+		Volume * I.Volume * OPSoundGain((uint8)Sound), FMath::Clamp(Pitch, 0.1f, 4.f) * Jitter(Sound), 0.f,
 		GetAttenuation(I.MaxDist), GetConcurrency(I.Group), nullptr, nullptr);
 }
 
@@ -632,7 +633,7 @@ void OPPlaySound2D(const UObject* WorldContext, EOPSound Sound, float Volume, fl
 	USoundWavePCMBuffer* Wave = GetWave(Sound);
 	if (!Wave) return;
 	const FOPSoundInfo& I = Info(Sound);
-	UGameplayStatics::PlaySound2D(WorldContext, Wave, Volume * I.Volume, FMath::Clamp(Pitch, 0.1f, 4.f) * Jitter(Sound), 0.f,
+	UGameplayStatics::PlaySound2D(WorldContext, Wave, Volume * I.Volume * OPSoundGain((uint8)Sound), FMath::Clamp(Pitch, 0.1f, 4.f) * Jitter(Sound), 0.f,
 		GetConcurrency(I.Group), nullptr, false);
 }
 

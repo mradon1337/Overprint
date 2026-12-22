@@ -1,4 +1,5 @@
 #include "OPCharacter.h"
+#include "OPSettings.h"
 #include "OPMovementComponent.h"
 #include "OPWeaponComponent.h"
 #include "OPLagCompComponent.h"
@@ -302,7 +303,7 @@ void AOPCharacter::Tick(float DT)
 	CamSmooth = FMath::FInterpTo(CamSmooth, 0.f, DT, 14.f);
 	Camera->SetRelativeLocation(FVector(0, 0, HH - EyeBelowTop + CamSmooth));
 	const bool bScoped = Weapon && Weapon->IsScoped();
-	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, bScoped ? 40.f : 100.f, DT, 30.f));
+	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, OPFov(bScoped), DT, 30.f));
 	Camera->ClearAdditiveOffset();
 	Camera->AddAdditiveOffset(FTransform(FRotator(ViewPunch.Y, ViewPunch.X, 0.f)), 0.f);
 

@@ -1,4 +1,5 @@
 #include "OPEnv.h"
+#include "OPSettings.h"
 #include "OPMap.h"
 #include "OPBreakable.h"
 #include "OPVisuals.h"
@@ -94,7 +95,7 @@ void AOPEnv::BuildAOTexture()
 	UTexture2D* T = UTexture2D::CreateTransient(TW, TH, PF_B8G8R8A8);
 	if (!T) return;
 	T->SRGB = false; T->Filter = TF_Bilinear; T->AddressX = TA_Clamp; T->AddressY = TA_Clamp;
-	T->MipGenSettings = TMGS_NoMipmaps; T->LODGroup = TEXTUREGROUP_Pixels2D;
+	T->LODGroup = TEXTUREGROUP_Pixels2D;
 	uint8* Data = (uint8*)T->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
 	auto Solid = [this](int32 X, int32 Y) { const char C = Map->GetCell(X, Y); return C == '#' || C == 'c' || C == 'C' || C == 'w' || C == 'k'; };
 	for (int32 j = 0; j < TH; ++j)
@@ -221,9 +222,10 @@ void AOPEnv::Decorate()
 		return MatIds.Add(Key, Mats.Num() - 1);
 	};
 	TMap<int64, TArray<FTransform>> Buckets;
+	int32 DecorClass = 0; // 0 essential (floor, crates, wall skin, floor paint), 1 facade details, 2 skyline outside the map
 	auto Put = [&](int32 Mesh, int32 M, bool bShadow, const FVector& C, const FQuat& R, const FVector& Size)
 	{
-		Buckets.FindOrAdd((int64)Mesh | ((int64)M << 8) | ((int64)(bShadow ? 1 : 0) << 40)).Add(FTransform(R, C, Size / 100.f));
+		Buckets.FindOrAdd((int64)Mesh | ((int64)M << 8) | ((int64)(bShadow ? 1 : 0) << 40) | ((int64)DecorClass << 41)).Add(FTransform(R, C, Size / 100.f));
 	};
 	auto Yaw = [](float Deg) { return FQuat(FRotator(0.f, Deg, 0.f)); };
 
@@ -307,6 +309,7 @@ void AOPEnv::Decorate()
 	}
 	for (const FRun& R : Runs)
 	{
+		DecorClass = 0;
 		static const int32 DX[4] = { 1, -1, 0, 0 }, DY[4] = { 0, 0, 1, -1 };
 		const FLook& Lk = LookOf(R.Area);
 		const bool bAlongY = R.Dir < 2;
@@ -339,6 +342,7 @@ void AOPEnv::Decorate()
 		const int32 Iron = Mat(EOPPaint::Metal, FLinearColor(0.18f, 0.19f, 0.22f), FLinearColor(0.1f, 0.1f, 0.12f), 0.f, 1.f, 1.f, 0.f, 0.f);
 
 		B(MCube, Skin, true, 0, 1.f, 200.f, Len, 2.f, 400.f);
+		DecorClass = 1;
 		B(MCham, Trim, true, 0, 3.f, 35.f, Len, 6.f, 70.f);              // plinth
 		B(MCube, Trim, false, 0, 4.f, 73.f, Len, 8.f, 6.f);               // plinth cap
 		B(MCube, AccFlat, false, 0, 2.6f, 108.f, Len, 1.2f, 12.f);        // painted band
@@ -437,6 +441,7 @@ void AOPEnv::Decorate()
 		}
 	}
 	// ------------------------------------------------------------ painted letters and arrows on the floor / wall (flat, no collision)
+	DecorClass = 0;
 	{
 		const int32 LetW = Mat(EOPPaint::Flat, FLinearColor(0.98f, 0.96f, 0.90f), FLinearColor(1, 1, 1), 0.f, 1.f, 1.f, 0.f, 0.f);
 		const int32 LetD = Mat(EOPPaint::Flat, FLinearColor(0.16f, 0.20f, 0.28f), FLinearColor(1, 1, 1), 0.f, 1.f, 1.f, 0.f, 0.f);
@@ -477,6 +482,7 @@ void AOPEnv::Decorate()
 	}
 
 	// ------------------------------------------------------------ skyline: simple town beyond the outer walls, hills far away
+	DecorClass = 2;
 	{
 		FRandomStream Rnd(4711);
 		const FLinearColor Pale[5] = { {0.96f,0.88f,0.74f}, {0.94f,0.76f,0.62f}, {0.98f,0.93f,0.84f}, {0.86f,0.80f,0.70f}, {0.92f,0.70f,0.58f} };
@@ -537,7 +543,7 @@ void AOPEnv::Decorate()
 	// ------------------------------------------------------------ flush buckets into instanced meshes
 	for (auto& KV : Buckets)
 	{
-		const int32 Mesh = (int32)(KV.Key & 0xFF), M = (int32)((KV.Key >> 8) & 0xFFFFFF); const bool bShadow = ((KV.Key >> 40) & 1) != 0;
+		const int32 Mesh = (int32)(KV.Key & 0xFF), M = (int32)((KV.Key >> 8) & 0xFFFFFF); const bool bShadow = ((KV.Key >> 40) & 1) != 0; const int32 Cls = (int32)((KV.Key >> 41) & 3);
 		UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(this);
 		I->SetStaticMesh(Meshes[Mesh]);
 		I->SetMaterial(0, Mats[M]);
@@ -552,7 +558,24 @@ void AOPEnv::Decorate()
 		I->RegisterComponent();
 		I->AddInstances(KV.Value, false, true, false);
 		Keep.Add(I);
+		if (Cls == 1) DecorDetail.Add(I); else if (Cls == 2) DecorSky.Add(I);
 	}
+	OPApplyWorld(GetWorld());
+}
+
+int32 AOPEnv::CountVisibleDecor() const
+{
+	int32 N = 0;
+	for (const UPrimitiveComponent* C : DecorDetail) if (C && C->IsVisible()) ++N;
+	for (const UPrimitiveComponent* C : DecorSky) if (C && C->IsVisible()) ++N;
+	return N;
+}
+
+void AOPEnv::SetDecorLevel(int32 Level)
+{
+	// 2 full, 1 no facade details, 0 also no skyline. Gameplay geometry (floor, crates, wall skin) is never touched.
+	for (UPrimitiveComponent* C : DecorDetail) if (C) C->SetVisibility(Level >= 2);
+	for (UPrimitiveComponent* C : DecorSky) if (C) C->SetVisibility(Level >= 1);
 }
 void AOPEnv::Tick(float DeltaSeconds)
 {

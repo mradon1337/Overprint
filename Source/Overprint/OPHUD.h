@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
 #include "Fonts/SlateFontInfo.h"
+#include "OPMenu.h"
 #include "OPHUD.generated.h"
 class AOPBomb; class AOPPlayerState; class AOPPlayerController;
 
@@ -12,13 +13,12 @@ class OVERPRINT_API AOPHUD : public AHUD
 	GENERATED_BODY()
 public:
 	virtual void DrawHUD() override;
-	/** Called by the controller on left click in the menu. Returns true when consumed. */
-	bool HandleMenuClick(const FVector2D& Pos);
+	/** Esc menu (main page + settings), see OPMenu.h. */
+	FOPMenu Menu;
 
 protected:
+	friend class FOPMenu;
 	UPROPERTY() TObjectPtr<class UFont> UiFont;
-	struct FBtn { float X, Y, W, H; int32 Id; };
-	TArray<FBtn> Btns;
 	TMap<int32, FSlateFontInfo> Fonts;
 	float S = 1.f, W = 0, H = 0;
 	float Fps = 0.f;
@@ -38,6 +38,4 @@ protected:
 	void DrawBuy(class AOPPlayerState* PS);
 	void DrawScoreboard(class AOPPlayerState* PS);
 	void DrawNet(class AOPPlayerState* PS);
-	void DrawMenu();
-	void Button(const FString& Label, float X, float Y, float Bw, float Bh, int32 Id);
 };

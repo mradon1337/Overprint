@@ -15,6 +15,9 @@ public:
 	void Prepare(AOPMap* InMap);
 	/** Floor, facades, props, skyline (instanced meshes). */
 	void Decorate();
+	/** 2 full, 1 without facade details, 0 also without the skyline (cosmetic only). */
+	void SetDecorLevel(int32 Level);
+	int32 CountVisibleDecor() const;
 	static int32 AreaOf(int32 X, int32 Y);
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -26,6 +29,8 @@ private:
 	FTimerHandle SkyTimer; int32 SkyCaptures = 0;
 	float SunLux = 9.f, SkyLux = 2.5f;
 	UPROPERTY() TArray<TObjectPtr<UActorComponent>> Keep;
+	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> DecorDetail;
+	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> DecorSky;
 	void BuildLighting();
 	void BuildAOTexture();
 #if !UE_BUILD_SHIPPING
