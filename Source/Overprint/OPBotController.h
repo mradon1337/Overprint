@@ -57,7 +57,7 @@ protected:
 	FOPOrder Order; double NextThinkAt = 0; bool bHaveOrder = false; double OrderSince = 0;
 	bool bArrived = false; double ArrivedAt = 0; bool bGateWait = false; double GateSince = 0;
 	// path following
-	TArray<FVector> Path; int32 PathIdx = 0; FVector PathDest = FVector::ZeroVector; uint32 Ticket = 0; double PathAt = 0; bool bPathFail = false;
+	TArray<FVector> Path; int32 PathIdx = 0; FVector PathDest = FVector::ZeroVector; uint32 Ticket = 0; double PathAt = 0, PathAskedAt = 0; bool bPathFail = false;
 	FVector MoveDir = FVector::ForwardVector;
 	// stuck
 	FVector StuckRef = FVector::ZeroVector; double StuckSince = 0; double StuckCheckAt = 0; int32 StuckStage = 0; bool bStuckLogged = false; float StuckSecs = 0;
@@ -74,7 +74,7 @@ protected:
 	FVector PreAimPoint = FVector::ZeroVector; double PreAimAt = 0; bool bHavePreAim = false;
 	// utility
 	int32 ThrowState = 0; EOPItem ThrowItem = EOPItem::None; double ThrowAt = 0; FRotator ThrowRot = FRotator::ZeroRotator; double ThrowGiveUp = 0;
-	FVector ThrowAimW = FVector::ZeroVector; bool UseSet = false;
+	FVector ThrowAimW = FVector::ZeroVector; int32 ThrowLane = -1, ThrowSite = 0; double NextThrowTry = 0; bool UseSet = false;
 	double BreachStart = 0; bool bBreachShooting = false;
 	double NextMaintAt = 0;
 	FRandomStream Rnd;

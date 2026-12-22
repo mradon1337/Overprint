@@ -69,6 +69,9 @@ public:
 	TArray<uint8> Crowd[3], Danger[3];
 	void AddRouteCrowd(int32 Team, const TArray<int32>& Cells, int32 From, int32 Amount);
 	void AddDanger(int32 Team, int32 Cell, int32 Radius, int32 Amount);
+	/** A bot stood against something the grid called walkable: remember the cell as blocked (until the next map change reset). */
+	void BlockCell(int32 Cell);
+	TArray<int32> Learned;
 
 	// ---- analysis (valid after EnsureCurrent on a real map)
 	FOPSiteNav Sites[2];

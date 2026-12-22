@@ -32,7 +32,7 @@ struct FOPOrder
 	int32 GateCell = -1;                 // progress reference (distance map index) for group cohesion
 	uint8 ThrowItem = 0;                 // 0 none, 1 smoke, 2 flash
 	FVector ThrowAim = FVector::ZeroVector;
-	int32 ThrowLane = -1;
+	int32 ThrowLane = -1, ThrowSite = 0;
 	int32 Tag = 0;
 };
 

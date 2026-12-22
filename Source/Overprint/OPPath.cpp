@@ -63,11 +63,12 @@ bool FOPNav::EnsureCurrent(const AOPMap* Map)
 		SrcMap = Map;
 	}
 	BuildEdges(Map);
+	{ TArray<int32> L = Learned; Learned.Reset(); for (int32 c : L) BlockCell(c); }
 	Version = Map->GridVersion();
 	bValid = true;
 	++Rebuilds;
 	for (FCache& C : Cache) C = FCache();
-	bActive = false; Queue.Reset();
+	if (bActive) { const FReq R = Cur; BeginSearch(R); }   // restart on the new grid, the answer is still owed
 	if (bFirst) Analyze(Map);
 	return true;
 }
@@ -421,6 +422,22 @@ void FOPNav::AddRouteCrowd(int32 Team, const TArray<int32>& Cells, int32 From, i
 	}
 }
 
+void FOPNav::BlockCell(int32 C)
+{
+	if (C < 0 || C >= N || !(Walk[C] & 1)) return;
+	Learned.AddUnique(C);
+	Walk[C] &= ~1; Edge[C] = 0; EdgeB[C] = 0;
+	const int32 cx = C % W, cy = C / W;
+	for (int32 d = 0; d < 8; ++d)
+	{
+		const int32 nx = cx - DX[d], ny = cy - DY[d]; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+		Edge[ny * W + nx] &= ~(1 << d); EdgeB[ny * W + nx] &= ~(1 << d);
+	}
+	for (FCache& K : Cache) K = FCache();
+	if (bActive) { const FReq R = Cur; BeginSearch(R); }
+	UE_LOG(LogTemp, Display, TEXT("OPBOT learned blocked cell %d,%d (grid said walkable, collision said no)"), cx, cy);
+}
+
 void FOPNav::AddDanger(int32 Team, int32 Cell, int32 R, int32 Amount)
 {
 	if (Team < 1 || Team > 2 || Cell < 0) return;
@@ -652,7 +669,7 @@ void FOPNav::Analyze(const AOPMap* Map)
 		for (int32 c = 0; c < N; ++c)
 		{
 			if (!(Walk[c] & 1) || InBuy(c)) continue;
-			const int32 d = SpaceDist(c, Fork); if (d < 6 || d > 34 || DistDef[c] > 40.f || !GridLOS(c, Fork)) continue;
+			const int32 d = SpaceDist(c, Fork); if (d < 6 || d > 45 || DistDef[c] > 75.f || !GridLOS(c, Fork)) continue;
 			FOPSpot Sp; Sp.Cell = c; Sp.Target = Fork; Sp.Score = 3.f - Exposure(c) * 0.3f + (Dt[c] == 1 ? 1.f : 0.f) - FMath::Abs(d - 14) * 0.05f - DistDef[c] * 0.02f;
 			Cand.Add(Sp);
 		}

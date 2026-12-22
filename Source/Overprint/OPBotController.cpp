@@ -427,6 +427,13 @@ void AOPBotController::OnStuck(AOPCharacter* Me, const FOPOrder& O, double Now, 
 		FHitResult H; FCollisionQueryParams Q(NAME_None, false, Me);
 		const bool bHit = GetWorld()->LineTraceSingleByChannel(H, L, L + Dir * 120.f, ECC_Visibility, Q);
 		int32 NX = 0, NY = 0; if (Map) Map->WorldToCell(L + Dir * 100.f, NX, NY);
+		{
+			FHitResult SH; FCollisionQueryParams SQ(NAME_None, false, Me);
+			const float HHc = Me->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+			const bool bSw = GetWorld()->SweepSingleByChannel(SH, L, L + Dir * 60.f, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.f, HHc - 2.f), SQ);
+			UE_LOG(LogTemp, Display, TEXT("OPBOT stuck detail: floorZ here=%d next=%d nextWp=%.0f,%.0f,%.0f moveMode=%d vel=%.0f sweepBlock=%s n=%.2f,%.2f,%.2f edgeBits=%d"), C >= 0 ? (int32)Nav.Zc[C] : -1, NC >= 0 ? (int32)Nav.Zc[NC] : -1, Next.X, Next.Y, Next.Z,
+				(int32)Me->GetCharacterMovement()->MovementMode, Me->GetVelocity().Size(), bSw ? *GetNameSafe(SH.GetComponent()) : TEXT("-"), SH.ImpactNormal.X, SH.ImpactNormal.Y, SH.ImpactNormal.Z, C >= 0 ? (int32)Nav.Edge[C] : -1);
+		}
 		UE_LOG(LogTemp, Display, TEXT("OPBOT stuck %.1fs bot=%s team=%d kind=%d tag=%d pos=%.0f,%.0f,%.0f cell=%d,%d '%c' walk=%d nextcell '%c' nextwalk=%d path=%d idx=%d pathFail=%d dest=%.0f,%.0f dist=%.0f trace=%s brk=%d"),
 			Secs, *GetName(), (int32)Me->GetTeam(), (int32)O.Kind, O.Tag, L.X, L.Y, L.Z, X, Y, Map ? Map->GetCell(X, Y) : '?', C >= 0 ? Nav.Walk[C] : -1, Map ? Map->GetCell(NX, NY) : '?', NC >= 0 ? Nav.Walk[NC] : -1,
 			Path.Num(), PathIdx, bPathFail ? 1 : 0, O.Pos.X, O.Pos.Y, FVector::Dist2D(L, O.Pos), bHit ? *GetNameSafe(H.GetComponent()) : TEXT("-"), (Map && Map->CellBreakable(NX, NY)) ? 1 : 0);
@@ -453,9 +460,10 @@ bool AOPBotController::Follow(AOPCharacter* Me, const FOPOrder& O, float Dt, dou
 	if (Ticket == 0 && (Path.Num() == 0 || bFar || Now >= PathAt))
 	{
 		Ticket = Nav.Submit(Loc, Dest, (int32)Team, O.bCrowd ? (OPPF_CostMaps) : (OPPF_CostMaps));
-		PathDest = Dest; PathAt = Now + Rnd.FRandRange(2.5f, 4.f);
+		PathDest = Dest; PathAt = Now + Rnd.FRandRange(2.5f, 4.f); PathAskedAt = Now;
 		if (bFar) { Path.Reset(); PathIdx = 0; }
 	}
+	if (Ticket && Now - PathAskedAt > 2.0) { Nav.Cancel(Ticket); Ticket = 0; PathAt = 0; }   // never wait for an answer that does not come
 	if (Ticket)
 	{
 		FOPPathResult R;
@@ -484,6 +492,16 @@ bool AOPBotController::Follow(AOPCharacter* Me, const FOPOrder& O, float Dt, dou
 		}
 	FVector Move = (Dir + Sep * 0.5f).GetSafeNormal2D();
 	if (Move.IsNearlyZero()) Move = Dir;
+	// blocked by a mate: the one with the higher id steps back and aside, the other pushes on
+	if (StuckSecs > 0.4f)
+	{
+		FHitResult SH; FCollisionQueryParams SQ(NAME_None, false, Me);
+		const float HHc = Me->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		if (GetWorld()->SweepSingleByChannel(SH, Loc, Loc + Dir * 70.f, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.f, HHc - 2.f), SQ))
+			if (AOPCharacter* Oc = Cast<AOPCharacter>(SH.GetActor()))
+				if (Oc->GetController() && Oc->GetController()->GetUniqueID() < GetUniqueID())
+				{ const FVector Side = FVector::CrossProduct(Dir, FVector::UpVector); Move = (-Dir * 0.5f + Side * (GetUniqueID() & 1 ? 1.f : -1.f)).GetSafeNormal2D(); }
+	}
 	// stuck recovery: side step
 	if (Now < AvoidUntil) { const FVector Side = FVector::CrossProduct(Dir, FVector::UpVector); Move = (Dir * 0.4f + Side * (StuckStage % 2 ? 1.f : -1.f)).GetSafeNormal2D(); }
 	MoveDir = Dir;
@@ -522,6 +540,16 @@ bool AOPBotController::Follow(AOPCharacter* Me, const FOPOrder& O, float Dt, dou
 		{
 			StuckStage = 3; bStuckLogged = true;
 			OnStuck(Me, O, Now, StuckSecs);
+			{
+				FHitResult SH; FCollisionQueryParams SQ(NAME_None, false, Me);
+				const float HHc = Me->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+				if (GetWorld()->SweepSingleByChannel(SH, Loc, Loc + Dir * 80.f, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.f, HHc - 2.f), SQ) && !Cast<AOPCharacter>(SH.GetActor()))
+				{
+					Nav.BlockCell(Nav.CellOf(SH.ImpactPoint + Dir * 40.f));
+					int32 Self = Nav.CellOf(Loc); if (Self >= 0 && (Nav.Walk[Self] & 1)) { /* keep own cell */ }
+				}
+				else AvoidUntil = Now + 0.8; // blocked by a mate: give way
+			}
 			int32 NX = 0, NY = 0;
 			if (Map && Map->WorldToCell(Loc + Dir * 100.f, NX, NY) && Map->CellBreakable(NX, NY)) { bBreachShooting = true; BreachStart = Now; }
 			bHaveOrder = false; NextThinkAt = Now + 0.1; Path.Reset();
@@ -590,10 +618,10 @@ void AOPBotController::Tick(float DeltaSeconds)
 		else
 		{
 			const bool bNew = !bHaveOrder || N.Kind != Order.Kind || N.Tag != Order.Tag || FVector::DistSquared2D(N.Pos, Order.Pos) > 60.f * 60.f;
-			if (N.ThrowItem && ThrowState == 0 && W && ((N.ThrowItem == 1 && W->Smokes > 0) || (N.ThrowItem == 2 && W->Flashes > 0)))
+			if (N.ThrowItem && ThrowState == 0 && Now >= NextThrowTry && W && ((N.ThrowItem == 1 && W->Smokes > 0) || (N.ThrowItem == 2 && W->Flashes > 0)))
 			{
 				ThrowItem = N.ThrowItem == 1 ? EOPItem::Smoke : EOPItem::Flash; ThrowState = 1; ThrowAt = Now; ThrowRot = FRotator::ZeroRotator; ThrowGiveUp = Now + 3.5;
-				ThrowAimW = N.ThrowAim;
+				ThrowAimW = N.ThrowAim; ThrowLane = N.ThrowLane; ThrowSite = N.ThrowSite;
 			}
 			Order = N; bHaveOrder = true; if (bNew) { OrderSince = Now; bArrived = false; }
 		}
@@ -615,7 +643,7 @@ void AOPBotController::Tick(float DeltaSeconds)
 					if (SolveThrow(Me, A, R)) { bOk = true; break; }
 				}
 				static int32 NTh = 0; if (!bOk && NTh++ < 12) UE_LOG(LogTemp, Display, TEXT("OPBOT throw impossible item=%d from %.0f,%.0f to %.0f,%.0f"), (int32)ThrowItem, Me->GetActorLocation().X, Me->GetActorLocation().Y, ThrowAimW.X, ThrowAimW.Y);
-				if (!bOk) { ThrowState = 0; }
+				if (!bOk) { ThrowState = 0; NextThrowTry = Now + 0.9; }
 				else { ThrowRot = R; W->SelectSlot(ThrowItem == EOPItem::Smoke ? EOPSlot::Smoke : EOPSlot::Flash); ThrowState = 2; ThrowAt = Now + 0.7; }
 			}
 			if (ThrowState == 2)
@@ -628,6 +656,7 @@ void AOPBotController::Tick(float DeltaSeconds)
 			else if (ThrowState == 3 && Now >= ThrowAt)
 			{
 				W->SetTrigger(false); ThrowState = 0;
+				{ FOPTeamBrain& TB = FOPTeamBrain::Get(MyTeam); if (ThrowLane >= 0 && ThrowSite >= 0 && ThrowSite < 2 && ThrowLane < 4) { (ThrowItem == EOPItem::Smoke ? TB.bLaneSmoked : TB.bFlashed)[ThrowSite][ThrowLane] = true; TB.PushAt = FMath::Max(TB.PushAt, Now + (ThrowItem == EOPItem::Smoke ? 1.0 : 2.2)); } }
 				if (FOPBotStats::bOn) { if (ThrowItem == EOPItem::Smoke) FOPBotStats::SmokesThrown++; else FOPBotStats::FlashesThrown++; }
 				W->SelectSlot(W->Primary != EOPWeaponId::None ? EOPSlot::Primary : EOPSlot::Pistol);
 			}
