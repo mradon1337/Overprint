@@ -78,6 +78,8 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	/** Spawn up to Count pieces around WorldPos flying away from Origin. */
 	void Burst(const FVector& WorldPos, const FVector& Origin, int32 Count);
+	/** Loading: create the pool now and draw one piece for a moment so the first real break costs nothing. */
+	void WarmUp(const FVector& Where);
 	static constexpr int32 MaxPieces = 200;
 
 private:
