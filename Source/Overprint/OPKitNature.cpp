@@ -304,7 +304,7 @@ void AOPNatureShow::Dress(FOPKitScatter& S, const FVector& O)
 		Floor(TEXT("WallFlowers"), R.FRandRange(1020.f, 1880.f), Sd * (H4 - R.FRandRange(10.f, 30.f)), R.FRandRange(0.f, 360.f), R.FRandRange(0.8f, 1.2f), R.RandRange(0, 3));
 	}
 	// ---- life in the air (shader-animated, no tick)
-	S.Add(TEXT("Birds"), FTransform(FRotator::ZeroRotator, O + FVector(1200.f, 0.f, 3200.f)));
+	S.Add(TEXT("Birds"), FTransform(FRotator::ZeroRotator, O + FVector(1200.f, 0.f, 8500.f)));
 	S.Add(TEXT("Motes"), FTransform(FRotator::ZeroRotator, O + FVector(-900.f, 0.f, 190.f)));
 	S.Add(TEXT("Motes"), FTransform(FRotator::ZeroRotator, O + FVector(600.f, 0.f, 190.f)));
 	S.Add(TEXT("Motes"), FTransform(FRotator::ZeroRotator, O + FVector(1450.f, 0.f, 200.f)));
@@ -330,11 +330,20 @@ void AOPNatureShow::Tick(float Dt)
 		{ 1450.f, 0.f, 1900.f, 0.f, 0.f, 100.f, TEXT("sky_up") },
 		{ 1800.f, 0.f, 520.f, 12.f, 3.f, 100.f, TEXT("skyline") },
 		{ 1750.f, -40.f, 600.f, 35.f, -2.f, 100.f, TEXT("skyline2") },
-		{ -1250.f, -195.f, 250.f, -90.f, 0.f, 90.f, TEXT("close30_bougain") },   // 30 cm from the wall
+		{ -1335.f, -195.f, 250.f, -90.f, 0.f, 90.f, TEXT("close30_bougain") },   // 30 cm from the wall
 		{ -900.f, -125.f, 120.f, -90.f, 0.f, 90.f, TEXT("close1m_ivy") },
 		{ -1000.f, 195.f, 130.f, 90.f, -8.f, 90.f, TEXT("close30_box") },
 		{ -1000.f, 125.f, 150.f, 90.f, 0.f, 90.f, TEXT("close1m_box") },
-		{ -1250.f, -125.f, 250.f, -90.f, 0.f, 90.f, TEXT("close1m_bougain") },
+		{ -1335.f, -125.f, 250.f, -90.f, 0.f, 90.f, TEXT("close1m_bougain") },
+		{ 950.f, 0.f, 170.f, 0.f, 6.f, 90.f, TEXT("olive5m") },
+		{ -50.f, 0.f, 170.f, 0.f, 4.f, 90.f, TEXT("olive15m") },
+		{ -1480.f, 20.f, 170.f, 0.f, 2.f, 90.f, TEXT("olive30m") },
+		{ 1800.f, 0.f, 3200.f, 0.f, -3.f, 90.f, TEXT("sea") },
+		{ 1300.f, -300.f, 170.f, 0.f, 45.f, 100.f, TEXT("birds") },
+		{ 1340.f, 0.f, 150.f, 6.f, -2.f, 90.f, TEXT("drift") },
+		{ 1300.f, -300.f, 170.f, 90.f, 40.f, 110.f, TEXT("birds2") },
+		{ 1300.f, -300.f, 170.f, 180.f, 40.f, 110.f, TEXT("birds3") },
+		{ 1300.f, -300.f, 170.f, -90.f, 40.f, 110.f, TEXT("birds4") },
 	};
 	constexpr int32 N = UE_ARRAY_COUNT(Views);
 	if (!bInit)

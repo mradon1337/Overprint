@@ -298,7 +298,8 @@ else if (mode == 5)
         float vein = 1.0 - smoothstep(0.0, 0.05, abs(b));
         col = lerp(CTop, CTop2, saturate(0.2 + h1 * 0.8)) * (h2 > 0.82 ? 1.28 : 1.0);
         if (acc > 0.5) col = CAccent * (0.8 + 0.4 * h0);
-        shade = (0.7 + 0.38 * tt) * (0.84 + 0.16 * edgeT) * (1.0 - 0.10 * vein * (1.0 - acc)) * (0.88 + 0.24 * h0);
+        shade = (0.62 + 0.52 * tt) * (0.78 + 0.22 * edgeT) * (0.80 + 0.40 * h0);
+        col = lerp(col, CTop2 * 1.3, vein * 0.4 * (1.0 - acc));
       }
     }
   }
@@ -330,9 +331,9 @@ float farF = saturate((fw - FarA) / FarB);
 if (mode == 5)
 {
   float2 gg = UV * max(Nb, 3.0);
-  float fwc = max(length(ddx(gg)), length(ddy(gg)));
+  float fwc = min(length(ddx(gg)), length(ddy(gg)));
   aaE = max(fwc * 0.8, 0.002);
-  farF = saturate((fwc - 0.30) / 0.45);
+  farF = saturate((fwc - 0.40) / 0.55);
 }
 float m = 1.0 - smoothstep(-aaE, aaE, best);
 // far away the fine silhouette would shimmer: blend to a soft, stable cloud of the average colour
@@ -398,7 +399,9 @@ def make_leaf(fn_amb):
     # ambient (shared function) into emissive
     vn = lib.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -700, 600)
     amb = ambient_call(mat, fn_amb, base, "", vn, "", -300, 650)
-    lib.connect_material_property(amb, "Ambient", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    ambg = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 650)
+    link(amb, "Ambient", ambg, "A"); link(N.sp("AmbGain", 1.7), "", ambg, "B")
+    lib.connect_material_property(ambg, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     r = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -150, 500); r.set_editor_property("r", 0.62)
     lib.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
     sp = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -150, 560); sp.set_editor_property("r", 0.18)
@@ -569,7 +572,7 @@ if (st == 0)
   float2 wd = abs(cf - wc) - float2(ww * 0.5, wh * 0.5);
   float sdw = max(wd.x, wd.y);
   if (pat == 1 && cf.y > wc.y + wh * 0.5 - ww * 0.5) sdw = length(float2(cf.x - wc.x, cf.y - (wc.y + wh * 0.5 - ww * 0.5))) - ww * 0.5;
-  float aaw = 0.04 + fw * 0.7;
+  float aaw = 0.05 + fw * 1.0;
   float win = (1.0 - smoothstep(-aaw, aaw, sdw)) * hasWin * (1.0 - ground * 0.7);
   float3 glass = lerp(float3(0.08, 0.12, 0.19), float3(0.38, 0.55, 0.68), saturate((cf.y - (wc.y - wh * 0.5)) / wh)) * (0.8 + 0.4 * H2(cid + id * 9.0));
   float frame = (1.0 - smoothstep(-aaw, aaw, sdw - 0.07)) * hasWin * (1.0 - win) ;
@@ -608,6 +611,8 @@ if (st == 0)
   float lh = H2(floor(uvm.x * 1.3) + id * 60.0);
   lc = (lh < 0.3) ? float3(0.92, 0.92, 0.9) : ((lh < 0.55) ? float3(0.25, 0.5, 0.65) : ((lh < 0.8) ? float3(0.95, 0.78, 0.3) : float3(0.9, 0.9, 0.92)));
   col0 = lerp(col0, lc, laun * 0.9);
+  // far away the single windows would shimmer: blend to the mean facade tone by pixel footprint
+  col0 = lerp(col0, wall * 0.86, saturate(fw * 1.1 - 0.08));
   // cornice under the roof and a plinth at the bottom
   float topd = Hm - uvm.y;
   col0 = lerp(col0, wall * 1.12, smoothstep(0.55, 0.45, topd) * step(0.0, topd));
@@ -683,7 +688,7 @@ def make_far():
     link(N.sp("Style", 0.0), "", c, "Style")
     link(N.vp("SunDir", (0.4, -0.3, 0.8, 0), ), "", c, "SunDir")
     link(N.sp("HazeDens", 0.000030), "", c, "HazeDens"); link(N.sp("HazeAmt", 0.85), "", c, "HazeAmt")
-    link(N.vp("HazeCol", (0.70, 0.80, 0.93, 1)), "", c, "HazeCol")
+    link(N.vp("HazeCol", (0.66, 0.79, 0.94, 1)), "", c, "HazeCol")
     link(N.vp("C1", (0.9, 0.8, 0.65, 1)), "", c, "C1"); link(N.vp("C2", (0.9, 0.7, 0.55, 1)), "", c, "C2")
     link(N.vp("C3", (0.2, 0.5, 0.55, 1)), "", c, "C3"); link(N.vp("C4", (0.7, 0.4, 0.3, 1)), "", c, "C4")
     lib.connect_material_property(c, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -861,10 +866,10 @@ def make_instances():
        dict(CTop=(0.20, 0.42, 0.22), CTop2=(0.30, 0.52, 0.26), CBack=(0.42, 0.62, 0.38), CStem=(0.28, 0.24, 0.16), CAccent=(0.98, 0.86, 0.80), CTrans=(0.5, 0.75, 0.2)))
     mi("MI_Cypress", L, dict(Mode=4, Aspect=4.8, Ww=0.92, Nb=16, TransAmt=1.0, FarFill=0.85, SwayAmp=1.6, FlutterAmp=0.3, KeepBent=1.0),
        dict(CTop=(0.07, 0.20, 0.14), CTop2=(0.17, 0.36, 0.22), CBack=(0.12, 0.28, 0.19), CTrans=(0.25, 0.45, 0.2)))
-    mi("MI_Ivy", L, dict(Mode=5, Aspect=1.0, Nb=5, Ll=1.15, Ww=0.52, Ang=95, Sp=0.18, Skew=0.55, StemW=0.012, TransAmt=1.8, FarFill=0.8),
+    mi("MI_Ivy", L, dict(Mode=5, Aspect=1.0, Nb=5, Ll=1.15, Ww=0.52, Ang=95, Sp=0.18, Skew=0.55, StemW=0.012, TransAmt=1.8, FarFill=0.8, BackAmt=0.0),
        dict(CTop=(0.14, 0.38, 0.17), CTop2=(0.26, 0.52, 0.22), CBack=(0.34, 0.54, 0.30), CStem=(0.30, 0.22, 0.14), CTrans=(0.5, 0.8, 0.2)))
     for nm, acc in (("Orange", (0.97, 0.52, 0.20)), ("Violet", (0.62, 0.32, 0.74)), ("White", (0.98, 0.95, 0.88))):
-        mi("MI_Bougain" + nm, L, dict(Mode=5, Aspect=1.0, Nb=9, Ll=1.0, Ww=0.40, Ang=85, Sp=0.22, Skew=0.7, AccAmt=0.95, StemW=0.010, TransAmt=1.6, FarFill=0.8),
+        mi("MI_Bougain" + nm, L, dict(Mode=5, Aspect=1.0, Nb=9, Ll=1.0, Ww=0.40, Ang=85, Sp=0.22, Skew=0.7, AccAmt=0.95, StemW=0.010, TransAmt=1.6, FarFill=0.8, BackAmt=0.0),
            dict(CTop=(0.20, 0.45, 0.20), CTop2=(0.34, 0.58, 0.22), CBack=(0.36, 0.58, 0.28), CStem=(0.34, 0.24, 0.14), CAccent=acc, CTrans=(0.6, 0.8, 0.2)))
     mi("MI_Agave", L, dict(Mode=1, Aspect=0.42, Nb=1, Ww=0.27, AccAmt=1.0, TransAmt=1.0, FarFill=0.9),
        dict(CTop=(0.30, 0.52, 0.48), CTop2=(0.38, 0.60, 0.52), CBack=(0.40, 0.58, 0.52), CAccent=(0.85, 0.80, 0.42), CTrans=(0.4, 0.7, 0.4)))
@@ -877,7 +882,7 @@ def make_instances():
            dict(CTop=petal, CTop2=tuple(min(1, v * 0.9) for v in petal), CBack=tuple(v * 0.85 for v in petal), CAccent=cen, CTrans=petal))
     mi("MI_DryLeaf", L, dict(Mode=0, Aspect=1.0, Sp=0.6, Ll=0.8, Ww=0.20, Ang=3, Skew=0.8, StemW=0.012, TransAmt=1.2, SwayAmp=0.0, FlutterAmp=0.0),
        dict(CTop=(0.70, 0.52, 0.24), CTop2=(0.52, 0.40, 0.18), CBack=(0.60, 0.48, 0.24), CStem=(0.38, 0.28, 0.14), CTrans=(0.8, 0.6, 0.2)))
-    mi("MI_PotLeaf", L, dict(Mode=5, Aspect=1.0, Nb=6, Ll=1.3, Ww=0.38, Ang=70, Sp=0.2, Skew=0.7, StemW=0.0, TransAmt=1.8, FarFill=0.8),
+    mi("MI_PotLeaf", L, dict(Mode=5, Aspect=1.0, Nb=6, Ll=1.3, Ww=0.38, Ang=70, Sp=0.2, Skew=0.7, StemW=0.0, TransAmt=1.8, FarFill=0.8, BackAmt=0.25),
        dict(CTop=(0.16, 0.44, 0.22), CTop2=(0.28, 0.58, 0.28), CBack=(0.34, 0.58, 0.32), CStem=(0.28, 0.22, 0.14), CTrans=(0.5, 0.8, 0.2)))
     # ---- cloth
     C = "M_Cloth"
@@ -913,7 +918,7 @@ def make_instances():
     paint("MI_GlazeBlue", 4, (0.24, 0.40, 0.66), (0.15, 0.28, 0.5))
     paint("MI_WoodBox", 3, (0.62, 0.42, 0.26), (0.46, 0.30, 0.18), Seed=2)
     paint("MI_WoodDark", 3, (0.40, 0.28, 0.20), (0.28, 0.2, 0.14), Seed=4)
-    paint("MI_Bark", 3, (0.46, 0.38, 0.30), (0.32, 0.26, 0.20), Seed=6, Alt=1.0)
+    paint("MI_Bark", 0, (0.44, 0.36, 0.29), (0.28, 0.22, 0.17), Seed=6, Wear=1.0)
     paint("MI_BarkLight", 3, (0.58, 0.52, 0.44), (0.42, 0.36, 0.30), Seed=8, Alt=1.0)
     paint("MI_StoneWarm", 1, (0.84, 0.76, 0.62), (0.66, 0.58, 0.46), Seed=1)
     paint("MI_StemGreen", 0, (0.34, 0.56, 0.26), (0.26, 0.44, 0.2), Seed=11)
@@ -927,7 +932,7 @@ def make_instances():
     pal = [((0.95, 0.86, 0.70), (0.92, 0.78, 0.62), (0.18, 0.50, 0.54)), ((0.93, 0.78, 0.60), (0.88, 0.68, 0.52), (0.30, 0.40, 0.30)),
            ((0.97, 0.94, 0.86), (0.92, 0.87, 0.77), (0.32, 0.52, 0.42)), ((0.92, 0.80, 0.62), (0.86, 0.66, 0.50), (0.22, 0.42, 0.52))]
     for i, (a, b, s_) in enumerate(pal):
-        far("MI_FarHouse%d" % i, 0, a, b, s_, (0.80, 0.50, 0.34))
+        far("MI_FarHouse%d" % i, 0, a, b, s_, (0.78, 0.55, 0.38))
     far("MI_FarStone", 1, (0.86, 0.80, 0.68), (0.80, 0.74, 0.62))
     far("MI_FarDome", 1, (0.20, 0.55, 0.58), (0.20, 0.55, 0.58))
     far("MI_FarRoofRed", 1, (0.72, 0.40, 0.28), (0.72, 0.40, 0.28))

@@ -29,6 +29,7 @@ def H0(x, y):
     h = slope * max(r - R0, 0.0) * t
     h = min(h, 17000.0 + 0.12 * max(r - 29000.0, 0.0))
     h = terrace(h) * (0.97 + 0.06 * nz(x * 2.1, y * 2.1))
+    h = lerp(h, -900.0, sea * smoothstep(19000.0, 31000.0, r))
     return h - 6.0 * (1 - t)
 
 def H(x, y):
@@ -42,7 +43,8 @@ def H(x, y):
 def ground_color(x, y, h, slope, rng):
     r = math.hypot(x, y)
     n1 = nz(x * 0.7 + 4000, y * 0.7); n2 = nz(x * 2.2, y * 2.2 + 900)
-    if r < 28500.0:                                  # town zone: stone, dust, alleys (never lawn)
+    if r > 9000.0 and h < 380.0: base = (0.84, 0.78, 0.62)   # beach
+    elif r < 28500.0:                                  # town zone: stone, dust, alleys (never lawn)
         base = (0.60, 0.52, 0.43) if n1 > 0.5 else (0.66, 0.57, 0.46)
         if slope > 0.5: base = (0.74, 0.66, 0.54)
     elif slope > 0.55: base = (0.78, 0.70, 0.56)
@@ -196,6 +198,7 @@ def build_town():
             R2 = r + rng.uniform(-60, 60)
             x, y = math.cos(th) * R2, math.sin(th) * R2
             if math.hypot(x - CHURCH[0], y - CHURCH[1]) < 3300: continue
+            if H(x, y) < 120.0 and r > 9000.0: continue
             if rng.random() < 0.07:                                         # garden: the land adds trees here
                 GARDENS.append((x, y)); continue
             g = sample_ground(x, y, 480)

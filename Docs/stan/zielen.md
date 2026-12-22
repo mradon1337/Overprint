@@ -21,6 +21,12 @@ Life: Laundry_3/45/6 (416-704), Bunting_* (160-200), Lights_* (508-1116, emisyjn
 Skyline: Sky_Town 5220 (195 domów, 8 typów + kościół z kopułą i dzwonnicą), Sky_Land 27142 (tarasowe wzgórza, ~400 drzew, mur miejski), Sky_Ridges 640, Sky_Sea 88 (morze + żagle).
 Uczciwość: nic wiszącego nie sięga niżej niż 2,7 m; kolizje (kapsuła) tylko doniczki i pnie; brak dominującej czerwieni (dachy dalekie, ceglaste, wyblakłe mgłą).
 
+## Runda 2 (22.12.2026)
+- Liście: nowy tryb `M_Leaf` Mode 5 = klaster (jedna karta = gałązka z 10-30 liści malowanych komórkami, bez jąder/klocków). Rozmiary liści: oliwka ~6 cm, cytryna ~9, bluszcz ~8, bugenwilla 4-5 cm; korony z 5-10 nakładających się płatów z lukami, normalne wygięte od środka płata. `AmbGain` podbija światło w cieniu. Ściany: `BackAmt=0` (karty widać od tyłu).
+- Skyline: gęste stare miasto na zboczu (ok. 1700 domów, 8 typów, wspólny shader fasad: okna 3 wzory, okiennice, balkony, gzyms, pranie, kominy), kościół z kopułą i dzwonnicą (kierunek 140 st., r = 195 m), mur miejski, tarasy z drzewami, grzbiety, wąski pas morza po stronie +X. Mapa gry: `-OPSkyline` (OPEnv::Decorate) rysuje je wokół środka mapy; sprawdzenie: `-OPTour -OPSkyline`.
+- Dodatkowe widoki sceny pokazowej: olive5m/15m/30m, sea, birds*, drift. Zrzuty końcowe: `Saved/Keep`.
+- Światło: `MF_OPAmbient` zostaje jedynym punktem wymiany; `mat_light.py` (swiatlo) wymaga assetów `/Game/Light/*` z tamtej gałęzi, więc nie przepisywałem.
+
 ## Do zrobienia / ryzyka
 - Skyline: dalekie domy mają płaską trawę wokół, brak ulic/ogrodów; lasy rzadkie; Sea/Sails bez testu wizualnego; Birds/Smoke/LeafDrift nie wstawione do sceny pokazowej poza tabelą.
 - Korona oliwki/cytryny nadal „liściasta kula”, brakuje zbliżeń 4K do oceny (wykonać `3840 2160`).
