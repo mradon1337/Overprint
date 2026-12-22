@@ -37,7 +37,7 @@ public:
 	FVector2D GetRecoilOffset() const;   // (yaw, pitch) deg added to the aim by the fixed pattern right now (bots pull it back)
 	float GetSpread() const;          // deg, current; HUD crosshair
 	/** HUD hit marker: local world time of the last confirmed hit and whether it was a head. */
-	double LastHitTime = -10; bool bLastHitHead = false;
+	double LastHitTime = -10; bool bLastHitHead = false; uint8 LastHitKind = 0;
 
 	// Server only
 	void ServerResetLoadout();        // pistol only, no utility
@@ -68,9 +68,10 @@ protected:
 	UFUNCTION(Server, Reliable) void ServerSelectSlot(EOPSlot NewSlot);
 	UFUNCTION(Server, Reliable) void ServerSetScope(bool bOn);
 	UFUNCTION(Server, Reliable) void ServerUseUtility();
-	UFUNCTION(Client, Unreliable) void ClientHitMarker(bool bHead);
-	UFUNCTION(Client, Reliable) void ClientHitSound(uint8 Kind); // 0 body, 1 head, 2 kill
-	UFUNCTION(NetMulticast, Unreliable) void MulticastTracer(FVector_NetQuantize Start, FVector_NetQuantize End);
+	/** One message for marker + sound (shown the frame it arrives). Kind: 0 body, 1 head, 2 kill, 3 kill by headshot. */
+	UFUNCTION(Client, Reliable) void ClientHitConfirm(uint8 Kind);
+	/** Info: low 4 bits what was hit (0 nothing, 1 world/wall, 2 body, 3 head), high 4 bits EOPSurface of the impact. */
+	UFUNCTION(NetMulticast, Unreliable) void MulticastTracer(FVector_NetQuantize Start, FVector_NetQuantize End, uint8 Info, FVector_NetQuantizeNormal Normal);
 
 private:
 	AOPCharacter* GetChar() const;
@@ -84,8 +85,7 @@ private:
 	void SyncAmmoNet();
 	void FillAmmo(int32 Idx, EOPWeaponId Id);
 	int32 SlotIdx() const { return Slot == EOPSlot::Primary ? 0 : 1; }
-	void SpawnTracer(FVector Start, const FVector& End);
-	void UpdateTracers(double Now);
+	void SpawnTracer(FVector Start, const FVector& End, bool bOwn);
 	float ComputeSpread(EOPWeaponId Id, bool bScopeState, float RecoilIndex) const;
 
 	int16 AmmoMag[2] = { 0, 0 };
@@ -99,7 +99,4 @@ private:
 	double SvTokenTime = 0, SvTokens = 2, SvDrawUntil = 0, SvLastShot = -10;
 	float SvRecoilIdx = 0;
 
-	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Tracers;
-	TArray<double> TracerExpire;
-	int32 TracerNext = 0, ActiveTracers = 0;
 };

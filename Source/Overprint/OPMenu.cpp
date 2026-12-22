@@ -589,8 +589,9 @@ void FOPMenu::TabGraphics()
 	Choice(TEXT("aa"), TEXT("Antyaliasing"), { TEXT("Wył."), TEXT("FXAA"), TEXT("MSAA 2x"), TEXT("MSAA 4x") }, O.AA, [this](int32 i) { OPS().AA = i; GfxChanged(); });
 	Choice(TEXT("shadows"), TEXT("Cienie"), { TEXT("Wył."), TEXT("Niskie"), TEXT("Średnie"), TEXT("Wysokie") }, O.Shadows, [this](int32 i) { OPS().Shadows = i; GfxChanged(); });
 	Choice(TEXT("decor"), TEXT("Dekoracje"), { TEXT("Wył."), TEXT("Mniej"), TEXT("Pełne") }, O.Decor, [this](int32 i) { OPS().Decor = i; GfxChanged(); });
-	Choice(TEXT("effects"), TEXT("Efekty (odłamki)"), { TEXT("Mało"), TEXT("Średnio"), TEXT("Dużo") }, O.Effects, [this](int32 i) { OPS().Effects = i; GfxChanged(); });
+	Choice(TEXT("effects"), TEXT("Efekty (ilość ozdób)"), { TEXT("Niskie"), TEXT("Średnie"), TEXT("Wysokie") }, O.Effects, [this](int32 i) { OPS().Effects = i; GfxChanged(); });
 	Choice(TEXT("postfx"), TEXT("Efekty obrazu"), { TEXT("Niskie"), TEXT("Średnie"), TEXT("Wysokie") }, O.PostFx, [this](int32 i) { OPS().PostFx = i; GfxChanged(); });
+	Toggle(TEXT("camshake"), TEXT("Wstrząs kamery (wybuchy)"), O.bCamShake, [](bool b) { OPS().bCamShake = b; });
 
 	SetCol(1);
 	Section(TEXT("Co zmienia każda opcja"));
