@@ -789,7 +789,9 @@ FRotator AOPBotController::ChooseLook(AOPCharacter* Me, double Now) const
 	{
 		if (bHeard) return At(Heard);
 		if (bCalled) return At(SharedPos);
-		if (!Order.Look.IsNearlyZero()) return At(Order.Look);
+		// the ordered angle, unless a wall is in the way (a bot told to wait where it stands would stare into it)
+		const FOPNav& N = FOPNav::Get(); const int32 A = N.CellOf(Loc), B = N.CellOf(Order.Look);
+		if (!Order.Look.IsNearlyZero() && (Order.Kind != EOPOrderKind::Hold || Order.Radius < 3000.f || (A >= 0 && B >= 0 && N.GridLOS(A, B)))) return At(Order.Look);
 	}
 	if (Now < AlertUntil) { FRotator R = (AlertPos - Eye).Rotation(); R.Pitch = 0; return R; }
 	FRotator Fwd = MoveDir.Rotation(); Fwd.Pitch = 0;
