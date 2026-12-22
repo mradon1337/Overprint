@@ -64,6 +64,11 @@ Kapsuła gracza dołączonego rusza się tylko, gdy przyjdzie jego ruch (128 raz
 
 Trzeci bieg (kontra i klik w miejscu zatrzymania, `Bots=0`): różnica prędkości do rozrzutu bez `FlushServerMoves` mediana 21 cm/s, max 57, z nim 0; korekty 4 (1 większa niż 2 cm, przy starcie rundy). Strzały hosta w klienta: 35 par, 6 trafień na ekranie, 6 potwierdzonych.
 
+## Runda w sieci (22.12.2026)
+- **Podkładanie i rozbrajanie** zatrzymuje gracza po stronie tego, kto trzyma klawisz (`bUseHold`, `FLAG_Custom_2` w każdym ruchu), więc bez korekt. Zatrzymanie jest tylko tam, gdzie da się użyć (`AOPCharacter::UseModeHere`: ta sama funkcja dla serwera, przewidywania i podpowiedzi na HUD). Bomba rozbrajana jest ze 150 cm w poziomie, 100 cm w pionie, bez ściany po drodze.
+- **Test** (`Bots=0`, host podkłada, klient z `-PktLag=60` rozbraja, obaj `-OPUseTest`): podłożone i rozbrojone, po puszczeniu klawisza ruch i strzał od razu, korekty ruchu klienta 0.
+- **Przełączniki testowe** (poza Shipping): `-OPUseTest`, `-OPBombToHuman` (wychodzący gracz liczy się jako niosący bombę), `-OPQuitAfter=sekundy`, `-OPMaxHumans=liczba`.
+
 ## Komendy
 Skrypt: scratchpad run.sh (host i klient jak w zadaniu, host +12 s do klienta). Host:
 `UnrealEditor.exe D:/Overprint/Overprint.uproject "/Engine/Maps/Entry?listen?Bots=1" -game -RenderOffscreen -windowed -ResX=1280 -ResY=720 -unattended -nosplash -nosound -OPNoSpread -abslog=D:/Overprint/Saved/Logs/nethost_X.log`
