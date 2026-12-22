@@ -33,7 +33,7 @@ Scalone i zakończone: `modele`, `ubranie`, `zielen`, `swiatlo`, `znaki`, `efekt
 5. Baza ataku ma nadal dużo gołych ścian; brakuje 4 z 16 drogowskazów.
 
 ## Czekamy na użytkownika
-- Czy obraz jest ostry w 1440p, ocena ruchu, strzelania i dźwięków.
+- Ocena ruchu, strzelania i dźwięków. (Obraz w 1440p: na ten moment w porządku, 22.12. Dalej według planu, zmiany po graniu.)
 - Próba przez internet z drugą osobą (UDP 7777 na routerze).
 
 ## Pułapki
