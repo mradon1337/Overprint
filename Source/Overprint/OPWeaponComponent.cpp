@@ -682,6 +682,8 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 
 	const AOPGameState* GS = W->GetGameState<AOPGameState>();
 	const EOPWeaponId Id = GetCurrent();
+	// the client fires in the tick its reload ends, so that shot can arrive just before this machine's own reload finishes
+	if (bReloading && ReloadEnd - Now < 0.1) FinishReload();
 	if (!C->IsAlive() || (GS && !GS->CanShoot()) || Id == EOPWeaponId::None || bReloading || Now < SvDrawUntil - 0.1)
 	{
 		OPREJECT("state");
