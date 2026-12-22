@@ -9,6 +9,11 @@
 #include "OPSound.h"
 #include "OPAnim.h"
 #include "Engine/SkeletalMeshSocket.h"
+#include "Engine/SkeletalMesh.h"
+#include "SkeletalRenderPublic.h"
+#include "Rendering/SkeletalMeshRenderData.h"
+#include "Rendering/SkeletalMeshLODRenderData.h"
+#include "Camera/PlayerCameraManager.h"
 #include "UObject/ConstructorHelpers.h"
 #include "DrawDebugHelpers.h"
 #include "Misc/CommandLine.h"
@@ -60,7 +65,14 @@ AOPCharacter::AOPCharacter(const FObjectInitializer& OI)
 	VisualRoot->SetUsingAbsoluteLocation(false);
 	VisualRoot->SetUsingAbsoluteRotation(false);
 	// ---- third person body: Epic mannequin, driven by UOPAnimInstance, follows VisualRoot (moved by OPLagComponent for remote players)
-	static ConstructorHelpers::FObjectFinder<USkeletalMesh> BodyMesh(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> BodyMesh(TEXT("/Game/Characters/Team/SKM_Char_Attack.SKM_Char_Attack"));
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> BodyMeshD(TEXT("/Game/Characters/Team/SKM_Char_Defend.SKM_Char_Defend"));
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> ArmsMeshA(TEXT("/Game/Characters/Team/SKM_Arms_Attack.SKM_Arms_Attack"));
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> ArmsMeshD(TEXT("/Game/Characters/Team/SKM_Arms_Defend.SKM_Arms_Defend"));
+	if (BodyMesh.Succeeded()) BodyAtk = BodyMesh.Object;
+	if (BodyMeshD.Succeeded()) BodyDef = BodyMeshD.Object;
+	if (ArmsMeshA.Succeeded()) ArmsAtk = ArmsMeshA.Object;
+	if (ArmsMeshD.Succeeded()) ArmsDef = ArmsMeshD.Object;
 	USkeletalMeshComponent* Body = GetMesh();
 	Body->SetupAttachment(VisualRoot);
 	Body->SetRelativeLocationAndRotation(FVector(0, 0, -90.f), FRotator(0, -90.f, 0));
@@ -77,7 +89,7 @@ AOPCharacter::AOPCharacter(const FObjectInitializer& OI)
 	// ---- first person arms (same mannequin, only arms visible), rendered with the first person FOV and depth scale
 	FPArms = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("FPArms"));
 	FPArms->SetupAttachment(Camera);
-	if (BodyMesh.Succeeded()) FPArms->SetSkeletalMesh(BodyMesh.Object);
+	if (ArmsMeshA.Succeeded()) FPArms->SetSkeletalMesh(ArmsMeshA.Object);
 	FPArms->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 	FPArms->SetAnimInstanceClass(UOPAnimInstance::StaticClass());
 	FPArms->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -99,88 +111,34 @@ AOPCharacter::AOPCharacter(const FObjectInitializer& OI)
 
 UOPMovementComponent* AOPCharacter::GetOPMove() const { return Cast<UOPMovementComponent>(GetCharacterMovement()); }
 
-void AOPCharacter::BuildGear(bool bFirstPerson)
+void AOPCharacter::ApplyTeamMeshes(EOPTeam T)
 {
-	USkeletalMeshComponent* SkM = bFirstPerson ? FPArms.Get() : GetMesh();
-	if (!SkM || !SkM->GetSkeletalMeshAsset()) return;
-	const FReferenceSkeleton& RS = SkM->GetSkeletalMeshAsset()->GetRefSkeleton();
-	auto RefCS = [&](FName B, bool& bOk) -> FTransform
+	if (T == EOPTeam::None) T = EOPTeam::Attack;
+	if (T == MeshTeam) return;
+	MeshTeam = T;
+	static const TCHAR* Names[4] = { TEXT("Suit"), TEXT("Armor"), TEXT("Team"), TEXT("Visor") };
+	auto Fill = [&](USkeletalMeshComponent* C, USkeletalMesh* M, TArray<TObjectPtr<UMaterialInstanceDynamic>>& Out)
 	{
-		int32 I = RS.FindBoneIndex(B); bOk = I != INDEX_NONE;
-		FTransform T = FTransform::Identity;
-		while (I != INDEX_NONE) { T = T * RS.GetRefBonePose()[I]; I = RS.GetParentIndex(I); }
-		return T;
+		if (!C || !M) return;
+		if (C->GetSkeletalMeshAsset() != M) C->SetSkeletalMesh(M);
+		Out.Reset();
+		for (int32 i = 0; i < C->GetNumMaterials() && i < 4; ++i)
+		{
+			UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Materials/MI_Char_%s.MI_Char_%s"), Names[i], Names[i]), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			UMaterialInstanceDynamic* D = Base ? UMaterialInstanceDynamic::Create(Base, this) : nullptr;
+			Out.Add(D); if (D) C->SetMaterial(i, D);
+		}
 	};
-	// painted mid tones (sRGB as seen on screen): slate armour, warm tan pouches, dark-grey straps, team accent
-	const FLinearColor Helm(0.34f, 0.38f, 0.43f), Vest(0.30f, 0.34f, 0.39f), Strap(0.20f, 0.22f, 0.26f), Tan(0.52f, 0.46f, 0.34f), Pad(0.40f, 0.44f, 0.50f), Glove(0.24f, 0.26f, 0.30f), Trim(0.55f, 0.59f, 0.64f);
-	const FLinearColor White(1, 1, 1);
-	// Part in mesh-space axes (X side, Y forward, Z up), centre given relative to the bone, optionally towards a child bone
-	auto Add = [&](const TCHAR* Bone, const TCHAR* Child, float Along, FVector Off, FVector Size, UStaticMesh* Shape, FLinearColor Col, float Met, float Rg, bool bTeam, bool bShadow, FRotator Rot = FRotator::ZeroRotator) -> UStaticMeshComponent*
-	{
-		bool bOk, bOk2; const FTransform B = RefCS(FName(Bone), bOk); if (!bOk) return nullptr;
-		FVector Centre = B.GetLocation() + Off;
-		if (Child) { const FTransform Ch = RefCS(FName(Child), bOk2); if (bOk2) Centre += (Ch.GetLocation() - B.GetLocation()) * Along; }
-		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient);
-		C->SetStaticMesh(Shape); C->SetMobility(EComponentMobility::Movable); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetGenerateOverlapEvents(false);
-		UMaterialInstanceDynamic* M = OPPropMaterial(C, Col, Met, Rg, 0.f, 0.9f);
-		if (bTeam) GearTeam.Add(M);
-		C->SetMaterial(0, M);
-		C->SetupAttachment(SkM, FName(Bone));
-		C->SetRelativeLocationAndRotation(B.InverseTransformPosition(Centre), B.GetRotation().Inverse() * Rot.Quaternion());
-		C->SetRelativeScale3D(Size / 100.f);
-		if (bFirstPerson) { C->SetCastShadow(false); C->SetOnlyOwnerSee(true); C->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson); }
-		else { C->SetCastShadow(bShadow); C->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::WorldSpaceRepresentation); }
-		C->RegisterComponent();
-		return C;
-	};
-	UStaticMesh* Cube = OPCube(); UStaticMesh* Sph = OPSphere(); UStaticMesh* Cyl = OPCylinder();
-	// gloves (both views): small padded backs of the hands, not balls
-	Add(TEXT("hand_l"), TEXT("middle_01_l"), 0.35f, FVector(0, 0, 0.8f), FVector(5.6f, 8.f, 3.6f), Cube, Glove, 0.f, 0.7f, false, false);
-	Add(TEXT("hand_r"), TEXT("middle_01_r"), 0.35f, FVector(0, 0, 0.8f), FVector(5.6f, 8.f, 3.6f), Cube, Glove, 0.f, 0.7f, false, false);
-	if (bFirstPerson) return;
-	// helmet: small shell hugging the skull, side plates and a team stripe on top (no brim)
-	HelmetComp = Add(TEXT("head"), nullptr, 0.f, FVector(0, 0.5f, 9.5f), FVector(17.5f, 21.f, 15.f), Sph, Helm, 0.15f, 0.55f, false, true);
-	Add(TEXT("head"), nullptr, 0.f, FVector(0, 0.5f, 16.8f), FVector(3.2f, 17.f, 2.f), Cube, White, 0.f, 0.4f, true, false);
-	Add(TEXT("head"), nullptr, 0.f, FVector(-8.2f, 0.5f, 9.f), FVector(1.6f, 9.f, 5.5f), Cube, White, 0.f, 0.4f, true, false);
-	Add(TEXT("head"), nullptr, 0.f, FVector(8.2f, 0.5f, 9.f), FVector(1.6f, 9.f, 5.5f), Cube, White, 0.f, 0.4f, true, false);
-	Add(TEXT("head"), nullptr, 0.f, FVector(0, 8.5f, 6.2f), FVector(12.f, 3.f, 3.2f), Cube, Strap, 0.2f, 0.4f, false, false);   // visor strip
-	// vest: shell, shoulder straps, team chest plate, pouches, belt
-	VestComp = Add(TEXT("spine_04"), nullptr, 0.f, FVector(0, 0.5f, -3.f), FVector(32.f, 19.f, 25.f), Cube, Vest, 0.1f, 0.65f, false, true);
-	Add(TEXT("spine_04"), nullptr, 0.f, FVector(-9.f, 0.5f, 10.5f), FVector(7.f, 15.f, 3.f), Cube, Pad, 0.1f, 0.6f, false, false);
-	Add(TEXT("spine_04"), nullptr, 0.f, FVector(9.f, 0.5f, 10.5f), FVector(7.f, 15.f, 3.f), Cube, Pad, 0.1f, 0.6f, false, false);
-	Add(TEXT("spine_04"), nullptr, 0.f, FVector(0, 10.2f, 1.f), FVector(15.f, 1.6f, 10.f), Cube, White, 0.f, 0.4f, true, false);
-	Add(TEXT("spine_04"), nullptr, 0.f, FVector(0, 10.4f, -8.5f), FVector(26.f, 1.4f, 1.6f), Cube, Trim, 0.2f, 0.4f, false, false);
-	Add(TEXT("spine_02"), nullptr, 0.f, FVector(-9.f, 10.f, -1.f), FVector(8.f, 4.f, 9.f), Cube, Tan, 0.1f, 0.7f, false, false);
-	Add(TEXT("spine_02"), nullptr, 0.f, FVector(0.f, 10.f, -1.f), FVector(8.f, 4.f, 9.f), Cube, Tan, 0.1f, 0.7f, false, false);
-	Add(TEXT("spine_02"), nullptr, 0.f, FVector(9.f, 10.f, -1.f), FVector(8.f, 4.f, 9.f), Cube, Tan, 0.1f, 0.7f, false, false);
-	Add(TEXT("pelvis"), nullptr, 0.f, FVector(0, 0, 8.f), FVector(31.f, 20.f, 4.5f), Cube, Strap, 0.1f, 0.6f, false, false);
-	Add(TEXT("pelvis"), nullptr, 0.f, FVector(0, 10.2f, 8.f), FVector(5.f, 1.6f, 4.f), Cube, Trim, 0.5f, 0.3f, false, false);
-	Add(TEXT("thigh_l"), TEXT("calf_l"), 0.35f, FVector(-6.5f, 0, 0), FVector(4.5f, 8.f, 12.f), Cube, Tan, 0.1f, 0.7f, false, false);
-	Add(TEXT("thigh_r"), TEXT("calf_r"), 0.35f, FVector(6.5f, 0, 0), FVector(4.5f, 8.f, 12.f), Cube, Tan, 0.1f, 0.7f, false, false);
-	Add(TEXT("calf_l"), nullptr, 0.f, FVector(0, 5.5f, 1.f), FVector(9.f, 6.f, 10.f), Sph, Pad, 0.1f, 0.6f, false, false);
-	Add(TEXT("calf_r"), nullptr, 0.f, FVector(0, 5.5f, 1.f), FVector(9.f, 6.f, 10.f), Sph, Pad, 0.1f, 0.6f, false, false);
-	Add(TEXT("foot_l"), TEXT("ball_l"), 0.4f, FVector(0, 0, 3.f), FVector(10.f, 24.f, 11.f), Cube, Strap, 0.1f, 0.6f, false, false);
-	Add(TEXT("foot_r"), TEXT("ball_r"), 0.4f, FVector(0, 0, 3.f), FVector(10.f, 24.f, 11.f), Cube, Strap, 0.1f, 0.6f, false, false);
-	(void)Cyl;
+	Fill(GetMesh(), T == EOPTeam::Defend ? BodyDef.Get() : BodyAtk.Get(), BodyMats);
+	Fill(FPArms, T == EOPTeam::Defend ? ArmsDef.Get() : ArmsAtk.Get(), ArmsMats);
+	bColorInit = false;
 }
 
 void AOPCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	USkeletalMeshComponent* Body = GetMesh();
-	static UMaterialInterface* SuitBase = nullptr;
-	if (!SuitBase)
-	{
-		SuitBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Suit.M_Suit"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-		if (SuitBase) SuitBase->AddToRoot();
-	}
-	if (SuitBase)
-	{
-		SuitMat = UMaterialInstanceDynamic::Create(SuitBase, this);
-		ArmsMat = UMaterialInstanceDynamic::Create(SuitBase, this);
-		for (int32 i = 0; i < Body->GetNumMaterials(); ++i) Body->SetMaterial(i, SuitMat);
-		for (int32 i = 0; i < FPArms->GetNumMaterials(); ++i) FPArms->SetMaterial(i, ArmsMat);
-	}
+	if (GetNetMode() != NM_DedicatedServer) ApplyTeamMeshes(GetTeam());
 	if (GetNetMode() == NM_DedicatedServer)
 	{
 		Body->SetComponentTickEnabled(false); FPArms->SetComponentTickEnabled(false);
@@ -189,8 +147,6 @@ void AOPCharacter::BeginPlay()
 	}
 	else
 	{
-		if (!FParse::Param(FCommandLine::Get(), TEXT("OPNoGear"))) { BuildGear(false); BuildGear(true); }
-		if (ArmsMat) ArmsMat->SetScalarParameterValue(TEXT("AllTeam"), 1.f);
 		if (UOPAnimInstance* AI = Cast<UOPAnimInstance>(FPArms->GetAnimInstance())) AI->bFirstPerson = true;
 	}
 	bColorInit = false;
@@ -584,30 +540,35 @@ void AOPCharacter::RefreshColors()
 	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	const AOPPlayerState* LocalPS = PC ? PC->GetPlayerState<AOPPlayerState>() : nullptr;
 	const EOPTeam View = LocalPS ? LocalPS->Team : EOPTeam::None;
-	const EOPTeam My = GetTeam();
+	EOPTeam My = GetTeam();
 	bool bEnemy = View != EOPTeam::None && My != EOPTeam::None && View != My;
 #if !UE_BUILD_SHIPPING
-	if (Dbg.bOn) bEnemy = Dbg.bEnemy;
+	if (Dbg.bOn) { bEnemy = Dbg.bEnemy; My = Dbg.bDefend ? EOPTeam::Defend : EOPTeam::Attack; }
 #endif
-	const float HH = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	ApplyTeamMeshes(My);
 	const bool bDirty = !bColorInit || bEnemy != bLastEnemy;
 	if (bDirty)
 	{
 		bColorInit = true; bLastEnemy = bEnemy;
+		// the enemy / ally colour is the viewer's: big painted plates plus a thin rim
 		const FLinearColor Team = bEnemy ? OPColor::Enemy : OPColor::Ally;
 		const FLinearColor Rim = bEnemy ? FLinearColor(1.f, 0.2f, 0.35f) : FLinearColor(0.35f, 0.75f, 1.f);
-		for (UMaterialInstanceDynamic* Mat : { SuitMat.Get(), ArmsMat.Get() })
-		{
-			if (!Mat) continue;
-			Mat->SetVectorParameterValue(TEXT("TeamColor"), OPLinear(Team));
-			Mat->SetVectorParameterValue(TEXT("RimColor"), OPLinear(Rim));
-			Mat->SetScalarParameterValue(TEXT("RimStrength"), bEnemy ? 0.7f : 0.25f);
-		}
-		for (UMaterialInstanceDynamic* G : GearTeam) if (G) G->SetVectorParameterValue(TEXT("Color"), OPLinear(Team));
+		for (TArray<TObjectPtr<UMaterialInstanceDynamic>>* Arr : { &BodyMats, &ArmsMats })
+			for (UMaterialInstanceDynamic* Mat : *Arr)
+			{
+				if (!Mat) continue;
+				Mat->SetVectorParameterValue(TEXT("TeamColor"), OPLinear(Team));
+				Mat->SetVectorParameterValue(TEXT("RimColor"), OPLinear(Rim));
+				Mat->SetScalarParameterValue(TEXT("RimStrength"), bEnemy ? 0.8f : 0.25f);
+			}
 	}
-	if (SuitMat) SuitMat->SetScalarParameterValue(TEXT("BaseZ"), GetMesh()->GetComponentLocation().Z);
-	if (ArmsMat) ArmsMat->SetScalarParameterValue(TEXT("BaseZ"), FPArms->GetComponentLocation().Z);
-	if (SuitMat && FMath::Abs(HH - LastHH) > 0.01f) { LastHH = HH; SuitMat->SetScalarParameterValue(TEXT("Drop"), FMath::Max(0.f, 90.f - HH) * 1.15f); }
+	// a team mate (no collision between mates) closer than 60 cm to the camera must not show the inside of its mesh
+	if (PC && PC->PlayerCameraManager && PC->GetViewTarget() != this)
+	{
+		const FVector CamP = PC->PlayerCameraManager->GetCameraLocation();
+		const bool bNear = FVector::DistSquared2D(CamP, GetActorLocation()) < FMath::Square(60.f) && FMath::Abs(CamP.Z - GetActorLocation().Z) < 100.f;
+		if (bNear != bMateHidden) { bMateHidden = bNear; GetMesh()->SetVisibility(!bNear, true); TPModel->SetVisibility(!bNear, true); }
+	}
 }
 
 void AOPCharacter::Tick(float DT)
@@ -652,29 +613,27 @@ void AOPCharacter::Tick(float DT)
 void AOPCharacter::LogVisible(const FString& Tag)
 {
 	USkeletalMeshComponent* M = GetMesh(); UCapsuleComponent* Cap = GetCapsuleComponent();
-	if (!M || !HelmetComp) return;
+	if (!M || !M->GetSkeletalMeshRenderData()) return;
 	const float HH = Cap->GetScaledCapsuleHalfHeight();
 	const FTransform CT(FRotator(0.f, GetActorRotation().Yaw, 0.f), Cap->GetComponentLocation());
-	auto L = [&](const TCHAR* B) { return CT.InverseTransformPosition(M->GetBoneLocation(FName(B))); };
-	// tight local AABB of a scaled unit mesh (sphere or cube of 100 cm): support function of its oriented box
-	auto Ext = [&](UStaticMeshComponent* C, FVector& Mn, FVector& Mx)
+	// real skinned vertices, region id in the vertex colour alpha: 0.2 head, 0.6 torso (pelvis, spine, clavicles), 1 rest
+	TArray<FFinalSkinVertex> V; M->GetCPUSkinnedVertices(V, 0);
+	const FSkeletalMeshLODRenderData& LOD = M->GetSkeletalMeshRenderData()->LODRenderData[0];
+	const FColorVertexBuffer& Col = LOD.StaticVertexBuffers.ColorVertexBuffer;
+	FVector HMn(1e9, 1e9, 1e9), HMx(-1e9, -1e9, -1e9), TMn = HMn, TMx = HMx;
+	const bool bCol = Col.GetNumVertices() == (uint32)V.Num();
+	for (int32 i = 0; i < V.Num() && bCol; ++i)
 	{
-		const FVector Sc = C->GetComponentScale() * 50.f; const FQuat Q = C->GetComponentQuat();
-		const FVector Ax[3] = { Q.GetAxisX(), Q.GetAxisY(), Q.GetAxisZ() };
-		FVector E = FVector::ZeroVector;
-		for (int32 a = 0; a < 3; ++a) { double Sum = 0; for (int32 j = 0; j < 3; ++j) { const FVector Lj = CT.InverseTransformVectorNoScale(Ax[j]); Sum += FMath::Square(Lj[a] * Sc[j]); } E[a] = FMath::Sqrt(Sum); }
-		const FVector Ct = CT.InverseTransformPosition(C->GetComponentLocation()); Mn = Ct - E; Mx = Ct + E;
-	};
-	FVector HMn0, HMx0; Ext(HelmetComp, HMn0, HMx0);
-	FVector Mn(1e9, 1e9, 1e9), Mx(-1e9, -1e9, -1e9);
-	if (VestComp) Ext(VestComp, Mn, Mx);
-	for (const TCHAR* B : { TEXT("pelvis"), TEXT("upperarm_l"), TEXT("upperarm_r") })
-	{ const FVector P = L(B); Mn = Mn.ComponentMin(P - FVector(5, 5, 0)); Mx = Mx.ComponentMax(P + FVector(5, 5, 0)); }
+		const uint8 A = Col.VertexColor(i).A;
+		const FVector P = CT.InverseTransformPosition(M->GetComponentTransform().TransformPosition(FVector(V[i].Position)));
+		if (A < 80) { HMn = HMn.ComponentMin(P); HMx = HMx.ComponentMax(P); }
+		else if (A < 180) { TMn = TMn.ComponentMin(P); TMx = TMx.ComponentMax(P); }
+	}
 	const FOPHitShapes S = FOPHitShapes::Make(HH);
-	const FVector BMn = S.BodyCenter - S.BodyExtent, BMx = S.BodyCenter + S.BodyExtent, HMn = S.HeadCenter - S.HeadExtent, HMx = S.HeadCenter + S.HeadExtent;
-	UE_LOG(LogTemp, Display, TEXT("OPMEAS %s HH=%.0f | head vis X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] box X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] | torso vis X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] box X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] | headbone %s"),
-		*Tag, HH, HMn0.X, HMx0.X, HMn0.Y, HMx0.Y, HMn0.Z, HMx0.Z, HMn.X, HMx.X, HMn.Y, HMx.Y, HMn.Z, HMx.Z,
-		Mn.X, Mx.X, Mn.Y, Mx.Y, Mn.Z, Mx.Z, BMn.X, BMx.X, BMn.Y, BMx.Y, BMn.Z, BMx.Z, *L(TEXT("head")).ToString());
+	const FVector BMn = S.BodyCenter - S.BodyExtent, BMx = S.BodyCenter + S.BodyExtent, BHMn = S.HeadCenter - S.HeadExtent, BHMx = S.HeadCenter + S.HeadExtent;
+	UE_LOG(LogTemp, Display, TEXT("OPMEAS %s HH=%.0f col=%d | head vis X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] box X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] | torso vis X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] box X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f]"),
+		*Tag, HH, bCol, HMn.X, HMx.X, HMn.Y, HMx.Y, HMn.Z, HMx.Z, BHMn.X, BHMx.X, BHMn.Y, BHMx.Y, BHMn.Z, BHMx.Z,
+		TMn.X, TMx.X, TMn.Y, TMx.Y, TMn.Z, TMx.Z, BMn.X, BMx.X, BMn.Y, BMx.Y, BMn.Z, BMx.Z);
 }
 #endif
 

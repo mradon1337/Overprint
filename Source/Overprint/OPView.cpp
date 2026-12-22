@@ -273,7 +273,7 @@ namespace
 		UWorld* W = Local->GetWorld();
 		FTransform T(FRotator(0, DummyYaw, 0), DummyPos);
 		AOPCharacter* D = W->SpawnActorDeferred<AOPCharacter>(AOPCharacter::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-		if (D) { D->AutoPossessAI = EAutoPossessAI::Disabled; D->bUseControllerRotationYaw = false; D->Dbg.bOn = true; D->FinishSpawning(T); D->SetActorRotation(FRotator(0, DummyYaw, 0)); }
+		if (D) { D->AutoPossessAI = EAutoPossessAI::Disabled; D->bUseControllerRotationYaw = false; D->Dbg.bOn = true; D->Dbg.bDefend = FParse::Param(FCommandLine::Get(), TEXT("OPStudioDefend")); D->FinishSpawning(T); D->SetActorRotation(FRotator(0, DummyYaw, 0)); }
 		StudioDummy = D;
 		return D;
 	}
@@ -348,7 +348,7 @@ namespace
 			AOPCharacter* D = W->SpawnActorDeferred<AOPCharacter>(AOPCharacter::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 			if (!D) continue;
 			D->AutoPossessAI = EAutoPossessAI::Disabled; D->bUseControllerRotationYaw = false; D->Dbg.bOn = true; D->FinishSpawning(T); D->SetActorRotation(FRotator(0, 180.f, 0));
-			D->Dbg.W = Ws[i % 6]; D->Dbg.bEnemy = (i & 1) != 0; D->Dbg.Speed = (i % 3 == 0) ? 0.f : (i % 3 == 1 ? 312.f : 600.f); D->Dbg.Angle = 0.f; D->Dbg.bCrouch = false; D->Dbg.Pitch = 0.f;
+			D->Dbg.W = Ws[i % 6]; D->Dbg.bEnemy = (i & 1) != 0; D->Dbg.bDefend = (i & 2) != 0; D->Dbg.Speed = (i % 3 == 0) ? 0.f : (i % 3 == 1 ? 312.f : 600.f); D->Dbg.Angle = 0.f; D->Dbg.bCrouch = false; D->Dbg.Pitch = 0.f;
 			D->Dbg.bOn = true;
 		}
 	}
@@ -370,7 +370,7 @@ namespace
 
 	void Build()
 	{
-		if (PerfN() >= 0) { Steps.Add({ TEXT("perf"), [](AOPCharacter* L) { FPView(L); L->Dbg.bOn = true; L->Dbg.W = EOPWeaponId::HeavyRifle; if (PerfN() > 0) SpawnCrowd(L, PerfN()); }, 100000.f, false }); return; }
+		if (PerfN() >= 0) { Steps.Add({ TEXT("perf"), [](AOPCharacter* L) { FPView(L); L->Dbg.bOn = true; L->Dbg.bDefend = FParse::Param(FCommandLine::Get(), TEXT("OPStudioDefend")); L->Dbg.W = EOPWeaponId::HeavyRifle; if (PerfN() > 0) SpawnCrowd(L, PerfN()); }, 100000.f, false }); return; }
 		const bool bFPOnly = FParse::Param(FCommandLine::Get(), TEXT("OPStudioFP"));
 		const EOPWeaponId Ws[6] = { EOPWeaponId::Pistol, EOPWeaponId::HeavyPistol, EOPWeaponId::SMG, EOPWeaponId::QuietRifle, EOPWeaponId::HeavyRifle, EOPWeaponId::Sniper };
 		const TCHAR* Names[6] = { TEXT("pistol"), TEXT("heavypistol"), TEXT("smg"), TEXT("quietrifle"), TEXT("heavyrifle"), TEXT("sniper") };
