@@ -7,7 +7,7 @@ Zacznij tutaj. Szczegóły obszarów są w tym folderze (`siec.md`, `mapa.md`, `
 | --- | --- | --- |
 | `main` | `D:\Overprint` (zwykle otwarta jest `scalanie`) | ostatnia wersja wydana graczowi |
 | `scalanie` | `D:\Overprint` | tu trafia wszystko sprawdzone; potem paczka, `Dist`, `main`, GitHub |
-| `detale` | `Saved/Wk_ubranie` | rundy 1 i 2 odrzucone (losowe rozmieszczenie: słaby efekt, znikały okna i drogowskazy). Runda 3: sceny ustawiane ręcznie z listy, najpierw dziedziniec A i uliczka do rynku |
+| `detale` | `Saved/Wk_ubranie` | runda 3 przyjęta: sceny ustawiane ręcznie z tabel (`OPDressScenes_*.inc`), dziedziniec A bardzo dobry, uliczka do rynku po drobnych poprawkach. Potem scalić i robić kolejne miejsca tą metodą (dwóch wykonawców: strona A i strona B) |
 | `postacie` | `Saved/Wk_postacie` | w toku: własne postacie i bronie. NIE scalać przed spełnieniem warunków niżej |
 
 Scalone i zakończone: `sciany` (v0.3.0), `modele`, `ubranie`, `zielen`, `swiatlo`, `znaki`, `efekty`.
