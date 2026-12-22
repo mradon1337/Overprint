@@ -5,6 +5,11 @@
 #include "Engine/VolumeTexture.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
+#include "TextureResource.h"
+#include "RenderingThread.h"
+#include "RHICommandList.h"
 #include "Async/ParallelFor.h"
 #include "Async/Async.h"
 #include "HAL/PlatformTime.h"
@@ -17,51 +22,55 @@
 
 namespace
 {
-	constexpr float VoxCm = 25.f;      // occupancy voxel (= breakable block)
-	constexpr int32 VPerCell = 4;      // voxels per 100 cm map cell
-	constexpr int32 VZ = 16;           // 4 m of height; everything above is open sky
-	constexpr int32 PerProbe = 2;      // voxels per probe axis (50 cm probes)
-	constexpr int32 PZ = VZ / PerProbe;
-	constexpr int32 Coef = 12;         // 3 colour channels x (a0, ax, ay, az)
-	TWeakObjectPtr<UOPLightSubsystem> GLight;
+	constexpr float OPL_VoxCm = 25.f;      // occupancy voxel (= breakable block)
+	constexpr int32 OPL_VPerCell = 4;      // voxels per 100 cm map cell
+	constexpr int32 OPL_PerProbe = 2;      // voxels per probe axis (50 cm probes)
+	constexpr int32 OPL_K = 8;             // probe layers of 50 cm that follow the floor (4 m above the floor of the column)
+	constexpr int32 OPL_Coef = 12;         // 3 colour channels x (a0, ax, ay, az)
+	enum : uint8 { VFree = 0, VWall = 1, VCrate = 2, VBreak = 3, VFloor = 4 };
 
-	struct FRng
+	struct FOPLRng
 	{
 		uint64 S;
-		explicit FRng(uint64 Seed) : S(Seed * 6364136223846793005ull + 1442695040888963407ull) { Next(); Next(); }
+		explicit FOPLRng(uint64 Seed) : S(Seed * 6364136223846793005ull + 1442695040888963407ull) { Next(); Next(); }
 		uint32 Next() { S = S * 6364136223846793005ull + 1442695040888963407ull; const uint32 X = (uint32)(((S >> 18u) ^ S) >> 27u); const uint32 R = (uint32)(S >> 59u); return (X >> R) | (X << ((-(int32)R) & 31)); }
 		float F() { return (Next() >> 8) * (1.f / 16777216.f); }
 	};
+	const TCHAR* OPL_TexPath[4] = { TEXT("/Game/Light/T_LightVolR.T_LightVolR"), TEXT("/Game/Light/T_LightVolG.T_LightVolG"), TEXT("/Game/Light/T_LightVolB.T_LightVolB"), TEXT("/Game/Light/T_LightVolF.T_LightVolF") };
 }
 
 struct UOPLightSubsystem::FImpl
 {
 	FOPLightParams P;
-	FVector3f Origin = FVector3f::ZeroVector;
-	int32 GW = 0, GH = 0, VX = 0, VY = 0, PX = 0, PY = 0;
+	FVector3f Origin = FVector3f::ZeroVector;   // world cm of voxel 0 (z = 0 = world floor datum)
+	int32 GW = 0, GH = 0, VX = 0, VY = 0, VZ = 0, PX = 0, PY = 0;
 	TArray<uint8> Vox;
+	TArray<int16> ColFV;      // per map cell: voxel index of the floor the probes of that column follow
 	TArray<FVector3f> Alb[4];
-	TArray<float> Data;      // [probe][12]
-	TArray<uint8> Valid;     // 1 = probe has free space, baked
+	TArray<float> Data;       // [probe][12], probe = x + PX * (y + PY * k)
+	TArray<uint8> Valid;      // 1 = probe has free space, baked
+	TArray<FFloat16> Half[4]; // upload copies (R, G, B, floor), RGBA16F
 	FVector3f ToSun = FVector3f(0, 0, 1), SunE = FVector3f::ZeroVector, SkyZ = FVector3f::ZeroVector, SkyH = FVector3f::ZeroVector;
+	uint32 HashV = 0; bool bFromCache = false; double BakeMs = 0; int32 ValidCount = 0;
+	// background job (initial bake)
+	TFuture<void> Job; TSharedPtr<TAtomic<bool>> JobDone;
 	// dynamic update
 	TArray<TWeakObjectPtr<const AOPBreakable>> Pending;
-	TFuture<void> Job; bool bJobRunning = false; TSharedPtr<TAtomic<bool>> JobDone;
-	FIntVector JobMin, JobMax;
+	TFuture<void> UpJob; bool bUpRunning = false;
+	FIntVector UpMin, UpMax;
 	double LastUpload = 0; bool bUploadDue = false;
 	float LastRegionMs = 0.f;
 	int32 Updates = 0;
 
-	int32 VIdx(int32 X, int32 Y, int32 Z) const { return X + VX * (Y + VY * Z); }
+	int32 VIdx(int32 X, int32 Y, int32 Z) const { return X + VX * (Y + (int64)VY * Z); }
 	int32 PIdx(int32 X, int32 Y, int32 Z) const { return X + PX * (Y + PY * Z); }
+	int32 ColOfProbe(int32 X, int32 Y) const { return (Y / 2) * GW + (X / 2); }   // map cell of a probe column (probes are 50 cm, cells 100 cm)
 
 	struct FHit { float T; uint8 Kind; int32 CX, CY; FVector3f N; };
 
 	/** true = hit within MaxT. Positions in voxel units from Origin. */
 	bool Trace(const FVector3f& O, const FVector3f& D, float MaxT, FHit& H) const
 	{
-		const float TF = (D.Z < -1e-6f) ? -O.Z / D.Z : TNumericLimits<float>::Max();
-		const float Tmax = FMath::Min(MaxT, TF);
 		int32 ix = FMath::FloorToInt(O.X), iy = FMath::FloorToInt(O.Y), iz = FMath::FloorToInt(O.Z);
 		const int32 sx = D.X > 0 ? 1 : -1, sy = D.Y > 0 ? 1 : -1, sz = D.Z > 0 ? 1 : -1;
 		const float INF = TNumericLimits<float>::Max();
@@ -72,32 +81,22 @@ struct UOPLightSubsystem::FImpl
 		float t = 0.f; int32 Axis = -1;
 		for (;;)
 		{
-			if (ix < 0 || iy < 0 || ix >= VX || iy >= VY || iz >= VZ) return false; // left the scene: sky
-			if (iz >= 0)
+			if (ix < 0 || iy < 0 || ix >= VX || iy >= VY || iz >= VZ) return false; // left the scene upwards / sideways: sky
+			if (iz < 0) { H.T = t; H.Kind = VFloor; H.N = FVector3f(0, 0, 1); H.CX = FMath::Clamp(ix / OPL_VPerCell, 0, GW - 1); H.CY = FMath::Clamp(iy / OPL_VPerCell, 0, GH - 1); return true; }
+			const uint8 V = Vox[VIdx(ix, iy, iz)];
+			if (V)
 			{
-				const uint8 V = Vox[VIdx(ix, iy, iz)];
-				if (V)
-				{
-					H.T = t; H.Kind = V; H.CX = ix / VPerCell; H.CY = iy / VPerCell;
-					H.N = FVector3f::ZeroVector;
-					if (Axis == 0) H.N.X = -sx; else if (Axis == 1) H.N.Y = -sy; else if (Axis == 2) H.N.Z = -sz; else H.N = -D;
-					return true;
-				}
+				H.T = t; H.Kind = V; H.CX = ix / OPL_VPerCell; H.CY = iy / OPL_VPerCell;
+				H.N = FVector3f::ZeroVector;
+				if (Axis == 0) H.N.X = -sx; else if (Axis == 1) H.N.Y = -sy; else if (Axis == 2) H.N.Z = -sz; else H.N = -D;
+				return true;
 			}
-			float tn = FMath::Min(tx, FMath::Min(ty, tz));
-			if (tn > Tmax) break;
+			const float tn = FMath::Min(tx, FMath::Min(ty, tz));
+			if (tn > MaxT) return false;
 			if (tn == tx) { ix += sx; tx += dx; Axis = 0; t = tn; }
 			else if (tn == ty) { iy += sy; ty += dy; Axis = 1; t = tn; }
 			else { iz += sz; tz += dz; Axis = 2; t = tn; }
 		}
-		if (TF <= MaxT && TF < INF)
-		{
-			H.T = TF; H.Kind = 0; H.N = FVector3f(0, 0, 1);
-			const FVector3f W = O + D * TF;
-			H.CX = FMath::Clamp(FMath::FloorToInt(W.X) / VPerCell, 0, GW - 1); H.CY = FMath::Clamp(FMath::FloorToInt(W.Y) / VPerCell, 0, GH - 1);
-			return true;
-		}
-		return false;
 	}
 
 	FVector3f Sky(const FVector3f& D) const
@@ -109,7 +108,7 @@ struct UOPLightSubsystem::FImpl
 	FVector3f AlbedoAt(const FHit& H) const
 	{
 		const int32 C = FMath::Clamp(H.CY, 0, GH - 1) * GW + FMath::Clamp(H.CX, 0, GW - 1);
-		return Alb[H.Kind < 4 ? H.Kind : 1][C];
+		return Alb[H.Kind == VFloor ? 0 : (H.Kind < 4 ? H.Kind : 1)][C];
 	}
 
 	static void Basis(const FVector3f& N, FVector3f& T, FVector3f& B)
@@ -118,7 +117,7 @@ struct UOPLightSubsystem::FImpl
 		T = FVector3f::CrossProduct(U, N).GetSafeNormal(); B = FVector3f::CrossProduct(N, T);
 	}
 
-	FVector3f Li(FVector3f O, FVector3f D, int32 Depth, FRng& R) const
+	FVector3f Li(FVector3f O, FVector3f D, int32 Depth, FOPLRng& R) const
 	{
 		FHit H;
 		if (!Trace(O, D, 1e9f, H)) return Sky(D);
@@ -129,7 +128,7 @@ struct UOPLightSubsystem::FImpl
 		if (NdL > 0.f)
 		{
 			FHit S;
-			if (!Trace(Pt, ToSun, 1e9f, S)) Lo += SunE * (NdL / PI);
+			if (!Trace(Pt, ToSun, 1e9f, S)) Lo += SunE * (NdL / PI * P.SunBounce);
 		}
 		if (Depth < P.Bounces)
 		{
@@ -138,31 +137,31 @@ struct UOPLightSubsystem::FImpl
 			const FVector3f Dir = T * (r * FMath::Cos(ph)) + B * (r * FMath::Sin(ph)) + H.N * FMath::Sqrt(FMath::Max(0.f, 1.f - u));
 			Lo += Li(Pt, Dir, Depth + 1, R);
 		}
-		else Lo += (SkyZ + SkyH) * 0.5f * 0.35f; // end of the path: flat estimate of what is left
+		else Lo += (SkyZ + SkyH) * 0.5f * P.EndFill;
 		return FVector3f(Alb3.X * Lo.X, Alb3.Y * Lo.Y, Alb3.Z * Lo.Z);
 	}
 
-	bool ProbeStart(int32 X, int32 Y, int32 Z, FVector3f& Pos) const
+	bool ProbeStart(int32 X, int32 Y, int32 K, FVector3f& Pos) const
 	{
+		const int32 Z0 = ColFV[ColOfProbe(X, Y)] + K * OPL_PerProbe;
 		FVector3f Sum = FVector3f::ZeroVector; int32 N = 0;
-		for (int32 k = 0; k < PerProbe; ++k) for (int32 j = 0; j < PerProbe; ++j) for (int32 i = 0; i < PerProbe; ++i)
+		for (int32 k = 0; k < OPL_PerProbe; ++k) for (int32 j = 0; j < OPL_PerProbe; ++j) for (int32 i = 0; i < OPL_PerProbe; ++i)
 		{
-			const int32 vx = X * PerProbe + i, vy = Y * PerProbe + j, vz = Z * PerProbe + k;
-			if (!Vox[VIdx(vx, vy, vz)]) { Sum += FVector3f(vx + 0.5f, vy + 0.5f, vz + 0.5f); ++N; }
+			const int32 vx = X * OPL_PerProbe + i, vy = Y * OPL_PerProbe + j, vz = Z0 + k;
+			if (vz >= VZ || !Vox[VIdx(vx, vy, vz)]) { Sum += FVector3f(vx + 0.5f, vy + 0.5f, vz + 0.5f); ++N; }
 		}
 		if (!N) return false;
 		Pos = Sum / (float)N; return true;
 	}
 
-	void BakeProbe(int32 X, int32 Y, int32 Z)
+	void BakeProbe(int32 X, int32 Y, int32 K)
 	{
-		const int32 Pi = PIdx(X, Y, Z);
-		float* Out = &Data[(int64)Pi * Coef];
+		const int32 Pi = PIdx(X, Y, K);
+		float* Out = &Data[(int64)Pi * OPL_Coef];
 		FVector3f O;
-		if (!ProbeStart(X, Y, Z, O)) { Valid[Pi] = 0; return; }
+		if (!ProbeStart(X, Y, K, O)) { Valid[Pi] = 0; return; }
 		Valid[Pi] = 1;
-		FRng R(Pi * 2654435761u + 17u);
-		// random rotation of a Fibonacci sphere per probe
+		FOPLRng R(Pi * 2654435761u + 17u);
 		const FQuat4f Q = FQuat4f(FVector3f(R.F() - 0.5f, R.F() - 0.5f, R.F() - 0.5f).GetSafeNormal(), R.F() * 2.f * PI);
 		const int32 N = P.Rays;
 		FVector3f A0 = FVector3f::ZeroVector, AX = FVector3f::ZeroVector, AY = FVector3f::ZeroVector, AZ = FVector3f::ZeroVector;
@@ -193,19 +192,19 @@ struct UOPLightSubsystem::FImpl
 			{
 				const int32 I = PIdx(x, y, z);
 				if (Done[I]) continue;
-				float Acc[Coef] = {}; int32 n = 0;
+				float Acc[OPL_Coef] = {}; int32 n = 0;
 				static const int32 D6[6][3] = { {1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1} };
 				for (auto& d : D6)
 				{
 					const int32 nx = x + d[0], ny = y + d[1], nz = z + d[2];
-					if (nx < 0 || ny < 0 || nz < 0 || nx >= PX || ny >= PY || nz >= PZ) continue;
+					if (nx < 0 || ny < 0 || nz < 0 || nx >= PX || ny >= PY || nz >= OPL_K) continue;
 					const int32 J = PIdx(nx, ny, nz);
 					if (!Done[J]) continue;
-					for (int32 k = 0; k < Coef; ++k) Acc[k] += Data[(int64)J * Coef + k];
+					for (int32 k = 0; k < OPL_Coef; ++k) Acc[k] += Data[(int64)J * OPL_Coef + k];
 					++n;
 				}
 				if (!n) continue;
-				for (int32 k = 0; k < Coef; ++k) Data[(int64)I * Coef + k] = Acc[k] / n;
+				for (int32 k = 0; k < OPL_Coef; ++k) Data[(int64)I * OPL_Coef + k] = Acc[k] / n;
 				New[I] = 1;
 			}
 			Done = New;
@@ -216,20 +215,20 @@ struct UOPLightSubsystem::FImpl
 		{
 			const int32 I = PIdx(x, y, z);
 			if (!Valid[I]) continue;
-			float Acc[Coef]; float W = 2.f;
-			for (int32 k = 0; k < Coef; ++k) Acc[k] = Src[(int64)I * Coef + k] * 2.f;
+			float Acc[OPL_Coef]; float W = 2.f;
+			for (int32 k = 0; k < OPL_Coef; ++k) Acc[k] = Src[(int64)I * OPL_Coef + k] * 2.f;
 			for (int32 dz = -1; dz <= 1; ++dz) for (int32 dy = -1; dy <= 1; ++dy) for (int32 dx = -1; dx <= 1; ++dx)
 			{
 				if (!dx && !dy && !dz) continue;
 				const int32 nx = x + dx, ny = y + dy, nz = z + dz;
-				if (nx < 0 || ny < 0 || nz < 0 || nx >= PX || ny >= PY || nz >= PZ) continue;
+				if (nx < 0 || ny < 0 || nz < 0 || nx >= PX || ny >= PY || nz >= OPL_K) continue;
 				const int32 J = PIdx(nx, ny, nz);
 				if (!Valid[J]) continue;
 				const float w = (dx && dy && dz) ? 0.25f : ((!dx + !dy + !dz) == 2 ? 1.f : 0.5f);
-				for (int32 k = 0; k < Coef; ++k) Acc[k] += Src[(int64)J * Coef + k] * w;
+				for (int32 k = 0; k < OPL_Coef; ++k) Acc[k] += Src[(int64)J * OPL_Coef + k] * w;
 				W += w;
 			}
-			for (int32 k = 0; k < Coef; ++k) Data[(int64)I * Coef + k] = Acc[k] / W;
+			for (int32 k = 0; k < OPL_Coef; ++k) Data[(int64)I * OPL_Coef + k] = Acc[k] / W;
 		}
 	}
 
@@ -244,12 +243,28 @@ struct UOPLightSubsystem::FImpl
 		Fill(Mn, Mx);
 	}
 
+	/** half-float upload copies of a probe box (all layers) */
+	void ToHalf(const FIntVector& Mn, const FIntVector& Mx)
+	{
+		for (int32 z = Mn.Z; z <= Mx.Z; ++z) for (int32 y = Mn.Y; y <= Mx.Y; ++y) for (int32 x = Mn.X; x <= Mx.X; ++x)
+		{
+			const int64 p = PIdx(x, y, z);
+			for (int32 c = 0; c < 3; ++c) for (int32 a = 0; a < 4; ++a) Half[c][p * 4 + a] = FFloat16(Data[p * OPL_Coef + c * 4 + a]);
+		}
+	}
+	void FloorHalf()
+	{
+		Half[3].SetNumZeroed((int64)PX * PY * 4);
+		for (int32 y = 0; y < PY; ++y) for (int32 x = 0; x < PX; ++x) Half[3][((int64)y * PX + x) * 4] = FFloat16((float)ColFV[ColOfProbe(x, y)] * OPL_VoxCm);
+	}
+
 	uint32 Hash() const
 	{
 		uint32 H = FCrc::MemCrc32(Vox.GetData(), Vox.Num());
 		H = FCrc::MemCrc32(&P, sizeof(FOPLightParams), H);
+		H = FCrc::MemCrc32(ColFV.GetData(), ColFV.Num() * sizeof(int16), H);
 		for (int32 k = 0; k < 4; ++k) H = FCrc::MemCrc32(Alb[k].GetData(), Alb[k].Num() * sizeof(FVector3f), H);
-		return H ^ 0x4F504C31u;
+		return H ^ 0x4F504C32u;
 	}
 };
 
@@ -263,6 +278,17 @@ bool UOPLightSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 
 UOPLightSubsystem* UOPLightSubsystem::Get(const UWorld* W) { return W ? W->GetSubsystem<UOPLightSubsystem>() : nullptr; }
 
+void UOPLightSubsystem::Deinitialize()
+{
+	if (Impl.IsValid())
+	{
+		if (Impl->JobDone.IsValid()) { Impl->Job.Wait(); }
+		if (Impl->bUpRunning) Impl->UpJob.Wait();
+	}
+	bReady = bBaking = false;
+	Super::Deinitialize();
+}
+
 void UOPLightSubsystem::Build(AOPMap* Map, const FOPLightParams& P, TFunction<FLinearColor(int32, int32, EOPSurf)> Albedo)
 {
 	if (!Map) return;
@@ -272,27 +298,80 @@ void UOPLightSubsystem::Build(AOPMap* Map, const FOPLightParams& P, TFunction<FL
 	FImpl& I = *Impl;
 	I.P = P;
 	I.GW = AOPMap::GW; I.GH = AOPMap::GH;
-	I.VX = I.GW * VPerCell; I.VY = I.GH * VPerCell;
-	I.PX = I.VX / PerProbe; I.PY = I.VY / PerProbe;
+	I.VX = I.GW * OPL_VPerCell; I.VY = I.GH * OPL_VPerCell;
+	I.PX = I.VX / OPL_PerProbe; I.PY = I.VY / OPL_PerProbe;
 	I.Origin = FVector3f(-I.GW * 50.f, -I.GH * 50.f, 0.f);
 	I.ToSun = FVector3f(P.ToSun.GetSafeNormal());
 	const FLinearColor SE = P.SunRadiometry;
 	I.SunE = FVector3f(SE.R, SE.G, SE.B); I.SkyZ = FVector3f(P.SkyZenith.R, P.SkyZenith.G, P.SkyZenith.B); I.SkyH = FVector3f(P.SkyHorizon.R, P.SkyHorizon.G, P.SkyHorizon.B);
-	I.Vox.Init(0, I.VX * I.VY * VZ);
-	for (int32 k = 0; k < 4; ++k) I.Alb[k].SetNumUninitialized(I.GW * I.GH);
+	const int32 NC = I.GW * I.GH;
+	for (int32 k = 0; k < 4; ++k) I.Alb[k].SetNumUninitialized(NC);
 	for (int32 y = 0; y < I.GH; ++y) for (int32 x = 0; x < I.GW; ++x)
-		for (int32 k = 0; k < 4; ++k) { const FLinearColor C = OPLinear(Albedo(x, y, (EOPSurf)k)); I.Alb[k][y * I.GW + x] = FVector3f(C.R, C.G, C.B); }
-	auto Fill = [&I](int32 X0, int32 Y0, int32 X1, int32 Y1, int32 Z1, uint8 V) { for (int32 z = 0; z < Z1; ++z) for (int32 y = Y0; y < Y1; ++y) for (int32 x = X0; x < X1; ++x) I.Vox[I.VIdx(x, y, z)] = V; };
-	// stamp the intact map: walls 4 m, crates 1 / 2 m, breakables as AOPMap::SpawnBreakables lays them out (25 cm walls 3 m, 1 m cubes)
-	TArray<uint8> Used; Used.Init(0, I.GW * I.GH);
+		for (int32 k = 0; k < 4; ++k)
+		{
+			const FLinearColor C = OPLinear(Albedo(x, y, (EOPSurf)k));
+			// bounce albedo: desaturated and clamped, so coloured paint does not turn the whole shade into that colour
+			FVector3f A(C.R, C.G, C.B);
+			const float L = A.X * 0.2126f + A.Y * 0.7152f + A.Z * 0.0722f;
+			A = FVector3f(L, L, L) + (A - FVector3f(L, L, L)) * P.AlbedoSat;
+			A = FVector3f(FMath::Clamp(A.X, 0.f, P.AlbedoMax), FMath::Clamp(A.Y, 0.f, P.AlbedoMax), FMath::Clamp(A.Z, 0.f, P.AlbedoMax));
+			I.Alb[k][y * I.GW + x] = A;
+		}
+
+	// ---- heights: floor voxel per cell, wall tops (floor of the highest open neighbour + building height, as AOPMap::BuildGrid does it)
+	auto IsWall = [&](int32 x, int32 y) { return Map->GetCell(x, y) == '#'; };
+	TArray<int16> FloorV; FloorV.Init(0, NC);
+	TArray<int32> TopV; TopV.Init(0, NC);   // wall top in voxels, 0 for open cells
+	int32 MaxTop = 16;
+	for (int32 y = 0; y < I.GH; ++y) for (int32 x = 0; x < I.GW; ++x)
+		FloorV[y * I.GW + x] = (int16)FMath::RoundToInt(Map->FloorZ(x, y) / OPL_VoxCm);
+	TArray<int16> ColFV; ColFV.Init(0, NC);
+	for (int32 y = 0; y < I.GH; ++y) for (int32 x = 0; x < I.GW; ++x)
+	{
+		const int32 C = y * I.GW + x;
+		if (!IsWall(x, y)) { ColFV[C] = FloorV[C]; continue; }
+		int32 Best = -1;
+		for (int32 dy = -1; dy <= 1; ++dy) for (int32 dx = -1; dx <= 1; ++dx)
+			if ((dx || dy) && x + dx >= 0 && y + dy >= 0 && x + dx < I.GW && y + dy < I.GH && !IsWall(x + dx, y + dy)) Best = FMath::Max<int32>(Best, FloorV[(y + dy) * I.GW + x + dx]);
+		const int32 Bm = Map->BuildingHeightM(x, y);
+		if (Best >= 0) { ColFV[C] = (int16)Best; TopV[C] = Best + FMath::Max(Bm > 0 ? Bm : 4, 4) * 4; }
+	}
+	for (int32 Pass = 0; Pass < 2; ++Pass)    // wall cells not touching open space: take the neighbours' top / floor so the mass is solid and probes follow a sane floor
+	{
+		TArray<int32> T2 = TopV; TArray<int16> F2 = ColFV;
+		for (int32 y = 0; y < I.GH; ++y) for (int32 x = 0; x < I.GW; ++x)
+		{
+			const int32 C = y * I.GW + x;
+			if (!IsWall(x, y) || TopV[C] > 0) continue;
+			int32 T = 0, F = 0;
+			for (int32 dy = -1; dy <= 1; ++dy) for (int32 dx = -1; dx <= 1; ++dx)
+				if ((dx || dy) && x + dx >= 0 && y + dy >= 0 && x + dx < I.GW && y + dy < I.GH && TopV[(y + dy) * I.GW + x + dx] > 0) { T = FMath::Max(T, TopV[(y + dy) * I.GW + x + dx]); F = FMath::Max<int32>(F, ColFV[(y + dy) * I.GW + x + dx]); }
+			if (T > 0) { T2[C] = T; F2[C] = (int16)F; }
+		}
+		TopV = T2; ColFV = F2;
+	}
+	for (int32 C = 0; C < NC; ++C) { MaxTop = FMath::Max(MaxTop, TopV[C]); MaxTop = FMath::Max<int32>(MaxTop, FloorV[C] + 18); }
+	I.VZ = MaxTop + 2;
+	I.ColFV = ColFV;
+
+	I.Vox.Init(0, (int64)I.VX * I.VY * I.VZ);
+	auto FillBox = [&I](int32 X0, int32 Y0, int32 X1, int32 Y1, int32 Z0, int32 Z1, uint8 V)
+	{
+		Z1 = FMath::Min(Z1, I.VZ);
+		for (int32 z = Z0; z < Z1; ++z) for (int32 y = Y0; y < Y1; ++y) for (int32 x = X0; x < X1; ++x) I.Vox[I.VIdx(x, y, z)] = V;
+	};
+	TArray<uint8> Used; Used.Init(0, NC);
 	for (int32 y = 0; y < I.GH; ++y) for (int32 x = 0; x < I.GW; ++x)
 	{
 		const char C = Map->GetCell(x, y);
 		const int32 Cell = y * I.GW + x;
-		if (C == '#') Fill(x * 4, y * 4, x * 4 + 4, y * 4 + 4, VZ, 1);
-		else if (C == 'c') Fill(x * 4, y * 4, x * 4 + 4, y * 4 + 4, 4, 2);
-		else if (C == 'C') Fill(x * 4, y * 4, x * 4 + 4, y * 4 + 4, 8, 2);
-		else if (C == 'k') Fill(x * 4, y * 4, x * 4 + 4, y * 4 + 4, 4, 3);
+		const int32 F = FloorV[Cell];
+		if (C == '#') { FillBox(x * 4, y * 4, x * 4 + 4, y * 4 + 4, 0, FMath::Max(TopV[Cell], 16), VWall); continue; }
+		FillBox(x * 4, y * 4, x * 4 + 4, y * 4 + 4, 0, F, VFloor);
+		if (C == 'c') FillBox(x * 4, y * 4, x * 4 + 4, y * 4 + 4, F, F + 4, VCrate);
+		else if (C == 'C') FillBox(x * 4, y * 4, x * 4 + 4, y * 4 + 4, F, F + 8, VCrate);
+		else if (C == 'F') FillBox(x * 4, y * 4, x * 4 + 4, y * 4 + 4, F, F + 5, VCrate);
+		else if (C == 'k') FillBox(x * 4, y * 4, x * 4 + 4, y * 4 + 4, F, F + 4, VBreak);
 		else if (C == 'w' && !Used[Cell])
 		{
 			int32 Len = 1;
@@ -300,77 +379,121 @@ void UOPLightSubsystem::Build(AOPMap* Map, const FOPLightParams& P, TFunction<FL
 			if (bAlongX) { while (x + Len < I.GW && Map->GetCell(x + Len, y) == 'w' && !Used[Cell + Len]) ++Len; }
 			else { while (y + Len < I.GH && Map->GetCell(x, y + Len) == 'w' && !Used[Cell + Len * I.GW]) ++Len; }
 			for (int32 i = 0; i < Len; ++i) Used[bAlongX ? Cell + i : Cell + i * I.GW] = 1;
-			if (bAlongX) Fill(x * 4, y * 4 + 2, (x + Len) * 4, y * 4 + 3, 12, 3);
-			else Fill(x * 4 + 2, y * 4, x * 4 + 3, (y + Len) * 4, 12, 3);
+			if (bAlongX) FillBox(x * 4, y * 4 + 2, (x + Len) * 4, y * 4 + 3, F, F + 16, VBreak);
+			else FillBox(x * 4 + 2, y * 4, x * 4 + 3, (y + Len) * 4, F, F + 16, VBreak);
 		}
 	}
-	I.Data.SetNumZeroed((int64)I.PX * I.PY * PZ * Coef);
-	I.Valid.Init(0, I.PX * I.PY * PZ);
+	I.Data.SetNumZeroed((int64)I.PX * I.PY * OPL_K * OPL_Coef);
+	I.Valid.Init(0, I.PX * I.PY * OPL_K);
+	for (int32 c = 0; c < 3; ++c) I.Half[c].SetNumZeroed((int64)I.PX * I.PY * OPL_K * 4);
+	I.FloorHalf();
+	I.HashV = I.Hash();
+	UE_LOG(LogTemp, Display, TEXT("OPLIGHT scene %dx%dx%d voxels (%.1f MB) built in %.0f ms"), I.VX, I.VY, I.VZ, I.Vox.Num() / 1048576.0, (FPlatformTime::Seconds() - T0) * 1000.0);
 
-	const uint32 H = I.Hash();
-	const FString CachePath = FPaths::ProjectSavedDir() / TEXT("OPLight") / FString::Printf(TEXT("light_%08x.bin"), H);
-	TArray<uint8> Raw; bool bLoaded = false;
-	if (!FParse::Param(FCommandLine::Get(), TEXT("OPLightRebake")) && FFileHelper::LoadFileToArray(Raw, *CachePath) && Raw.Num() == I.Data.Num() * (int32)sizeof(float) + I.Valid.Num())
+	bBaking = true; bReady = false; Stage = 0;
+	I.JobDone = MakeShared<TAtomic<bool>>(false);
+	TSharedPtr<FImpl> Keep = Impl;
+	I.Job = Async(EAsyncExecution::ThreadPool, [Keep]()
 	{
-		FMemory::Memcpy(I.Data.GetData(), Raw.GetData(), I.Data.Num() * sizeof(float));
-		FMemory::Memcpy(I.Valid.GetData(), Raw.GetData() + I.Data.Num() * sizeof(float), I.Valid.Num());
-		bLoaded = true;
-	}
-	if (!bLoaded)
-	{
-		I.BakeBox(FIntVector(0, 0, 0), FIntVector(I.PX - 1, I.PY - 1, PZ - 1));
-		Raw.SetNumUninitialized(I.Data.Num() * sizeof(float) + I.Valid.Num());
-		FMemory::Memcpy(Raw.GetData(), I.Data.GetData(), I.Data.Num() * sizeof(float));
-		FMemory::Memcpy(Raw.GetData() + I.Data.Num() * sizeof(float), I.Valid.GetData(), I.Valid.Num());
-		FFileHelper::SaveArrayToFile(Raw, *CachePath);
-	}
-	const double T1 = FPlatformTime::Seconds();
-
-	for (int32 c = 0; c < 3; ++c)
-	{
-		Tex[c] = UVolumeTexture::CreateTransient(I.PX, I.PY, PZ, PF_FloatRGBA, *FString::Printf(TEXT("OPLightVol%d"), c));
-		if (!Tex[c]) continue;
-		Tex[c]->SRGB = false; Tex[c]->Filter = TF_Bilinear; Tex[c]->AddressMode = TA_Clamp;
-		Tex[c]->NeverStream = true; Tex[c]->LODGroup = TEXTUREGROUP_Pixels2D;
-	}
-	I.bUploadDue = true; I.LastUpload = -10;
-	bReady = true; GLight = this;
-	// upload now
-	for (int32 c = 0; c < 3; ++c)
-	{
-		if (!Tex[c]) continue;
-		FTexture2DMipMap& Mip = Tex[c]->GetPlatformData()->Mips[0];
-		FFloat16* Dst = (FFloat16*)Mip.BulkData.Lock(LOCK_READ_WRITE);
-		const int64 N = (int64)I.PX * I.PY * PZ;
-		for (int64 p = 0; p < N; ++p) for (int32 a = 0; a < 4; ++a) Dst[p * 4 + a] = FFloat16(I.Data[p * Coef + c * 4 + a]);
-		Mip.BulkData.Unlock();
-		Tex[c]->UpdateResource();
-	}
-	I.bUploadDue = false;
-	UE_LOG(LogTemp, Display, TEXT("OPLIGHT %s probes %dx%dx%d voxels %d  bake %.0f ms  total %.0f ms  tex %.2f MB  hash %08x"), bLoaded ? TEXT("cache") : TEXT("baked"), I.PX, I.PY, PZ, I.Vox.Num(), (T1 - T0) * 1000.0, (FPlatformTime::Seconds() - T0) * 1000.0, I.PX * I.PY * PZ * 8.0 * 3 / 1048576.0, H);
+		FImpl& I = *Keep;
+		const double T = FPlatformTime::Seconds();
+		const FString CachePath = FPaths::ProjectSavedDir() / TEXT("OPLight") / FString::Printf(TEXT("light_%08x.bin"), I.HashV);
+		TArray<uint8> Raw; bool bLoaded = false;
+		if (!FParse::Param(FCommandLine::Get(), TEXT("OPLightRebake")) && FFileHelper::LoadFileToArray(Raw, *CachePath) && Raw.Num() == I.Data.Num() * (int32)sizeof(float) + I.Valid.Num())
+		{
+			FMemory::Memcpy(I.Data.GetData(), Raw.GetData(), I.Data.Num() * sizeof(float));
+			FMemory::Memcpy(I.Valid.GetData(), Raw.GetData() + I.Data.Num() * sizeof(float), I.Valid.Num());
+			bLoaded = true;
+		}
+		if (!bLoaded)
+		{
+			I.BakeBox(FIntVector(0, 0, 0), FIntVector(I.PX - 1, I.PY - 1, OPL_K - 1));
+			Raw.SetNumUninitialized(I.Data.Num() * sizeof(float) + I.Valid.Num());
+			FMemory::Memcpy(Raw.GetData(), I.Data.GetData(), I.Data.Num() * sizeof(float));
+			FMemory::Memcpy(Raw.GetData() + I.Data.Num() * sizeof(float), I.Valid.GetData(), I.Valid.Num());
+			FFileHelper::SaveArrayToFile(Raw, *CachePath);
+		}
+		I.ToHalf(FIntVector(0, 0, 0), FIntVector(I.PX - 1, I.PY - 1, OPL_K - 1));
+		for (uint8 V : I.Valid) I.ValidCount += V;
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPLightDump")))
+			for (int32 k = 0; k < OPL_K; ++k)
+			{
+				const int32 Pi = I.PIdx(I.PX / 2 + 4, I.PY / 2, k);
+				UE_LOG(LogTemp, Display, TEXT("OPLIGHTDUMP k=%d valid=%d R: %.3f %.3f %.3f %.3f  G: %.3f %.3f %.3f %.3f"), k, I.Valid[Pi], I.Data[Pi * 12 + 0], I.Data[Pi * 12 + 1], I.Data[Pi * 12 + 2], I.Data[Pi * 12 + 3], I.Data[Pi * 12 + 4], I.Data[Pi * 12 + 5], I.Data[Pi * 12 + 6], I.Data[Pi * 12 + 7]);
+			}
+		I.bFromCache = bLoaded; I.BakeMs = (FPlatformTime::Seconds() - T) * 1000.0;
+		I.JobDone->Store(true);
+	});
 }
 
-void UOPLightSubsystem::Bind(UMaterialInstanceDynamic* M) const
+void UOPLightSubsystem::UpdateMpc(bool bReadyFlag)
 {
-	if (!M || !bReady || !Impl.IsValid()) return;
-	for (int32 c = 0; c < 3; ++c) if (Tex[c]) M->SetTextureParameterValue(*FString::Printf(TEXT("LightVol%c"), TEXT("RGB")[c]), Tex[c]);
+	UWorld* W = GetWorld();
+	if (!W || !Impl.IsValid()) return;
+	if (!Mpc) Mpc = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Light/MPC_OPLight.MPC_OPLight"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Mpc) return;
+	UMaterialParameterCollectionInstance* Inst = W->GetParameterCollectionInstance(Mpc);
+	if (!Inst) return;
 	const FImpl& I = *Impl;
-	const FVector Ext(I.PX * 50.0, I.PY * 50.0, PZ * 50.0);
-	static float GainOverride = -1.f; static bool bInit = false;
-	if (!bInit) { bInit = true; FParse::Value(FCommandLine::Get(), TEXT("-OPLightGain="), GainOverride); }
-	if (GainOverride >= 0.f) M->SetScalarParameterValue(TEXT("LightGain"), GainOverride);
-	M->SetVectorParameterValue(TEXT("LightOrigin"), FLinearColor(I.Origin.X, I.Origin.Y, I.Origin.Z, 0));
-	M->SetVectorParameterValue(TEXT("LightInvExt"), FLinearColor(1.0 / Ext.X, 1.0 / Ext.Y, 1.0 / Ext.Z, 1));
+	static float DbgView = 0.f; static float GainOverride = -1.f; static float MinOverride = -1.f; static bool bInit = false;
+	if (!bInit) { bInit = true; FParse::Value(FCommandLine::Get(), TEXT("-OPLightGain="), GainOverride); FParse::Value(FCommandLine::Get(), TEXT("-OPLightMin="), MinOverride); FParse::Value(FCommandLine::Get(), TEXT("-OPLightDbg="), DbgView); }
+	const bool bHemi = FParse::Param(FCommandLine::Get(), TEXT("OPHemi"));
+	Inst->SetVectorParameterValue(TEXT("LightOrigin"), FLinearColor(I.Origin.X, I.Origin.Y, 0.f, 0.f));
+	Inst->SetVectorParameterValue(TEXT("LightInvExt"), FLinearColor(1.f / (I.PX * 50.f), 1.f / (I.PY * 50.f), 1.f / (OPL_K * 50.f), (bReadyFlag && !bHemi) ? 1.f : 0.f));
+	Inst->SetVectorParameterValue(TEXT("LightParams"), FLinearColor(GainOverride >= 0.f ? GainOverride : 1.f, MinOverride >= 0.f ? MinOverride : 1.f, 1.f, DbgView));
 }
 
-void OPLightBind(const UWorld* W, UMaterialInstanceDynamic* M)
+/** One texture per call (spread over frames): swaps the data inside the persistent asset. */
+void UOPLightSubsystem::UploadStage()
 {
-	if (UOPLightSubsystem* S = UOPLightSubsystem::Get(W)) S->Bind(M);
+	FImpl& I = *Impl;
+	const int32 c = Stage;
+	const bool bFloor = (c == 3);
+	const int32 SX = I.PX, SY = I.PY, SZ = bFloor ? 1 : OPL_K;
+	UVolumeTexture* T = LoadObject<UVolumeTexture>(nullptr, OPL_TexPath[c], nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!T)
+	{
+		UE_LOG(LogTemp, Error, TEXT("OPLIGHT: placeholder asset %s missing (run Scripts/materials.sh)"), OPL_TexPath[c]);
+		Tex[c] = nullptr;
+	}
+	else
+	{
+		FTexturePlatformData* PD = new FTexturePlatformData();
+		PD->SizeX = SX; PD->SizeY = SY; PD->SetNumSlices(SZ); PD->PixelFormat = PF_FloatRGBA;
+		FTexture2DMipMap* Mip = new FTexture2DMipMap(SX, SY, SZ);
+		PD->Mips.Add(Mip);
+		Mip->BulkData.Lock(LOCK_READ_WRITE);
+		void* Dst = Mip->BulkData.Realloc((int64)8 * SX * SY * SZ);
+		FMemory::Memcpy(Dst, I.Half[c].GetData(), (int64)8 * SX * SY * SZ);
+		Mip->BulkData.Unlock();
+		T->SRGB = false; T->NeverStream = true; T->Filter = bFloor ? TF_Nearest : TF_Bilinear; T->AddressMode = TA_Clamp;
+#if WITH_EDITORONLY_DATA
+		T->bNotOfflineProcessed = true;
+#endif
+		T->SetPlatformData(PD);
+		T->UTexture::UpdateResourceWithParams(UTexture::EUpdateResourceFlags::None);   // skips the editor re-cache of the (empty) source, which would bring back the placeholder
+		Tex[c] = T;
+	}
+	++Stage;
+	if (Stage >= 4)
+	{
+		bReady = true; bBaking = false;
+		UpdateMpc(true);
+		UE_LOG(LogTemp, Display, TEXT("OPLIGHT %s probes %dx%dx%d (valid %d)  bake %.0f ms (worker)  GPU tex %.2f MB  hash %08x"), I.bFromCache ? TEXT("cache") : TEXT("baked"), I.PX, I.PY, OPL_K, I.ValidCount, I.BakeMs, (I.PX * I.PY * OPL_K * 8.0 * 3 + I.PX * I.PY * 8.0) / 1048576.0, I.HashV);
+	}
+}
+
+void OPLightBind(const UWorld*, UMaterialInstanceDynamic*) {}
+
+bool OPLightBusy(const UWorld* W)
+{
+	const UOPLightSubsystem* S = UOPLightSubsystem::Get(W);
+	return S && S->IsBaking();
 }
 
 void UOPLightSubsystem::NotifyBreakable(const AOPBreakable* B)
 {
-	if (!bReady || !B || !Impl.IsValid()) return;
+	if (!Impl.IsValid() || !B) return;
 	Impl->Pending.AddUnique(B);
 }
 
@@ -379,43 +502,62 @@ void UOPLightSubsystem::Tick(float)
 	if (!Impl.IsValid()) return;
 	FImpl& I = *Impl;
 	const double Now = FPlatformTime::Seconds();
-	if (I.bJobRunning)
+	if (bBaking)
 	{
-		if (I.Job.IsReady())
-		{
-			I.Job.Get(); I.bJobRunning = false; I.bUploadDue = true;
-		}
+		if (I.JobDone.IsValid() && I.JobDone->Load()) UploadStage();   // one texture per frame
+		return;
+	}
+	if (I.bUpRunning)
+	{
+		if (I.UpJob.IsReady()) { I.UpJob.Get(); I.bUpRunning = false; I.bUploadDue = true; }
 		else return;
 	}
 	if (I.bUploadDue && Now - I.LastUpload > 0.1)
 	{
 		I.bUploadDue = false; I.LastUpload = Now;
 		const double T = FPlatformTime::Seconds();
+		const int32 W = I.UpMax.X - I.UpMin.X + 1, H = I.UpMax.Y - I.UpMin.Y + 1;
 		for (int32 c = 0; c < 3; ++c)
 		{
-			if (!Tex[c]) continue;
-			FTexture2DMipMap& Mip = Tex[c]->GetPlatformData()->Mips[0];
-			FFloat16* Dst = (FFloat16*)Mip.BulkData.Lock(LOCK_READ_WRITE);
-			const int64 N = (int64)I.PX * I.PY * PZ;
-			for (int64 p = 0; p < N; ++p) for (int32 a = 0; a < 4; ++a) Dst[p * 4 + a] = FFloat16(I.Data[p * Coef + c * 4 + a]);
-			Mip.BulkData.Unlock();
-			Tex[c]->UpdateResource();
+			UVolumeTexture* Tx = Tex[c]; if (!Tx) continue;
+			TArray<FFloat16> Buf; Buf.SetNumUninitialized((int64)W * H * OPL_K * 4);
+			for (int32 z = 0; z < OPL_K; ++z) for (int32 y = 0; y < H; ++y)
+				FMemory::Memcpy(&Buf[(((int64)z * H + y) * W) * 4], &I.Half[c][(int64)I.PIdx(I.UpMin.X, I.UpMin.Y + y, z) * 4], (int64)W * 8);
+			// keep the CPU copy in step (a later UpdateResource must not bring the old data back)
+			if (FTexturePlatformData* PD = const_cast<FTexturePlatformData*>(Tx->GetPlatformData()))
+				if (PD->Mips.Num())
+				{
+					FFloat16* Dst = (FFloat16*)PD->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
+					for (int32 z = 0; z < OPL_K; ++z) for (int32 y = 0; y < H; ++y)
+						FMemory::Memcpy(&Dst[(int64)I.PIdx(I.UpMin.X, I.UpMin.Y + y, z) * 4], &Buf[(((int64)z * H + y) * W) * 4], (int64)W * 8);
+					PD->Mips[0].BulkData.Unlock();
+				}
+			FTextureResource* Res = Tx->GetResource();
+			const FUpdateTextureRegion3D Region(I.UpMin.X, I.UpMin.Y, 0, 0, 0, 0, W, H, OPL_K);
+			ENQUEUE_RENDER_COMMAND(OPLightRegion)([Res, Region, W, H, Data = MoveTemp(Buf)](FRHICommandListImmediate& RHICmdList)
+			{
+				if (Res && Res->TextureRHI.IsValid())
+				{
+					RHICmdList.UpdateTexture3D(Res->TextureRHI, 0, Region, W * 8, W * H * 8, (const uint8*)Data.GetData());
+					RHICmdList.ImmediateFlush(EImmediateFlushType::FlushRHIThread);
+				}
+			});
 		}
-		UE_LOG(LogTemp, Display, TEXT("OPLIGHT update %d: re-bake %.1f ms (worker), upload %.2f ms (game thread)"), I.Updates, I.LastRegionMs, (FPlatformTime::Seconds() - T) * 1000.0);
+		UE_LOG(LogTemp, Display, TEXT("OPLIGHT update %d: re-bake %.1f ms (worker), upload %.2f ms (game thread, %dx%d probes)"), I.Updates, I.LastRegionMs, (FPlatformTime::Seconds() - T) * 1000.0, W, H);
 	}
 	if (I.Pending.Num() == 0) return;
 	// apply voxel changes of the pending breakables (no job is running, so the worker never sees a half-written state)
 	FIntVector Mn(INT32_MAX), Mx(INT32_MIN); bool bAny = false;
-	for (const TWeakObjectPtr<const AOPBreakable>& W : I.Pending)
+	for (const TWeakObjectPtr<const AOPBreakable>& Wp : I.Pending)
 	{
-		const AOPBreakable* B = W.Get(); if (!B) continue;
+		const AOPBreakable* B = Wp.Get(); if (!B) continue;
 		const FIntVector G = B->GetGridSize(); const FVector Size = B->GetSize(); const FVector Loc = B->GetActorLocation();
 		for (int32 z = 0; z < G.Z; ++z) for (int32 y = 0; y < G.Y; ++y) for (int32 x = 0; x < G.X; ++x)
 		{
-			const FVector Wp = Loc - Size * 0.5f + FVector((x + 0.5f) * 25.f, (y + 0.5f) * 25.f, (z + 0.5f) * 25.f);
-			const int32 vx = FMath::FloorToInt((Wp.X - I.Origin.X) / VoxCm + 1e-3f), vy = FMath::FloorToInt((Wp.Y - I.Origin.Y) / VoxCm + 1e-3f), vz = FMath::FloorToInt(Wp.Z / VoxCm + 1e-3f);
-			if (vx < 0 || vy < 0 || vz < 0 || vx >= I.VX || vy >= I.VY || vz >= VZ) continue;
-			const uint8 V = B->IsBlockSolid(x, y, z) ? 3 : 0;
+			const FVector Wpos = Loc - Size * 0.5f + FVector((x + 0.5f) * 25.f, (y + 0.5f) * 25.f, (z + 0.5f) * 25.f);
+			const int32 vx = FMath::FloorToInt((Wpos.X - I.Origin.X) / OPL_VoxCm + 1e-3f), vy = FMath::FloorToInt((Wpos.Y - I.Origin.Y) / OPL_VoxCm + 1e-3f), vz = FMath::FloorToInt(Wpos.Z / OPL_VoxCm + 1e-3f);
+			if (vx < 0 || vy < 0 || vz < 0 || vx >= I.VX || vy >= I.VY || vz >= I.VZ) continue;
+			const uint8 V = B->IsBlockSolid(x, y, z) ? VBreak : VFree;
 			uint8& Dst = I.Vox[I.VIdx(vx, vy, vz)];
 			if (Dst == V) continue;
 			Dst = V; bAny = true;
@@ -424,16 +566,17 @@ void UOPLightSubsystem::Tick(float)
 	}
 	I.Pending.Reset();
 	if (!bAny) return;
-	// probes within 6 m horizontally (bounce light reaches further, but with little energy)
-	const int32 Rad = 12;
-	const FIntVector PMn(FMath::Max(0, Mn.X / PerProbe - Rad), FMath::Max(0, Mn.Y / PerProbe - Rad), 0), PMx(FMath::Min(I.PX - 1, Mx.X / PerProbe + Rad), FMath::Min(I.PY - 1, Mx.Y / PerProbe + Rad), PZ - 1);
+	const int32 Rad = 12;   // probes within 6 m horizontally (bounce light reaches further, but with little energy)
+	const FIntVector PMn(FMath::Max(0, Mn.X / OPL_PerProbe - Rad), FMath::Max(0, Mn.Y / OPL_PerProbe - Rad), 0), PMx(FMath::Min(I.PX - 1, Mx.X / OPL_PerProbe + Rad), FMath::Min(I.PY - 1, Mx.Y / OPL_PerProbe + Rad), OPL_K - 1);
+	I.UpMin = PMn; I.UpMax = PMx;
 	++I.Updates;
-	I.bJobRunning = true;
+	I.bUpRunning = true;
 	TSharedPtr<FImpl> Keep = Impl;
-	I.Job = Async(EAsyncExecution::ThreadPool, [Keep, PMn, PMx]()
+	I.UpJob = Async(EAsyncExecution::ThreadPool, [Keep, PMn, PMx]()
 	{
 		const double T = FPlatformTime::Seconds();
 		Keep->BakeBox(PMn, PMx);
+		Keep->ToHalf(PMn, PMx);
 		Keep->LastRegionMs = (float)((FPlatformTime::Seconds() - T) * 1000.0);
 	});
 }

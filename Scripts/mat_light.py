@@ -119,7 +119,10 @@ float3 hemi = lerp(float3(0.20, 0.16, 0.13), float3(0.26, 0.36, 0.56), n.z * 0.5
 float2 o = max(max(-UVW.xy, UVW.xy - 1.0), 0.0) / max(Inv.xy, 1e-8);
 float w = saturate(1.0 - max(o.x, o.y) / 200.0) * Inv.w;
 E = lerp(hemi, max(E, hemi * 0.25), w);
-return max(E, MinE * Prm.y);
+E = max(E, MinE * Prm.y);
+// dev views (-OPLightDbg=1|2|3|4 sets Prm.w): 1 = volume coordinates, 2 = a0 of the volume x4, 3 = normal, 4 = hemisphere weight
+if (Prm.w > 0.5) { if (Prm.w < 1.5) return UVW; if (Prm.w < 2.5) return float3(TR.x, TG.x, TB.x) * 4.0; if (Prm.w < 3.5) return n * 0.5 + 0.5; return w.xxx; }
+return E;
 """
 
 

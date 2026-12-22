@@ -4,6 +4,7 @@
 #include "Engine/Texture.h"
 #include "Engine/Scene.h"
 #include "OPLight.h"
+#include "OPSettings.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
@@ -51,9 +52,9 @@ UMaterialInstanceDynamic* OPPaint(UObject* Outer, const FOPPaintSpec& S)
 
 int32 OPLookLevel()
 {
-	static int32 L = -1;
-	if (L < 0) { L = 2; FParse::Value(FCommandLine::Get(), TEXT("-OPLook="), L); L = FMath::Clamp(L, 0, 2); }
-	return L;
+	static int32 Dev = -2;   // dev override: -OPLook=N (otherwise the "Efekty obrazu" setting decides)
+	if (Dev == -2) { Dev = -1; FParse::Value(FCommandLine::Get(), TEXT("-OPLook="), Dev); }
+	return Dev >= 0 ? FMath::Clamp(Dev, 0, 2) : FMath::Clamp(OPS().PostFx, 0, 2);
 }
 
 void OPApplyLook(FPostProcessSettings& PP)
@@ -77,8 +78,6 @@ void OPApplyLook(FPostProcessSettings& PP)
 	}
 	PP.bOverride_VignetteIntensity = true; PP.VignetteIntensity = Lv >= 1 ? 0.25f : 0.f;
 	PP.bOverride_MotionBlurAmount = true; PP.MotionBlurAmount = 0.f;
-	PP.bOverride_AmbientOcclusionIntensity = true; PP.AmbientOcclusionIntensity = Lv >= 2 ? 0.55f : 0.f;
-	PP.bOverride_AmbientOcclusionRadius = true; PP.AmbientOcclusionRadius = 70.f;
-	PP.bOverride_AmbientOcclusionPower = true; PP.AmbientOcclusionPower = 1.6f;
+	PP.bOverride_AmbientOcclusionIntensity = true; PP.AmbientOcclusionIntensity = 0.f;   // screen AO did nothing in forward; contact darkening comes from the light volume
 	PP.bOverride_LensFlareIntensity = true; PP.LensFlareIntensity = 0.f;
 }

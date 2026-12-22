@@ -590,6 +590,7 @@ void FOPMenu::TabGraphics()
 	Choice(TEXT("shadows"), TEXT("Cienie"), { TEXT("Wył."), TEXT("Niskie"), TEXT("Średnie"), TEXT("Wysokie") }, O.Shadows, [this](int32 i) { OPS().Shadows = i; GfxChanged(); });
 	Choice(TEXT("decor"), TEXT("Dekoracje"), { TEXT("Wył."), TEXT("Mniej"), TEXT("Pełne") }, O.Decor, [this](int32 i) { OPS().Decor = i; GfxChanged(); });
 	Choice(TEXT("effects"), TEXT("Efekty (odłamki)"), { TEXT("Mało"), TEXT("Średnio"), TEXT("Dużo") }, O.Effects, [this](int32 i) { OPS().Effects = i; GfxChanged(); });
+	Choice(TEXT("postfx"), TEXT("Efekty obrazu"), { TEXT("Niskie"), TEXT("Średnie"), TEXT("Wysokie") }, O.PostFx, [this](int32 i) { OPS().PostFx = i; GfxChanged(); });
 
 	SetCol(1);
 	Section(TEXT("Co zmienia każda opcja"));
@@ -597,7 +598,8 @@ void FOPMenu::TabGraphics()
 	Note(TEXT("Antyaliasing – wygładzanie krawędzi (MSAA albo FXAA)."));
 	Note(TEXT("Cienie – rozdzielczość, zasięg i kaskady cienia słońca."));
 	Note(TEXT("Dekoracje – detale fasad i panorama miasta za murami."));
-	Note(TEXT("Efekty – liczba odłamków przy niszczeniu ścian."));
+	Note(TEXT("Efekty (odłamki) – liczba odłamków przy niszczeniu ścian."));
+	Note(TEXT("Efekty obrazu – niskie: czysty obraz; średnie: bloom, krzywa filmowa, ciepłe światła i chłodne cienie; wysokie: dodatkowo cienie chmur i promienie słońca."));
 	Cy += 14.f * S;
 	Section(TEXT("Uczciwa gra"));
 	Note(TEXT("Żadne z tych ustawień nie usuwa dymu, ścian ani graczy."));

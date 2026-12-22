@@ -49,10 +49,10 @@ namespace
 	{
 		switch (P)
 		{
-		case EOPGfxPreset::Low:    S.RenderScale = 75;  S.AA = 1; S.Shadows = 1;  S.Decor = 1; S.Effects = 0; break;
-		case EOPGfxPreset::Medium: S.RenderScale = 100; S.AA = 2; S.Shadows = 2;  S.Decor = 1; S.Effects = 1; break;
-		case EOPGfxPreset::High:   S.RenderScale = 100; S.AA = 3; S.Shadows = 3;  S.Decor = 2; S.Effects = 2; break;
-		case EOPGfxPreset::Ultra:  S.RenderScale = 125; S.AA = 3; S.Shadows = 3;  S.Decor = 2; S.Effects = 2; break;
+		case EOPGfxPreset::Low:    S.RenderScale = 75;  S.AA = 1; S.Shadows = 1;  S.Decor = 1; S.Effects = 0; S.PostFx = 0; break;
+		case EOPGfxPreset::Medium: S.RenderScale = 100; S.AA = 2; S.Shadows = 2;  S.Decor = 1; S.Effects = 1; S.PostFx = 1; break;
+		case EOPGfxPreset::High:   S.RenderScale = 100; S.AA = 3; S.Shadows = 3;  S.Decor = 2; S.Effects = 2; S.PostFx = 2; break;
+		case EOPGfxPreset::Ultra:  S.RenderScale = 125; S.AA = 3; S.Shadows = 3;  S.Decor = 2; S.Effects = 2; S.PostFx = 2; break;
 		default: break;
 		}
 	}
@@ -77,7 +77,7 @@ void FOPSettings::DetectPreset()
 	for (int32 p = 0; p < 4; ++p)
 	{
 		FOPSettings T; PresetValues((EOPGfxPreset)p, T);
-		if (T.RenderScale == RenderScale && T.AA == AA && T.Shadows == Shadows && T.Decor == Decor && T.Effects == Effects) { Preset = (EOPGfxPreset)p; return; }
+		if (T.RenderScale == RenderScale && T.AA == AA && T.Shadows == Shadows && T.Decor == Decor && T.Effects == Effects && T.PostFx == PostFx) { Preset = (EOPGfxPreset)p; return; }
 	}
 	Preset = EOPGfxPreset::Custom;
 }
@@ -92,6 +92,7 @@ void FOPSettings::Clamp()
 	Shadows = FMath::Clamp(Shadows, 0, 3);
 	Decor = FMath::Clamp(Decor, 0, 2);
 	Effects = FMath::Clamp(Effects, 0, 2);
+	PostFx = FMath::Clamp(PostFx, 0, 2);
 	Sens = FMath::Clamp(Sens, 0.05f, 20.f);
 	ScopeMul = FMath::Clamp(ScopeMul, 0.1f, 2.f);
 	XhLen = FMath::Clamp(XhLen, 0.f, 40.f);
@@ -110,7 +111,7 @@ void FOPSettings::Load()
 	auto B = [&](const TCHAR* K, bool& V) { bool T; if (GConfig->GetBool(GSec, K, T, GGameUserSettingsIni)) V = T; };
 	F(TEXT("Fov"), Fov); F(TEXT("Gamma"), Gamma); I(TEXT("MenuFps"), MenuFps); B(TEXT("ShowStats"), bShowStats); B(TEXT("LowLatency"), bLowLatency);
 	int32 P = (int32)Preset; I(TEXT("Preset"), P); Preset = (EOPGfxPreset)FMath::Clamp(P, 0, 4);
-	I(TEXT("RenderScale"), RenderScale); I(TEXT("AA"), AA); I(TEXT("Shadows"), Shadows); I(TEXT("Decor"), Decor); I(TEXT("Effects"), Effects);
+	I(TEXT("RenderScale"), RenderScale); I(TEXT("AA"), AA); I(TEXT("Shadows"), Shadows); I(TEXT("Decor"), Decor); I(TEXT("Effects"), Effects); I(TEXT("PostFx"), PostFx);
 	F(TEXT("Sensitivity"), Sens); F(TEXT("ScopeMul"), ScopeMul); B(TEXT("InvertY"), bInvertY);
 	FString Col; if (GConfig->GetString(GSec, TEXT("XhColor"), Col, GGameUserSettingsIni) && Col.Len() == 6) XhColor = FColor::FromHex(Col);
 	F(TEXT("XhLen"), XhLen); F(TEXT("XhGap"), XhGap); F(TEXT("XhThick"), XhThick); F(TEXT("XhOpacity"), XhOpacity);
@@ -140,7 +141,7 @@ void FOPSettings::Save() const
 	auto B = [&](const TCHAR* K, bool V) { GConfig->SetBool(GSec, K, V, GGameUserSettingsIni); };
 	F(TEXT("Fov"), Fov); F(TEXT("Gamma"), Gamma); I(TEXT("MenuFps"), MenuFps); B(TEXT("ShowStats"), bShowStats); B(TEXT("LowLatency"), bLowLatency);
 	I(TEXT("Preset"), (int32)Preset);
-	I(TEXT("RenderScale"), RenderScale); I(TEXT("AA"), AA); I(TEXT("Shadows"), Shadows); I(TEXT("Decor"), Decor); I(TEXT("Effects"), Effects);
+	I(TEXT("RenderScale"), RenderScale); I(TEXT("AA"), AA); I(TEXT("Shadows"), Shadows); I(TEXT("Decor"), Decor); I(TEXT("Effects"), Effects); I(TEXT("PostFx"), PostFx);
 	F(TEXT("Sensitivity"), Sens); F(TEXT("ScopeMul"), ScopeMul); B(TEXT("InvertY"), bInvertY);
 	GConfig->SetString(GSec, TEXT("XhColor"), *FString::Printf(TEXT("%02X%02X%02X"), XhColor.R, XhColor.G, XhColor.B), GGameUserSettingsIni);
 	F(TEXT("XhLen"), XhLen); F(TEXT("XhGap"), XhGap); F(TEXT("XhThick"), XhThick); F(TEXT("XhOpacity"), XhOpacity);
@@ -273,7 +274,7 @@ void OPApplyWorld(UWorld* World)
 		L->SetDynamicShadowCascades(Casc[S.Shadows]);
 		L->SetDynamicShadowDistanceMovableLight(Dist[S.Shadows]);
 	}
-	for (TActorIterator<AOPEnv> It(World); It; ++It) It->SetDecorLevel(S.Decor);
+	for (TActorIterator<AOPEnv> It(World); It; ++It) { It->SetDecorLevel(S.Decor); It->RefreshLook(); }
 }
 
 void OPApplyFpsLimit()

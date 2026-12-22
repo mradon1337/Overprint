@@ -140,12 +140,7 @@ void AOPEnv::BuildLighting()
 	Sun->CascadeTransitionFraction = 0.12f;
 	Sun->ShadowDistanceFadeoutFraction = 0.2f;
 	Sun->LightSourceAngle = 1.2f;
-	if (OPLookLevel() >= 2)
-	{
-		// slowly moving soft cloud shadows (light function) and cheap sun shafts
-		if (UMaterialInterface* Cl = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Cloud.M_Cloud"), nullptr, LOAD_NoWarn | LOAD_Quiet)) Sun->SetLightFunctionMaterial(Cl);
-		Sun->bEnableLightShaftBloom = true; Sun->BloomScale = 0.07f; Sun->BloomThreshold = 0.f; Sun->BloomTint = FColor(255, 224, 170);
-	}
+	SunComp = Sun;
 	Sun->RegisterComponent();
 	Keep.Add(Sun);
 
@@ -206,8 +201,10 @@ void AOPEnv::BuildLighting()
 		FOPLightParams LP;
 		LP.ToSun = -SunRot.Vector();
 		LP.SunRadiometry = FLinearColor(1.0f, 0.88f, 0.68f) * SunLux;
+		FParse::Value(FCommandLine::Get(), TEXT("-OPLSunBounce="), LP.SunBounce); FParse::Value(FCommandLine::Get(), TEXT("-OPLSat="), LP.AlbedoSat); FParse::Value(FCommandLine::Get(), TEXT("-OPLAlbMax="), LP.AlbedoMax);
+		FParse::Value(FCommandLine::Get(), TEXT("-OPLEndFill="), LP.EndFill); FParse::Value(FCommandLine::Get(), TEXT("-OPLRays="), LP.Rays);
 		AOPMap* M = Map;
-		LS->Build(M, LP, [M](int32 X, int32 Y, EOPSurf K) -> FLinearColor
+		LS->Build(M, LP, [this, M](int32 X, int32 Y, EOPSurf K) -> FLinearColor
 		{
 			const FLook& Lk = LookOf(AreaOf(X, Y));
 			switch (K)
@@ -229,11 +226,11 @@ void AOPEnv::BuildLighting()
 	// light distance haze
 	UExponentialHeightFogComponent* Fog = NewObject<UExponentialHeightFogComponent>(this, TEXT("Fog"));
 	Fog->SetupAttachment(Root);
-	Fog->SetFogDensity(0.004f);
+	Fog->SetFogDensity(0.0025f);
 	Fog->SetFogHeightFalloff(0.08f);
 	Fog->SetFogInscatteringColor(FLinearColor(0.66f, 0.78f, 0.95f));
 	Fog->SetStartDistance(1800.f);
-	Fog->SetFogMaxOpacity(0.75f);
+	Fog->SetFogMaxOpacity(0.5f);
 	Fog->SetFogCutoffDistance(30000.f);
 	Fog->SetVolumetricFog(false);
 	Fog->SetDirectionalInscatteringColor(FLinearColor(1.0f, 0.78f, 0.5f)); Fog->SetDirectionalInscatteringExponent(10.f); Fog->SetDirectionalInscatteringStartDistance(1500.f);
@@ -242,7 +239,23 @@ void AOPEnv::BuildLighting()
 
 	// same look for every camera (menu, spectator, tour)
 	APostProcessVolume* PPV = GetWorld()->SpawnActor<APostProcessVolume>(FVector::ZeroVector, FRotator::ZeroRotator);
-	if (PPV) { PPV->bUnbound = true; PPV->BlendWeight = 1.f; OPApplyLook(PPV->Settings); }
+	if (PPV) { PPV->bUnbound = true; PPV->BlendWeight = 1.f; PPVol = PPV; }
+	RefreshLook();
+}
+
+void AOPEnv::RefreshLook()
+{
+	const int32 Lv = OPLookLevel();
+	if (PPVol) OPApplyLook(PPVol->Settings);
+	if (SunComp)
+	{
+		// level 2: slowly moving soft cloud shadows (light function) and cheap, faint sun shafts
+		UMaterialInterface* Cl = Lv >= 2 ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Cloud.M_Cloud"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+		SunComp->SetLightFunctionMaterial(Cl);
+		SunComp->SetEnableLightShaftBloom(Lv >= 2);
+		SunComp->BloomScale = 0.035f; SunComp->BloomThreshold = 0.f; SunComp->BloomTint = FColor(255, 228, 185);
+		SunComp->MarkRenderStateDirty();
+	}
 }
 
 void AOPEnv::Decorate()

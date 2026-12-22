@@ -37,48 +37,11 @@ def sparam(mat, name, default, x, y):
     return e
 
 
-# ---------------------------------------------------------------- shared: irradiance from the OPLight volume
-# Every lit material (M_Paint, M_Suit, M_Prop) calls this instead of its own hemisphere ambient.
-# Returns an expression: base_color * irradiance/pi (linear), sampled from 3 volume textures (SH L1 per colour channel).
-# Parameters set at runtime by OPLightBind(): LightVolR/G/B, LightOrigin, LightInvExt.
-LIGHT_UVW = """
-return (P + N * 20.0 - Origin) * InvExt;
-"""
-LIGHT_IRR = """
-float3 n = normalize(N);
-float3 E = float3(dot(TR.yzw, n) + TR.x, dot(TG.yzw, n) + TG.x, dot(TB.yzw, n) + TB.x);
-E = max(E, 0.0);
-// fallback (outside the volume, or deep inside solid): old cheap hemisphere, so nothing is ever black
-float3 hemi = lerp(float3(0.20, 0.16, 0.13), float3(0.26, 0.36, 0.56), n.z * 0.5 + 0.5);
-float3 o = max(max(-UVW, UVW - 1.0), 0.0) / InvExt;
-float w = saturate(1.0 - max(o.x, max(o.y, o.z)) / 200.0);
-E = lerp(hemi, max(E, hemi * 0.4), w);
-return Base * E * Gain;
-"""
-def light_volume_ambient(mat, base_expr, normal_expr, wpos_expr, x=-1400, y=1500, base_out="", gain=1.0):
-    org = vparam(mat, "LightOrigin", (-3000, -2400, 0, 0), x, y)
-    inv = vparam(mat, "LightInvExt", (1.0/6000.0, 1.0/4800.0, 1.0/400.0, 1), x, y + 60)
-    uvw = custom(mat, LIGHT_UVW, ("P", "N", "Origin", "InvExt"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, x + 250, y)
-    lib.connect_material_expressions(wpos_expr, "", uvw, "P")
-    lib.connect_material_expressions(normal_expr, "", uvw, "N")
-    lib.connect_material_expressions(org, "", uvw, "Origin")
-    lib.connect_material_expressions(inv, "", uvw, "InvExt")
-    samples = []
-    for i, ch in enumerate("RGB"):
-        t = lib.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameterVolume, x + 500, y + i * 120)
-        t.set_editor_property("parameter_name", "LightVol" + ch)
-        lib.connect_material_expressions(uvw, "", t, "")
-        samples.append(t)
-    irr = custom(mat, LIGHT_IRR, ("TR", "TG", "TB", "N", "Base", "Gain", "UVW", "InvExt"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, x + 800, y)
-    for nm, t in zip(("TR", "TG", "TB"), samples):
-        lib.connect_material_expressions(t, "RGBA", irr, nm)
-    lib.connect_material_expressions(normal_expr, "", irr, "N")
-    lib.connect_material_expressions(uvw, "", irr, "UVW")
-    lib.connect_material_expressions(inv, "", irr, "InvExt")
-    lib.connect_material_expressions(base_expr, base_out, irr, "Base")
-    g = sparam(mat, "LightGain", gain, x + 500, y + 400)
-    lib.connect_material_expressions(g, "", irr, "Gain")
-    return irr
+# ---------------------------------------------------------------- shared: irradiance from the OPLight volume -> Scripts/mat_light.py
+import sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mat_light
+mat_light.ensure_assets()
 
 # ---------------------------------------------------------------- M_Flat (unlit, used by grenades, bomb, tracers, UI props)
 FLAT = """
@@ -385,7 +348,7 @@ def make_paint(name="M_Paint", hemi=False):
         amb = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -700, 220)
         lib.connect_material_expressions(mrgb, "", amb, "A"); lib.connect_material_expressions(lp2, "", amb, "B")
     else:
-        amb = light_volume_ambient(mat, mrgb, vn, wpos, -2200, 1500)
+        amb = mat_light.lit_color(mat, mrgb, vn, wpos, "", -2200, 1500)
     tot = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -500, 600)
     lib.connect_material_expressions(amb, "", tot, "A"); lib.connect_material_expressions(mul, "", tot, "B")
     lib.connect_material_property(tot, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -447,8 +410,8 @@ CLOUD = r"""
 float2 uv = P.xy - float2(0.62, -0.46) * (P.z / 0.77);   // project along the sun onto the ground
 uv = uv / 2800.0 + float2(T * 0.0007, T * 0.0003);       // ~28 m clouds, ~0.7 m/s drift
 float n = VN(uv) * 0.6 + VN(uv * 2.3 + 5.0) * 0.3 + VN(uv * 5.1 + 2.0) * 0.1;
-float m = smoothstep(0.48, 0.72, n);
-return lerp(1.0, 0.62, m);
+float m = smoothstep(0.40, 0.85, n);
+return lerp(1.0, 0.84, m);
 """
 def make_cloud():
     mat, full = get_mat("M_Cloud")
