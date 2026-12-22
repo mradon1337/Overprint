@@ -382,9 +382,16 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 		const FCompactPoseBoneIndex Up(BUpL), Lo(BLoL), Ha(BHandL);
 		const FTransform HR = CSOf(P, FCompactPoseBoneIndex(BHandR));
 		FTransform TU = CSOf(P, Up), TL = CSOf(P, Lo), TH = CSOf(P, Ha);
-		const FVector Goal = FMath::Lerp(TH.GetLocation(), HR.TransformPosition(In.LeftGrip + In.LeftExtra), SmIK);
+		FVector Goal = FMath::Lerp(TH.GetLocation(), HR.TransformPosition(In.LeftGrip + In.LeftExtra), SmIK);
+		FQuat HandRot = TH.GetRotation();
+		if (In.bLeftRot)
+		{
+			const FTransform Grip(HR.GetRotation() * In.LeftRot, HR.TransformPosition(In.LeftGrip + In.LeftExtra));
+			const FTransform Want = In.LeftSockInv * Grip;   // hand_l such that its socket lands on the grip frame
+			Goal = FMath::Lerp(TH.GetLocation(), Want.GetLocation(), SmIK);
+			HandRot = FQuat::Slerp(TH.GetRotation(), Want.GetRotation(), SmIK);
+		}
 		const FVector Pole = TL.GetLocation();
-		const FQuat HandRot = TH.GetRotation();
 		AnimationCore::SolveTwoBoneIK(TU, TL, TH, Pole, Goal, false, 1.0, 1.0);
 		TH.SetRotation(HandRot);
 		P[Up] = TU.GetRelativeTransform(CSOf(P, P.GetParentBoneIndex(Up)));

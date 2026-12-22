@@ -52,6 +52,9 @@ struct FOPAnimInput
 	FVector LeftGrip = FVector::ZeroVector;   // in hand_r space
 	FVector LeftExtra = FVector::ZeroVector;  // extra offset (reload), hand_r space
 	float LeftIKW = 1.f;
+	bool bLeftRot = false;                    // also rotate the hand so that its HandGrip_L socket frame sits on the grip frame
+	FQuat LeftRot = FQuat::Identity;          // grip frame orientation in hand_r space
+	FTransform LeftSockInv = FTransform::Identity; // inverse of the HandGrip_L socket (hand_l space)
 };
 
 struct FOPAnimProxy : public FAnimInstanceProxy

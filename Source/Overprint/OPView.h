@@ -10,6 +10,8 @@ UENUM() enum class EOPModel : uint8 { None, Pistol, HeavyPistol, SMG, QuietRifle
 
 OVERPRINT_API EOPModel OPModelFor(EOPWeaponId Id);
 OVERPRINT_API bool OPLeftGrip(EOPModel M, FVector& Out);
+/** Roll (deg, about the weapon's forward axis) of the left palm relative to the right-hand grip frame: 0 = vertical grip, 90 = hand under the handguard. */
+OVERPRINT_API float OPLeftRoll(EOPModel M);
 /** Own weapon / item meshes from Scripts/make_weapons.py: /Game/Weapons/Models/SM_W_<Name>[_Mag|_Slide] (Part = nullptr, "Mag" or "Slide"). */
 OVERPRINT_API UStaticMesh* OPWeaponMesh(const TCHAR* Name, const TCHAR* Part = nullptr);
 /** The four weapon materials (body, accent, steel, glass) as dynamic instances, accent colour as given. */

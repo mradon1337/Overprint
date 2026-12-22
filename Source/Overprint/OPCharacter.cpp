@@ -430,6 +430,10 @@ void AOPCharacter::FillAnimInput(FOPAnimInput& Out, bool bFP, float Dt)
 		if (OPLeftGrip(OPModelFor(Id), G) && !Out.bDead && M2 && M2->GetSkeletalMeshAsset())
 		{
 			if (!bGripInit) { if (const USkeletalMeshSocket* So = M2->GetSkeletalMeshAsset()->FindSocket(TEXT("HandGrip_R"))) { GripSocketRel = So->GetSocketLocalTransform(); bGripInit = true; } }
+			if (!bLGripInit) { bLGripInit = true; if (const USkeletalMeshSocket* SL = M2->GetSkeletalMeshAsset()->FindSocket(TEXT("HandGrip_L"))) GripSocketL = SL->GetSocketLocalTransform(); else GripSocketL = FTransform(FRotator(0, 90, 180), FVector(7.52, -2.53, 0)); }
+			Out.bLeftRot = true;
+			Out.LeftRot = GripSocketRel.GetRotation() * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(OPLeftRoll(OPModelFor(Id))));
+			Out.LeftSockInv = GripSocketL.Inverse();
 			Out.bLeftIK = bGripInit;
 			Out.LeftGrip = GripSocketRel.TransformPosition(G);
 			Out.LeftExtra = bFP ? GripSocketRel.TransformVector(FPLeftExtra) : FVector::ZeroVector;
@@ -646,17 +650,47 @@ void AOPCharacter::LogVisible(const FString& Tag)
 	const float HH = Cap->GetScaledCapsuleHalfHeight();
 	const FTransform CT(FRotator(0.f, GetActorRotation().Yaw, 0.f), Cap->GetComponentLocation());
 	// real skinned vertices, region id in the vertex colour alpha: 0.2 head, 0.6 torso (pelvis, spine, clavicles), 1 rest
-	TArray<FFinalSkinVertex> V; M->GetCPUSkinnedVertices(V, 0);
+	// own CPU skinning from the current component-space bone transforms (GetCPUSkinnedVertices returned a stale pose)
+	M->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	M->RefreshBoneTransforms();
 	const FSkeletalMeshLODRenderData& LOD = M->GetSkeletalMeshRenderData()->LODRenderData[0];
 	const FColorVertexBuffer& Col = LOD.StaticVertexBuffers.ColorVertexBuffer;
+	const TArray<FTransform>& CS = M->GetComponentSpaceTransforms();
+	const TArray<FMatrix44f>& Inv = M->GetSkeletalMeshAsset()->GetRefBasesInvMatrix();
+	const FSkinWeightVertexBuffer* SW = M->GetSkinWeightBuffer(0);
 	FVector HMn(1e9, 1e9, 1e9), HMx(-1e9, -1e9, -1e9), TMn = HMn, TMx = HMx;
-	const bool bCol = Col.GetNumVertices() == (uint32)V.Num();
-	for (int32 i = 0; i < V.Num() && bCol; ++i)
+	const bool bCol = SW && Col.GetNumVertices() == LOD.GetNumVertices();
+	if (bCol)
 	{
-		const uint8 A = Col.VertexColor(i).A;
-		const FVector P = CT.InverseTransformPosition(M->GetComponentTransform().TransformPosition(FVector(V[i].Position)));
-		if (A < 80) { HMn = HMn.ComponentMin(P); HMx = HMx.ComponentMax(P); }
-		else if (A < 180) { TMn = TMn.ComponentMin(P); TMx = TMx.ComponentMax(P); }
+		TArray<FMatrix> Skin; Skin.SetNum(CS.Num());
+		for (int32 b = 0; b < CS.Num() && b < Inv.Num(); ++b) Skin[b] = FMatrix(Inv[b]) * CS[b].ToMatrixWithScale();
+		for (const FSkelMeshRenderSection& Sec : LOD.RenderSections)
+			for (uint32 k = 0; k < Sec.NumVertices; ++k)
+			{
+				const uint32 i = Sec.BaseVertexIndex + k;
+				const FVector Rest(LOD.StaticVertexBuffers.PositionVertexBuffer.VertexPosition(i));
+				FVector Pos = FVector::ZeroVector;
+				for (int32 w = 0; w < MAX_TOTAL_INFLUENCES; ++w)
+				{
+					const float Wt = SW->GetBoneWeight(i, w) / 65535.f;
+					if (Wt <= 0.f) continue;
+					const int32 Bone = Sec.BoneMap[SW->GetBoneIndex(i, w)];
+					Pos += Skin[Bone].TransformPosition(Rest) * Wt;
+				}
+				const uint8 A = Col.VertexColor(i).A;
+				const FVector P = CT.InverseTransformPosition(M->GetComponentTransform().TransformPosition(Pos));
+				if (A < 80) { HMn = HMn.ComponentMin(P); HMx = HMx.ComponentMax(P); }
+				else if (A < 180) { TMn = TMn.ComponentMin(P); TMx = TMx.ComponentMax(P); }
+			}
+	}
+	{
+		FVector G; const EOPModel Mo = TPModel->GetModel();
+		if (TPModel && OPLeftGrip(Mo, G))
+		{
+			const FVector GW = TPModel->GetComponentTransform().TransformPosition(G);
+			const FVector HL = M->GetBoneLocation(TEXT("hand_l"));
+			UE_LOG(LogTemp, Display, TEXT("OPLHAND %s dist %.1f delta(local to weapon) %s"), *Tag, FVector::Dist(GW, HL), *TPModel->GetComponentTransform().InverseTransformPosition(HL).ToString());
+		}
 	}
 	const FOPHitShapes S = FOPHitShapes::Make(HH);
 	const FVector BMn = S.BodyCenter - S.BodyExtent, BMx = S.BodyCenter + S.BodyExtent, BHMn = S.HeadCenter - S.HeadExtent, BHMx = S.HeadCenter + S.HeadExtent;

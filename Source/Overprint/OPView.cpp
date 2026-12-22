@@ -23,6 +23,8 @@ namespace
 	const FWeapRow* OPRow(EOPModel M) { const int32 I = (int32)M - 1; return (I >= 0 && I < UE_ARRAY_COUNT(OPWeapRows)) ? &OPWeapRows[I] : nullptr; }
 }
 
+float OPLeftRoll(EOPModel M) { return (M == EOPModel::SMG || M == EOPModel::HeavyPistol || M == EOPModel::Pistol) ? 0.f : 90.f; }
+
 bool OPLeftGrip(EOPModel M, FVector& Out)
 {
 	const FWeapRow* R = OPRow(M);

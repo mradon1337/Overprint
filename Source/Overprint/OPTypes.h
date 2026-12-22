@@ -51,11 +51,12 @@ struct FOPHitShapes
 	static FOPHitShapes Make(float HalfHeight)
 	{
 		FOPHitShapes S;
-		S.HeadExtent = FVector(13, 13, 13);   // measured against the helmet in idle/run/crouch/aim, see Docs/stan/postacie.md
-		S.HeadCenter = FVector(6, 5, HalfHeight - 20);
+		// measured from the skinned vertices of both team meshes (OPMeasure): head X -12..25, Y -6..23, top at 88 above the centre when standing
+		S.HeadExtent = FVector(16, 14, 14);
+		S.HeadCenter = FVector(7, 8, HalfHeight - 16 - (90.f - FMath::Min(HalfHeight, 90.f)) * 0.36f);
 		const float Top = HalfHeight - 26;
-		S.BodyExtent = FVector(21, 27, (Top + HalfHeight) * 0.5f);
-		S.BodyCenter = FVector(-3, 0, (Top - HalfHeight) * 0.5f);
+		S.BodyExtent = FVector(22, 27, (Top + HalfHeight) * 0.5f);
+		S.BodyCenter = FVector(-5, 0, (Top - HalfHeight) * 0.5f);
 		return S;
 	}
 };

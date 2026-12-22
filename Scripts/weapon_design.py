@@ -96,7 +96,7 @@ def smg():
     bx(sl, (2.9, 4.5, 9.2), (0.9, 1.4, 1.6), r=0.25, mat=STEEL, var=0.9)                                              # charging knob
     mag_curved(mg, 5.0, 0.0, 17.0, 3.5, 3.4, var=0.35)
     mag_curved_h = None
-    meta = dict(muzzle=(0, 36.6, 8.3), lgrip=(0, 20.0, -4.0), magdir=(0, 0.2, -1), magtravel=18.0, slidetravel=3.5, eject=(2.3, 4.0, 9.0), accent=(0.78, 0.30, 0.95), left=(0, 20.0, -4.0))
+    meta = dict(muzzle=(0, 36.6, 8.3), lgrip=(0, 20.0, -5.0), magdir=(0, 0.2, -1), magtravel=18.0, slidetravel=3.5, eject=(2.3, 4.0, 9.0), accent=(0.78, 0.30, 0.95), left=(0, 20.0, -4.0))
     return p, meta
 
 # ------------------------------------------------------------------------------------------------ QUIET RIFLE (carbine + long suppressor)
@@ -133,7 +133,7 @@ def quiet_rifle():
     ext(sl, [(-6.0, 10.8), (6.0, 10.8), (6.0, 8.4), (-6.0, 8.4)], 2.1, 2.45, mat=STEEL, rad=0.15)
     bx(sl, (0, -13.2, 11.2), (3.0, 2.6, 1.6), r=0.4, mat=BODY)                                                                                    # charging handle
     mag_curved(mg, 5.5, -0.5, 18.0, 4.0, 3.2, var=0.35)
-    meta = dict(muzzle=(0, 70.8, 8.0), lgrip=(0, 28.0, 2.0), magdir=(0, 0.2, -1), magtravel=20.0, slidetravel=3.0, eject=(2.3, 6.0, 9.0), accent=(0.15, 0.85, 0.65), left=(0, 26.0, 2.0))
+    meta = dict(muzzle=(0, 70.8, 8.0), lgrip=(0, 28.0, 5.5), magdir=(0, 0.2, -1), magtravel=20.0, slidetravel=3.0, eject=(2.3, 6.0, 9.0), accent=(0.15, 0.85, 0.65), left=(0, 26.0, 2.0))
     return p, meta
 
 # ------------------------------------------------------------------------------------------------ HEAVY RIFLE
@@ -173,7 +173,7 @@ def heavy_rifle():
     ext(sl, [(-8.0, 12.4), (8.0, 12.4), (8.0, 9.0), (-8.0, 9.0)], 2.6, 2.95, mat=STEEL, rad=0.2)
     bx(sl, (3.3, 5.0, 11.2), (1.0, 2.0, 2.2), r=0.3, mat=STEEL, var=0.9)
     mag_curved(mg, 6.0, -0.8, 21.0, 5.5, 3.8, var=0.35)
-    meta = dict(muzzle=(0, 60.6, 8.2), lgrip=(0, 30.0, 3.0), magdir=(0, 0.25, -1), magtravel=22.0, slidetravel=3.5, eject=(2.8, 6.0, 10.0), accent=(1.0, 0.45, 0.08), left=(0, 28.0, 3.0))
+    meta = dict(muzzle=(0, 60.6, 8.2), lgrip=(0, 30.0, 6.0), magdir=(0, 0.25, -1), magtravel=22.0, slidetravel=3.5, eject=(2.8, 6.0, 10.0), accent=(1.0, 0.45, 0.08), left=(0, 28.0, 3.0))
     return p, meta
 
 # ------------------------------------------------------------------------------------------------ SNIPER
@@ -224,7 +224,7 @@ def sniper():
     # box magazine
     ext(mg, [(5.0, -0.6), (12.0, -0.6), (12.0, -8.5), (5.0, -8.5)], -1.6, 1.6, mat=BODY, rad=0.5, var=0.3)
     ext(mg, [(4.6, -8.4), (12.4, -8.4), (12.4, -9.6), (4.6, -9.6)], -1.9, 1.9, mat=ACC, rad=0.4, var=0.5)
-    meta = dict(muzzle=(0, 99.6, 8.0), lgrip=(0, 34.0, 1.0), magdir=(0, 0, -1), magtravel=12.0, slidetravel=7.0, eject=(2.5, 4.0, 10.0), accent=(0.70, 0.95, 0.20), left=(0, 30.0, 1.0))
+    meta = dict(muzzle=(0, 99.6, 8.0), lgrip=(0, 36.0, 5.0), magdir=(0, 0, -1), magtravel=12.0, slidetravel=7.0, eject=(2.5, 4.0, 10.0), accent=(0.70, 0.95, 0.20), left=(0, 30.0, 1.0))
     return p, meta
 
 # ------------------------------------------------------------------------------------------------ ITEMS
