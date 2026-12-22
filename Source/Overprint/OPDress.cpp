@@ -121,7 +121,11 @@ namespace OPDr
 			I->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			I->bDisableCollision = true;
 			I->SetGenerateOverlapEvents(false);
-			I->SetCastShadow(K.bSh);
+			{
+				const FString Nm = K.P.ToString();
+				const bool bBig = Nm.StartsWith(TEXT("$")) || Nm.StartsWith(TEXT("cornice")) || Nm.StartsWith(TEXT("crate")) || Nm.StartsWith(TEXT("stall")) || Nm.StartsWith(TEXT("balcony")) || Nm.StartsWith(TEXT("arch_"));
+				I->SetCastShadow(K.bSh && bBig && K.Cls == CCore);   // small kit parts never cast shadows (perf)
+			}
 			I->SetCanEverAffectNavigation(false);
 			I->bFillCollisionUnderneathForNavmesh = false;
 			I->NumCustomDataFloats = 3;
