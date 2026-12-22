@@ -4,6 +4,7 @@
 #include "Engine/Texture.h"
 #include "Engine/Scene.h"
 #include "OPLight.h"
+#include "OPStyle.h"
 #include "OPSettings.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -35,7 +36,7 @@ UMaterialInstanceDynamic* OPPaint(UObject* Outer, const FOPPaintSpec& S)
 	const int32 StyleId = (int32)(uint8)S.Style;
 	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Materials/M_Paint_S%d.M_Paint_S%d"), StyleId, StyleId), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Base) return OPFlat(Outer, S.C1);
-	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, Outer);
+	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(OPStyleMaterial(Base), Outer);
 	if (!M) return nullptr;
 	M->SetVectorParameterValue(TEXT("C1"), OPLinear(S.C1));
 	M->SetVectorParameterValue(TEXT("C2"), OPLinear(S.C2));
@@ -82,4 +83,5 @@ void OPApplyLook(FPostProcessSettings& PP)
 	PP.bOverride_MotionBlurAmount = true; PP.MotionBlurAmount = 0.f;
 	PP.bOverride_AmbientOcclusionIntensity = true; PP.AmbientOcclusionIntensity = 0.f;   // screen AO did nothing in forward; contact darkening comes from the light volume
 	PP.bOverride_LensFlareIntensity = true; PP.LensFlareIntensity = 0.f;
+	OPStylePost(PP);
 }

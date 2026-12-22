@@ -3,9 +3,12 @@
 # lives in add_ambient_kit() - replace it by the shared function when branches are merged).
 # Layers (Style): 0 plaster  1 stone  2 glazed clay / terracotta  3 raw wood  4 iron  5 fabric  6 glass  7 painted wood
 # Vertex colour: R = 1 - edge wear, G = ambient occlusion/dirt, B = variation id (see kit_lib.py). Per-instance custom data 0..2 = tint.
-import unreal
+import unreal, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import style_fx
+STYLE = style_fx.STYLE
 
-PATH = "/Game/Kit/Materials"
+PATH = style_fx.DIR if STYLE else "/Game/Kit/Materials"
 lib = unreal.MaterialEditingLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 
@@ -414,7 +417,13 @@ def make_master(style):
         names[nm] = sparam(mat, nm, dv, -1400, y)
     ins = ["P", "N", "LP", "VC", "Tint", "C1", "C2", "C3", "Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Cube", "Detail", "SZ", "VA", "NBank"]
     PRE = PRELUDE.replace("int st = (int)(Style + 0.5);", "int st = %d;" % style)   # constant style: the compiler drops every other branch
-    col = custom(mat, PRE + COLOR, ins, unreal.CustomMaterialOutputType.CMOT_FLOAT4, -300, 300)
+    code = COLOR
+    if STYLE:
+        mark = 'if (st != 6) { float lumc'
+        a = code.index(mark); b = code.index('\n', a)
+        code = code[:a] + style_fx.KIT[STYLE] + "{ float lumc = dot(col, float3(0.30, 0.59, 0.11)); col *= min(1.0, %f / max(lumc, 1e-4)); }" % style_fx.KIT_CAP[STYLE] + code[b:]
+        code = code.replace('return float4(col, clamp(rough', 'col *= 1.0; return float4(col, clamp(rough')
+    col = custom(mat, PRE + code, ins, unreal.CustomMaterialOutputType.CMOT_FLOAT4, -300, 300)
     srcs = {"P": wpos, "N": vn, "LP": lp, "VC": vc, "Tint": tint, "C1": c1, "C2": c2, "C3": c3}
     szk = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1600, 1400)
     szk.set_editor_property("constant", unreal.LinearColor(0, 0, 1, 0))
@@ -450,6 +459,9 @@ def make_master(style):
     em = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 600)
     lib.connect_material_expressions(mrgb, "", em, "A"); lib.connect_material_expressions(names["Emis"], "", em, "B")
     tot = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -500, 600)
+    if STYLE:
+        amb = style_fx.ambient_mod(mat, lib, mrgb, bump, wpos, nbk)
+        names["BumpAmt"].set_editor_property("default_value", style_fx.KIT_BUMP[STYLE])
     lib.connect_material_expressions(amb, "", tot, "A"); lib.connect_material_expressions(em, "", tot, "B")
     lib.connect_material_property(tot, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     spec = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -100, 700); spec.set_editor_property("r", 0.3)
@@ -504,6 +516,9 @@ def lin(c): return tuple(max(0.0, v) ** 2.2 for v in c)
 
 def make_instances(masters):
     f = unreal.MaterialInstanceConstantFactoryNew()
+    for nm, cols in style_fx.KIT_SLOTS.get(STYLE, {}).items():
+        v = SLOTS[nm]
+        SLOTS[nm] = (v[0], cols[0], cols[1], cols[2]) + v[4:]
     for nm, (style, c1, c2, c3, seed, alt, wear, scale) in SLOTS.items():
         full = PATH + "/MI_Kit_" + nm
         if unreal.EditorAssetLibrary.does_asset_exist(full):
@@ -513,7 +528,8 @@ def make_instances(masters):
         mi.set_editor_property("parent", masters[style])
         for pn, v in (("C1", c1), ("C2", c2), ("C3", c3)):
             l = lin(v); lib.set_material_instance_vector_parameter_value(mi, pn, unreal.LinearColor(l[0], l[1], l[2], 1))
-        for pn, v in (("Style", style), ("Seed", seed), ("Alt", alt), ("Wear", wear), ("Scale", scale), ("Emis", 0.35 if nm == "Lamp" else 0.0)):
+        emis = style_fx.KIT_EMIS.get(STYLE, {}).get(nm, 0.35 if nm == "Lamp" else 0.0)
+        for pn, v in (("Style", style), ("Seed", seed), ("Alt", alt), ("Wear", wear), ("Scale", scale), ("Emis", emis)):
             lib.set_material_instance_scalar_parameter_value(mi, pn, float(v))
         lib.set_material_instance_scalar_parameter_value(mi, "Cube", 1.0 if nm.startswith(("Plaster", "Wall")) else 0.0)
         unreal.EditorAssetLibrary.save_asset(full)
@@ -525,6 +541,6 @@ try:
     for stl in sorted(set(v[0] for v in SLOTS.values())):
         masters[stl] = make_master(stl)
     make_instances(masters)
-    if unreal.EditorAssetLibrary.does_asset_exist(PATH + "/M_Kit"): unreal.EditorAssetLibrary.delete_asset(PATH + "/M_Kit")
+    if not STYLE and unreal.EditorAssetLibrary.does_asset_exist(PATH + "/M_Kit"): unreal.EditorAssetLibrary.delete_asset(PATH + "/M_Kit")
 except Exception as e:
     unreal.log_error("ERROR: make_kit_materials: " + str(e)); print("ERROR: " + str(e))

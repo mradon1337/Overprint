@@ -8,6 +8,9 @@
 #include "OPLight.h"
 #include "OPDress.h"
 #include "OPDressNature.h"
+#include "OPStyle.h"
+#include "OPCharacter.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "RHIStats.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -134,13 +137,14 @@ void AOPEnv::BuildAOTexture()
 void AOPEnv::BuildLighting()
 {
 	// sun: warm, cascaded shadows fitted to the map
-	const FRotator SunRot(-50.f, 35.f, 0.f);
+	const FOPStyleSun Ss = OPStyleSun({ FRotator(-50.f, 35.f, 0.f), FLinearColor(1.0f, 0.88f, 0.68f), SunLux });
+	const FRotator SunRot = Ss.Rot; SunLux = Ss.Lux;
 	UDirectionalLightComponent* Sun = NewObject<UDirectionalLightComponent>(this, TEXT("Sun"));
 	Sun->SetMobility(EComponentMobility::Movable);
 	Sun->SetupAttachment(Root);
 	Sun->SetWorldRotation(SunRot);
 	Sun->SetIntensity(SunLux);
-	Sun->SetLightColor(FLinearColor(1.0f, 0.88f, 0.68f));
+	Sun->SetLightColor(Ss.Color);
 	Sun->SetCastShadows(true);
 	Sun->DynamicShadowDistanceMovableLight = 6000.f;
 	Sun->DynamicShadowCascades = 3;
@@ -161,7 +165,7 @@ void AOPEnv::BuildLighting()
 	Dome->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Dome->SetCastShadow(false);
 	Dome->SetCanEverAffectNavigation(false);
-	UMaterialInterface* SkyBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Sky.M_Sky"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UMaterialInterface* SkyBase = OPStyleMaterial(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Sky.M_Sky"), nullptr, LOAD_NoWarn | LOAD_Quiet));
 	if (SkyBase)
 	{
 		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(SkyBase, this);
@@ -208,7 +212,8 @@ void AOPEnv::BuildLighting()
 	{
 		FOPLightParams LP;
 		LP.ToSun = -SunRot.Vector();
-		LP.SunRadiometry = FLinearColor(1.0f, 0.88f, 0.68f) * SunLux;
+		LP.SunRadiometry = Ss.Color * SunLux;
+		OPStyleLight(LP, Map);
 		FParse::Value(FCommandLine::Get(), TEXT("-OPLSunBounce="), LP.SunBounce); FParse::Value(FCommandLine::Get(), TEXT("-OPLSat="), LP.AlbedoSat); FParse::Value(FCommandLine::Get(), TEXT("-OPLAlbMax="), LP.AlbedoMax);
 		FParse::Value(FCommandLine::Get(), TEXT("-OPLEndFill="), LP.EndFill); FParse::Value(FCommandLine::Get(), TEXT("-OPLRays="), LP.Rays); FParse::Value(FCommandLine::Get(), TEXT("-OPLBounces="), LP.Bounces);
 		AOPMap* M = Map;
@@ -244,6 +249,7 @@ void AOPEnv::BuildLighting()
 	Fog->SetFogCutoffDistance(30000.f);
 	Fog->SetVolumetricFog(false);
 	Fog->SetDirectionalInscatteringColor(FLinearColor(1.0f, 0.78f, 0.5f)); Fog->SetDirectionalInscatteringExponent(10.f); Fog->SetDirectionalInscatteringStartDistance(1500.f);
+	OPStyleFog(Fog);
 	Fog->RegisterComponent();
 	Keep.Add(Fog);
 
@@ -260,9 +266,9 @@ void AOPEnv::RefreshLook()
 	if (SunComp)
 	{
 		// level 2: slowly moving soft cloud shadows (light function) and cheap, faint sun shafts
-		UMaterialInterface* Cl = Lv >= 2 ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Cloud.M_Cloud"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+		UMaterialInterface* Cl = (Lv >= 2 && OPStyle() != 2) ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Cloud.M_Cloud"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
 		SunComp->SetLightFunctionMaterial(Cl);
-		SunComp->SetEnableLightShaftBloom(Lv >= 2);
+		SunComp->SetEnableLightShaftBloom(Lv >= 2 && OPStyle() != 2);
 		SunComp->BloomScale = 0.035f; SunComp->BloomThreshold = 0.f; SunComp->BloomTint = FColor(255, 228, 185);
 		SunComp->MarkRenderStateDirty();
 	}
@@ -396,6 +402,8 @@ void AOPEnv::Decorate()
 	}
 	OPApplyWorld(GetWorld());
 	if (!bDressed) OPDressNature::Build(this, Root, Map);   // dressed maps get it from OPDress::Build
+	OPStyleBuildProps(this, Root, Map);
+	OPStyleSweep(GetWorld());
 #if !UE_BUILD_SHIPPING
 	if (FParse::Param(FCommandLine::Get(), TEXT("OPNatureShow")))   // dev scene of the nature kit, far above the map (see OPKitNature.cpp)
 	{
@@ -484,12 +492,73 @@ void AOPEnv::TickPerf(float Dt)
 	}
 }
 
+/** Camera with a clear 16 m line, two characters at about 15 m: one spot in the sun, one in shade (sun direction of the present look, so all styles share the view). */
+bool AOPEnv::MakeTeamsView(FOPMapCam& Out)
+{
+	UWorld* W = GetWorld();
+	const FVector ToSun = -FRotator(-50.f, 35.f, 0.f).Vector();
+	auto Free = [&](const FVector& P, float Z) { int32 X, Y; if (!Map->WorldToCell(P, X, Y)) return false; const char C = Map->GetCell(X, Y); return (C == '.' || C == 'A' || C == 'B') && FMath::Abs(Map->FloorZ(X, Y) - Z) < 1.f; };
+	auto Lit = [&](const FVector& P) { FHitResult H; FCollisionQueryParams Q; return !W->LineTraceSingleByChannel(H, P + FVector(0, 0, 120.f), P + FVector(0, 0, 120.f) + ToSun * 4000.f, ECC_Visibility, Q); };
+	const FVector Site = Map->GetBombsiteCenter(0);
+	float Dist = 1400.f; FParse::Value(FCommandLine::Get(), TEXT("OPTeamDist="), Dist); Dist = FMath::Clamp(Dist, 400.f, 3500.f);
+	const int32 Run = FMath::CeilToInt(Dist / 100.f) + 1;
+	float Best = TNumericLimits<float>::Max(); FVector BP, BD, BL, BR; bool bOk = false;
+	for (int32 y = 3; y < AOPMap::GH - 3; ++y) for (int32 x = 3; x < AOPMap::GW - 3; ++x)
+	{
+		const FVector P = Map->CellCenter(x, y);
+		if (!Free(P, P.Z)) continue;
+		const float Score = FVector::Dist2D(P, Site);
+		if (Score >= Best) continue;
+		static const FVector Ds[4] = { FVector(1, 0, 0), FVector(-1, 0, 0), FVector(0, 1, 0), FVector(0, -1, 0) };
+		for (const FVector& D : Ds)
+		{
+			const FVector S(-D.Y, D.X, 0.f);
+			bool bFree = true;
+			for (int32 d = 0; d <= Run && bFree; ++d) for (int32 k = -1; k <= 1 && bFree; ++k) if (k == 0 || Dist <= 1400.f) bFree = Free(P + D * (d * 100.f) + S * (k * 130.f), P.Z);
+			if (!bFree) continue;
+			const FVector L = P + D * Dist - S * 75.f, R = P + D * (Dist + 100.f) + S * 95.f;
+			if (Lit(L) == Lit(R)) continue;
+		// props are not in the grid: both figures must really be in sight, head, chest and knees
+		const FVector Eye = P + FVector(0, 0, 165.f);
+		auto Seen = [&](const FVector& Q) { for (float Z : { 40.f, 120.f, 170.f }) for (float K : { -65.f, -30.f, 30.f, 65.f }) { FHitResult H; if (W->LineTraceSingleByChannel(H, Eye, Q + S * K + FVector(0, 0, Z), ECC_Visibility)) return false; } return true; };
+		if (!Seen(L) || !Seen(R)) continue;
+			Best = Score; BP = P; BD = D; BL = L; BR = R; bOk = true;
+		}
+	}
+	if (!bOk) { UE_LOG(LogTemp, Warning, TEXT("OPSTYLE no team view found")); return false; }
+	const bool bLeftLit = Lit(BL);
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const FVector P = (i == 0 ? BL : BR) + FVector(0, 0, 90.f);
+		const FRotator Rot = (-BD).Rotation() + FRotator(0.f, i == 0 ? 25.f : -20.f, 0.f);
+		const FTransform T(Rot, P);
+		AOPCharacter* D = W->SpawnActorDeferred<AOPCharacter>(AOPCharacter::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!D) continue;
+		D->AutoPossessAI = EAutoPossessAI::Disabled; D->bUseControllerRotationYaw = false; D->Dbg.bOn = true; D->Dbg.bEnemy = i == 0; D->Dbg.W = EOPWeaponId::HeavyRifle;
+		D->FinishSpawning(T); D->SetActorRotation(Rot);
+	}
+	Out.Name = TEXT("v_teams"); Out.Loc = BP + FVector(0, 0, 165.f); Out.Rot = BD.Rotation() + FRotator(-3.f, 0.f, 0.f);
+	UE_LOG(LogTemp, Display, TEXT("OPSTYLE teams view at (%.0f,%.0f): enemy %s, ally %s"), BP.X, BP.Y, bLeftLit ? TEXT("sun") : TEXT("shade"), bLeftLit ? TEXT("shade") : TEXT("sun"));
+	return true;
+}
+
 void AOPEnv::TickTour(float Dt)
 {
 	UWorld* W = GetWorld();
 	APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;
 	if (!PC || !Map) return;
-	const TArray<FOPMapCam>& Views = TourViews(Map);
+	static TArray<FOPMapCam> Pick;
+	FString Want; FParse::Value(FCommandLine::Get(), TEXT("OPViews="), Want, false);
+	if (bTourInit && Pick.Num() == 0 && !Want.IsEmpty())
+	{
+		TArray<FString> Names; Want.ParseIntoArray(Names, TEXT(","));
+		for (const FString& Nm : Names)
+		{
+			if (Nm == TEXT("v_teams")) { FOPMapCam C; C.Name = TEXT("v_teams"); Pick.Add(C); continue; }
+			for (const FOPMapCam& V : TourViews(Map)) if (V.Name.ToString() == Nm) { Pick.Add(V); break; }
+		}
+	}
+	const TArray<FOPMapCam>& Views = Want.IsEmpty() || !bTourInit ? TourViews(Map) : Pick;
 	const int32 N = Views.Num();
 	if (!bTourInit)
 	{
@@ -502,13 +571,20 @@ void AOPEnv::TickTour(float Dt)
 		PC->SetViewTarget(TourCam);
 		if (PC->MyHUD) PC->MyHUD->bShowHUD = false;
 		TourStep = 0; TourWait = 0;
+		return;
 	}
 	if (TourStep >= N) { if (TourWait++ > 5) FPlatformMisc::RequestExit(false); return; }
-	const FOPMapCam& V = Views[TourStep];
+	if (TourWait == 0 && Views[TourStep].Name == TEXT("v_teams") && Pick.IsValidIndex(TourStep))
+	{
+		FOPMapCam C; if (MakeTeamsView(C)) Pick[TourStep] = C;
+		TourWait = -60;   // the figures need a moment to stand and their shaders to be ready
+	}
+	const FOPMapCam V = Views[TourStep];
 	PC->SetViewTarget(TourCam);
 	if (PC->MyHUD) PC->MyHUD->bShowHUD = false;
 	TourCam->SetActorLocationAndRotation(V.Loc, V.Rot);
 	++TourWait;
+	if (TourWait == 0) ++TourWait;
 	if (TourWait == 40)
 	{
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/tour_%02d_%s.png"), TourStep, *V.Name.ToString()), false, false);

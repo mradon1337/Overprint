@@ -5,9 +5,11 @@
 import unreal, os, math, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mat_light
+import style_fx
+STYLE = style_fx.STYLE
 mat_light.ensure_assets()
 
-PATH = "/Game/Materials/Kit"
+PATH = style_fx.DIR if STYLE else "/Game/Materials/Kit"
 lib = unreal.MaterialEditingLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 EAL = unreal.EditorAssetLibrary
@@ -361,6 +363,8 @@ return float4(max(col, 0.0), m);
 """
 
 def make_leaf(fn_amb):
+    global LEAF
+    LEAF = style_fx.nature("leaf", LEAF, "return float4(max(col, 0.0), m);")
     mat, full = get_mat("M_Leaf")
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
@@ -508,6 +512,8 @@ return max(col, 0.0);
 """
 
 def make_cloth(fn_amb):
+    global CLOTH
+    CLOTH = style_fx.nature("cloth", CLOTH, "return max(col, 0.0);")
     mat, full = get_mat("M_Cloth")
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE)
@@ -682,6 +688,8 @@ return max(col, 0.0);
 """
 
 def make_far():
+    global FAR
+    FAR = style_fx.nature("far", FAR, "return max(col, 0.0);")
     mat, full = get_mat("M_Far")
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE)
@@ -923,6 +931,7 @@ def make_instances():
     # ---- painted solids (M_Paint): pots, boxes, trunks, stone
     PP = "/Game/Materials/M_Paint"
     def paint(name, style, c1, c2, **sc):
+        if STYLE: return
         d = dict(Style=style, EdgeAmt=0.0, Wear=0.6); d.update(sc)
         mi(name, "", d, dict(C1=c1, C2=c2), parent_path=PP)
     paint("MI_Terracotta", 0, (0.82, 0.46, 0.28), (0.66, 0.34, 0.22), Seed=3)

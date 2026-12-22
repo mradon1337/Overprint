@@ -23,6 +23,8 @@ struct FOPLightParams
 	float AlbedoMax = 0.55f; // clamp of the bounce albedo (per channel)
 	float EndFill = 0.30f;   // sky share added where a path ends (unresolved ambient)
 	float Pad = 0.f;
+	// style prototypes: warm point lamps baked into the volume (world cm)
+	TArray<FVector3f> Lamps; FLinearColor LampColor = FLinearColor::Black;
 };
 
 /**

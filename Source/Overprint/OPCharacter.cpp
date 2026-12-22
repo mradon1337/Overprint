@@ -11,6 +11,7 @@
 #include "OPVisuals.h"
 #include "OPSound.h"
 #include "OPAnim.h"
+#include "OPStyle.h"
 #include "Engine/SkeletalMeshSocket.h"
 #include "UObject/ConstructorHelpers.h"
 #include "DrawDebugHelpers.h"
@@ -141,6 +142,61 @@ void AOPCharacter::BuildGear(bool bFirstPerson)
 	Add(TEXT("hand_l"), TEXT("middle_01_l"), 0.35f, FVector(0, 0, 0.8f), FVector(5.6f, 8.f, 3.6f), Cube, Glove, 0.f, 0.7f, false, false);
 	Add(TEXT("hand_r"), TEXT("middle_01_r"), 0.35f, FVector(0, 0, 0.8f), FVector(5.6f, 8.f, 3.6f), Cube, Glove, 0.f, 0.7f, false, false);
 	if (bFirstPerson) return;
+	// style prototypes: a different head / shoulder silhouette, kept inside the head and body hit boxes
+	if (OPStyle() == 1)
+	{
+		const FLinearColor Glaze(0.93f, 0.91f, 0.86f), Gold(0.86f, 0.66f, 0.26f), Cobalt(0.10f, 0.22f, 0.56f);
+		HelmetComp = Add(TEXT("head"), nullptr, 0.f, FVector(0, 1.f, 9.5f), FVector(21.f, 23.f, 23.f), Sph, Glaze, 0.f, 0.12f, false, true);
+		Add(TEXT("head"), nullptr, 0.f, FVector(0, 1.f, 9.f), FVector(22.f, 24.f, 2.2f), Sph, Gold, 0.9f, 0.25f, false, false);
+		Add(TEXT("head"), nullptr, 0.f, FVector(0, 1.f, 19.f), FVector(8.f, 8.f, 8.f), Sph, White, 0.f, 0.2f, true, false);
+		Add(TEXT("head"), nullptr, 0.f, FVector(0, 11.5f, 8.f), FVector(13.f, 2.f, 3.f), Sph, Cobalt, 0.f, 0.1f, false, false);
+		for (int32 s = -1; s <= 1; s += 2)
+		{
+			const TCHAR* Up = s < 0 ? TEXT("upperarm_l") : TEXT("upperarm_r");
+			Add(Up, nullptr, 0.f, FVector(s * 2.f, 0, 1.f), FVector(17.f, 17.f, 14.f), Sph, White, 0.f, 0.14f, true, true);
+		}
+		VestComp = Add(TEXT("spine_04"), nullptr, 0.f, FVector(0, 1.f, -4.f), FVector(33.f, 22.f, 32.f), Sph, Glaze, 0.f, 0.12f, false, true);
+		Add(TEXT("spine_04"), nullptr, 0.f, FVector(0, 10.5f, -3.f), FVector(17.f, 4.f, 19.f), Sph, White, 0.f, 0.15f, true, false);
+		Add(TEXT("pelvis"), nullptr, 0.f, FVector(0, 0, 8.f), FVector(32.f, 22.f, 7.f), Cyl, Gold, 0.9f, 0.25f, false, false);
+		return;
+	}
+	if (OPStyle() == 2)
+	{
+		const FLinearColor Cloth(0.10f, 0.10f, 0.17f);
+		auto Glow = [&](const TCHAR* Bone, FVector Off, FVector Size, UStaticMesh* Shape)
+		{
+			if (UStaticMeshComponent* C = Add(Bone, nullptr, 0.f, Off, Size, Shape, White, 0.f, 0.5f, true, false))
+				if (UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(C->GetMaterial(0))) M->SetScalarParameterValue(TEXT("Emissive"), 3.2f);
+		};
+		// deep hood with a glowing face mask; glowing seams on chest, back, shoulders and shins
+		HelmetComp = Add(TEXT("head"), nullptr, 0.f, FVector(0, -0.5f, 10.f), FVector(21.f, 23.f, 24.f), Sph, Cloth, 0.f, 0.9f, false, true);
+		Glow(TEXT("head"), FVector(0, 11.2f, 7.5f), FVector(11.f, 1.8f, 3.4f), Cube);
+		Glow(TEXT("head"), FVector(0, -0.5f, 21.8f), FVector(2.f, 13.f, 1.6f), Cube);
+		VestComp = Add(TEXT("spine_04"), nullptr, 0.f, FVector(0, 0.5f, -4.f), FVector(31.f, 20.f, 28.f), Cube, Cloth, 0.f, 0.9f, false, true);
+		Glow(TEXT("spine_04"), FVector(0, 10.8f, 1.f), FVector(12.f, 1.4f, 12.f), Cube);
+		Glow(TEXT("spine_04"), FVector(0, -10.2f, 1.f), FVector(12.f, 1.4f, 16.f), Cube);
+		Glow(TEXT("upperarm_l"), FVector(-6.f, 0, 1.f), FVector(3.f, 7.f, 7.f), Sph);
+		Glow(TEXT("upperarm_r"), FVector(6.f, 0, 1.f), FVector(3.f, 7.f, 7.f), Sph);
+		Glow(TEXT("calf_l"), FVector(0, 6.5f, -10.f), FVector(3.f, 2.f, 22.f), Cube);
+		Glow(TEXT("calf_r"), FVector(0, 6.5f, -10.f), FVector(3.f, 2.f, 22.f), Cube);
+		Add(TEXT("pelvis"), nullptr, 0.f, FVector(0, 0, 0.f), FVector(33.f, 23.f, 18.f), Cyl, Cloth, 0.f, 0.9f, false, false);
+		return;
+	}
+	if (OPStyle() == 3)
+	{
+		const FLinearColor Paper(0.90f, 0.86f, 0.74f), Leather(0.34f, 0.22f, 0.20f);
+		// flying cap with round goggles, a long scarf in team colour, satchel
+		HelmetComp = Add(TEXT("head"), nullptr, 0.f, FVector(0, -0.5f, 12.f), FVector(20.f, 22.f, 19.f), Sph, Leather, 0.f, 0.9f, false, true);
+		for (int32 s = -1; s <= 1; s += 2) Add(TEXT("head"), nullptr, 0.f, FVector(s * 4.6f, 10.6f, 9.5f), FVector(7.f, 3.f, 7.f), Sph, Paper, 0.f, 0.3f, false, false);
+		Add(TEXT("spine_05"), nullptr, 0.f, FVector(0, 1.f, 4.f), FVector(25.f, 22.f, 9.f), Cyl, White, 0.f, 0.9f, true, true);
+		Add(TEXT("spine_04"), nullptr, 0.f, FVector(7.f, -12.f, -8.f), FVector(9.f, 2.5f, 34.f), Cube, White, 0.f, 0.9f, true, true, FRotator(0.f, 0.f, -12.f));
+		VestComp = Add(TEXT("spine_04"), nullptr, 0.f, FVector(0, 0.5f, -5.f), FVector(31.f, 20.f, 24.f), Cube, Paper, 0.f, 0.9f, false, true);
+		Add(TEXT("spine_04"), nullptr, 0.f, FVector(0, 10.3f, -2.f), FVector(13.f, 1.4f, 13.f), Cube, White, 0.f, 0.9f, true, false, FRotator(45.f, 0.f, 0.f));
+		Add(TEXT("pelvis"), nullptr, 0.f, FVector(14.f, 0, 2.f), FVector(8.f, 16.f, 16.f), Cube, Leather, 0.f, 0.8f, false, false);
+		Add(TEXT("foot_l"), TEXT("ball_l"), 0.4f, FVector(0, 0, 3.f), FVector(11.f, 24.f, 12.f), Cube, Leather, 0.f, 0.8f, false, false);
+		Add(TEXT("foot_r"), TEXT("ball_r"), 0.4f, FVector(0, 0, 3.f), FVector(11.f, 24.f, 12.f), Cube, Leather, 0.f, 0.8f, false, false);
+		return;
+	}
 	// helmet: small shell hugging the skull, side plates and a team stripe on top (no brim)
 	HelmetComp = Add(TEXT("head"), nullptr, 0.f, FVector(0, 0.5f, 9.5f), FVector(17.5f, 21.f, 15.f), Sph, Helm, 0.15f, 0.55f, false, true);
 	Add(TEXT("head"), nullptr, 0.f, FVector(0, 0.5f, 16.8f), FVector(3.2f, 17.f, 2.f), Cube, White, 0.f, 0.4f, true, false);
@@ -175,6 +231,7 @@ void AOPCharacter::BeginPlay()
 	if (!SuitBase)
 	{
 		SuitBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Suit.M_Suit"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		SuitBase = OPStyleMaterial(SuitBase);
 		if (SuitBase) SuitBase->AddToRoot();
 	}
 	if (SuitBase)
@@ -626,8 +683,8 @@ void AOPCharacter::RefreshColors()
 	if (bDirty)
 	{
 		bColorInit = true; bLastEnemy = bEnemy;
-		const FLinearColor Team = bEnemy ? OPColor::Enemy : OPColor::Ally;
-		const FLinearColor Rim = bEnemy ? FLinearColor(1.f, 0.2f, 0.35f) : FLinearColor(0.35f, 0.75f, 1.f);
+		const FLinearColor Team = bEnemy ? OPStyleEnemy() : OPStyleAlly();
+		const FLinearColor Rim = OPStyle() ? FMath::Lerp(Team, FLinearColor::White, 0.2f) : (bEnemy ? FLinearColor(1.f, 0.2f, 0.35f) : FLinearColor(0.35f, 0.75f, 1.f));
 		for (UMaterialInstanceDynamic* Mat : { SuitMat.Get(), ArmsMat.Get() })
 		{
 			if (!Mat) continue;

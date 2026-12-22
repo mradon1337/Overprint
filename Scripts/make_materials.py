@@ -1,7 +1,11 @@
 # Run: UnrealEditor-Cmd.exe Overprint.uproject -run=pythonscript -script=Scripts/make_materials.py -AllowCommandletRendering
 import unreal
 
-PATH = "/Game/Materials"
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import style_fx
+STYLE = style_fx.STYLE
+PATH = style_fx.DIR if STYLE else "/Game/Materials"
 lib = unreal.MaterialEditingLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 
@@ -405,6 +409,10 @@ def make_paint(name="M_Paint", hemi=False, style_n=None):
         return d, r
     names = ["P", "N", "LP", "SX", "SY", "SZ", "C1", "C2"] + ([] if style_n is not None else ["Style"]) + ["Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Detail", "AOTex", "NBank"]
     code = "float3 S = float3(SX, SY, SZ);\n" + (PAINT if style_n is None else PAINT.replace("int st = (int)(Style + 0.5);", "int st = %d;" % style_n))
+    if STYLE:
+        mark = "col *= 1.0 + 0.16 * edgeHL;"
+        assert mark in code
+        code = code.replace(mark, style_fx.PAINT[STYLE] + mark)
     c = custom(mat, code, names, unreal.CustomMaterialOutputType.CMOT_FLOAT4, -300, 300)
     lib.connect_material_expressions(wpos, "", c, "P")
     lib.connect_material_expressions(vn, "", c, "N")
@@ -450,6 +458,7 @@ def make_paint(name="M_Paint", hemi=False, style_n=None):
         lib.connect_material_expressions(mrgb, "", amb, "A"); lib.connect_material_expressions(lp2, "", amb, "B")
     else:
         amb = mat_light.lit_color(mat, mrgb, vn, wpos, "", -2200, 1500)
+        if STYLE: amb = style_fx.ambient_mod(mat, lib, mrgb, vn, wpos, nbk)
     tot = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -500, 600)
     lib.connect_material_expressions(amb, "", tot, "A"); lib.connect_material_expressions(mul, "", tot, "B")
     lib.connect_material_property(tot, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -496,7 +505,7 @@ def make_sky():
     mat.set_editor_property("two_sided", True)
     cv = lib.create_material_expression(mat, unreal.MaterialExpressionCameraVectorWS, -800, 0)
     sd = vparam(mat, "SunDir", (-0.4, -0.3, 0.8, 0), -800, 200)
-    c = custom(mat, SKY, ("V", "SunDir"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -400, 0)
+    c = custom(mat, style_fx.SKY[STYLE] if STYLE else SKY, ("V", "SunDir"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -400, 0)
     lib.connect_material_expressions(cv, "", c, "V")
     lib.connect_material_expressions(sd, "", c, "SunDir")
     lib.connect_material_property(c, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -536,12 +545,40 @@ def make_paint_styles():
 def make_paint_hemi():
     pass
 
+def make_ink():
+    mat, full = get_mat("M_InkPost")
+    mat.set_editor_property("material_domain", unreal.MaterialDomain.MD_POST_PROCESS)
+    mat.set_editor_property("blendable_location", unreal.BlendableLocation.BL_SCENE_COLOR_AFTER_TONEMAPPING)
+    uvn = lib.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -2000, 0)
+    def scene(ident, off, y):
+        st = lib.create_material_expression(mat, unreal.MaterialExpressionSceneTexture, -900, y)
+        st.set_editor_property("scene_texture_id", ident)
+        if off is not None:
+            k = lib.create_material_expression(mat, unreal.MaterialExpressionCustom, -1400, y)
+            k.set_editor_property("code", "return UV + float2(%f, %f) * View.ViewSizeAndInvSize.zw;" % off)
+            k.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT2)
+            i = unreal.CustomInput(); i.set_editor_property("input_name", "UV"); k.set_editor_property("inputs", [i])
+            sp = lib.create_material_expression(mat, unreal.MaterialExpressionScreenPosition, -1700, y)
+            lib.connect_material_expressions(sp, "ViewportUV", k, "UV")
+            lib.connect_material_expressions(k, "", st, "UVs")
+        return st
+    D = unreal.SceneTextureId.PPI_SCENE_DEPTH
+    nodes = {"Scene": scene(unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0, None, 0), "Dc": scene(D, None, 200),
+             "Dl": scene(D, (-1.4, 0.0), 400), "Dr": scene(D, (1.4, 0.0), 600), "Du": scene(D, (0.0, -1.4), 800), "Dd": scene(D, (0.0, 1.4), 1000)}
+    c = custom(mat, style_fx.INK_POST, tuple(nodes.keys()), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 300)
+    for k, n in nodes.items():
+        lib.connect_material_expressions(n, "Color", c, k)
+    lib.connect_material_property(c, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    lib.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_asset(full)
+    print("OK: " + full + " " + str(lib.get_material_error_expressions(mat) if hasattr(lib, "get_material_error_expressions") else ""))
+
 def check(name):
     m = unreal.load_asset(PATH + "/" + name)
     lib.recompile_material(m)
     print("ERREXPR " + name + " " + str(lib.get_material_error_expressions(m)))
 
-for fn in (make_flat, make_paint_styles, make_sky, make_cloud):
+for fn in ((make_paint_styles, make_sky, make_ink) if STYLE == 3 else (make_paint_styles, make_sky) if STYLE else (make_flat, make_paint_styles, make_sky, make_cloud)):
     try:
         fn()
     except Exception as e:
