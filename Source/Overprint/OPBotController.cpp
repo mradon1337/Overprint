@@ -751,12 +751,17 @@ void AOPBotController::TickBreach(AOPCharacter* Me, float Dt, double Now)
 		FOPNav::Get().PathAway(Me->GetActorLocation(), ChargePos, 420.f, Rnd, Retreat);
 		UE_LOG(LogTemp, Display, TEXT("OPBOT charge placed bot=%s retreatCells=%d"), *GetName(), Retreat.Num());
 	}
-	else if (W->Charges > 0)
+	else if (W->Charges > 0 && Now - BreachStart < 4.0)
 	{
 		if (W->GetSlot() != EOPSlot::Charge) W->SelectSlot(EOPSlot::Charge);
 		else if (Er < 3.f && Now - BreachStart > 1.0) { W->SetTrigger(true); bTriggerDown = true; }
 	}
-	else if (Er < 3.f && W->GetCurrent() != EOPWeaponId::None)
+	else if (W->GetSlot() != EOPSlot::Primary && W->GetSlot() != EOPSlot::Pistol)
+	{
+		// the charge did not stick: take the gun out and shoot the wall open
+		W->SetTrigger(false); bTriggerDown = false; W->SelectSlot(W->Primary != EOPWeaponId::None ? EOPSlot::Primary : EOPSlot::Pistol);
+	}
+	else if (Er < 3.f)
 	{
 		const bool bOn = FMath::Fmod(Now - BreachStart, 1.2) < 0.6; W->SetTrigger(bOn); bTriggerDown = bOn;
 		if (W->GetAmmo() <= 0) W->Reload();
