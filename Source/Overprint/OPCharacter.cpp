@@ -128,6 +128,12 @@ void AOPCharacter::ApplyTeamMeshes(EOPTeam T)
 			UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Materials/MI_Char_%s.MI_Char_%s"), Names[i], Names[i]), nullptr, LOAD_NoWarn | LOAD_Quiet);
 			UMaterialInstanceDynamic* D = Base ? UMaterialInstanceDynamic::Create(Base, this) : nullptr;
 			Out.Add(D); if (D) C->SetMaterial(i, D);
+			if (D)
+			{
+				D->SetScalarParameterValue(TEXT("Style"), (float)i);
+				if (i == 0) { D->SetVectorParameterValue(TEXT("C1"), FLinearColor(0.10f, 0.11f, 0.13f)); D->SetVectorParameterValue(TEXT("C2"), FLinearColor(0.17f, 0.18f, 0.20f)); }
+				if (i == 1) D->SetVectorParameterValue(TEXT("C1"), FLinearColor(0.24f, 0.26f, 0.29f));
+			}
 		}
 	};
 	Fill(GetMesh(), T == EOPTeam::Defend ? BodyDef.Get() : BodyAtk.Get(), BodyMats);
@@ -643,6 +649,7 @@ void AOPCharacter::LogVisible(const FString& Tag)
 		if (A < 80) { HMn = HMn.ComponentMin(P); HMx = HMx.ComponentMax(P); }
 		else if (A < 180) { TMn = TMn.ComponentMin(P); TMx = TMx.ComponentMax(P); }
 	}
+	if (bCol) { double R = 0, G = 0, B = 0; for (int32 i = 0; i < V.Num(); ++i) { const FColor C = Col.VertexColor(i); R += C.R; G += C.G; B += C.B; } UE_LOG(LogTemp, Display, TEXT("OPVC avg %.0f %.0f %.0f n=%d"), R / V.Num(), G / V.Num(), B / V.Num(), V.Num()); }
 	const FOPHitShapes S = FOPHitShapes::Make(HH);
 	const FVector BMn = S.BodyCenter - S.BodyExtent, BMx = S.BodyCenter + S.BodyExtent, BHMn = S.HeadCenter - S.HeadExtent, BHMx = S.HeadCenter + S.HeadExtent;
 	UE_LOG(LogTemp, Display, TEXT("OPMEAS %s HH=%.0f col=%d | head vis X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] box X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] | torso vis X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] box X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f]"),
