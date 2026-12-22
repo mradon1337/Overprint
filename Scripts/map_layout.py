@@ -566,8 +566,17 @@ def render_plan(m, path, paths=None):
     for k in ('T', 'D'):
         for (x, y, _) in m.spawns[k]:
             img.rect(mg + int(x * S) + 2, mg + int(y * S) + 2, mg + int(x * S) + 6, mg + int(y * S) + 6, (20, 200, 20) if k == 'T' else (20, 60, 230))
-    for txt, (x, y), sc in (('A', (84, 19), 10), ('B', (84, 80), 10), ('ATTACK', (3, 47), 3), ('DEFENCE', (96, 47), 3), ('MID', (44, 49), 5),
-                            ('A MAIN', (36, 21), 2), ('B MAIN', (36, 78), 2), ('GARDEN', (62, 5), 2), ('SHORT', (70, 35), 2), ('LINK', (101, 31), 2), ('HEAVEN', (86, 12), 2)):
+    # area names (ascii key) at the centre of each area, letters A / B on the sites
+    cen = {}
+    for y in range(GH):
+        for x in range(GW):
+            i = m.area[y][x]
+            if i: c = cen.setdefault(i, [0, 0, 0]); c[0] += x; c[1] += y; c[2] += 1
+    for i, (sx, sy, n) in cen.items():
+        key = design.AREAS[i - 1][1].replace('_', ' ')
+        cx, cy = sx / n, sy / n
+        img.text(mg + int(cx * S) - len(key) * 2, mg + int(cy * S) - 2, key, (255, 255, 255) if key not in ('baza', 'garaz') else (20, 20, 20), 1)
+    for txt, (x, y), sc in (('A', (84, 19), 10), ('B', (80, 82), 10)):
         img.text(mg + int(x * S), mg + int(y * S), txt, (20, 20, 20), sc)
     # legend
     lx = mg * 2 + GW * S
