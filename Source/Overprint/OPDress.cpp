@@ -644,7 +644,8 @@ namespace OPDr
 		if (bAlongY && !bAlongX) Psi = 90.f; else if (bAlongX && !bAlongY) Psi = 0.f; else Psi = (S.Yaw == 0.f) ? 90.f : 0.f;
 		int32 X, Y; int32 AreaId = 0; if (M->WorldToCell(L, X, Y)) AreaId = M->AreaId(X, Y);
 		const int32 Grp = GroupOf(S.Area.ToString()); const FCol Cl = HouseColour(Grp, (int32)(H01(Idx, 11) * 4.f));
-		Put(P, FVector(L.X, L.Y, L.Z), Psi, FVector(1.f), FLinearColor(Cl.R, Cl.G, Cl.B), NAME_None, FName(Cl.Slot), CCore, true, AFree, GNone, -1);
+		const bool bStone = Palette() != 0;   // the plaster tint would turn the stone violet
+		Put(P, FVector(L.X, L.Y, L.Z), Psi, FVector(1.f), bStone ? FLinearColor(0.96f, 0.95f, 0.94f) : FLinearColor(Cl.R, Cl.G, Cl.B), NAME_None, bStone ? FName(TEXT("Stone")) : FName(Cl.Slot), CCore, true, AFree, GNone, -1);
 		(void)AreaId;
 	}
 
