@@ -31,7 +31,7 @@ Zob. raport: stary `WalkTo` przy nieudanym A\* dodawał prostą linię do celu, 
 Liczy się żywych obrońców przy site'cie przeciw napastnikom znanym tam z meldunków (widok do 8 s, dźwięk do 5 s, tylko żywi). Jeden widziany albo same dźwięki (od dwóch): idzie tylko gracz ze środka, więc zmyłka działa. Dwóch widzianych albo widziana bomba i obrońców jest mniej niż znanych napastników: środek, potem jeden z drugiego site'u; ostatni zostaje jako kotwica, chyba że wszyscy żywi napastnicy są namierzeni tutaj albo widziano trzech z bombą. Przeniesiony zostaje min. 12 s i wraca tylko na nowszy meldunek. Na tej mapie nie ma pozycji na środku (mid = 0), więc po jednym widzianym nikt się nie rusza. Ok. 1 rotacja na rundę.
 
 ## Poziom przeciw poziomowi
-`-OPBotLevelAtk=0|1|2 -OPBotLevelDef=0|1|2` (tylko do pomiarów, razem z `-OPBotStats=`). Po 40 rund na każdą stronę: normalny wygrał z łatwym 70:10, trudny z normalnym 78:2. Łatwy otwiera ogień, zanim dobrze wyceluje (`FireSlop` 2,5), więc pudłuje (celność 20–30 %).
+`-OPBotLevelAtk=0|1|2 -OPBotLevelDef=0|1|2` (tylko do pomiarów, razem z `-OPBotStats=`). Po 40 rund na każdą stronę: normalny wygrał z łatwym 77:3, trudny z normalnym 79:1 (23.12.2026). Łatwy otwiera ogień, zanim dobrze wyceluje (`FireSlop` 2,5), więc pudłuje (celność 14–19 %).
 
 ## Celowanie
 Obrót pełną prędkością poziomu daleko od celu, przy celu zwalnia: `AimEase` (1/s) razy pozostały kąt. Łatwy 12, normalny 22, trudny 40.
@@ -50,7 +50,7 @@ Obrót pełną prędkością poziomu daleko od celu, przy celu zwalnia: `AimEase
 | Klatka bez obrazu (czas rzeczywisty) | 0,66 ms | 0,69 ms |
 
 „Przed” to stan po v0.3.0 (z dołożonymi tylko pomiarami).
-Po dodaniu rotacji (poziom normal, dwie serie po 60 rund): atak/obrona 29/31 i 30/30, podłożenia 29 i 33, rozbrojenia 10 i 14.
+Po dodaniu rotacji (poziom normal, dwie serie po 60 rund): atak/obrona 29/31 i 23/37, podłożenia 38 i 36, rozbrojenia 14 i 21, rotacje 67 i 69, zacięcia 0 (pomiar 23.12.2026, po naprawie `return` wciągniętego do komentarza w `ThinkDefend`; wcześniejsze liczby były nieważne).
 
 ## Otwarte
 - Boty nigdy nie odpuszczają rundy (brak ratowania broni), przy szybkim retake'u bomba prawie nie wybucha.
