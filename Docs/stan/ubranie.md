@@ -38,3 +38,11 @@ Siatka, kolizja i czasy dojścia bez zmian. `-OPNoDress` wyłącza ubranie (zdj�
 ## Runda 7 (22.12.2026)
 Zrobione: komponenty ISM 721 -> 616 (większe kawałki dla drobnicy/średnich, cull drobnicy 32 m, średnich 75 m); jaśniejsze skrzynie (+30 %, część malowana teal/kremowa); dach studni nachylony na zewnątrz (poprawiony obrót); płytki z fugami na terakocie, podłodze spawnu i garażu (Paving z tintem zamiast płaskich slotów); zniszczalne ściany dostały MI_Kit_WallPlank (OPBreakable, tylko materiał).
 Nie zrobione / do sprawdzenia: smugi na tynku z bliska (nie zbadane, podejrzenie: UV sześcianu M_Kit przy nieuniform. skali, do przekazania modele); brak step_edge przy krawędziach wysokości; dziury w dachach; wieże zegar/kopuła, mosty, namioty rynku, posąg, spawn/garaż w środku; strzałki A/B w każdym punkcie decyzji; kolory średnie do OPLight; nettest.sh z ubraniem; pomiar draw calls z cieniami dla pięciu widoków.
+
+## Runda 8-10 (22.12.2026)
+- Panel „drzwi z deskami” pochodził z siatki `door_arch` (wysoki prostokąt desek 4 m): zastąpiony `door_panel`; drzwi nie stawiane w promieniu 4 m od komórek `w`/`k`.
+- Szczyty dachów zamknięte schodkowymi płytami tynku pod połaciami; krawędzie wysokości: `step_edge_100` + kamienna osłona pionu zamiast szachownicy; sakwy na cokole i beczki z ukrytym rdzeniem (pełna objętość).
+- `OPDress::AreaAlbedo` karmi OPLight średnimi kolorami ścian i podłóg (zielen i niebo bez zmian).
+- Sprawdzenia: -OPDressCheck PASS, -OPMapCheck PASS, standalone buduje się, nettest (host+klient, 63 s życia): korekcje 0, błędy 0 (klient nie strzelał w tym oknie, więc statystyka trafień pusta).
+- Draw calls (RTX 4070 Ti, 1080p, z cieniami): v_rynek_w 1096 (max 1208), v_siteB_att 784, v_studnia 501; bez ubrania 200-290. v_plac i v_siteA_def: pomiar z ubraniem nie wyszedł (timeout 85 s), bez: 142 i 293. GPU min bez->z: 1,0->1,5 ms (siteB), 1,1->3,5 ms (rynek_w); mediany szumią przez inne zadania.
+- Niezałatwione: dziury w niektórych dachach (nie potwierdzone na zdjęciach r10), widok 32 (v_pasaz_a) pod okapem z białą podłogą, widok 12 (kamera w skrzyni, z układu mapy), wieże, mosty, rynek, posąg, wnętrza (inny agent).
