@@ -1,0 +1,170 @@
+"""mat_light - the ONE shared ambient-light function of every Overprint material (22.12.2026, branch swiatlo).
+
+Importable module, depends only on `unreal` (and the Python standard library). Usage in a material script that runs in the editor
+(UnrealEditor-Cmd ... -run=pythonscript -script=...):
+
+    import sys, os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))     # Scripts/ is not on sys.path by default
+    import mat_light
+    mat_light.ensure_assets()                                           # once per run (idempotent): /Game/Light/* placeholders + MPC
+    E = mat_light.irradiance(mat, wpos_expr, normal_expr, x, y)        # float3: ambient irradiance / pi (sky + bounce, volume or hemisphere fallback)
+    amb = mat_light.lit_color(mat, base_expr, normal_expr, wpos_expr, base_out="", x=.., y=..)   # = Base * E   (use as / add to EMISSIVE)
+
+  wpos_expr  : MaterialExpressionWorldPosition (absolute world position; vertex or pixel, both fine)
+  normal_expr: world normal (VertexNormalWS or PixelNormalWS)
+  min_light  : floor of E per channel so nothing is ever crushed to black (default 0.05; the MPC value LightMin scales it at runtime)
+
+There is NO per-material binding: the volume textures are the persistent assets /Game/Light/T_LightVolR|G|B|F (referenced as the
+default texture of the sampler nodes) and the numbers (origin, extent, ready flag, gain) come from the Material Parameter Collection
+/Game/Light/MPC_OPLight. The game (UOPLightSubsystem) swaps the data inside those assets after the bake and writes the MPC. A material
+that calls irradiance() therefore needs no OPLightBind() and no MID parameter; before the bake is done (and outside the volume) the
+function falls back to a plain hemisphere ambient.
+
+Layout of the data (written by OPLight.cpp, keep both in sync): probes every 50 cm in X/Y, K = 8 layers of 50 cm that FOLLOW the floor
+(layer 0 starts at the floor height of the probe column), RGBA16F x3 = SH L1 per colour channel (a0, ax, ay, az); T_LightVolF (X x Y x 1,
+R16F) holds the floor height in cm per column and is sampled with a point filter.
+"""
+import unreal
+
+LIGHT_DIR = "/Game/Light"
+MPC_PATH = LIGHT_DIR + "/MPC_OPLight"
+TEX = {"R": LIGHT_DIR + "/T_LightVolR", "G": LIGHT_DIR + "/T_LightVolG", "B": LIGHT_DIR + "/T_LightVolB", "F": LIGHT_DIR + "/T_LightVolF"}
+LAYER_CM = 50.0
+LAYERS = 8
+
+_lib = unreal.MaterialEditingLibrary
+
+
+def ensure_assets():
+    """Create (if missing) the placeholder volume textures and the MPC. Safe to call on every run."""
+    ok = True
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    if not unreal.EditorAssetLibrary.does_directory_exist(LIGHT_DIR):
+        unreal.EditorAssetLibrary.make_directory(LIGHT_DIR)
+    for key, path in TEX.items():
+        if unreal.EditorAssetLibrary.does_asset_exist(path):
+            continue
+        name = path.rsplit("/", 1)[1]
+        try:
+            fac = unreal.VolumeTextureFactory() if hasattr(unreal, "VolumeTextureFactory") else None
+            t = tools.create_asset(name, LIGHT_DIR, unreal.VolumeTexture, fac)
+            if t is None:
+                raise RuntimeError("create_asset returned None")
+            t.set_editor_property("srgb", False)
+            t.set_editor_property("filter", unreal.TextureFilter.TF_NEAREST if key == "F" else unreal.TextureFilter.TF_BILINEAR)
+            t.set_editor_property("never_stream", True)
+            t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_HDR)
+            t.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+            unreal.EditorAssetLibrary.save_asset(path)
+            print("mat_light: created " + path)
+        except Exception as e:  # noqa
+            print("mat_light: ERROR creating " + path + ": " + str(e))
+            ok = False
+    if not unreal.EditorAssetLibrary.does_asset_exist(MPC_PATH):
+        try:
+            m = tools.create_asset("MPC_OPLight", LIGHT_DIR, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+            vec = []
+            for nm, v in (("LightOrigin", (-5600.0, -5000.0, 0.0, 0.0)),
+                          ("LightInvExt", (1.0 / 11200.0, 1.0 / 10000.0, 1.0 / (LAYER_CM * LAYERS), 0.0)),
+                          ("LightParams", (1.0, 0.05, 1.0, 0.0))):
+                p = unreal.CollectionVectorParameter()
+                p.set_editor_property("parameter_name", nm)
+                p.set_editor_property("default_value", unreal.LinearColor(*v))
+                vec.append(p)
+            m.set_editor_property("vector_parameters", vec)
+            unreal.EditorAssetLibrary.save_asset(MPC_PATH)
+            print("mat_light: created " + MPC_PATH)
+        except Exception as e:  # noqa
+            print("mat_light: ERROR creating MPC: " + str(e))
+            ok = False
+    return ok
+
+
+def _custom(mat, code, names, out_type, x, y):
+    c = _lib.create_material_expression(mat, unreal.MaterialExpressionCustom, x, y)
+    c.set_editor_property("code", code)
+    c.set_editor_property("output_type", out_type)
+    ins = []
+    for n in names:
+        i = unreal.CustomInput()
+        i.set_editor_property("input_name", n)
+        ins.append(i)
+    c.set_editor_property("inputs", ins)
+    return c
+
+
+def _mpc(mat, name, x, y):
+    e = _lib.create_material_expression(mat, unreal.MaterialExpressionCollectionParameter, x, y)
+    e.set_editor_property("collection", unreal.load_asset(MPC_PATH))
+    e.set_editor_property("parameter_name", name)
+    return e
+
+
+_UV = """
+float3 q = P + N * 20.0;
+return float3((q.xy - Org.xy) * Inv.xy, 0.5);
+"""
+_UVW = """
+float3 q = P + N * 20.0;
+float2 uv = (q.xy - Org.xy) * Inv.xy;
+float zc = (q.z - F.r) * Inv.z;
+return float3(uv, saturate(zc));
+"""
+_IRR = """
+float3 n = normalize(N);
+float3 E = float3(dot(TR.yzw, n) + TR.x, dot(TG.yzw, n) + TG.x, dot(TB.yzw, n) + TB.x);
+E = max(E, 0.0) * Prm.x;
+// fallback: plain hemisphere (cool sky from above, warm ground), used before the bake is ready and outside the volume
+float3 hemi = lerp(float3(0.20, 0.16, 0.13), float3(0.26, 0.36, 0.56), n.z * 0.5 + 0.5);
+float2 o = max(max(-UVW.xy, UVW.xy - 1.0), 0.0) / max(Inv.xy, 1e-8);
+float w = saturate(1.0 - max(o.x, o.y) / 200.0) * Inv.w;
+E = lerp(hemi, max(E, hemi * 0.25), w);
+return max(E, MinE * Prm.y);
+"""
+
+
+def irradiance(mat, wpos_expr, normal_expr, x=-1400, y=1500, wpos_out="", normal_out=""):
+    """float3 expression: ambient irradiance / pi from the baked volume (SH L1, sky + bounces), hemisphere fallback."""
+    org = _mpc(mat, "LightOrigin", x, y)
+    inv = _mpc(mat, "LightInvExt", x, y + 60)
+    prm = _mpc(mat, "LightParams", x, y + 120)
+    f3 = unreal.CustomMaterialOutputType.CMOT_FLOAT3
+    uv = _custom(mat, _UV, ("P", "N", "Org", "Inv"), f3, x + 250, y)
+    _lib.connect_material_expressions(wpos_expr, wpos_out, uv, "P")
+    _lib.connect_material_expressions(normal_expr, normal_out, uv, "N")
+    _lib.connect_material_expressions(org, "", uv, "Org")
+    _lib.connect_material_expressions(inv, "", uv, "Inv")
+
+    def vol(key, ypos, uvexpr):
+        t = _lib.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameterVolume, x + 500, ypos)
+        t.set_editor_property("parameter_name", "LightVol" + key)
+        t.set_editor_property("texture", unreal.load_asset(TEX[key]))
+        _lib.connect_material_expressions(uvexpr, "", t, "")
+        return t
+
+    fl = vol("F", y + 250, uv)
+    uvw = _custom(mat, _UVW, ("P", "N", "Org", "Inv", "F"), f3, x + 800, y)
+    for nm, e, o in (("P", wpos_expr, wpos_out), ("N", normal_expr, normal_out), ("Org", org, ""), ("Inv", inv, "")):
+        _lib.connect_material_expressions(e, o, uvw, nm)
+    _lib.connect_material_expressions(fl, "RGBA", uvw, "F")
+    samples = [vol(ch, y + 400 + i * 120, uvw) for i, ch in enumerate("RGB")]
+    irr = _custom(mat, _IRR, ("TR", "TG", "TB", "N", "UVW", "Inv", "Prm", "MinE"), f3, x + 1100, y)
+    for nm, t in zip(("TR", "TG", "TB"), samples):
+        _lib.connect_material_expressions(t, "RGBA", irr, nm)
+    _lib.connect_material_expressions(normal_expr, normal_out, irr, "N")
+    _lib.connect_material_expressions(uvw, "", irr, "UVW")
+    _lib.connect_material_expressions(inv, "", irr, "Inv")
+    _lib.connect_material_expressions(prm, "", irr, "Prm")
+    mn = _lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, x + 800, y + 800)
+    mn.set_editor_property("constant", unreal.LinearColor(0.045, 0.05, 0.065, 0.0))   # cool, never pure black
+    _lib.connect_material_expressions(mn, "", irr, "MinE")
+    return irr
+
+
+def lit_color(mat, base_expr, normal_expr, wpos_expr, base_out="", x=-1400, y=1500, wpos_out="", normal_out=""):
+    """Base * E as one expression (add it to the emissive output; the engine adds the sun itself)."""
+    e = irradiance(mat, wpos_expr, normal_expr, x, y, wpos_out, normal_out)
+    m = _lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, x + 1400, y)
+    _lib.connect_material_expressions(base_expr, base_out, m, "A")
+    _lib.connect_material_expressions(e, "", m, "B")
+    return m
