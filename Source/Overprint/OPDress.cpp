@@ -4,6 +4,7 @@
 #include "OPDressInternal.h"
 #include "OPMap.h"
 #include "OPKit.h"
+#include "OPDressMarks.h"
 #include "OPDressNature.h"
 #include "OPDressDetail.h"
 #include "OPVisuals.h"
@@ -37,6 +38,7 @@ namespace OPDr
 	};
 
 	TArray<FPlaced> GPlaced;
+	struct FMarksCache { TArray<FBox> Boxes; TArray<FName> Names; TMap<int64, TArray<int32>> Grid; TArray<FBox> Roofs; bool bReady = false; };
 	TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> GComps[3];
 	int32 GLink = 0;
 	const FName NCube(TEXT("$cube")), NCyl(TEXT("$cyl")), NCone(TEXT("$cone"));
@@ -1137,6 +1139,43 @@ namespace OPDress
 		DressFlat(C);
 			OPDressDetail::Floor(C);
 		DressHooks(C);
+		if (!FParse::Param(FCommandLine::Get(), TEXT("OPNoMarks")))
+		{
+			// landmarks, orientation signs, bridges, spawn squares, market, plaza (OPDressMarks.cpp); its pieces are anchored ARoof here and checked by OPMarks::RunCheck
+			static FMarksCache Cache; Cache = FMarksCache();
+			FOPMarksSink Sk;
+			Sk.Put = [](FName P, const FQuat& Q, const FVector& Pos, const FVector& Sc, const FLinearColor& Tint, FName S0, FName S1, int32 Cls, bool bSh) { PutQ(P, Pos, Q, Sc, Tint, S0, S1, (uint8)Cls, bSh, ARoof, GNone, -1); };
+			auto Prep = []()
+			{
+				if (Cache.bReady) return; Cache.bReady = true;
+				for (const FPlaced& P : GPlaced)
+				{
+					FVector Mn, Mx; if (!LocalBounds(P.Piece, Mn, Mx)) continue;
+					const bool bRoofPart = P.Piece.ToString().StartsWith(TEXT("roof_")) || (P.Piece == NCube && P.Anchor == AFree && P.Cls == CCore);
+					FBox B(ForceInit); for (int32 k = 0; k < 8; ++k) B += P.T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
+					if (bRoofPart) Cache.Roofs.Add(B);
+					if (P.Anchor == AFlat || P.Anchor == ARoof || P.Group == GBand) continue;
+					if (P.Piece == NCube && (P.S0 == FName("Plaster") || P.S0 == FName("PlasterTerra") || P.S0 == FName("PlasterRose") || P.S0 == FName("Stone"))) continue;   // wall slabs: background of everything
+					const int32 Id = Cache.Boxes.Add(B); Cache.Names.Add(P.Piece);
+					for (int32 gx = FMath::FloorToInt(B.Min.X / 500.f); gx <= FMath::FloorToInt(B.Max.X / 500.f); ++gx) for (int32 gy = FMath::FloorToInt(B.Min.Y / 500.f); gy <= FMath::FloorToInt(B.Max.Y / 500.f); ++gy)
+						Cache.Grid.FindOrAdd(((int64)gx << 32) ^ (int64)(uint32)gy).Add(Id);
+				}
+			};
+			Sk.Overlaps = [Prep](const FBox& B) -> bool
+			{
+				Prep();
+				for (int32 gx = FMath::FloorToInt(B.Min.X / 500.f); gx <= FMath::FloorToInt(B.Max.X / 500.f); ++gx) for (int32 gy = FMath::FloorToInt(B.Min.Y / 500.f); gy <= FMath::FloorToInt(B.Max.Y / 500.f); ++gy)
+					if (const TArray<int32>* L = Cache.Grid.Find(((int64)gx << 32) ^ (int64)(uint32)gy)) for (int32 Id : *L) if (Cache.Boxes[Id].Intersect(B)) { if (FParse::Param(FCommandLine::Get(), TEXT("OPMarksDbg")) && B.Min.X < -5300.f && B.Max.Z > 380.f) UE_LOG(LogTemp, Display, TEXT("OPMARKS blocked by %s box %s query %s"), *Cache.Names[Id].ToString(), *Cache.Boxes[Id].ToString(), *B.ToString()); return true; }
+				return false;
+			};
+			Sk.SurfaceZ = [Prep](const FBox2D& Foot) -> float
+			{
+				Prep(); float Z = -1.f;
+				for (const FBox& R : Cache.Roofs) if (R.Max.X > Foot.Min.X && R.Min.X < Foot.Max.X && R.Max.Y > Foot.Min.Y && R.Min.Y < Foot.Max.Y) Z = FMath::Max(Z, R.Max.Z);
+				return Z;
+			};
+			OPMarks::Build(Map, Sk);
+		}
 		const double T1 = FPlatformTime::Seconds();
 		const FFlushStats St = Flush(Owner, Root);
 		OPDressNature::Build(Owner, Root, Map);   // greenery, hanging life and skyline (OPDressNature.cpp)
@@ -1145,6 +1184,7 @@ namespace OPDress
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPDressCheck")))
 		{
 			RunCheck(Map);
+			OPMarks::RunCheck(Map);
 			FPlatformMisc::RequestExit(false);
 		}
 		else GPlaced.Empty();
@@ -1190,5 +1230,6 @@ namespace OPDress
 			const FVector P = F.P(0.f, 100.f, S[Best].Loc.Z + 165.f); C.Loc = P; C.Rot = FRotator(5.f, S[Best].Yaw + 180.f, 0.f); Views.Add(C);
 			FOPMapCam D; D.Name = TEXT("v_wall_5m"); D.Loc = F.P(-100.f, 500.f, S[Best].Loc.Z + 165.f); D.Rot = FRotator(8.f, S[Best].Yaw + 180.f - 12.f, 0.f); Views.Add(D);
 		}
+		OPMarks::AppendTourViews(Map, Views);
 	}
 }
