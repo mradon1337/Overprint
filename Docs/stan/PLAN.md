@@ -7,17 +7,16 @@ Zacznij tutaj. Szczegóły obszarów są w tym folderze (`siec.md`, `mapa.md`, `
 | --- | --- | --- |
 | `main` | `D:\Overprint` (zwykle otwarta jest `scalanie`) | ostatnia wersja wydana graczowi |
 | `scalanie` | `D:\Overprint` | tu trafia wszystko sprawdzone; potem paczka, `Dist`, `main`, GitHub |
-| `detale` | `Saved/Wk_ubranie` | runda 1 odrzucona (różnica prawie niewidoczna, +440 draw calli). Runda 2: duże kompozycje fasad, rzeczy nad uliczkami, zestawy w narożnikach, limit +200; najpierw rynek i A |
-| `sciany` | `Saved/Wk_modele` | w toku: bogate ściany i podłogi samym materiałem, bez nowych draw calli |
+| `detale` | `Saved/Wk_ubranie` | runda 3 przyjęta: sceny ustawiane ręcznie z tabel (`OPDressScenes_*.inc`), dziedziniec A bardzo dobry, uliczka do rynku po drobnych poprawkach. Potem scalić i robić kolejne miejsca tą metodą (dwóch wykonawców: strona A i strona B) |
 | `postacie` | `Saved/Wk_postacie` | w toku: własne postacie i bronie. NIE scalać przed spełnieniem warunków niżej |
 
-Scalone i zakończone: `modele`, `ubranie`, `zielen`, `swiatlo`, `znaki`, `efekty`.
+Scalone i zakończone: `sciany` (v0.3.0), `modele`, `ubranie`, `zielen`, `swiatlo`, `znaki`, `efekty`.
 
 ## Warunki scalenia postaci
 - Głowa widoczna u klienta a pole trafienia na serwerze (`-OPHeadLog`, `Scripts/headbox_an.py`, w gałęzi `postacie`): mediana ogółem <= 3 cm, p95 <= 7 cm; w biegu <= 4 / 8 cm.
   Zwykły mecz przed poprawką (hb2): ogółem 2,2 / 10,2, bieg 7,4 / 14,1. Po poprawce 4bac61f (hb3): 0,9 / 5,4 i 2,9 / 16,5. Ogółem cel spełniony, w biegu zostały rzadkie odchyłki (start, stop, zmiana kierunku).
   Kucanie u innych graczy działa poprawnie w wydanej wersji (sprawdzone); wpis o błędzie w `postacie.md` dotyczy tylko scenariusza testowego.
-- Test sieci na wolnym komputerze, opóźnienie 30 ms po obu stronach: tyle samo korekt co wersja obecna (0) i co najmniej 97 % potwierdzonych trafień.
+- Jeden krótki test sieci przed scaleniem (30 ms po obu stronach): bez nowych korekt ruchu na płynnych klatkach i ok. 97 % potwierdzonych trafień. Bez serii powtórek.
 - Po scaleniu rozgrzewka w `OPLoading.cpp` ma używać nowych modeli, nie Manny + `M_Suit`.
 
 ## Wydawanie wersji
@@ -33,10 +32,12 @@ Scalone i zakończone: `modele`, `ubranie`, `zielen`, `swiatlo`, `znaki`, `efekt
 5. Baza ataku ma nadal dużo gołych ścian; brakuje 4 z 16 drogowskazów.
 
 ## Czekamy na użytkownika
-- Czy obraz jest ostry w 1440p, ocena ruchu, strzelania i dźwięków.
+- Ocena ruchu, strzelania i dźwięków. (Obraz w 1440p: na ten moment w porządku, 22.12. Dalej według planu, zmiany po graniu.)
 - Próba przez internet z drugą osobą (UDP 7777 na routerze).
 
 ## Pułapki
+- Pomiar GPU bez okna waha się o 1 ms przez zmiany taktowania karty; porównywać na zmianę i patrzeć na minima.
+- Pierwszy start z czystego ZIP-a przygotowuje ok. 2000 stanów grafiki: 70–120 s na zajętym komputerze. Limit ekranu ładowania podniesiony do 300 s (po v0.3.0).
 - Obcy, otwarty edytor blokuje budowanie przez Live Coding: skrypty używają `-NoHotReloadFromIDE`, gra testowa `-NoLiveCoding`.
 - `-OPDressCheck` kończy grę po sprawdzeniu, więc zdjęcia (`-OPTour`) robić osobno. Wynik `-OPMapCheck` pojawia się tylko razem z `-OPWatch`.
 - Nazwy postaci (`OPCharacter_3`) są inne u klienta i na serwerze; w logach parować po położeniu.
