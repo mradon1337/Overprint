@@ -174,10 +174,10 @@ namespace OPDr
 		if (A == TEXT("baza") || A == TEXT("garaz")) return 3;
 		return 2;
 	}
-	/** Colour scheme of the town: -OPPal=0..3 (comparison pictures); 0 = the first, warm yellow/orange one. */
+	/** Colour scheme of the town: -OPPal=0..3; 3 = cool coast, chosen by the user on 22.12.2026 (default); 0 = the first, warm yellow/orange one. */
 	int32 Palette()
 	{
-		static const int32 N = []() { int32 V = 0; FParse::Value(FCommandLine::Get(), TEXT("-OPPal="), V); return FMath::Clamp(V, 0, 3); }();
+		static const int32 N = []() { int32 V = 3; FParse::Value(FCommandLine::Get(), TEXT("-OPPal="), V); return FMath::Clamp(V, 0, 3); }();
 		return N;
 	}
 	/** Plaster tint that gives the wanted colour (as seen on screen, 0..1) on the material "Plaster". */
@@ -650,7 +650,8 @@ namespace OPDr
 		if (bAlongY && !bAlongX) Psi = 90.f; else if (bAlongX && !bAlongY) Psi = 0.f; else Psi = (S.Yaw == 0.f) ? 90.f : 0.f;
 		int32 X, Y; int32 AreaId = 0; if (M->WorldToCell(L, X, Y)) AreaId = M->AreaId(X, Y);
 		const int32 Grp = GroupOf(S.Area.ToString()); const FCol Cl = HouseColour(Grp, (int32)(H01(Idx, 11) * 4.f));
-		Put(P, FVector(L.X, L.Y, L.Z), Psi, FVector(1.f), FLinearColor(Cl.R, Cl.G, Cl.B), NAME_None, FName(Cl.Slot), CCore, true, AFree, GNone, -1);
+		const bool bStone = Palette() != 0;   // the plaster tint would turn the stone violet
+		Put(P, FVector(L.X, L.Y, L.Z), Psi, FVector(1.f), bStone ? FLinearColor(0.96f, 0.95f, 0.94f) : FLinearColor(Cl.R, Cl.G, Cl.B), NAME_None, bStone ? FName(TEXT("Stone")) : FName(Cl.Slot), CCore, true, AFree, GNone, -1);
 		(void)AreaId;
 	}
 
@@ -1074,7 +1075,8 @@ namespace OPDress
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPNoDress"))) return false;
 		const FString A = Area.ToString(); const int32 G = OPDr::GroupOf(A), St = OPDr::FloorStyle(A);
 		static const FLinearColor W[4] = { FLinearColor(0.72f, 0.62f, 0.46f), FLinearColor(0.74f, 0.58f, 0.46f), FLinearColor(0.70f, 0.68f, 0.62f), FLinearColor(0.72f, 0.68f, 0.60f) };
-		Wall = W[FMath::Clamp(G, 0, 3)];
+		static const FLinearColor WCool[4] = { FLinearColor(0.60f, 0.58f, 0.46f), FLinearColor(0.58f, 0.57f, 0.49f), FLinearColor(0.53f, 0.58f, 0.55f), FLinearColor(0.60f, 0.60f, 0.52f) };   // averages of palette 3, linear
+		Wall = OPDr::Palette() == 3 ? WCool[FMath::Clamp(G, 0, 3)] : W[FMath::Clamp(G, 0, 3)];
 		switch (St) { case 1: Floor = G == 2 ? FLinearColor(0.42f, 0.44f, 0.46f) : FLinearColor(0.46f, 0.44f, 0.40f); break; case 2: Floor = FLinearColor(0.50f, 0.28f, 0.20f); break; case 3: Floor = FLinearColor(0.40f, 0.30f, 0.20f); break; case 4: Floor = FLinearColor(0.20f, 0.20f, 0.22f); break; default: Floor = FLinearColor(0.26f, 0.28f, 0.32f); }
 		return true;
 	}
