@@ -81,6 +81,8 @@ protected:
 	EOPTeam MeshTeam = EOPTeam::None;
 	bool bMateHidden = false;
 	float ModelReloadAge = 0.f;
+	float CorpseT = 0.f; bool bCorpseDone = false, bWeaponDropped = false; FVector CorpseMeshRel0 = FVector::ZeroVector;
+	void UpdateCorpse(float DT);
 	void ApplyTeamMeshes(EOPTeam T);
 	bool bDeathStarted = false;
 	float CamSmooth = 0.f, BobTime = 0.f, LastHH = -1.f, LastShapeHHCam = -1.f;

@@ -214,6 +214,7 @@ FOPHitPose AOPCharacter::GetHitPose() const
 	P.Location = GetCapsuleComponent()->GetComponentLocation();
 	P.Yaw = GetActorRotation().Yaw;
 	P.HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	P.Pitch = FRotator::NormalizeAxis(GetBaseAimRotation().Pitch);
 	P.bAlive = IsAlive();
 	return P;
 }
@@ -618,6 +619,7 @@ void AOPCharacter::Tick(float DT)
 		if (OPStudioActive() && IsLocallyControlled()) OPStudioTick(this);
 #endif
 		UpdateVisualVelocity();
+		UpdateCorpse(DT);
 		RefreshColors();
 		UpdateModels();
 		UpdateFirstPerson(DT);
@@ -641,6 +643,60 @@ void AOPCharacter::Tick(float DT)
 	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, OPFov(bScoped), DT, 30.f));
 	Camera->ClearAdditiveOffset();
 	Camera->AddAdditiveOffset(FTransform(FRotator(ViewPunch.Y, ViewPunch.X, 0.f)), 0.f);
+}
+
+
+// Corpse: once the fall animation has settled, put the lowest visible vertex on the floor (the gear is thicker than the bare mannequin the clip
+// was tuned for) and drop the weapon next to the body, lying flat.
+void AOPCharacter::UpdateCorpse(float DT)
+{
+	bool bDeadNow = !IsAlive();
+#if !UE_BUILD_SHIPPING
+	if (Dbg.bOn && Dbg.bDead) bDeadNow = true;
+#endif
+	if (!bDeadNow) { CorpseT = 0.f; bCorpseDone = false; if (bWeaponDropped)
+		{
+			bWeaponDropped = false;
+			GetMesh()->SetRelativeLocation(CorpseMeshRel0);
+			if (TPModel) { TPModel->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("HandGrip_R")); TPModel->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator); }
+		}
+		return; }
+	CorpseT += DT;
+	USkeletalMeshComponent* M = GetMesh(); UCapsuleComponent* Cap = GetCapsuleComponent();
+	if (bCorpseDone || CorpseT < 1.1f || !M || !M->GetSkeletalMeshRenderData() || !TPModel) return;
+	const FSkeletalMeshLODRenderData& LOD = M->GetSkeletalMeshRenderData()->LODRenderData[0];
+	const FSkinWeightVertexBuffer* SW = M->GetSkinWeightBuffer(0);
+	if (!SW) return;
+	M->RefreshBoneTransforms();
+	const TArray<FTransform>& CS = M->GetComponentSpaceTransforms();
+	const TArray<FMatrix44f>& Inv = M->GetSkeletalMeshAsset()->GetRefBasesInvMatrix();
+	TArray<FMatrix> Skin; Skin.SetNum(CS.Num());
+	for (int32 b = 0; b < CS.Num() && b < Inv.Num(); ++b) Skin[b] = FMatrix(Inv[b]) * CS[b].ToMatrixWithScale();
+	const FTransform MT = M->GetComponentTransform();
+	double MinZ = 1e18;
+	for (const FSkelMeshRenderSection& Sec : LOD.RenderSections)
+		for (uint32 k = 0; k < Sec.NumVertices; k += 2)
+		{
+			const uint32 i = Sec.BaseVertexIndex + k;
+			const FVector Rest(LOD.StaticVertexBuffers.PositionVertexBuffer.VertexPosition(i));
+			FVector Pos = FVector::ZeroVector;
+			for (int32 w = 0; w < MAX_TOTAL_INFLUENCES; ++w)
+			{
+				const float Wt = SW->GetBoneWeight(i, w) / 65535.f;
+				if (Wt <= 0.f) continue;
+				Pos += Skin[Sec.BoneMap[SW->GetBoneIndex(i, w)]].TransformPosition(Rest) * Wt;
+			}
+			MinZ = FMath::Min(MinZ, MT.TransformPosition(Pos).Z);
+		}
+	const double Floor = Cap->GetComponentLocation().Z - Cap->GetScaledCapsuleHalfHeight();
+	CorpseMeshRel0 = M->GetRelativeLocation();
+	M->AddWorldOffset(FVector(0, 0, Floor + 0.5 - MinZ));
+	// weapon beside the body, flat, grip on the floor
+	const FVector Right = FRotator(0, GetActorRotation().Yaw, 0).RotateVector(FVector(0, 1, 0));
+	TPModel->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+	TPModel->SetWorldLocationAndRotation(FVector(Cap->GetComponentLocation().X, Cap->GetComponentLocation().Y, Floor + 5.f) + Right * 48.f - FRotator(0, GetActorRotation().Yaw, 0).RotateVector(FVector(0, 1, 0)) * 0.f,
+		FRotator(0.f, GetActorRotation().Yaw - 90.f + 30.f, 0.f));
+	bCorpseDone = true; bWeaponDropped = true;
 }
 
 #if !UE_BUILD_SHIPPING
@@ -693,7 +749,7 @@ void AOPCharacter::LogVisible(const FString& Tag)
 			UE_LOG(LogTemp, Display, TEXT("OPLHAND %s dist %.1f delta(local to weapon) %s"), *Tag, FVector::Dist(GW, HL), *TPModel->GetComponentTransform().InverseTransformPosition(HL).ToString());
 		}
 	}
-	const FOPHitShapes S = FOPHitShapes::Make(HH);
+	const FOPHitShapes S = FOPHitShapes::Make(HH, Dbg.bOn ? Dbg.Pitch : 0.f);
 	const FVector BMn = S.BodyCenter - S.BodyExtent, BMx = S.BodyCenter + S.BodyExtent, BHMn = S.HeadCenter - S.HeadExtent, BHMx = S.HeadCenter + S.HeadExtent;
 	UE_LOG(LogTemp, Display, TEXT("OPMEAS %s HH=%.0f col=%d | head vis X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] box X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] | torso vis X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] box X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f]"),
 		*Tag, HH, bCol, HMn.X, HMx.X, HMn.Y, HMx.Y, HMn.Z, HMx.Z, BHMn.X, BHMx.X, BHMn.Y, BHMx.Y, BHMn.Z, BHMx.Z,

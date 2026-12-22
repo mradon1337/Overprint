@@ -333,7 +333,7 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 	if (!bFP && FMath::Abs(SmPitch) > 0.3f)
 	{
 		const float Pt = SmPitch * PitchSign;
-		const FQuat QS(FVector(1, 0, 0), FMath::DegreesToRadians(Pt * 0.10f));
+		const FQuat QS(FVector(1, 0, 0), FMath::DegreesToRadians(Pt * 0.05f));
 		for (int32 i = 0; i < 4; ++i) if (BSpine[i] != INDEX_NONE) RotateCS(Out.Pose, FCompactPoseBoneIndex(BSpine[i]), QS);
 		const FQuat QC(FVector(1, 0, 0), FMath::DegreesToRadians(Pt * 0.5f));
 		for (int32 i = 0; i < 2; ++i) if (BClav[i] != INDEX_NONE) RotateCS(Out.Pose, FCompactPoseBoneIndex(BClav[i]), QC);

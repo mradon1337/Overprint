@@ -41,19 +41,23 @@ struct FOPHitPose
 	FVector Location = FVector::ZeroVector; // capsule centre
 	float Yaw = 0;
 	float HalfHeight = 90.f;
+	float Pitch = 0.f;   // aim pitch in degrees (the animation leans the upper body with it)
 	bool bAlive = false;
 };
 
 /** Visible blocks and hit boxes use the same numbers. Boxes are yaw aligned, relative to the capsule centre. */
 struct FOPHitShapes
 {
+	static constexpr float HeadPitchUp = 0.10f, HeadPitchDown = 0.28f, HeadPitchZ = 0.11f;
 	FVector BodyCenter, BodyExtent, HeadCenter, HeadExtent;
-	static FOPHitShapes Make(float HalfHeight)
+	static FOPHitShapes Make(float HalfHeight, float Pitch = 0.f)
 	{
 		FOPHitShapes S;
 		// measured from the skinned vertices of both team meshes (OPMeasure): head X -12..25, Y -6..23, top at 88 above the centre when standing
 		S.HeadExtent = FVector(16, 14, 14);
 		S.HeadCenter = FVector(7, 8, HalfHeight - 16 - (90.f - FMath::Min(HalfHeight, 90.f)) * 0.36f);
+		S.HeadCenter.X += Pitch * (Pitch > 0.f ? HeadPitchUp : HeadPitchDown);   // head leans forward when looking up, back when looking down (measured with OPMeasure)
+		S.HeadCenter.Z -= FMath::Max(Pitch, 0.f) * HeadPitchZ;
 		const float Top = HalfHeight - 26;
 		S.BodyExtent = FVector(22, 27, (Top + HalfHeight) * 0.5f);
 		S.BodyCenter = FVector(-5, 0, (Top - HalfHeight) * 0.5f);
