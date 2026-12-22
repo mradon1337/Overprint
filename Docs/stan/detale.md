@@ -23,7 +23,7 @@ Nowe meshe (Scripts/make_kit_detail.py): `arcade2_a`, `poster_b`, `awning_b`, `l
 - Brak `/Game/Materials/M_Paint` w tej kopii (log „M_Paint was not available”): skrzynki na kwiaty i część drewna renderują się na czarno. To nie jest błąd detalu, tylko kopii; w głównym repo materiał jest.
 
 ## Budżet i testy
-`-OPDressCheck` PASS, `SceneCheck` PASS (0 naruszeń), `-OPMapCheck` PASS. Pomiar draw calls w raporcie (`-OPPerf`, z i bez `-OPNoDetail`).
+`-OPDressCheck` PASS, `SceneCheck` PASS, `-OPMapCheck` PASS, mecz botów 80 s bez błędów. Draw calls (mediana, z vs bez `-OPNoDetail`, po scaleniu `scalanie`): `v_dziedz` 1215 vs 973 (+242), `v_rynek_w` 1696 vs 1443 (+253), czyli ok. 50 ponad budżet +200. Lista `DroppedDetail` przywrócona bez crate_e/f i tarp_a. Do ucięcia w razie potrzeby: obwódka podłogi `FB`, sznury światełek, gzyms.
 
 ## Zdjęcia (tylko Saved/Keep)
 `Saved/Keep/detale_s1_*`, `detale_s2_*` (sceny 1 i 2), stare `detale_s2_przed_*`/`po_*` dotyczą etapu 2.

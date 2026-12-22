@@ -61,9 +61,6 @@ static const FSceneLine GSceneLines[] = {
 	// --- floor
 	{ TEXT("KF"), TEXT("floor_medallion_400"), 58.f, 19.5f, 0.f, 1.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("medallion") },
 	{ TEXT("FB"), TEXT("floor_border_100"), 58.f, 19.5f, 0.f, 1.f, 0.f, 330.f, 480.f, 1.f, TEXT(""), 2, TEXT("border ring") },
-	{ TEXT("NF"), TEXT("FallenLeaves"), 62.4f, 24.4f, 0.f, 0.f, 0.f, 1.3f, 1.3f, 1.f, TEXT(""), 2, TEXT("leaves in the corner") },
-	{ TEXT("NF"), TEXT("FallenLeaves"), 52.7f, 24.3f, 0.f, 0.f, 0.f, 1.3f, 1.3f, 1.f, TEXT(""), 2, TEXT("leaves in the corner") },
-	{ TEXT("NF"), TEXT("FallenLeaves"), 62.4f, 13.6f, 0.f, 0.f, 0.f, 1.3f, 1.3f, 1.f, TEXT(""), 2, TEXT("leaves in the corner") },
 	// ================================================================ SCENE 2: lane to the market (cameras Rynek / v_rynek_w / s2_*)
 	// --- blank wall on the left, x = 34, y 49..56, faces -X (yaw 180), 6 m high: blind arcade with a plank door and a poster, windows with shutters and flower boxes, lamps, string course
 	{ TEXT("R"), TEXT("pilaster"), 34.f, 52.5f, 180.f, 0.f, 700.f, 450.f, 1.f, 1.f, TEXT(""), 1, TEXT("clear the random leftovers of round 1") },
@@ -107,30 +104,7 @@ static const FSceneLine GSceneLines[] = {
 	{ TEXT("RP"), TEXT("Lights_6"), 37.f, 56.03f, 0.f, 560.f, 0.f, 43.8f, 58.95f, 1.f, TEXT(""), 1, TEXT("lights at 5.6 m, further back") },
 	// --- arch: ivy over one side
 	{ TEXT("N"), TEXT("IvyWall"), 45.9f, 55.2f, 180.f, 0.f, 0.f, 0.9f, 0.5f, 1.f, TEXT(""), 1, TEXT("ivy on the arch pier") },
-	// --- the short wall on the left of the lane (what the camera at the lane sees first): y = 56, x 34..37, faces +Y (yaw 90), 6 m high
-	{ TEXT("R"), TEXT("pilaster"), 35.5f, 56.f, 90.f, 0.f, 700.f, 250.f, 1.f, 1.f, TEXT(""), 1, TEXT("clear") },
-	{ TEXT("R"), TEXT("buttress"), 35.5f, 56.f, 90.f, 0.f, 700.f, 250.f, 1.f, 1.f, TEXT(""), 1, TEXT("clear") },
-	{ TEXT("R"), TEXT("flue_"), 35.5f, 56.f, 90.f, 0.f, 700.f, 250.f, 1.f, 1.f, TEXT(""), 1, TEXT("clear") },
-	{ TEXT("R"), TEXT("tie_rod"), 35.5f, 56.f, 90.f, 0.f, 700.f, 250.f, 1.f, 1.f, TEXT(""), 1, TEXT("clear") },
-	{ TEXT("R"), TEXT("cable_run"), 35.5f, 56.f, 90.f, 0.f, 700.f, 250.f, 1.f, 1.f, TEXT(""), 1, TEXT("clear") },
-	{ TEXT("R"), TEXT("pipe_h"), 35.5f, 56.f, 90.f, 0.f, 700.f, 250.f, 1.f, 1.f, TEXT(""), 1, TEXT("clear") },
-	{ TEXT("R"), TEXT("tile_pic"), 35.5f, 56.f, 90.f, 0.f, 700.f, 250.f, 1.f, 1.f, TEXT(""), 1, TEXT("clear") },
-	{ TEXT("R"), TEXT("plaque"), 35.5f, 56.f, 90.f, 0.f, 700.f, 250.f, 1.f, 1.f, TEXT(""), 1, TEXT("clear") },
-	{ TEXT("R"), TEXT("bracket_pot"), 35.5f, 56.f, 90.f, 0.f, 700.f, 250.f, 1.f, 1.f, TEXT(""), 1, TEXT("clear") },
-	{ TEXT("R"), TEXT("bars_a"), 35.5f, 56.f, 90.f, 0.f, 700.f, 250.f, 1.f, 1.f, TEXT(""), 1, TEXT("clear") },
-	{ TEXT("R"), TEXT("curtain_a"), 35.5f, 56.f, 90.f, 0.f, 700.f, 250.f, 1.f, 1.f, TEXT(""), 1, TEXT("clear") },
-	{ TEXT("R"), TEXT("wall_niche"), 35.5f, 56.f, 90.f, 0.f, 700.f, 250.f, 1.f, 1.f, TEXT(""), 1, TEXT("clear") },
-	{ TEXT("K"), TEXT("arcade2_a"), 35.5f, 56.f, 90.f, 0.f, 0.f, 0.55f, 1.f, 1.f, TEXT(""), 0, TEXT("two narrow blind arches") },
-	{ TEXT("K"), TEXT("door_plank_b"), 34.9f, 56.f, 90.f, 0.f, 0.f, 0.6f, 1.f, 1.f, TEXT(""), 1, TEXT("plank door in the left arch") },
-	{ TEXT("K"), TEXT("poster_b"), 36.1f, 56.f, 90.f, 70.f, 0.f, 1.f, 1.f, 1.3f, TEXT(""), 1, TEXT("poster in the right arch") },
-	{ TEXT("K"), TEXT("window_a"), 34.9f, 56.f, 90.f, 360.f, 0.f, 0.8f, 1.f, 1.f, TEXT(""), 1, TEXT("upper window") },
-	{ TEXT("N"), TEXT("FlowerBox"), 34.9f, 56.f, 90.f, 350.f, 0.f, 0.8f, 0.9f, 1.f, TEXT(""), 1, TEXT("flower box") },
-	{ TEXT("K"), TEXT("window_a"), 36.1f, 56.f, 90.f, 360.f, 0.f, 0.8f, 1.f, 1.f, TEXT(""), 1, TEXT("upper window") },
-	{ TEXT("N"), TEXT("FlowerBox"), 36.1f, 56.f, 90.f, 350.f, 0.f, 0.8f, 0.9f, 1.f, TEXT(""), 1, TEXT("flower box") },
-	{ TEXT("K"), TEXT("string_course"), 34.5f, 56.f, 90.f, 318.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("string course") },
-	{ TEXT("K"), TEXT("string_course"), 35.5f, 56.f, 90.f, 318.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("string course") },
-	{ TEXT("K"), TEXT("string_course"), 36.5f, 56.f, 90.f, 318.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("string course") },
-	{ TEXT("K"), TEXT("wall_lamp"), 34.15f, 56.f, 90.f, 290.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("wall lamp") },
+
 	// --- beyond the arch: two more market tents over cover cells, with goods on top (cover cells only: nothing stands in the open)
 	{ TEXT("KF"), TEXT("market_tent_300"), 61.f, 55.f, 0.f, 0.f, 0.f, 0.634f, 0.634f, 1.f, TEXT(""), 1, TEXT("tent over the 2x2 cover") },
 	{ TEXT("KF"), TEXT("amphora_a"), 60.6f, 54.6f, 0.f, 200.f, 0.f, 0.7f, 0.7f, 0.7f, TEXT(""), 1, TEXT("goods on the cover") },
