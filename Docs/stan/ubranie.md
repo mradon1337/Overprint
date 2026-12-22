@@ -22,3 +22,15 @@ Siatka, kolizja i czasy dojścia bez zmian. `-OPNoDress` wyłącza ubranie (zdj�
 - Nowe nazwy z `modele` (kerb, step_edge, wieże, bridge_arch, market_tent, well_a, medaliony, frieze, shopfront) scalone, ale jeszcze NIE użyte przez OPDress (fallbacki działają).
 - Landmarki (wieża zegarowa A, kopuła B) nie ustawione; znacznik ramy przy ścianach `w`/`k` tylko jako znak na podłodze.
 - Duże płaskie tynki bez detalu na długich murach; podłogi placów prześwietlone słońcem.
+
+## Stan po rundzie 6 (22.12.2026)
+- Sprawdzenia: `-OPDressCheck` PASS (6422 elementów, 0 intruzji >15 cm, 0 unoszących, 0 przecięć), `-OPMapCheck` PASS, boty kończą rundę (`-OPWatch`), standalone `Overprint` buduje się.
+- Zbudowanie: 10,5 tys. elementów -> 721 komponentów ISM, komponowanie ~12 ms, komponenty ~55-80 ms (budżet 300 ms).
+- Koszt widoku `v_siteB_att` (1080p, RTX 4070 Ti, `Scripts/perfview.sh`, A-B-A-B; GPU współdzielone z innymi zadaniami, więc mediany są zaszumione, minima uczciwsze):
+  GPU min 1,0 -> 1,6 ms (cicha maszyna, +0,6), mediana +4..7 ms przy obciążonym GPU; draw calls 200 -> 745 (limit 1500); wątek gry mediana +0,1..0,7 ms.
+  Budżet +1,2 ms GPU w najgorszym widoku NIE jest potwierdzony: wymaga powtórzenia na wolnej maszynie. Dźwignie: cienie tylko dla dużych elementów (zrobione), mniej komponentów (większe kawałki 28 -> 40 m), LOD/dystans dachówki, scalenie okien.
+- Plank „nad drzwiami” to zniszczalne ściany `w` (4 m, z mapy), nie ornament. Do ujednolicenia materiałem MI_Kit_WallPlank w AOPBreakable (poza zakresem ubrania).
+- Jasne linie w łukach (`arch_*`): szczeliny w siatce zestawu (modele). Łuki są teraz deduplikowane w promieniu 6 m.
+- Roślinność, pranie, wieńce, drzewa i panoramę przejmuje gałąź `zielen` (OPDressNature); haki rope/tree w OPDress.cpp zostają, można je zastąpić jednym wywołaniem.
+- Skrypty: `Scripts/perfview.sh <widok> <pary>` (mój A-B), `Scripts/perfab.sh` (światło), `tourwk.sh`, `sheet.sh`, `buildwk.sh`, `runwk.sh`.
+- Zdjęcia: `Saved/Keep/` (r2_*, r4_*, r6_*, przed: `Saved/Before`), pełne trasy `Saved/Tour/r1..r6`.
