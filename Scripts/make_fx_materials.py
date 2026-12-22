@@ -269,10 +269,10 @@ else
   q.z += Time * 0.02;
   float f = VN3(q) * 0.60 + VN3(q * 2.3 + 5.0) * 0.28 + VN3(q * 5.1 + 9.0) * 0.12;
   float ndl = dot(n, normalize(SunDir));
-  float lit = saturate(smoothstep(-0.35, 0.75, ndl) + (f - 0.5) * 0.55 + (tone / max(ws, 1e-6)) * 0.5 - (1.0 - saturate(n.z * 0.5 + 0.5)) * 0.12);
-  float3 shade = float3(0.34, 0.44, 0.62);
+  float lit = saturate(smoothstep(-0.15, 0.7, ndl) + (f - 0.5) * 0.55 + (tone / max(ws, 1e-6)) * 0.5 - (1.0 - saturate(n.z * 0.5 + 0.5)) * 0.12);
+  float3 shade = float3(0.27, 0.36, 0.55);
   float3 mid = float3(0.76, 0.80, 0.85);
-  float3 warm = float3(1.0, 0.95, 0.82);
+  float3 warm = float3(1.0, 0.96, 0.84);
   c = lerp(shade, mid, smoothstep(0.08, 0.55, lit));
   c = lerp(c, warm, smoothstep(0.55, 0.95, lit));
   float h = P.z - Origin.z;
