@@ -477,6 +477,14 @@ void UOPDebrisSubsystem::Burst(const FVector& WorldPos, const FVector& Origin, i
 	}
 }
 
+void UOPDebrisSubsystem::WarmUp(const FVector& Where)
+{
+	EnsurePool();
+	if (!PoolISM || Pieces.Num() == 0) return;
+	FPiece& Pc = Pieces[0];
+	Pc.Pos = Where; Pc.Vel = FVector::ZeroVector; Pc.Size = 0.1f; Pc.Age = 0; Pc.Life = 0.8f; Pc.bLive = true; ++Alive;
+}
+
 void UOPDebrisSubsystem::Tick(float DeltaTime)
 {
 	if (!PoolISM || Alive <= 0) return;
