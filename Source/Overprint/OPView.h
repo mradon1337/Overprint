@@ -10,6 +10,10 @@ UENUM() enum class EOPModel : uint8 { None, Pistol, HeavyPistol, SMG, QuietRifle
 
 OVERPRINT_API EOPModel OPModelFor(EOPWeaponId Id);
 OVERPRINT_API bool OPLeftGrip(EOPModel M, FVector& Out);
+/** Own weapon / item meshes from Scripts/make_weapons.py: /Game/Weapons/Models/SM_W_<Name>[_Mag|_Slide] (Part = nullptr, "Mag" or "Slide"). */
+OVERPRINT_API UStaticMesh* OPWeaponMesh(const TCHAR* Name, const TCHAR* Part = nullptr);
+/** The four weapon materials (body, accent, steel, glass) as dynamic instances, accent colour as given. */
+OVERPRINT_API void OPWeaponMaterials(UObject* Outer, const FLinearColor& Accent, TArray<UMaterialInstanceDynamic*>& Out);
 
 /** Weapon model made of the Epic rifle / pistol mesh plus engine shapes. Same code for first person and third person. */
 UCLASS(ClassGroup = (Overprint))
@@ -21,6 +25,8 @@ public:
 	/** Build the parts (no-op when unchanged). */
 	void SetModel(EOPModel M, bool bFirstPerson);
 	EOPModel GetModel() const { return Cur; }
+	/** Magazine out/in (reload phase 0..1, < 0 = none) and slide kick; call every frame for models that are shown. */
+	void SetAnimState(float ReloadU);
 	/** World position of the muzzle (or the model origin for utility items). */
 	FVector GetMuzzleWorld() const;
 	void FlashMuzzle();
@@ -30,6 +36,10 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Parts;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> FlashParts;
 	TArray<FVector> FlashScales;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> MagComp;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> SlideComp;
+	FVector MagDir = FVector(0, 0, -1); float MagTravel = 0.f, SlideTravel = 0.f; double SlideT0 = -10.0;
+	UStaticMeshComponent* AddWeaponPart(UStaticMesh* Mesh, const TArray<UMaterialInstanceDynamic*>& Mats);
 	EOPModel Cur = EOPModel::None;
 	bool bFP = false;
 	FVector MuzzleLocal = FVector::ZeroVector;

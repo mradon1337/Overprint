@@ -80,6 +80,7 @@ protected:
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> ArmsMats;
 	EOPTeam MeshTeam = EOPTeam::None;
 	bool bMateHidden = false;
+	float ModelReloadAge = 0.f;
 	void ApplyTeamMeshes(EOPTeam T);
 	bool bDeathStarted = false;
 	float CamSmooth = 0.f, BobTime = 0.f, LastHH = -1.f, LastShapeHHCam = -1.f;

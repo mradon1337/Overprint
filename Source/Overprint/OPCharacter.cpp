@@ -467,6 +467,16 @@ void AOPCharacter::UpdateModels()
 	if ((uint8)M != ModelShown) { if (ModelShown != 255) { ++EquipCounter; LastEquipVisual = GetWorld()->GetTimeSeconds(); } ModelShown = (uint8)M; }
 	TPModel->SetModel(M, false);
 	FPModel->SetModel(bViewed ? M : EOPModel::None, true);
+	{
+		bool bRel = Weapon && Weapon->IsReloading();
+		float Len = Weapon ? FMath::Max(0.5f, OPWeapon(Weapon->GetCurrent()).ReloadTime) : 1.5f;
+#if !UE_BUILD_SHIPPING
+		if (Dbg.bOn) { bRel = Dbg.bReload; Len = 1.0f; }
+#endif
+		ModelReloadAge = bRel ? ModelReloadAge + GetWorld()->GetDeltaSeconds() : 0.f;
+		const float U = bRel ? FMath::Clamp(ModelReloadAge / Len, 0.f, 1.f) : -1.f;
+		TPModel->SetAnimState(U); FPModel->SetAnimState(U);
+	}
 	const bool bScoped = Weapon && Weapon->IsScoped();
 	const bool bShowArms = bViewed && !bScoped;
 	if (FPArms->IsVisible() != bShowArms) FPArms->SetVisibility(bShowArms, true);
