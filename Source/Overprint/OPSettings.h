@@ -20,6 +20,7 @@ struct FOPSettings
 	float Gamma = 2.2f;            // 1.6..2.8
 	int32 MenuFps = 120;           // limit in the menu and when the window is in the background (0 = none)
 	bool bShowStats = true;        // FPS / ping counter
+	bool bCamShake = true;        // explosion camera shake (presentation only)
 	bool bLowLatency = true;       // NVIDIA Reflex; other cards: game thread waits for the renderer (one frame less in the queue)
 
 	// ---- graphics

@@ -47,6 +47,7 @@ class OVERPRINT_API AOPSmoke : public AActor
 public:
 	AOPSmoke();
 	static constexpr float Radius = 290.f;
+	static constexpr float BlockFactor = 0.85f;   // blocking radius = Radius * Growth * BlockFactor (horizontal), vertical Radius * BlockFactor * 200 / Radius
 	static constexpr float Lifetime = 18.f;
 	/** Walls (ECC_Visibility) and smoke. Pawns never block. Used by bots and flash. */
 	static bool HasLineOfSight(const UWorld* World, const FVector& A, const FVector& B, bool bIgnoreSmoke = false);
@@ -62,9 +63,9 @@ public:
 protected:
 	UPROPERTY(Replicated) double StartTime = 0;
 	UPROPERTY() TObjectPtr<USceneComponent> Body;
-	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Blobs;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Core;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Shell;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Shell;     // ONE ellipsoid = exactly the blocking volume of HasLineOfSight
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> ShellMat;
+	float LastDissolve = -1.f;
 	double Now() const;
 	void UpdateScale();
 };

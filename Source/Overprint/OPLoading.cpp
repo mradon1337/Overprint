@@ -2,6 +2,7 @@
 #include "OPMap.h"
 #include "OPView.h"
 #include "OPVisuals.h"
+#include "OPFx.h"
 #include "OPGameState.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
@@ -102,13 +103,14 @@ namespace
 			}
 		}
 		// additive muzzle material and unlit sky material on static meshes
-		for (const TCHAR* Path : { TEXT("/Game/Materials/M_Flash.M_Flash"), TEXT("/Game/Materials/M_Sky.M_Sky") })
+		for (const TCHAR* Path : { TEXT("/Game/Materials/M_Flash.M_Flash"), TEXT("/Game/Materials/M_Sky.M_Sky"), TEXT("/Game/Materials/M_FxSmoke.M_FxSmoke"), TEXT("/Game/Materials/M_FxMuzzle.M_FxMuzzle") })
 		{
 			UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
 			if (!M || !Meshes[0]) continue;
 			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(A);
 			C->SetStaticMesh(Meshes[0]); C->SetMaterial(0, M); Common(C, false); Place(C, 0.2f); C->RegisterComponent();
 		}
+		OPFx::WarmUp(W, Loc);   // creates the effect pools now (no hitch at the first shot) and draws every sprite kind once
 		// the real weapon / grenade models, first and third person
 		for (int32 fp = 0; fp < 2; ++fp)
 			for (int32 m = 1; m < (int32)EOPModel::Num; ++m)

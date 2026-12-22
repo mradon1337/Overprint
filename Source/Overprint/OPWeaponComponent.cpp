@@ -9,6 +9,7 @@
 #include "OPLagCompComponent.h"
 #include "OPVisuals.h"
 #include "OPSound.h"
+#include "OPFx.h"
 #include "Net/UnrealNetwork.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -422,78 +423,41 @@ void UOPWeaponComponent::ServerUseUtilityInternal()
 
 // ---- tracers
 
-void UOPWeaponComponent::SpawnTracer(FVector Start, const FVector& End)
+void UOPWeaponComponent::SpawnTracer(FVector Start, const FVector& End, bool bOwn)
 {
 	UWorld* W = GetWorld();
 	if (!W || !GetOwner()) return;
 	AOPCharacter* Shooter = GetChar();
 	if (Shooter) { Shooter->OnShotVisual(); Start = Shooter->GetMuzzleWorld(); }
-	const FVector D = End - Start;
-	const float Len = D.Size();
-	if (Len < 5.f) return;
-	const double Now = W->GetTimeSeconds();
-	int32 Pick = INDEX_NONE;
-	for (int32 i = 0; i < Tracers.Num(); ++i) if (TracerExpire[i] == 0.0) { Pick = i; break; }
-	if (Pick == INDEX_NONE && Tracers.Num() < 8)
-	{
-		UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(GetOwner(), NAME_None, RF_Transient);
-		M->SetStaticMesh(OPCube());
-		M->SetMobility(EComponentMobility::Movable);
-		M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		M->SetGenerateOverlapEvents(false);
-		M->SetCastShadow(false);
-		M->SetMaterial(0, OPFlat(M, FLinearColor(1.f, 0.9f, 0.4f)));
-		M->SetVisibility(false);
-		M->RegisterComponent();
-		Pick = Tracers.Add(M);
-		TracerExpire.Add(0.0);
-	}
-	if (Pick == INDEX_NONE) { if (Tracers.Num() == 0) return; Pick = (TracerNext++) % Tracers.Num(); }
-	UStaticMeshComponent* T = Tracers[Pick];
-	if (!T) return;
-	T->SetWorldLocationAndRotation(Start + D * 0.5f, D.Rotation());
-	T->SetWorldScale3D(FVector(Len / 100.f, 0.025f, 0.025f));
-	T->SetVisibility(true);
-	TracerExpire[Pick] = Now + 0.05;
-	ActiveTracers = FMath::Max(ActiveTracers, 1);
+	OPFx::Tracer(W, Start, End, bOwn, GetCurrent());
 }
 
-void UOPWeaponComponent::UpdateTracers(double Now)
-{
-	int32 Active = 0;
-	for (int32 i = 0; i < Tracers.Num(); ++i)
-	{
-		if (TracerExpire[i] == 0.0) continue;
-		if (Now >= TracerExpire[i])
-		{
-			if (Tracers[i]) Tracers[i]->SetVisibility(false);
-			TracerExpire[i] = 0.0;
-		}
-		else ++Active;
-	}
-	ActiveTracers = Active;
-}
-
-void UOPWeaponComponent::MulticastTracer_Implementation(FVector_NetQuantize Start, FVector_NetQuantize End)
+void UOPWeaponComponent::MulticastTracer_Implementation(FVector_NetQuantize Start, FVector_NetQuantize End, uint8 Info, FVector_NetQuantizeNormal Normal)
 {
 	if (GetNetMode() == NM_DedicatedServer) return;
 	const AOPCharacter* C = GetChar();
-	if (C && C->IsLocallyControlled()) return; // shooter drew a predicted tracer (and played the shot sound)
+	const uint8 What = Info & 0xF;
+	const FVector Dir = (FVector(End) - FVector(Start)).GetSafeNormal();
+	if (C && C->IsLocallyControlled())
+	{
+		// shooter drew a predicted tracer, impact and sound; only player hits are not predicted
+		if (What >= 2) OPFx::BodyHit(GetWorld(), End, Dir, What == 3);
+		return;
+	}
 	if (C) OPPlaySound(this, OPShotSound(GetCurrent()), Start);
-	SpawnTracer(Start, End);
+	SpawnTracer(Start, End, false);
+	if (What == 1) OPFx::Impact(GetWorld(), End, FVector(Normal), (EOPSurface)(Info >> 4), GetCurrent());
+	else if (What >= 2) OPFx::BodyHit(GetWorld(), End, Dir, What == 3);
 }
 
-void UOPWeaponComponent::ClientHitMarker_Implementation(bool bHead)
+void UOPWeaponComponent::ClientHitConfirm_Implementation(uint8 Kind)
 {
 	if (UWorld* W = GetWorld()) LastHitTime = W->GetTimeSeconds();
-	bLastHitHead = bHead;
-}
-
-void UOPWeaponComponent::ClientHitSound_Implementation(uint8 Kind)
-{
+	bLastHitHead = (Kind == 1 || Kind == 3);
+	LastHitKind = Kind;
 	// also runs locally on the server for bot shooters: only a human player hears it
 	if (!OPIsLocalPlayerPawn(GetChar())) return;
-	OPPlaySound2D(this, Kind == 2 ? EOPSound::Kill : (Kind == 1 ? EOPSound::HitHead : EOPSound::HitBody));
+	OPPlaySound2D(this, Kind >= 2 ? EOPSound::Kill : (Kind == 1 ? EOPSound::HitHead : EOPSound::HitBody));
 }
 
 // ---- tick / local fire loop
@@ -505,7 +469,6 @@ void UOPWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	AOPCharacter* C = GetChar();
 	if (!W || !C) return;
 	const double Now = W->GetTimeSeconds();
-	if (ActiveTracers > 0) UpdateTracers(Now);
 
 	const bool bAuth = C->HasAuthority();
 	const bool bLocal = C->IsLocallyControlled();
@@ -574,18 +537,39 @@ void UOPWeaponComponent::FireOne(double Now)
 
 	if (!C->HasAuthority()) AmmoMag[Idx] = FMath::Max<int16>(0, AmmoMag[Idx] - 1);
 
-	// predicted tracer (no spread)
+	// predicted tracer, impact, flash and shell in the same frame as the click (no spread, nothing waits for the server)
 	{
 		const FVector Dir = Aim.Vector();
 		FVector End = Origin + Dir * 6000.f;
 		FHitResult H;
 		FCollisionQueryParams P(SCENE_QUERY_STAT(OPLocalShot), true, C);
-		if (W->LineTraceSingleByChannel(H, Origin, End, OP_TRACE_SHOT, P)) End = H.ImpactPoint;
-		SpawnTracer(Origin + Aim.RotateVector(FVector(40.f, 12.f, -10.f)), End);
+		bool bHit = false; FVector HitN = -Dir; EOPSurface Surf = EOPSurface::Plaster;
+		if (W->LineTraceSingleByChannel(H, Origin, End, OP_TRACE_SHOT, P)) { End = H.ImpactPoint; HitN = H.ImpactNormal; Surf = OPFx::SurfaceOf(H); bHit = true; }
+		if (AOPMap* Map = AOPMap::Get(W))
+			for (AOPBreakable* B : Map->GetBreakables())
+			{
+				FVector Hit;
+				if (B && B->LineHit(Origin, Origin + Dir * 6000.f, UOPLagCompComponent::GetRenderTime(W), Hit) && FVector::Dist(Origin, Hit) < FVector::Dist(Origin, End))
+				{
+					End = Hit; bHit = true; Surf = EOPSurface::Wood;
+					const FVector Lc = (Hit - B->GetActorLocation()) / (FVector(B->GetSize()) * 0.5f);
+					const int32 Ax = (FMath::Abs(Lc.X) > FMath::Abs(Lc.Y) && FMath::Abs(Lc.X) > FMath::Abs(Lc.Z)) ? 0 : (FMath::Abs(Lc.Y) > FMath::Abs(Lc.Z) ? 1 : 2);
+					HitN = FVector::ZeroVector; HitN[Ax] = Lc[Ax] >= 0.f ? 1.f : -1.f;
+				}
+			}
+		const bool bMine = OPIsLocalPlayerPawn(C);
+		SpawnTracer(Origin + Aim.RotateVector(FVector(40.f, 12.f, -10.f)), End, bMine);
+		if (bHit) OPFx::Impact(W, End, HitN, Surf, Cur);
+		if (bMine && Cur != EOPWeaponId::Sniper)
+		{
+			const FRotator CR = C->GetControlRotation();
+			OPFx::Shell(W, Origin, FRotationMatrix(CR).GetScaledAxis(EAxis::Y), FRotationMatrix(CR).GetScaledAxis(EAxis::Z), FRotationMatrix(CR).GetScaledAxis(EAxis::X));
+		}
 	}
 
 	RecoilIdx = FMath::Min(RecoilIdx + 1.f, (float)FMath::Max(0, St.Recoil.Num() - 1));
 	LastShotTime = Now;
+	C->SetViewPunch(RecoilAt(St, RecoilIdx));   // the kick shows this frame, not on the next tick
 
 	// predicted shot sound; others hear it in MulticastTracer
 	if (OPIsLocalPlayerPawn(C)) OPPlaySound2D(this, OPShotSound(Cur));
@@ -750,8 +734,7 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 	{
 		const float Dmg = bHead ? St.HeadDamage : St.BodyDamage;
 		Victim->ServerDamage(Dmg, C->GetController(), Id, bHead);
-		ClientHitMarker(bHead);
-		ClientHitSound(!Victim->IsAlive() ? 2 : (bHead ? 1 : 0));
+		ClientHitConfirm(!Victim->IsAlive() ? (bHead ? 3 : 2) : (bHead ? 1 : 0));
 	}
 	else if (Kind == EKind::Wall && Wall)
 	{
@@ -759,6 +742,16 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 		Wall->ServerBreak(WallHit, R);
 	}
 
-	MulticastTracer(FVector_NetQuantize(Start + Aim.RotateVector(FVector(40.f, 12.f, -10.f))), FVector_NetQuantize(HitPoint));
+	uint8 Info = 0; FVector Nrm = -Dir;
+	if (Kind == EKind::Player) Info = bHead ? 3 : 2;
+	else if (Kind == EKind::World) { Info = 1 | ((uint8)OPFx::SurfaceOf(H) << 4); Nrm = H.ImpactNormal; }
+	else if (Kind == EKind::Wall && Wall)
+	{
+		const FVector Lc = (WallHit - Wall->GetActorLocation()) / (FVector(Wall->GetSize()) * 0.5f);
+		const int32 Ax = (FMath::Abs(Lc.X) > FMath::Abs(Lc.Y) && FMath::Abs(Lc.X) > FMath::Abs(Lc.Z)) ? 0 : (FMath::Abs(Lc.Y) > FMath::Abs(Lc.Z) ? 1 : 2);
+		Nrm = FVector::ZeroVector; Nrm[Ax] = Lc[Ax] >= 0.f ? 1.f : -1.f;
+		Info = 1 | ((uint8)EOPSurface::Wood << 4);
+	}
+	MulticastTracer(FVector_NetQuantize(Start + Aim.RotateVector(FVector(40.f, 12.f, -10.f))), FVector_NetQuantize(HitPoint), Info, FVector_NetQuantizeNormal(Nrm.GetSafeNormal()));
 }
 #undef OPREJECT

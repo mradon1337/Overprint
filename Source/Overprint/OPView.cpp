@@ -4,6 +4,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "OPVisuals.h"
+#include "OPFx.h"
 #include "OPMap.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -73,7 +74,7 @@ UOPWeaponModel::UOPWeaponModel()
 void UOPWeaponModel::ClearParts()
 {
 	for (UStaticMeshComponent* P : Parts) if (P) P->DestroyComponent();
-	Parts.Reset(); FlashParts.Reset(); FlashScales.Reset();
+	Parts.Reset(); FlashParts.Reset(); FlashScales.Reset(); FlashMats.Reset();
 }
 
 UStaticMeshComponent* UOPWeaponModel::AddPart(UStaticMesh* Mesh, const FVector& Loc, const FRotator& Rot, const FVector& Scale, const FLinearColor& Col, float Metal, float Rough, float Emissive, bool bFlash)
@@ -203,14 +204,47 @@ void UOPWeaponModel::SetModel(EOPModel M, bool bFirstPerson)
 		break;
 	default: break;
 	}
-	// muzzle flash: three star-shaped planes (facing the shooter, vertical, horizontal), elongated forward
-	if (M >= EOPModel::Pistol && M <= EOPModel::Sniper)
+	BuildMuzzleFlash(M);
+}
+
+/** Muzzle flash per weapon class: a star facing the shooter plus two crossed jets along the barrel (shapes vary every shot, 30..50 ms). */
+void UOPWeaponModel::BuildMuzzleFlash(EOPModel M)
+{
+	FlashMats.Reset();
+	if (M < EOPModel::Pistol || M > EOPModel::Sniper) return;
+	float Star = 0.2f, JX = 0.15f, JY = 0.3f, Peak = 1.f; FlashDur = 0.045f;
+	switch (M)
 	{
-		UStaticMesh* Pl = OPPlane();
-		const FLinearColor Hot(1.f, 0.85f, 0.4f);
-		AddPart(Pl, MuzzleLocal + FVector(0, 1.f, 0), FRotator(0, 0, 90), FVector(0.20f, 0.20f, 1.f), Hot, 0.f, 1.f, 3.f, true);
-		AddPart(Pl, MuzzleLocal + FVector(0, 8.f, 0), FRotator(90, 0, 0), FVector(0.18f, 0.34f, 1.f), Hot, 0.f, 1.f, 3.f, true);
-		AddPart(Pl, MuzzleLocal + FVector(0, 8.f, 0), FRotator(0, 0, 0), FVector(0.18f, 0.34f, 1.f), Hot, 0.f, 1.f, 3.f, true);
+	case EOPModel::Pistol: Star = 0.13f; JX = 0.09f; JY = 0.22f; Peak = 0.9f; FlashDur = 0.035f; break;
+	case EOPModel::HeavyPistol: Star = 0.19f; JX = 0.13f; JY = 0.30f; FlashDur = 0.045f; break;
+	case EOPModel::SMG: Star = 0.16f; JX = 0.11f; JY = 0.26f; Peak = 0.95f; FlashDur = 0.032f; break;
+	case EOPModel::QuietRifle: Star = 0.05f; JX = 0.f; JY = 0.f; Peak = 0.35f; FlashDur = 0.03f; break;
+	case EOPModel::HeavyRifle: Star = 0.26f; JX = 0.17f; JY = 0.46f; FlashDur = 0.04f; break;
+	case EOPModel::Sniper: Star = 0.32f; JX = 0.20f; JY = 0.62f; FlashDur = 0.05f; break;
+	default: break;
+	}
+	FlashPeak = Peak;
+	UStaticMesh* Pl = OPPlane();
+	UMaterialInterface* Base = OPFx::MuzzleMaterial();
+	auto Add = [&](const FVector& Loc, const FRotator& Rot, const FVector& Sc, float Shape)
+	{
+		UStaticMeshComponent* C = AddPart(Pl, Loc, Rot, Sc, FLinearColor(1.f, 0.8f, 0.35f), 0.f, 1.f, 3.f, true);
+		if (C && Base)
+		{
+			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Base, C);
+			D->SetScalarParameterValue(TEXT("Shape"), Shape);
+			D->SetScalarParameterValue(TEXT("Fade"), 0.f);
+			D->SetVectorParameterValue(TEXT("Color"), OPLinear(FLinearColor(1.f, 0.78f, 0.30f)));
+			C->SetMaterial(0, D);
+			FlashMats.Add(D);
+		}
+		else FlashMats.Add(nullptr);
+	};
+	Add(MuzzleLocal + FVector(0, 1.f, 0), FRotator(0, 0, 90), FVector(Star, Star, 1.f), 0.f);
+	if (JX > 0.f)
+	{
+		Add(MuzzleLocal + FVector(0, 8.f, 0), FRotator(90, 0, 0), FVector(JX, JY, 1.f), 1.f);
+		Add(MuzzleLocal + FVector(0, 8.f, 0), FRotator(0, 0, 0), FVector(JX, JY, 1.f), 1.f);
 	}
 }
 
@@ -218,21 +252,36 @@ FVector UOPWeaponModel::GetMuzzleWorld() const { return GetComponentTransform().
 
 void UOPWeaponModel::FlashMuzzle()
 {
-	UE_LOG(LogTemp, Display, TEXT("OPFLASH %s fp=%d parts=%d"), *GetOwner()->GetName(), bFP, FlashParts.Num());
 	if (FlashParts.Num() == 0 || !GetWorld()) return;
-	FlashEnd = GetWorld()->GetTimeSeconds() + 0.05;
-	for (int32 i = 0; i < FlashParts.Num(); ++i) if (FlashParts[i]) { FlashParts[i]->SetHiddenInGame(false); FlashParts[i]->SetRelativeScale3D(FlashScales[i]); }
+	FlashStart = GetWorld()->GetTimeSeconds();
+	FlashEnd = FlashStart + FlashDur;
+	const float Seed = FMath::FRand();
+	for (int32 i = 0; i < FlashParts.Num(); ++i)
+		if (FlashParts[i])
+		{
+			const float J = FMath::FRandRange(0.85f, 1.15f);
+			FlashParts[i]->SetHiddenInGame(false);
+			FlashParts[i]->SetRelativeScale3D(FlashScales[i] * J);
+			if (FlashMats.IsValidIndex(i) && FlashMats[i]) { FlashMats[i]->SetScalarParameterValue(TEXT("Seed"), FMath::Frac(Seed + i * 0.37f)); FlashMats[i]->SetScalarParameterValue(TEXT("Fade"), FlashPeak); }
+		}
 	SetComponentTickEnabled(true);
 }
 
 void UOPWeaponModel::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	if (GetWorld() && GetWorld()->GetTimeSeconds() >= FlashEnd)
+	if (!GetWorld()) return;
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now >= FlashEnd)
 	{
 		for (UStaticMeshComponent* P : FlashParts) if (P) { P->SetHiddenInGame(true); P->SetRelativeScale3D(FVector::ZeroVector); }
 		SetComponentTickEnabled(false);
+		return;
 	}
+	const float A = FMath::Clamp((float)((Now - FlashStart) / FlashDur), 0.f, 1.f);
+	const float Fade = FlashPeak * FMath::Pow(1.f - A, 1.5f);
+	for (int32 i = 0; i < FlashParts.Num(); ++i)
+		if (FlashMats.IsValidIndex(i) && FlashMats[i]) FlashMats[i]->SetScalarParameterValue(TEXT("Fade"), Fade);
 }
 
 // ================================================================ test studio

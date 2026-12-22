@@ -109,7 +109,7 @@ void FOPSettings::Load()
 	auto F = [&](const TCHAR* K, float& V) { float T; if (GConfig->GetFloat(GSec, K, T, GGameUserSettingsIni) && FMath::IsFinite(T)) V = T; };
 	auto I = [&](const TCHAR* K, int32& V) { int32 T; if (GConfig->GetInt(GSec, K, T, GGameUserSettingsIni)) V = T; };
 	auto B = [&](const TCHAR* K, bool& V) { bool T; if (GConfig->GetBool(GSec, K, T, GGameUserSettingsIni)) V = T; };
-	F(TEXT("Fov"), Fov); F(TEXT("Gamma"), Gamma); I(TEXT("MenuFps"), MenuFps); B(TEXT("ShowStats"), bShowStats); B(TEXT("LowLatencyOn"), bLowLatency);
+	F(TEXT("Fov"), Fov); F(TEXT("Gamma"), Gamma); I(TEXT("MenuFps"), MenuFps); B(TEXT("ShowStats"), bShowStats); B(TEXT("LowLatencyOn"), bLowLatency); B(TEXT("CamShake"), bCamShake);
 	int32 P = (int32)Preset; I(TEXT("Preset"), P); Preset = (EOPGfxPreset)FMath::Clamp(P, 0, 4);
 	I(TEXT("RenderScale"), RenderScale); I(TEXT("AA"), AA); I(TEXT("Shadows"), Shadows); I(TEXT("Decor"), Decor); I(TEXT("Effects"), Effects);
 	F(TEXT("Sensitivity"), Sens); F(TEXT("ScopeMul"), ScopeMul); B(TEXT("InvertY"), bInvertY);
@@ -139,7 +139,7 @@ void FOPSettings::Save() const
 	auto F = [&](const TCHAR* K, float V) { GConfig->SetFloat(GSec, K, V, GGameUserSettingsIni); };
 	auto I = [&](const TCHAR* K, int32 V) { GConfig->SetInt(GSec, K, V, GGameUserSettingsIni); };
 	auto B = [&](const TCHAR* K, bool V) { GConfig->SetBool(GSec, K, V, GGameUserSettingsIni); };
-	F(TEXT("Fov"), Fov); F(TEXT("Gamma"), Gamma); I(TEXT("MenuFps"), MenuFps); B(TEXT("ShowStats"), bShowStats); B(TEXT("LowLatencyOn"), bLowLatency);
+	F(TEXT("Fov"), Fov); F(TEXT("Gamma"), Gamma); I(TEXT("MenuFps"), MenuFps); B(TEXT("ShowStats"), bShowStats); B(TEXT("LowLatencyOn"), bLowLatency); B(TEXT("CamShake"), bCamShake);
 	I(TEXT("Preset"), (int32)Preset);
 	I(TEXT("RenderScale"), RenderScale); I(TEXT("AA"), AA); I(TEXT("Shadows"), Shadows); I(TEXT("Decor"), Decor); I(TEXT("Effects"), Effects);
 	F(TEXT("Sensitivity"), Sens); F(TEXT("ScopeMul"), ScopeMul); B(TEXT("InvertY"), bInvertY);
