@@ -32,6 +32,7 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
   atak do site'u 14–17 s, obrona 5–7 s, rotacja 13–17 s. Trzy linie, różne wysokości, jeden poziom chodzenia na pole.
 - Grafika ma robić wrażenie: stylizowana, ale jakości filmu 4K (22.12.2026), czyli filmowe światło, bogaty detal, ostre materiały z bliska.
   Płynność nadal jest priorytetem, więc najcięższe efekty da się wyłączyć w ustawieniach.
+- Wolno używać gotowych, darmowych paczek modeli z Fab (22.12.2026). Claude wybiera i sprawdza licencje, użytkownik dodaje je na swoim koncie Epic.
 - Niszczenie mapy w stylu Teardowna, „w pewnym sensie” (21.12.2026). Ma nie być odczuwalne w FPS-ach.
   Potwierdzone: tylko wybrane elementy, nie cała mapa, oraz kupowany ładunek wyburzeniowy
   (ok. 600, przyklejany do ściany i odpalany). Bez granatu wybuchowego.

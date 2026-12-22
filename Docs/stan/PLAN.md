@@ -25,7 +25,6 @@ Paczki: `Dist_mapa/Windows/Overprint.exe` (najnowsza grywalna), `Dist/Windows` (
 8. Efekty (Niagara) przez wtyczkę do edytora, w nowej rozmowie.
 
 ## Czekamy na użytkownika
-- Czy wolno użyć darmowych paczek modeli z Fab (pytanie zadane, bez odpowiedzi).
 - Ocena ruchu, strzelania i dźwięków.
 - Ręcznie: tryb okna, rozdzielczość, Reflex, zmiana klawiszy.
 - Próba przez internet z drugą osobą (UDP 7777 na routerze).
