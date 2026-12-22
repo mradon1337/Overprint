@@ -128,7 +128,7 @@ void AOPMap::BuildGrid()
 		FVector Sum = FVector::ZeroVector; int32 N = 0;
 		for (int32 y = 0; y < GH; ++y)
 			for (int32 x = 0; x < GW; ++x)
-				if (Grid[y * GW + x] == (uint8)Ch) { Sum += CellCenter(x, y); ++N; }
+				if (Grid[y * GW + x] == (uint8)Ch) { Sum += CellCenterFlat(x, y); ++N; }
 		SiteCenter[S] = N ? Sum / N : FVector::ZeroVector;
 	}
 }
@@ -199,7 +199,7 @@ void AOPMap::BuildVisuals()
 	{
 		for (const FRect& Q : Rects)
 		{
-			const FVector A = CellCenter(Q.X, Q.Y), B = CellCenter(Q.X + Q.W - 1, Q.Y + Q.H - 1);
+			const FVector A = CellCenterFlat(Q.X, Q.Y), B = CellCenterFlat(Q.X + Q.W - 1, Q.Y + Q.H - 1);
 			const FVector Mid((A.X + B.X) * 0.5f, (A.Y + B.Y) * 0.5f, Height * 0.5f);
 			Add(Mid, FVector(Q.W * Cell, Q.H * Cell, Height), bVisible);
 		}
@@ -256,7 +256,7 @@ void AOPMap::SpawnBreakables()
 			if (Grid[I] == 'k')
 			{
 				Used[I] = 1;
-				FVector C = CellCenter(x, y); C.Z = 50.f;
+				FVector C = CellCenterFlat(x, y); C.Z = 50.f;
 				Make(C, FVector(Cell, Cell, Cell));
 			}
 			else if (Grid[I] == 'w')
@@ -266,7 +266,7 @@ void AOPMap::SpawnBreakables()
 				if (bAlongX) { while (x + Len < GW && Grid[I + Len] == 'w' && !Used[I + Len]) ++Len; }
 				else { while (y + Len < GH && Grid[I + Len * GW] == 'w' && !Used[I + Len * GW]) ++Len; }
 				for (int32 i = 0; i < Len; ++i) Used[bAlongX ? I + i : I + i * GW] = 1;
-				const FVector A = CellCenter(x, y), B = bAlongX ? CellCenter(x + Len - 1, y) : CellCenter(x, y + Len - 1);
+				const FVector A = CellCenterFlat(x, y), B = bAlongX ? CellCenterFlat(x + Len - 1, y) : CellCenterFlat(x, y + Len - 1);
 				const FVector C((A.X + B.X) * 0.5f, (A.Y + B.Y) * 0.5f, 150.f);
 				Make(C, bAlongX ? FVector(Len * Cell, 25.f, 300.f) : FVector(25.f, Len * Cell, 300.f));
 			}
@@ -375,7 +375,7 @@ bool AOPMap::FindPath(const FVector& From, const FVector& To, TArray<FVector>& O
 	if (!bFound) return false;
 
 	TArray<FVector> Cells;
-	for (int32 I = Goal; I != -1; I = Parent[I]) Cells.Add(CellCenter(I % GW, I / GW));
+	for (int32 I = Goal; I != -1; I = Parent[I]) Cells.Add(CellCenterFlat(I % GW, I / GW));
 	Algo::Reverse(Cells);
 	// use the exact start and end when they lie in their own cells
 	int32 OX, OY;
@@ -408,7 +408,7 @@ FVector AOPMap::GetRandomWalkable() const
 	for (int32 i = 0; i < 300; ++i)
 	{
 		const int32 X = FMath::RandRange(1, GW - 2), Y = FMath::RandRange(1, GH - 2);
-		if (CellWalkable(X, Y)) return CellCenter(X, Y);
+		if (CellWalkable(X, Y)) return CellCenterFlat(X, Y);
 	}
 	return SiteCenter[0];
 }
@@ -420,7 +420,7 @@ FTransform AOPMap::GetSpawn(EOPTeam Team, int32 Index) const
 	int32 X = 3 + Col * 2;
 	const int32 Y = 18 + Row * 2;
 	if (Team == EOPTeam::Defend) X = GW - 1 - X;
-	const FVector P = CellCenter(X, Y);
+	const FVector P = CellCenterFlat(X, Y);
 	const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(-P.Y, -P.X));
 	return FTransform(FRotator(0.f, Yaw, 0.f), P);
 }
@@ -459,6 +459,27 @@ void AOPMap::BreakableCells(const AOPBreakable* W, TArray<int32>& Out) const
 		for (int32 x = FMath::Max(X0, 0); x <= FMath::Min(X1, GW - 1); ++x) Out.Add(y * GW + x);
 }
 
+bool AOPMap::CanStep(int32 X0, int32 Y0, int32 X1, int32 Y1) const
+{
+	if (!CellWalkable(X0, Y0) || !CellWalkable(X1, Y1)) return false;
+	const int32 DX = X1 - X0, DY = Y1 - Y0;
+	if (FMath::Abs(DX) > 1 || FMath::Abs(DY) > 1 || (DX == 0 && DY == 0)) return false;
+	if (DX != 0 && DY != 0 && (!CellWalkable(X0 + DX, Y0) || !CellWalkable(X0, Y0 + DY))) return false;
+	return FloorZ(X1, Y1) - FloorZ(X0, Y0) <= 35.f && FloorZ(X0, Y0) - FloorZ(X1, Y1) <= 180.f;
+}
+
+AOPBreakable* AOPMap::CellBreakable(int32 X, int32 Y) const
+{
+	const int32 I = Y * GW + X;
+	for (AOPBreakable* B : Breakables)
+	{
+		if (!B) continue;
+		TArray<int32> Cells; BreakableCells(B, Cells);
+		if (Cells.Contains(I)) return B;
+	}
+	return nullptr;
+}
+
 void AOPMap::OnBreakableChanged(AOPBreakable* Wall)
 {
 	BuildGrid();
@@ -468,7 +489,8 @@ void AOPMap::OnBreakableChanged(AOPBreakable* Wall)
 	for (int32 I : Cells)
 	{
 		if (Grid[I] != 'w' && Grid[I] != 'k') continue;
-		BreakOpen[I] = Wall->IsColumnOpen(CellCenter(I % GW, I / GW)) ? 1 : 0;
+		const uint8 NewOpen = Wall->IsColumnOpen(CellCenterFlat(I % GW, I / GW)) ? 1 : 0;
+		if (BreakOpen[I] != NewOpen) { BreakOpen[I] = NewOpen; ++GridVer; }
 	}
 }
 
