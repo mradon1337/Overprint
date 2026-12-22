@@ -176,8 +176,40 @@ namespace OPDr
 		return 2;
 	}
 	struct FCol { const TCHAR* Slot; float R, G, B; };
+	/** Colour scheme of the town: -OPPal=0..3 (comparison pictures); 0 = the first, warm yellow/orange one. */
+	int32 Palette()
+	{
+		static const int32 N = []() { int32 V = 0; FParse::Value(FCommandLine::Get(), TEXT("-OPPal="), V); return FMath::Clamp(V, 0, 3); }();
+		return N;
+	}
+	/** Plaster tint that gives the wanted colour (as seen on screen, 0..1) on the material "Plaster". */
+	FCol ToPlaster(float R, float G, float B)
+	{
+		return { TEXT("Plaster"), FMath::Pow(R / 0.97f, 2.2f), FMath::Pow(G / 0.80f, 2.2f), FMath::Pow(B / 0.46f, 2.2f) };
+	}
 	FCol HouseColour(int32 Grp, int32 K)
 	{
+		if (const int32 Pal = Palette())
+		{
+			static const float T[3][4][4][3] = {
+				{	// 1 limestone and white: bright stone town, few muted accents
+					{ { .90f, .86f, .78f }, { .84f, .76f, .62f }, { .93f, .91f, .86f }, { .80f, .74f, .66f } },
+					{ { .91f, .88f, .82f }, { .83f, .70f, .58f }, { .87f, .83f, .75f }, { .93f, .90f, .85f } },
+					{ { .90f, .89f, .86f }, { .74f, .79f, .80f }, { .85f, .82f, .75f }, { .93f, .91f, .87f } },
+					{ { .88f, .84f, .76f }, { .92f, .89f, .83f }, { .81f, .76f, .67f }, { .89f, .86f, .80f } } },
+				{	// 2 Tuscany, muted: sand, ochre, clay, grey-green
+					{ { .82f, .68f, .47f }, { .88f, .80f, .66f }, { .74f, .58f, .43f }, { .80f, .74f, .62f } },
+					{ { .76f, .56f, .44f }, { .87f, .78f, .65f }, { .80f, .67f, .50f }, { .72f, .66f, .57f } },
+					{ { .70f, .71f, .62f }, { .86f, .80f, .69f }, { .77f, .66f, .53f }, { .64f, .67f, .62f } },
+					{ { .84f, .77f, .64f }, { .77f, .69f, .56f }, { .88f, .82f, .71f }, { .72f, .67f, .58f } } },
+				{	// 3 cool coast: cream, sage, blue-grey, one warm house as contrast to the orange roofs
+					{ { .89f, .85f, .75f }, { .69f, .77f, .70f }, { .86f, .74f, .56f }, { .80f, .83f, .80f } },
+					{ { .67f, .75f, .79f }, { .90f, .86f, .78f }, { .84f, .70f, .58f }, { .76f, .80f, .75f } },
+					{ { .60f, .71f, .78f }, { .90f, .88f, .82f }, { .72f, .80f, .80f }, { .83f, .78f, .68f } },
+					{ { .88f, .85f, .77f }, { .74f, .80f, .79f }, { .90f, .87f, .80f }, { .79f, .79f, .72f } } } };
+			const float* V = T[Pal - 1][FMath::Clamp(Grp, 0, 3)][K & 3];
+			return ToPlaster(V[0], V[1], V[2]);
+		}
 		static const FCol Tab[4][4] = {
 			{ { TEXT("Plaster"), 0.98f, 0.96f, 1.12f }, { TEXT("PlasterTerra"), 1.10f, 1.06f, 1.08f }, { TEXT("Plaster"), 0.94f, 0.92f, 1.22f }, { TEXT("PlasterRose"), 1.06f, 1.04f, 1.04f } },
 			{ { TEXT("PlasterTerra"), 1.08f, 1.05f, 1.06f }, { TEXT("PlasterRose"), 1.04f, 1.03f, 1.03f }, { TEXT("Plaster"), 0.96f, 0.93f, 1.18f }, { TEXT("PlasterTerra"), 1.14f, 1.1f, 1.1f } },
