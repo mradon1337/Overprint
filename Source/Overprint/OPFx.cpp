@@ -365,6 +365,8 @@ namespace OPFx
 	UMaterialInterface* MuzzleMaterial() { static TWeakObjectPtr<UMaterialInterface> M; if (!M.IsValid()) { UMaterialInterface* L = LoadMat(TEXT("/Game/Materials/M_FxMuzzle.M_FxMuzzle")); if (L) { L->AddToRoot(); M = L; } } return M.Get(); }
 	UMaterialInterface* SmokeMaterial() { static TWeakObjectPtr<UMaterialInterface> M; if (!M.IsValid()) { UMaterialInterface* L = LoadMat(TEXT("/Game/Materials/M_FxSmoke.M_FxSmoke")); if (L) { L->AddToRoot(); M = L; } } return M.Get(); }
 
+	UMaterialInterface* SmokeFogMaterial() { static TWeakObjectPtr<UMaterialInterface> M; if (!M.IsValid()) { UMaterialInterface* L = LoadMat(TEXT("/Game/Materials/M_FxSmokeFog.M_FxSmokeFog")); if (L) { L->AddToRoot(); M = L; } } return M.Get(); }
+
 	void WarmUp(const UWorld* W, const FVector& Where)
 	{
 		FOPFxState* S = Get(W); if (!S) return;
