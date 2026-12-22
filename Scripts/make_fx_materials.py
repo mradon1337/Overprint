@@ -238,32 +238,53 @@ def make_fx():
     unreal.EditorAssetLibrary.save_asset(full)
     print("OK: " + full)
 
-# ---------------------------------------------------------------- smoke shell
+# ---------------------------------------------------------------- smoke: opaque puffs (union of spheres), painted cloud shading
 SMOKE = r"""
 #define HH(p) frac(sin(dot((p), float3(127.1, 311.7, 74.7))) * 43758.5453)
 #define VN3(p) lerp(lerp(lerp(HH(floor(p)), HH(floor(p) + float3(1,0,0)), smoothstep(0,1,frac(p).x)), lerp(HH(floor(p) + float3(0,1,0)), HH(floor(p) + float3(1,1,0)), smoothstep(0,1,frac(p).x)), smoothstep(0,1,frac(p).y)), lerp(lerp(HH(floor(p) + float3(0,0,1)), HH(floor(p) + float3(1,0,1)), smoothstep(0,1,frac(p).x)), lerp(HH(floor(p) + float3(0,1,1)), HH(floor(p) + float3(1,1,1)), smoothstep(0,1,frac(p).x)), smoothstep(0,1,frac(p).y)), smoothstep(0,1,frac(p).z))
-float3 q = (WPos - Center) * 0.0085 + float3(Seed * 7.1, Seed * 3.3, Seed * 5.7) + float3(0.0, 0.0, Time * 0.05);
-float3 w = float3(VN3(q * 0.7), VN3(q * 0.7 + 11.3), VN3(q * 0.7 + 23.9)) * 2.0 - 1.0;
-q += w * 0.6;
-float f = VN3(q) * 0.55 + VN3(q * 2.1 + 5.0) * 0.30 + VN3(q * 4.3 + 9.0) * 0.15;
-float3 Nn = normalize(N);
-float up = Nn.z * 0.5 + 0.5;
-float lightv = saturate((f - 0.30) * 2.3 + (up - 0.5) * 0.7);
-float band = floor(lightv * 4.0 + 0.5) / 4.0;
-band = lerp(band, lightv, 0.2);
-float3 sh = float3(0.27, 0.37, 0.46);
-float3 mid = float3(0.62, 0.69, 0.71);
-float3 hi = float3(0.97, 0.95, 0.88);
-float3 c = (band < 0.5) ? lerp(sh, mid, band * 2.0) : lerp(mid, hi, band * 2.0 - 1.0);
-float edgeL = abs(frac(f * 5.0) - 0.5);
-float lineA = 1.0 - smoothstep(0.0, 0.035, edgeL - 0.455);
-c = lerp(c, sh * 0.85, lineA * 0.15);
-float rim = pow(1.0 - saturate(abs(dot(Nn, normalize(V)))), 2.2);
-c = lerp(c, float3(1.0, 0.96, 0.86), rim * 0.25);
+float3 SC[16] = { S0, S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11, S12, S13, S14, S15 };
+float SR[18] = { R0.x, R0.y, R0.z, R1.x, R1.y, R1.z, R2.x, R2.y, R2.z, R3.x, R3.y, R3.z, R4.x, R4.y, R4.z, R5.x, R5.y, R5.z };
+float3 c;
+float3 P = WPos;
+bool inside = false;
+[unroll] for (int j = 0; j < 16; ++j) inside = inside || (length(CamP - (Origin + G * SC[j])) < G * SR[j]);
+if (inside)
+{
+  // inside the cloud: one uniform bright grey, identical for everybody (no pattern, no distance cue)
+  c = float3(0.80, 0.82, 0.83);
+}
+else
+{
+  float3 acc = float3(0, 0, 0); float ws = 0.0; float tone = 0.0;
+  [unroll] for (int i = 0; i < 16; ++i)
+  {
+    float3 ctr = Origin + G * SC[i]; float r = G * SR[i];
+    float3 d = P - ctr; float l = max(length(d), 0.001);
+    float w = exp(clamp(-(l - r) * 0.03, -20.0, 20.0));
+    acc += w * (d / l); ws += w; tone += w * (HH(float3(i, 3.7, Seed)) - 0.5);
+  }
+  float3 n = normalize(acc / max(ws, 1e-6));
+  float3 q = (P - Origin) * 0.0065 + float3(Seed * 7.1, Seed * 3.3, Seed * 5.7);
+  q += n * (0.35 * sin(Time * 0.45 + Seed));                 // slow swelling inside the shading, not in the silhouette
+  q.z += Time * 0.02;
+  float f = VN3(q) * 0.60 + VN3(q * 2.3 + 5.0) * 0.28 + VN3(q * 5.1 + 9.0) * 0.12;
+  float ndl = dot(n, normalize(SunDir));
+  float lit = saturate(smoothstep(-0.35, 0.75, ndl) + (f - 0.5) * 0.55 + (tone / max(ws, 1e-6)) * 0.5 - (1.0 - saturate(n.z * 0.5 + 0.5)) * 0.12);
+  float3 shade = float3(0.34, 0.44, 0.62);
+  float3 mid = float3(0.76, 0.80, 0.85);
+  float3 warm = float3(1.0, 0.95, 0.82);
+  c = lerp(shade, mid, smoothstep(0.08, 0.55, lit));
+  c = lerp(c, warm, smoothstep(0.55, 0.95, lit));
+  float h = P.z - Origin.z;
+  c *= lerp(0.70, 1.0, smoothstep(0.0, 140.0, h));
+  c *= 1.0 - 0.22 * saturate((ws - 1.3) * 0.4);   // soft shade in the creases between puffs           // ground contact shade
+  float rim = pow(1.0 - saturate(abs(dot(n, normalize(V)))), 3.0);
+  c += float3(0.07, 0.07, 0.06) * rim;
+}
 float Amb = 1.0;   // AMBIENT swap point (lighting agent)
 c *= Amb;
-float n = frac(52.9829189 * frac(dot(Parameters.SvPosition.xy, float2(0.06711056, 0.00583715))));
-float keep = (n >= Dissolve) ? 1.0 : 0.0;
+float nn = frac(52.9829189 * frac(dot(Parameters.SvPosition.xy, float2(0.06711056, 0.00583715))));
+float keep = (nn >= Dissolve) ? 1.0 : 0.0;
 return float4(c, keep);
 """
 
@@ -272,18 +293,29 @@ def make_smoke():
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     mat.set_editor_property("two_sided", True)
-    wp = lib.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -900, 0)
-    nr = lib.create_material_expression(mat, unreal.MaterialExpressionPixelNormalWS, -900, 120)
-    cv = lib.create_material_expression(mat, unreal.MaterialExpressionCameraVectorWS, -900, 240)
-    tm = lib.create_material_expression(mat, unreal.MaterialExpressionTime, -900, 360)
-    seed = sparam(mat, "Seed", 0.0, -900, 480)
-    diss = sparam(mat, "Dissolve", 0.0, -900, 560)
-    ctr = lib.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -900, 640)
-    ctr.set_editor_property("parameter_name", "Center")
-    ctr.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
-    c = custom(mat, SMOKE, ["WPos", "N", "V", "Time", "Seed", "Dissolve", "Center"], unreal.CustomMaterialOutputType.CMOT_FLOAT4, -500, 200)
-    for src, nm in ((wp, "WPos"), (nr, "N"), (cv, "V"), (tm, "Time"), (seed, "Seed"), (diss, "Dissolve"), (ctr, "Center")):
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
+    wp = lib.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1200, 0)
+    ts = lib.create_material_expression(mat, unreal.MaterialExpressionCameraPositionWS, -1200, 100)
+    cv = lib.create_material_expression(mat, unreal.MaterialExpressionCameraVectorWS, -1200, 200)
+    tm = lib.create_material_expression(mat, unreal.MaterialExpressionTime, -1200, 300)
+    seed = sparam(mat, "Seed", 0.0, -1200, 400)
+    diss = sparam(mat, "Dissolve", 0.0, -1200, 480)
+    gr = sparam(mat, "G", 1.0, -1200, 560)
+    def vp(name, default, y):
+        e = lib.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -1200, y)
+        e.set_editor_property("parameter_name", name)
+        e.set_editor_property("default_value", unreal.LinearColor(*default))
+        return e
+    org = vp("Origin", (0, 0, 0, 0), 640)
+    sun = vp("SunDir", (-0.4, -0.3, 0.8, 0), 720)
+    sps = [vp("S%d" % i, (0, 0, 0, 1), 800 + 80 * i) for i in range(16)]
+    rps = [vp("R%d" % i, (0, 0, 0, 1), 2200 + 80 * i) for i in range(6)]
+    names = ["WPos", "CamP", "V", "Time", "Seed", "Dissolve", "G", "Origin", "SunDir"] + ["S%d" % i for i in range(16)] + ["R%d" % i for i in range(6)]
+    c = custom(mat, SMOKE, names, unreal.CustomMaterialOutputType.CMOT_FLOAT4, -600, 200)
+    for src, nm in ((wp, "WPos"), (ts, "CamP"), (cv, "V"), (tm, "Time"), (seed, "Seed"), (diss, "Dissolve"), (gr, "G"), (org, "Origin"), (sun, "SunDir")):
         lib.connect_material_expressions(src, "", c, nm)
+    for i in range(16): lib.connect_material_expressions(sps[i], "", c, "S%d" % i)
+    for i in range(6): lib.connect_material_expressions(rps[i], "", c, "R%d" % i)
     rgb = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -250, 150)
     rgb.set_editor_property("r", True); rgb.set_editor_property("g", True); rgb.set_editor_property("b", True); rgb.set_editor_property("a", False)
     al = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -250, 300)
@@ -291,6 +323,49 @@ def make_smoke():
     lib.connect_material_expressions(c, "", rgb, ""); lib.connect_material_expressions(c, "", al, "")
     lib.connect_material_property(rgb, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     lib.connect_material_property(al, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    unreal.EditorAssetLibrary.save_asset(full)
+    print("OK: " + full)
+
+
+FOG = r"""
+float3 SC[16] = { S0, S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11, S12, S13, S14, S15 };
+float SR[18] = { R0.x, R0.y, R0.z, R1.x, R1.y, R1.z, R2.x, R2.y, R2.z, R3.x, R3.y, R3.z, R4.x, R4.y, R4.z, R5.x, R5.y, R5.z };
+bool inside = false;
+[unroll] for (int j = 0; j < 16; ++j) inside = inside || (length(CamP - (Origin + G * SC[j])) < G * SR[j]);
+float a = inside ? smoothstep(25.0, 100.0, D) : 0.0;
+return float4(0.80, 0.82, 0.83, a);
+"""
+
+def make_fog():
+    mat, full = get_mat("M_FxSmokeFog")
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    mat.set_editor_property("two_sided", True)
+    mat.set_editor_property("disable_depth_test", True)
+    cam = lib.create_material_expression(mat, unreal.MaterialExpressionCameraPositionWS, -1200, 0)
+    dep = lib.create_material_expression(mat, unreal.MaterialExpressionSceneDepth, -1200, 100)
+    gr = sparam(mat, "G", 1.0, -1200, 200)
+    def vp(name, y):
+        e = lib.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -1200, y)
+        e.set_editor_property("parameter_name", name)
+        e.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 1))
+        return e
+    org = vp("Origin", 300)
+    sps = [vp("S%d" % i, 380 + 80 * i) for i in range(16)]
+    rps = [vp("R%d" % i, 1800 + 80 * i) for i in range(6)]
+    names = ["CamP", "D", "G", "Origin"] + ["S%d" % i for i in range(16)] + ["R%d" % i for i in range(6)]
+    c = custom(mat, FOG, names, unreal.CustomMaterialOutputType.CMOT_FLOAT4, -600, 100)
+    for src, nm in ((cam, "CamP"), (dep, "D"), (gr, "G"), (org, "Origin")):
+        lib.connect_material_expressions(src, "", c, nm)
+    for i in range(16): lib.connect_material_expressions(sps[i], "", c, "S%d" % i)
+    for i in range(6): lib.connect_material_expressions(rps[i], "", c, "R%d" % i)
+    rgb = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -250, 100)
+    rgb.set_editor_property("r", True); rgb.set_editor_property("g", True); rgb.set_editor_property("b", True); rgb.set_editor_property("a", False)
+    al = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -250, 250)
+    al.set_editor_property("r", False); al.set_editor_property("g", False); al.set_editor_property("b", False); al.set_editor_property("a", True)
+    lib.connect_material_expressions(c, "", rgb, ""); lib.connect_material_expressions(c, "", al, "")
+    lib.connect_material_property(rgb, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    lib.connect_material_property(al, "", unreal.MaterialProperty.MP_OPACITY)
     unreal.EditorAssetLibrary.save_asset(full)
     print("OK: " + full)
 
@@ -350,7 +425,7 @@ def check(name):
     lib.recompile_material(m)
     print("ERREXPR " + name + " " + str(lib.get_material_error_expressions(m)))
 
-for fn in (make_fx, make_smoke, make_muzzle):
+for fn in (make_fx, make_smoke, make_fog, make_muzzle):
     try:
         fn()
     except Exception as e:

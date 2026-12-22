@@ -46,11 +46,17 @@ class OVERPRINT_API AOPSmoke : public AActor
 	GENERATED_BODY()
 public:
 	AOPSmoke();
-	static constexpr float Radius = 290.f;
-	static constexpr float BlockFactor = 0.85f;   // blocking radius = Radius * Growth * BlockFactor (horizontal), vertical Radius * BlockFactor * 200 / Radius
+	static constexpr int32 NumSpheres = 16;
 	static constexpr float Lifetime = 18.f;
+	struct FSphere { FVector C; float R; };   // actor-local, at full growth
 	/** Walls (ECC_Visibility) and smoke. Pawns never block. Used by bots and flash. */
 	static bool HasLineOfSight(const UWorld* World, const FVector& A, const FVector& B, bool bIgnoreSmoke = false);
+	/** Exact analytic test: does segment AB touch the union of this smoke's spheres right now? */
+	bool BlocksSegment(const FVector& A, const FVector& B) const;
+	bool ContainsPoint(const FVector& P) const;
+	/** Deterministic layout of the 16 spheres from the seed (shared by renderer and line-of-sight). */
+	static void BuildLayout(int32 Seed, FSphere* Out);
+	const FSphere* GetSpheres() const { return Spheres; }
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void BeginPlay() override;
@@ -58,16 +64,25 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	/** 0..1 growth/shrink factor now. */
 	float GetGrowth() const;
-	FVector GetCenter() const { return GetActorLocation() + FVector(0, 0, 120.f); }
+	FVector GetCenter() const { return GetActorLocation() + FVector(0, 0, 150.f); }
+	UInstancedStaticMeshComponent* GetInstances() const { return Inst; }
+	void ForceFullGrowthForTest() { StartTime = Now() - 5.0; }
 
 protected:
 	UPROPERTY(Replicated) double StartTime = 0;
+	UPROPERTY(Replicated) int32 LayoutSeed = 0;
 	UPROPERTY() TObjectPtr<USceneComponent> Body;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Shell;     // ONE ellipsoid = exactly the blocking volume of HasLineOfSight
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Inst;   // 16 spheres = exactly the blocking volume
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Fog;              // camera-attached fog while the viewer is inside
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> ShellMat;
-	float LastDissolve = -1.f;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> FogMat;
+	FSphere Spheres[NumSpheres];
+	FVector BoundC = FVector::ZeroVector; float BoundR = 0.f;
+	float LastDissolve = -1.f, LastG = -1.f;
+	bool bLayoutReady = false;
 	double Now() const;
 	void UpdateScale();
+	void SetupLayout();
 };
 
 /** Demolition charge: sticks to the wall in reach (200 cm), explodes after 2.5 s, breaks AOPBreakable within 160 cm, hurts players within 300 cm. */
