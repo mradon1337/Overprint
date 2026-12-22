@@ -343,7 +343,7 @@ void AOPPlayerController::TickAuto(float DeltaTime)
 		const float Disp = (float)FVector::Dist(P, J.Prev) * (1.f / 60.f) / Win; // normalised to a 1/60 s window
 		const bool bTele = FVector::Dist(P, J.Prev) > 150.f;
 		J.Prev = P;
-		if (bTele || Win > 0.03f) // frame hitches (screenshots, loading) are not network jitter { J.bHaveDisp = false; continue; }
+		if (bTele || Win > 0.03f) { J.bHaveDisp = false; continue; }   // frame hitches (screenshots, loading) are not network jitter
 		AutoJitJump = FMath::Max(AutoJitJump, Disp - 650.f / 60.f);
 		if (J.bHaveDisp) AutoJitDev = FMath::Max(AutoJitDev, FMath::Abs(Disp - J.PrevDisp));
 		if (J.bHaveDisp && Disp < 0.05f && J.PrevDisp > 3.f) ++AutoStalls;
