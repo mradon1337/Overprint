@@ -28,6 +28,8 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
 - Gra ma działać super płynnie. To priorytet.
 - Styl graficzny jak Valorant / Overwatch (wybór z 21.12.2026, wcześniejszy styl z płaskich kolorów i rastra odrzucony jako „tragiczny”):
   malowane, stylizowane materiały, ciepłe słońce, miękkie chłodne cienie, czytelne postacie. Nadal nierealistycznie.
+- Mapa ma być duża, porównywalna z mapami Valoranta (22.12.2026; wersja 60 x 48 m była za mała). Skala liczona czasem dojścia:
+  atak do site'u 14–17 s, obrona 5–7 s, rotacja 13–17 s. Trzy linie, różne wysokości, jeden poziom chodzenia na pole.
 - Niszczenie mapy w stylu Teardowna, „w pewnym sensie” (21.12.2026). Ma nie być odczuwalne w FPS-ach.
   Potwierdzone: tylko wybrane elementy, nie cała mapa, oraz kupowany ładunek wyburzeniowy
   (ok. 600, przyklejany do ściany i odpalany). Bez granatu wybuchowego.
