@@ -177,14 +177,15 @@ def _outline(m, pts, mat, cy, cz, th=2.6, var=0.5):
     m.add(o)
 
 def sign_piece(name, kind, note):
-    @piece(name, "arch", ["wall", "trim", "sign"], ["Trim", "Iron", "Lemon", "PaintTeal", "WoodDark"], note=note)
+    @piece(name, "arch", ["wall", "trim", "sign"], ["Trim", "Iron", "Clay" if kind == "bread" else "Lemon", "PaintTeal", "WoodDark"], note=note)
     def f():
         m = Mesh(); py = sign_frame(m); zc = -8 - 23; cy = 45.2; cz = zc
         if kind == "bread":
-            loaf = Mesh(); loaf.revolve([(0, -11), (6, -10), (11, -6), (12, 0), (11, 6), (6, 10), (0, 11)], seg=10, closed=True, mat=2, crease=70)
-            loaf.xform(R=rot_y(90)); loaf.xform(R=rot_x(90)); loaf.xform(R=rot_z(-20)); m.add(loaf, t=(0, cy + 5, cz + 4))
+            pts = [(18.0 * math.copysign(abs(math.cos(t)) ** 0.55, math.cos(t)), 8.5 * math.copysign(abs(math.sin(t)) ** 0.7, math.sin(t))) for t in [2 * math.pi * k / 20 for k in range(20)]]
+            _outline(m, [(x_ * 1.0, z_) for (x_, z_) in pts], 2, cy, cz + 2, 4.0, 0.5)
             for k in (-1, 0, 1):
-                sl = Mesh(); sl.box((0, 0, 0), (1.4, 1.2, 10), r=0, mat=4, faces="Yy", var=0.5); sl.xform(R=rot_y(-50)); sl.xform(R=rot_z(0)); m.add(sl, t=(k * 5.5 - 1, cy + 10.2, cz + 4 + k * 2.0))
+                sl = Mesh(); sl.box((0, 0, 0), (2.4, 1.0, 11), r=0, mat=4, faces="Yy", var=0.5); sl.xform(R=rot_y(-55)); m.add(sl, t=(k * 8.0, cy + 4.4, cz + 2.5))
+            m.box((-13, cy + 4.3, cz + 5), (3, 0.8, 1.6), r=0, mat=4, faces="Yy", var=0.5) if False else None
         elif kind == "fish":
             _outline(m, [(-15, 0), (-9, 6), (0, 8), (9, 5), (13, 0), (20, 7), (20, -7), (13, 0), (9, -5), (0, -8), (-9, -6)][:5] + [(20, 7), (17, 0), (20, -7)] + [(9, -5), (0, -8), (-9, -6)], 3, cy, cz, 3.0)
             m.box((-9, cy + 3.4, cz + 2), (2.4, 0.8, 2.4), r=0, mat=1, faces="Yy", var=0.5)
@@ -208,23 +209,29 @@ sign_piece("sign_scissors", "scissors", "hanging shop sign with scissors (no tex
 def letter_medallion(kind):
     m = Mesh()
     d = Mesh(); d.revolve(fillet([(0, 0), (100, 0), (100, 5), (96, 7.5), (0, 7.5)], [0, 1, 1.5, 2, 0], 2), seg=48, closed=True, mat=1, crease=55, wear=0.8); d.xform(R=rot_x(-90)); m.add(d, t=(0, 0, 100))
-    for k in range(32):                                  # enamel tile ring
-        a = math.radians(360 * k / 32); t = Mesh(); t.box((0, 0, 0), (17.6, 4.0, 11.4), r=0, mat=0 if k % 2 else 2, faces="YxXZz", var=hash01(k, 7)); t.xform(R=rot_y(-math.degrees(a) + 90)); m.add(t, t=(math.sin(a) * 87, 9.4, 100 + math.cos(a) * 87))
-    ao = None
-    def bar(cx, cz, w, h, ang=0.0, mt=3, th=6.5):
-        b = Mesh(); b.box((0, 0, 0), (w, th, h), r=1.8, seg=1, mat=mt, faces="xXyYzZ", var=0.5); b.xform(R=rot_y(ang)); m.add(b, t=(cx, 11.0 + th / 2 - 1, 100 + cz))
+    n = 28                                              # one even mosaic ring of enamel tiles, long side tangential
+    for k in range(n):
+        a = 2 * math.pi * k / n; t = Mesh()
+        t.box((0, 0, 0), (18.2, 4.0, 11.6), r=0.5, seg=1, mat=0 if k % 2 else 2, faces="YxXZz", var=hash01(k, 7)); t.xform(R=rot_y(math.degrees(a)))
+        m.add(t, t=(math.sin(a) * 86, 9.2, 100 + math.cos(a) * 86))
+    th = 6.5; y0 = 10.0
+    def poly(pts, mt=3, dth=0.0):
+        # viewer looks from local +Y at a wall piece placed with yaw 180, so local +X is the viewer's left: mirror x. dth lowers overlapping strokes (no coplanar fronts)
+        _outline(m, [(x_, z_ + 100) for (x_, z_) in pts], mt, y0, 0, th - dth, 0.5)
     if kind == "A":
-        bar(-25, -3, 17, 140, ang=12.6); bar(25, -3, 17, 140, ang=-12.6); bar(0, -26, 44, 14)
+        poly([(-44, -70), (-26, -70), (6, 70), (-12, 70)]); poly([(44, -70), (26, -70), (-6, 70), (12, 70)], dth=0.25)
+        poly([(-25, -34), (25, -34), (25, -20), (-25, -20)], dth=0.5)
     else:
-        bar(-30, 0, 17, 130)
-        for zc, rr in ((34, 31), (-30, 37)):
-            br = Mesh(); br.revolve(fillet(rect(rr - 15, 0, rr + 2, 6.5), 1.2, 1), seg=10, a0=-90, a1=90, closed=True, mat=3, crease=50, wear=1.0)
-            br.xform(R=rot_x(-90)); m.add(br, t=(-24, 11.0, 100 + zc - (0 if zc > 0 else 0)))
-        bar(-10, 65, 40, 15); bar(-10, 0, 40, 14); bar(-10, -65, 46, 15)
+        poly([(-42, -70), (-24, -70), (-24, 70), (-42, 70)])
+        def bowl(cx, cz, ro, ri, n_=14):
+            outer = [(cx + ro * math.cos(math.radians(-90 + 180 * k / n_)), cz + ro * math.sin(math.radians(-90 + 180 * k / n_))) for k in range(n_ + 1)]
+            inner = [(cx + ri * math.cos(math.radians(90 - 180 * k / n_)), cz + ri * math.sin(math.radians(90 - 180 * k / n_))) for k in range(n_ + 1)]
+            return outer + inner
+        poly(bowl(-33, 35, 35, 18), dth=0.25); poly(bowl(-33, -34, 36, 19), dth=0.5)
     return m
 for _n, _k in (("wall_letter_A_200", "A"), ("wall_letter_B_200", "B")):
     def _mk(k=_k): return letter_medallion(k)
-    piece(_n, "arch", ["wall", "landmark", "sign"], ["PaintCream", "Trim", "PaintTeal", "PaintBlue"], note="enamel wall medallion D 200 with a big block letter %s (tile ring, not text); centre at z 100, 14 proud; place at z about 200" % _k)(_mk)
+    piece(_n, "arch", ["wall", "landmark", "sign"], ["EnamelCream", "EnamelCreamB", "EnamelTeal", "EnamelBlue"], note="enamel wall medallion D 200 with a big block letter %s (tile ring, not text); centre at z 100, 14 proud; place at z about 200" % _k)(_mk)
 
 # ================================================================= niche, vent, electric box, frieze, shop front
 @piece("wall_niche_a", "arch", ["wall", "trim"], ["Stone", "StoneDark", "Clay"], note="arched wall niche 70 x 120 with a stone surround, shelf and a clay jar; 12 proud, the recess is painted inset")
@@ -276,7 +283,7 @@ def frieze(kind):
     m.box((0, 1.2, 10), (99.4, 2.4, 20), r=0.5, mat=0, faces="xXYZz", var=0.2)
     if kind == 0:
         for k in range(6):
-            t = Mesh(); t.box((0, 0, 0), (9.5, 1.4, 9.5), r=0.6, mat=1 if k % 2 else 2, faces="Y", var=0.5); t.xform(R=rot_y(45)); m.add(t, t=(-41.7 + k * 16.7, 2.8, 10))
+            t = Mesh(); t.box((0, 0, 0), (9.5, 1.4, 9.5), r=0.6, mat=1 if k % 2 else 2, faces="Y", var=hash01(k, 3)); t.xform(R=rot_y(45)); m.add(t, t=(-41.7 + k * 16.7, 2.8, 10))
         for k in range(5):
             s_ = Mesh(); s_.box((0, 0, 0), (4.4, 1.4, 4.4), r=0.4, mat=3, faces="Y", var=0.5); s_.xform(R=rot_y(45)); m.add(s_, t=(-33.4 + k * 16.7, 2.8, 10))
     elif kind == 1:
@@ -292,7 +299,7 @@ def frieze(kind):
     return m
 for _i, _nm in enumerate(("frieze_tile_a", "frieze_wave_b", "frieze_check_c")):
     def _mkf(i=_i): return frieze(i)
-    piece(_nm, "arch", ["wall", "trim"], ["Trim", "PaintCream", "PaintTeal", "Lemon"] if _i != 1 else ["Trim", "PaintTeal", "PaintCream", "Lemon"], note="frieze strip 100 x 20 x 3, tile/chalk pattern %d of 3, flat on the wall (mount at z >= 250 or as a band at 100)" % (_i + 1))(_mkf)
+    piece(_nm, "arch", ["wall", "trim"], ["Trim", "EnamelCream", "EnamelTeal", "EnamelGold"] if _i != 1 else ["Trim", "EnamelTeal", "EnamelCream", "EnamelGold"], note="frieze strip 100 x 20 x 3, tile/chalk pattern %d of 3, flat on the wall (mount at z >= 250 or as a band at 100)" % (_i + 1))(_mkf)
 
 @piece("shopfront_300", "arch", ["wall", "window", "door", "life"], ["Stone", "WoodH", "PaintTeal", "Glass", "Iron", "Trim"], note="shop front 300 wide, 340 high: big window 200 x 170 in a timber frame, hinged stall board 200 x 45 at 100, blank sign board above; 12 proud at the apron")
 def p_shop():
@@ -321,8 +328,8 @@ def p_shop():
 # ================================================================= bridge archways with a room above (lanes 300 .. 600)
 def light_window(W=90, H=140):
     w = Mesh()
-    for sx in (-1, 1): w.box((sx * (W / 2 + 7), 4, H / 2 + 7), (14, 8, H + 14), r=1.0, mat=0, faces="xXyYZz", var=0.5 + 0.1 * sx)
-    w.box((0, 4, H + 11), (W + 28, 8, 14), r=1.0, mat=0, faces="xXyYZz", var=0.6); w.box((0, 6, -1), (W + 36, 14, 8), r=1.0, mat=0, faces="xXyYZz", var=0.4)
+    for sx in (-1, 1): w.box((sx * (W / 2 + 7), 4, H / 2 + 7), (14, 8, H + 14), r=0, mat=0, faces="xXyYZz", var=0.5 + 0.1 * sx)
+    w.box((0, 4, H + 11), (W + 28, 8, 14), r=0, mat=0, faces="xXyYZz", var=0.6); w.box((0, 6, -1), (W + 36, 14, 8), r=0, mat=0, faces="xXyYZz", var=0.4)
     w.box((0, 2.0, H / 2 + 7), (W, 1.4, H), r=0, mat=4, faces="Y")
     w.box((0, 4.4, H / 2 + 7), (3.4, 4, H), r=0, mat=3, faces="YxX", var=0.5); w.box((0, 4.4, H * 0.58 + 7), (W, 4, 3.4), r=0, mat=3, faces="YzZ", var=0.5)
     for sx in (-1, 1): w.box((sx * (W / 2 - 2), 4.4, H / 2 + 7), (4, 4, H), r=0, mat=3, faces="YxX", var=0.5)
@@ -331,12 +338,12 @@ def light_window(W=90, H=140):
 def bridge_arch(W, spring, rise, name):
     @piece(name, "arch", ["wall", "arch", "bridge"], ["Stone", "Plaster", "Terracotta", "PaintCream", "Glass", "Iron"], coll=[(0, 0, 590, (W + 68) / 2, 46, 190)], note="archway with a room above for a %d cm lane: the arch module of arch_%d plus a closed upper storey z 400-760 with windows on both faces and a flat tiled terrace roof; depth 92, Y not scalable" % (W, W))
     def f():
-        m = arch_mesh(W, spring, rise, 104, n=11 if W < 450 else 15)
+        m = arch_mesh(W, spring, rise, 104, n=9 if W < 450 else 11)
         Wt = W + 68
-        m.box((0, 0, 409), (Wt + 8, 112, 18), r=2.0, mat=0, faces="xXyYZz", var=0.4)
-        m.box((0, 0, 585), (Wt, 92, 342), r=0.8, mat=1, faces="xXyYZz", var=0.5)
-        m.box((0, 0, 764), (Wt + 8, 112, 18), r=2.0, mat=0, faces="xXyYZz", var=0.6)
-        m.box((0, 0, 777), (Wt - 6, 80, 10), r=1.4, mat=2, faces="xXyYZ", var=0.5)
+        m.box((0, 0, 409), (Wt + 8, 112, 18), r=1.0, mat=0, faces="xXyYZz", var=0.4)
+        m.box((0, 0, 585), (Wt, 92, 342), r=0, mat=1, faces="xXyYZz", var=0.5)
+        m.box((0, 0, 764), (Wt + 8, 112, 18), r=1.0, mat=0, faces="xXyYZz", var=0.6)
+        m.box((0, 0, 777), (Wt - 6, 80, 10), r=0, mat=2, faces="xXyYZ", var=0.5)
         n = max(1, int(W // 200)); win = light_window()
         for k in range(n):
             x = (k - (n - 1) / 2.0) * (Wt / n)

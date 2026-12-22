@@ -125,6 +125,15 @@ else if (st == 5) {
   col *= 1.0 - 0.10 * (1.0 - smoothstep(0.0, 1.2 + aa, edgeS)) * saturate(1.0 - aa / 4.0);
   rough = 0.95; spec = 0.12;
 }
+else if (st == 11) {
+  // glazed enamel tile: smooth, soft highlight, per-tile colour variation from vertex colour B, thin darker joints from edge wear
+  float3 en = C1 * Tint * (0.93 + 0.14 * vr);
+  en *= 1.0 + 0.05 * (1.0 - smoothstep(0.0, 1.0, saturate(abs(N.z)))) ;
+  float joint = saturate(wearM * 1.6);
+  col = lerp(en, C3, joint * 0.55 * saturate(1.0 - aa / 3.0));
+  col = lerp(col, col * 1.12, smoothstep(0.55, 0.9, tone) * 0.5);
+  rough = 0.20; spec = 0.7;
+}
 else if (st == 9) {
   // brick wall fitting 25 cm blocks: 25 x 12.5 bricks in running bond, mortar joints, per-brick tone, soot at the foot
   float2 bq = float2(q.x / 25.0, q.y / 12.5);
@@ -363,6 +372,11 @@ SLOTS = {
     "Water":      (7, (0.16, 0.58, 0.66), (0.50, 0.86, 0.90), (0.5, 0.5, 0.5), 24.0, 0, 1.0, 1),
     "WallBrick":  (9, (0.80, 0.56, 0.38), (0.66, 0.46, 0.33), (0.86, 0.82, 0.72), 28.0, 0, 1.0, 1),
     "WallPlank":  (10, (0.62, 0.45, 0.28), (0.50, 0.36, 0.23), (0.20, 0.18, 0.16), 29.0, 0, 1.0, 1),
+    "EnamelCream": (11, (0.96, 0.92, 0.80), (0.9, 0.9, 0.9), (0.62, 0.58, 0.48), 30.0, 0, 1.0, 1),
+    "EnamelCreamB": (11, (0.93, 0.85, 0.66), (0.9, 0.9, 0.9), (0.60, 0.52, 0.40), 31.0, 0, 1.0, 1),
+    "EnamelTeal": (11, (0.10, 0.62, 0.64), (0.9, 0.9, 0.9), (0.04, 0.30, 0.34), 32.0, 0, 1.0, 1),
+    "EnamelBlue": (11, (0.14, 0.34, 0.64), (0.9, 0.9, 0.9), (0.06, 0.16, 0.34), 33.0, 0, 1.0, 1),
+    "EnamelGold": (11, (0.94, 0.74, 0.24), (0.9, 0.9, 0.9), (0.55, 0.38, 0.10), 34.0, 0, 1.0, 1),
     "Paving":     (8, (0.72, 0.62, 0.46), (0.64, 0.60, 0.50), (0.5, 0.5, 0.5), 25.0, 0, 1.0, 1),
     "Glass":      (6, (0.12, 0.22, 0.34), (0.40, 0.62, 0.80), (0.5, 0.5, 0.5), 20.0, 0, 1.0, 1),
     "Lamp":       (6, (1.0, 0.86, 0.55), (1.0, 0.92, 0.70), (0.5, 0.5, 0.5), 21.0, 0, 1.0, 1),

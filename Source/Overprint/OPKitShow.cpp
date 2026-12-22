@@ -67,7 +67,7 @@ void AOPKitShow::BeginPlay()
 		// facade 1: Yaw 0, local x = world x, face y = 0. Bays of 400 from x=-1600..0.
 		const FVector O = OA;
 		for (int32 i = 0; i < 16; ++i) Put(TEXT("plinth_a"), O, 0, -1550 + i * 100, 0, 0);
-		for (int32 i = 0; i < 16; ++i) Put(i % 4 == 1 ? TEXT("cornice_b") : TEXT("cornice_a"), O, 0, -1550 + i * 100, 0, 364);
+		for (int32 i = 0; i < 16; ++i) Put(TEXT("cornice_b"), O, 0, -1550 + i * 100, 0, 364);
 		for (int32 i = 0; i < 16; ++i) Put(TEXT("string_course"), O, 0, -1550 + i * 100, 0, 300);
 		for (float x : { -1600.f, -1200.f, -800.f, -400.f }) Put(TEXT("pilaster_a"), O, 0, x == -1600.f ? x + 24 : x, 0, 0);
 		Put(TEXT("quoin_corner_400"), O, 0, 0, 0, 0);
@@ -203,6 +203,7 @@ void AOPKitShow::Tick(float Dt)
 		{ OB + V(200, 1000, 160), 0.f, 4.f, 88.f, TEXT("B_east") },
 		{ OB + V(1000, 1700, 120), 270.f, 0.f, 60.f, TEXT("B_fountain_30cm") },
 		{ OC + V(1100, 1780, 175), 90.f, 3.f, 72.f, TEXT("C_wall_letters_5m") },
+		{ OC + V(380, 1780, 175), 90.f, 3.f, 72.f, TEXT("C_wall_letterB_5m") },
 		{ OC + V(1750, 1500, 170), 90.f, 6.f, 60.f, TEXT("C_signs_1m") },
 		{ OC + V(2500, 1200, 175), 90.f, 4.f, 70.f, TEXT("C_shop_5m") },
 		{ OC + V(600, 60, 170), 80.f, -22.f, 62.f, TEXT("C_floor_1m") },
