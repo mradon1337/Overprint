@@ -7,7 +7,7 @@ Zacznij tutaj. Szczegóły obszarów są w tym folderze (`siec.md`, `mapa.md`, `
 | --- | --- | --- |
 | `main` | `D:\Overprint` (zwykle otwarta jest `scalanie`) | ostatnia wersja wydana graczowi |
 | `scalanie` | `D:\Overprint` | tu trafia wszystko sprawdzone; potem paczka, `Dist`, `main`, GitHub |
-| `detale` | `Saved/Wk_ubranie` | runda 1 odrzucona (różnica prawie niewidoczna, +440 draw calli). Runda 2: duże kompozycje fasad, rzeczy nad uliczkami, zestawy w narożnikach, limit +200; najpierw rynek i A |
+| `detale` | `Saved/Wk_ubranie` | rundy 1 i 2 odrzucone (losowe rozmieszczenie: słaby efekt, znikały okna i drogowskazy). Runda 3: sceny ustawiane ręcznie z listy, najpierw dziedziniec A i uliczka do rynku |
 | `sciany` | `Saved/Wk_modele` | w toku: bogate ściany i podłogi samym materiałem, bez nowych draw calli |
 | `postacie` | `Saved/Wk_postacie` | w toku: własne postacie i bronie. NIE scalać przed spełnieniem warunków niżej |
 
@@ -15,7 +15,8 @@ Scalone i zakończone: `modele`, `ubranie`, `zielen`, `swiatlo`, `znaki`, `efekt
 
 ## Warunki scalenia postaci
 - Głowa widoczna u klienta a pole trafienia na serwerze (`-OPHeadLog`, `Scripts/headbox_an.py`, w gałęzi `postacie`): mediana ogółem <= 3 cm, p95 <= 7 cm; w biegu <= 4 / 8 cm.
-  Pierwszy pomiar: stojąc 2 cm, w biegu 7 cm (p95 14). Przyczyna: pole nie zna kierunku biegu, a obraz jest wygładzany.
+  Zwykły mecz przed poprawką (hb2): ogółem 2,2 / 10,2, bieg 7,4 / 14,1. Po poprawce 4bac61f (hb3): 0,9 / 5,4 i 2,9 / 16,5. Ogółem cel spełniony, w biegu zostały rzadkie odchyłki (start, stop, zmiana kierunku).
+  Kucanie u innych graczy działa poprawnie w wydanej wersji (sprawdzone); wpis o błędzie w `postacie.md` dotyczy tylko scenariusza testowego.
 - Test sieci na wolnym komputerze, opóźnienie 30 ms po obu stronach: tyle samo korekt co wersja obecna (0) i co najmniej 97 % potwierdzonych trafień.
 - Po scaleniu rozgrzewka w `OPLoading.cpp` ma używać nowych modeli, nie Manny + `M_Suit`.
 
