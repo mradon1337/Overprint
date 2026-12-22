@@ -1,4 +1,6 @@
 #include "OPKit.h"
+#include "OPVisuals.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -42,7 +44,16 @@ UStaticMesh* FOPKit::LoadMesh(const FOPKitPiece& P)
 }
 UMaterialInterface* FOPKit::Material(FName Slot)
 {
-	return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Kit/Materials/MI_Kit_%s.MI_Kit_%s"), *Slot.ToString(), *Slot.ToString()), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UMaterialInterface* MI = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Kit/Materials/MI_Kit_%s.MI_Kit_%s"), *Slot.ToString(), *Slot.ToString()), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!MI || OPLookLevel() >= 1) return MI;
+	// quality Low: one shared dynamic instance per slot with the medium / close wall detail switched off
+	static TMap<FName, UMaterialInstanceDynamic*> Low;
+	if (UMaterialInstanceDynamic** F = Low.Find(Slot)) return *F;
+	UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(MI, GetTransientPackage());
+	if (!D) return MI;
+	D->AddToRoot(); D->SetScalarParameterValue(TEXT("Detail"), 0.f);
+	Low.Add(Slot, D);
+	return D;
 }
 void FOPKit::WorldCollision(const FOPKitPiece& P, const FTransform& T, TArray<TTuple<FVector, FVector, FQuat>>& Out)
 {
