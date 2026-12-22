@@ -8,10 +8,9 @@ Zacznij tutaj. Szczegóły obszarów są w tym folderze (`siec.md`, `mapa.md`, `
 | `main` | `D:\Overprint` (zwykle otwarta jest `scalanie`) | ostatnia wersja wydana graczowi |
 | `scalanie` | `D:\Overprint` | tu trafia wszystko sprawdzone; potem paczka, `Dist`, `main`, GitHub |
 | `detale` | `Saved/Wk_ubranie` | rundy 1 i 2 odrzucone (losowe rozmieszczenie: słaby efekt, znikały okna i drogowskazy). Runda 3: sceny ustawiane ręcznie z listy, najpierw dziedziniec A i uliczka do rynku |
-| `sciany` | `Saved/Wk_modele` | w toku: bogate ściany i podłogi samym materiałem, bez nowych draw calli |
 | `postacie` | `Saved/Wk_postacie` | w toku: własne postacie i bronie. NIE scalać przed spełnieniem warunków niżej |
 
-Scalone i zakończone: `modele`, `ubranie`, `zielen`, `swiatlo`, `znaki`, `efekty`.
+Scalone i zakończone: `sciany` (v0.3.0), `modele`, `ubranie`, `zielen`, `swiatlo`, `znaki`, `efekty`.
 
 ## Warunki scalenia postaci
 - Głowa widoczna u klienta a pole trafienia na serwerze (`-OPHeadLog`, `Scripts/headbox_an.py`, w gałęzi `postacie`): mediana ogółem <= 3 cm, p95 <= 7 cm; w biegu <= 4 / 8 cm.
@@ -37,6 +36,8 @@ Scalone i zakończone: `modele`, `ubranie`, `zielen`, `swiatlo`, `znaki`, `efekt
 - Próba przez internet z drugą osobą (UDP 7777 na routerze).
 
 ## Pułapki
+- Pomiar GPU bez okna waha się o 1 ms przez zmiany taktowania karty; porównywać na zmianę i patrzeć na minima.
+- Pierwszy start z czystego ZIP-a przygotowuje ok. 2000 stanów grafiki: 70–120 s na zajętym komputerze. Limit ekranu ładowania podniesiony do 300 s (po v0.3.0).
 - Obcy, otwarty edytor blokuje budowanie przez Live Coding: skrypty używają `-NoHotReloadFromIDE`, gra testowa `-NoLiveCoding`.
 - `-OPDressCheck` kończy grę po sprawdzeniu, więc zdjęcia (`-OPTour`) robić osobno. Wynik `-OPMapCheck` pojawia się tylko razem z `-OPWatch`.
 - Nazwy postaci (`OPCharacter_3`) są inne u klienta i na serwerze; w logach parować po położeniu.

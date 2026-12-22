@@ -24,7 +24,7 @@
 
 namespace
 {
-	constexpr double kLimit = 120.0;       // seconds
+	constexpr double kLimit = 300.0;       // seconds
 	constexpr int32 kStableFrames = 30;
 	constexpr double kStableSeconds = 0.75;
 	constexpr int32 kWarmFrames = 12;      // frames the warm-up actor is drawn before counting
