@@ -33,4 +33,14 @@ Paczki: `Dist_mapa/Windows/Overprint.exe` (najnowsza grywalna), `Dist/Windows` (
 - `Scripts/package.sh` odłącza `Saved/PackSrc` od gałęzi; przed poprawką w kopii wróć na gałąź.
 - Pola tylko z edytora (np. `MipGenSettings`) psują paczkę; budować też cel `Overprint`.
 - SkyLight nic nie daje w tym ustawieniu; materiały mają własne światło otoczenia.
+- Światło (gałąź `swiatlo`, 22.12): własny wolumen irradiancji na dużej mapie, wspólna funkcja materiałów `Scripts/mat_light.py` (bez bindowania w C++), opis i pomiary w `Docs/stan/swiatlo.md`. Nowe materiały (M_Kit, M_Leaf, M_Cloth, M_Far) mają wołać `mat_light.lit_color`.
 - Tekst na Canvasie wymaga `UFont`; sam font Slate jest po cichu pomijany.
+
+## Stan z 22.12.2026, ok. 11:00 (nowszy niż reszta tego pliku)
+- `scalanie` = `main` + poprawione postacie + nowe boty + kolizja drużynowa (koledzy przez siebie przechodzą). Edytor się buduje, 30 rund botów: 0 zablokowań,
+  atak 60 %, podłożenia 70 %. Do zrobienia przed `main`: cel `Overprint`, czyste budowanie w `Saved/PackSrc`, test sieci z kolizją drużynową, paczka (`Saved/pk4.sh`).
+- `Dist` = paczka z `main` (duża mapa, nowy HUD, ekran ładowania; stare boty i postacie).
+- Sonnety w toku, każdy w kopii `Saved/Wk_<gałąź>`: `postacie` (własny pancerz jako jedna siatka i 6 broni), `swiatlo` (wolumen na dużej mapie, chłodniejsze cienie,
+  wspólna funkcja `Scripts/mat_light.py`), `modele` (zestaw architektury), `zielen` (drugie podejście: liście, panorama). Sprawdzić `git log` i `git status` w każdej kopii.
+- Potem: ubranie mapy zestawami przez `GetSlots()`, pomiar na pustym komputerze, atak botów lekko w dół (cel 42–58 %), poziom botów w menu.
+- Pomiar: 10 postaci kosztuje ok. +2,0 ms GPU (połowa to doczepiany sprzęt), cel 0,7 ms.

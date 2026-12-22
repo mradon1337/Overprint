@@ -1,4 +1,5 @@
 #include "OPCharacter.h"
+#include "OPLight.h"
 #include "OPSettings.h"
 #include "OPBotController.h"
 #include "OPMovementComponent.h"
@@ -179,6 +180,7 @@ void AOPCharacter::BeginPlay()
 	{
 		SuitMat = UMaterialInstanceDynamic::Create(SuitBase, this);
 		ArmsMat = UMaterialInstanceDynamic::Create(SuitBase, this);
+		OPLightBind(GetWorld(), SuitMat); OPLightBind(GetWorld(), ArmsMat);
 		for (int32 i = 0; i < Body->GetNumMaterials(); ++i) Body->SetMaterial(i, SuitMat);
 		for (int32 i = 0; i < FPArms->GetNumMaterials(); ++i) FPArms->SetMaterial(i, ArmsMat);
 	}
@@ -227,8 +229,7 @@ void AOPCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 
 bool AOPCharacter::CanJumpInternal_Implementation() const
 {
-	if (const AOPGameState* GS = GetWorld() ? GetWorld()->GetGameState<AOPGameState>() : nullptr)
-		if (!GS->CanMove()) return false;
+	if (const UOPMovementComponent* M = Cast<UOPMovementComponent>(GetCharacterMovement())) if (!M->MayMove()) return false;
 	return Super::CanJumpInternal_Implementation();
 }
 
@@ -581,6 +582,17 @@ void AOPCharacter::UpdateFirstPerson(float DT)
 	FPArms->SetRelativeLocationAndRotation(Aim - Rf.RotateVector(Hand), Rf.Rotator());
 }
 
+void AOPCharacter::UpdateTeamCollision()
+{
+	const EOPTeam My = GetTeam();
+	if (My == CachedMyTeam) return;
+	CachedMyTeam = My;
+	UCapsuleComponent* Cap = GetCapsuleComponent();
+	Cap->SetCollisionObjectType(My == EOPTeam::Attack ? OP_PAWN_ATTACK : (My == EOPTeam::Defend ? OP_PAWN_DEFEND : ECC_Pawn));
+	Cap->SetCollisionResponseToChannel(OP_PAWN_ATTACK, My == EOPTeam::Attack ? ECR_Ignore : ECR_Block);
+	Cap->SetCollisionResponseToChannel(OP_PAWN_DEFEND, My == EOPTeam::Defend ? ECR_Ignore : ECR_Block);
+}
+
 void AOPCharacter::RefreshColors()
 {
 	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
@@ -615,6 +627,7 @@ void AOPCharacter::RefreshColors()
 void AOPCharacter::Tick(float DT)
 {
 	Super::Tick(DT);
+	UpdateTeamCollision();
 	UCapsuleComponent* Cap = GetCapsuleComponent();
 	const float HH = Cap->GetScaledCapsuleHalfHeight();
 	if (LastShapeHHCam > 0.f && FMath::Abs(HH - LastShapeHHCam) > 0.01f) CamSmooth += 2.f * (LastShapeHHCam - HH);

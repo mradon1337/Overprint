@@ -4,6 +4,9 @@
 
 /** Trace channel for bullets. Map blocks it, pawns and AOPBreakable ignore it (both are tested by hand at rewound time). */
 #define OP_TRACE_SHOT ECC_GameTraceChannel1
+/** Object channels of the player capsules, one per team: mates walk through each other, enemies block (see AOPCharacter::UpdateTeamCollision). */
+#define OP_PAWN_ATTACK ECC_GameTraceChannel2
+#define OP_PAWN_DEFEND ECC_GameTraceChannel3
 
 UENUM() enum class EOPTeam : uint8 { None, Attack, Defend };
 UENUM() enum class EOPRoundPhase : uint8 { Warmup, Buy, Live, Planted, RoundEnd, MatchEnd };

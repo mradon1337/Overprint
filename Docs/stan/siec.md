@@ -42,3 +42,9 @@ Skrypt: scratchpad run.sh (host i klient jak w zadaniu, host +12 s do klienta). 
 `UnrealEditor.exe D:/Overprint/Overprint.uproject "/Engine/Maps/Entry?listen?Bots=1" -game -RenderOffscreen -windowed -ResX=1280 -ResY=720 -unattended -nosplash -nosound -OPNoSpread -abslog=D:/Overprint/Saved/Logs/nethost_X.log`
 Klient: to samo z `127.0.0.1`, `-OPAuto -OPShots=5 -PktLag=100 -PktLagVariance=10 -PktLoss=1 -abslog=...netclient_X.log`. Timeout 300 s na proces.
 Analiza: `grep OPNET` w logach; pary `OPNET shot n=` (klient) z `OPNET server n=` (host).
+
+## Responsywność (22.12.2026)
+- Rozpęd do 90 %: 375 → 185 ms, stop po puszczeniu: 410 → 265 ms, stop z kontrą: 125 → 78 ms (wyliczone z wzorów `CalcVelocity`). Stały podkrok 1/240 s: tak samo przy 60 i 500 FPS.
+- Klient wysyła ruch 128 razy/s (było 60), Reflex domyślnie włączony (inne karty: `r.OneFrameThreadLag=0`), stuknięcie krótsze niż klatka liczy się.
+- Start rundy: klient rusza według zegara serwera, a każdy ruch niesie flagę „zamrożony” (`FLAG_Custom_1`), więc nie ma szarpnięcia. Bieg 60 ms, 5 min: 0 korekt większych niż 2 cm (było 16).
+- Koledzy z drużyny nie kolidują (kanały `OP_PAWN_*`), bez korekt w sieci.

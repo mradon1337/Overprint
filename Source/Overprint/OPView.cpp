@@ -1,4 +1,5 @@
 #include "OPView.h"
+#include "OPLight.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/StaticMeshSocket.h"
 #include "Misc/CommandLine.h"
@@ -45,6 +46,7 @@ UMaterialInstanceDynamic* OPPropMaterial(UObject* Outer, const FLinearColor& C, 
 	UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Base.Get(), Outer);
 	if (D)
 	{
+		OPLightBind(Outer ? Outer->GetWorld() : nullptr, D);
 		D->SetVectorParameterValue(TEXT("Color"), OPLinear(C));
 		D->SetScalarParameterValue(TEXT("Metallic"), Metal);
 		D->SetScalarParameterValue(TEXT("Roughness"), Rough);

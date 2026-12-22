@@ -430,7 +430,7 @@ void AOPBotController::OnStuck(AOPCharacter* Me, const FOPOrder& O, double Now, 
 		{
 			FHitResult SH; FCollisionQueryParams SQ(NAME_None, false, Me);
 			const float HHc = Me->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-			const bool bSw = GetWorld()->SweepSingleByChannel(SH, L, L + Dir * 60.f, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.f, HHc - 2.f), SQ);
+			const bool bSw = GetWorld()->SweepSingleByChannel(SH, L, L + Dir * 60.f, FQuat::Identity, Me->GetCapsuleComponent()->GetCollisionObjectType(), FCollisionShape::MakeCapsule(34.f, HHc - 2.f), SQ);
 			UE_LOG(LogTemp, Display, TEXT("OPBOT stuck detail: floorZ here=%d next=%d nextWp=%.0f,%.0f,%.0f moveMode=%d vel=%.0f sweepBlock=%s n=%.2f,%.2f,%.2f edgeBits=%d"), C >= 0 ? (int32)Nav.Zc[C] : -1, NC >= 0 ? (int32)Nav.Zc[NC] : -1, Next.X, Next.Y, Next.Z,
 				(int32)Me->GetCharacterMovement()->MovementMode, Me->GetVelocity().Size(), bSw ? *GetNameSafe(SH.GetComponent()) : TEXT("-"), SH.ImpactNormal.X, SH.ImpactNormal.Y, SH.ImpactNormal.Z, C >= 0 ? (int32)Nav.Edge[C] : -1);
 		}
@@ -492,16 +492,6 @@ bool AOPBotController::Follow(AOPCharacter* Me, const FOPOrder& O, float Dt, dou
 		}
 	FVector Move = (Dir + Sep * 0.5f).GetSafeNormal2D();
 	if (Move.IsNearlyZero()) Move = Dir;
-	// blocked by a mate: the one with the higher id steps back and aside, the other pushes on
-	if (StuckSecs > 0.4f)
-	{
-		FHitResult SH; FCollisionQueryParams SQ(NAME_None, false, Me);
-		const float HHc = Me->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-		if (GetWorld()->SweepSingleByChannel(SH, Loc, Loc + Dir * 70.f, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.f, HHc - 2.f), SQ))
-			if (AOPCharacter* Oc = Cast<AOPCharacter>(SH.GetActor()))
-				if (Oc->GetController() && Oc->GetController()->GetUniqueID() < GetUniqueID())
-				{ const FVector Side = FVector::CrossProduct(Dir, FVector::UpVector); Move = (-Dir * 0.5f + Side * (GetUniqueID() & 1 ? 1.f : -1.f)).GetSafeNormal2D(); }
-	}
 	// stuck recovery: side step
 	if (Now < AvoidUntil) { const FVector Side = FVector::CrossProduct(Dir, FVector::UpVector); Move = (Dir * 0.4f + Side * (StuckStage % 2 ? 1.f : -1.f)).GetSafeNormal2D(); }
 	MoveDir = Dir;
@@ -543,7 +533,7 @@ bool AOPBotController::Follow(AOPCharacter* Me, const FOPOrder& O, float Dt, dou
 			{
 				FHitResult SH; FCollisionQueryParams SQ(NAME_None, false, Me);
 				const float HHc = Me->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-				if (GetWorld()->SweepSingleByChannel(SH, Loc, Loc + Dir * 80.f, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.f, HHc - 2.f), SQ) && !Cast<AOPCharacter>(SH.GetActor()))
+				if (GetWorld()->SweepSingleByChannel(SH, Loc, Loc + Dir * 80.f, FQuat::Identity, Me->GetCapsuleComponent()->GetCollisionObjectType(), FCollisionShape::MakeCapsule(34.f, HHc - 2.f), SQ) && !Cast<AOPCharacter>(SH.GetActor()))
 				{
 					Nav.BlockCell(Nav.CellOf(SH.ImpactPoint + Dir * 40.f));
 					int32 Self = Nav.CellOf(Loc); if (Self >= 0 && (Nav.Walk[Self] & 1)) { /* keep own cell */ }

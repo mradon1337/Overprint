@@ -57,6 +57,7 @@ namespace
 		for (int32 V = 0; V < 4; ++V) Add(FString::Printf(TEXT("shadows_%d"), V), [V](FOPSettings& S) { S.ApplyPreset(EOPGfxPreset::High); S.Shadows = V; });
 		for (int32 V = 0; V < 3; ++V) Add(FString::Printf(TEXT("decor_%d"), V), [V](FOPSettings& S) { S.ApplyPreset(EOPGfxPreset::High); S.Decor = V; });
 		for (int32 V = 0; V < 3; ++V) Add(FString::Printf(TEXT("effects_%d"), V), [V](FOPSettings& S) { S.ApplyPreset(EOPGfxPreset::High); S.Effects = V; }, false, true);
+		for (int32 V = 0; V < 3; ++V) Add(FString::Printf(TEXT("postfx_%d"), V), [V](FOPSettings& S) { S.ApplyPreset(EOPGfxPreset::High); S.PostFx = V; });
 		Add(TEXT("hud_off"), [](FOPSettings& S) { S.ApplyPreset(EOPGfxPreset::High); }, false);
 		Add(TEXT("hud_on"), [](FOPSettings& S) { S.ApplyPreset(EOPGfxPreset::High); }, true);
 	}
