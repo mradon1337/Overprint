@@ -16,10 +16,10 @@
 const FOPLevel& OPLevel(int32 L)
 {
 	static const FOPLevel T[3] = {
-		//  react          turn  ease  base  /dist   /spd   decay min  comp  head  burst pre  call  hear util  perc  strafe
-		{ 0.45f, 0.75f, 220.f, 12.f, 4.5f, 0.0014f, 0.006f, 0.6f, 1.2f, 0.20f, 0.08f, 1.4f, 0.15f, 1.6f, 0.50f, 0.35f, 0.20f, 0.15f },
-		{ 0.25f, 0.45f, 420.f, 22.f, 3.0f, 0.0009f, 0.004f, 1.1f, 0.6f, 0.55f, 0.20f, 1.0f, 0.50f, 1.0f, 0.75f, 0.70f, 0.13f, 0.35f },
-		{ 0.16f, 0.30f, 720.f, 40.f, 1.8f, 0.0005f, 0.0025f, 1.8f, 0.3f, 0.85f, 0.35f, 0.85f, 0.85f, 0.6f, 0.95f, 0.95f, 0.10f, 0.50f },
+		//  react          turn  ease  base  /dist   /spd   decay min  comp  head  burst pre  call  hear util  perc  strafe slop
+		{ 0.55f, 0.90f, 220.f, 12.f, 4.5f, 0.0014f, 0.006f, 0.6f, 1.2f, 0.20f, 0.08f, 1.4f, 0.15f, 1.6f, 0.50f, 0.35f, 0.20f, 0.15f, 2.5f },
+		{ 0.25f, 0.45f, 420.f, 22.f, 3.0f, 0.0009f, 0.004f, 1.1f, 0.6f, 0.55f, 0.20f, 1.0f, 0.50f, 1.0f, 0.75f, 0.70f, 0.13f, 0.35f, 1.f },
+		{ 0.16f, 0.30f, 720.f, 40.f, 1.8f, 0.0005f, 0.0025f, 1.8f, 0.3f, 0.85f, 0.35f, 0.85f, 0.85f, 0.6f, 0.95f, 0.95f, 0.10f, 0.50f, 1.f },
 	};
 	return T[FMath::Clamp(L, 0, 2)];
 }
@@ -319,8 +319,10 @@ void FOPTeamBrain::Rotate(AOPGameState* GS, double Now)
 		const int32 s = k ? 1 - First : First, o = 1 - s;
 		const bool bStrong = bBomb[s] || Seen[s] >= 2;
 		if (!bStrong && Seen[s] < 1 && Heard[s] < 2) continue;
-		const bool bAllIn = (bBomb[s] && Seen[s] >= 3) || (Seen[s] + Heard[s] >= FMath::Max(2, Atk.Num() - 1) && bStrong);
-		const int32 Want = bAllIn ? 4 : (bStrong ? FMath::Clamp(Seen[s] + Heard[s], 2, 3) : 2);
+		const int32 Known = Seen[s] + Heard[s];
+		const bool bAllIn = (bBomb[s] && Seen[s] >= 3) || (bStrong && Known >= FMath::Max(2, Atk.Num())); // nobody left to be anywhere else
+		// as many as the attackers known here (the bomb counts for one more); weak news only fills up to two
+		const int32 Want = bAllIn ? 4 : (bStrong ? FMath::Clamp(Known + (bBomb[s] ? 1 : 0), 1, 3) : 2);
 
 		// living bots by the site they are assigned to
 		int32 Have = Humans[s], AtOther = Humans[o];
@@ -340,7 +342,7 @@ void FOPTeamBrain::Rotate(AOPGameState* GS, double Now)
 		// never pull from a site that has its own visitors
 		const bool bOtherBusy = Seen[o] >= Seen[s] && Seen[o] > 0;
 		FRole* Pick = Mid;
-		if (!Pick && bStrong && !bOtherBusy && (AtOther >= 2 || bAllIn)) Pick = Side;
+		if (!Pick && bStrong && (bBomb[s] || Seen[s] >= 2) && !bOtherBusy && (AtOther >= 2 || bAllIn)) Pick = Side;
 		if (!Pick) continue;
 
 		const TArray<FOPSpot>& Sp = Nav.Sites[s].DefSpots;

@@ -19,6 +19,7 @@ struct FOPLevel
 	float UtilChance;
 	float PerceiveEvery;
 	float StrafeChance;
+	float FireSlop;             // >1: opens fire before the aim is on the target, so it misses like a beginner
 };
 const FOPLevel& OPLevel(int32 L);
 

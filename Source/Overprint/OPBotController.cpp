@@ -365,7 +365,7 @@ void AOPBotController::Fight(AOPCharacter* Me, float Dt, double Now)
 
 	const FVector Vel = Me->GetVelocity(); const float V2 = Vel.Size2D();
 	const float StillNeeded = Dist < 450.f ? 200.f : (Level == 2 ? 45.f : (Level == 1 ? 65.f : 110.f));
-	bool bCanFire = bVis && Now >= ReactUntil && ErrDeg < Tol && !W->IsReloading() && Ammo > 0 && !Me->IsBlind() && V2 < StillNeeded;
+	bool bCanFire = bVis && Now >= ReactUntil && ErrDeg < Tol * L.FireSlop && !W->IsReloading() && Ammo > 0 && !Me->IsBlind() && V2 < StillNeeded;
 	if (S.bScope)
 	{
 		if (bVis && !W->IsScoped()) W->SetScope(true);
