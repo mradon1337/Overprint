@@ -259,7 +259,7 @@ namespace OPDr
 		{ int32 X, Y; if (C.Map->WorldToCell(S.Loc - FVector(F.N.X, F.N.Y, 0.f) * 50.f, X, Y)) AreaId = C.Map->AreaId(X, Y); }
 		const FCol Cl = HouseColour(Grp, C.HouseK[Idx]);
 		FName Plaster(Cl.Slot); FLinearColor Tint(Cl.R, Cl.G, Cl.B);
-		const bool bShort = (U1 - U0) < 250.f && !bLow;
+		const bool bShort = (U1 - U0) < 330.f && !bLow;
 		if (bShort) { Plaster = FName("Stone"); Tint = FLinearColor(0.78f, 0.74f, 0.68f); }   // short pillars: full stone, one material
 		const FName Accent = AccentOf(AreaId, Grp);
 		const float Len = U1 - U0, Uc = (U0 + U1) * 0.5f, H = T - Base, Psi = F.Psi;
@@ -337,7 +337,7 @@ namespace OPDr
 			else if (E.Type == 0)
 			{
 				const bool bOwn = (E.N < 0) || (E.NTop < 0.f) || (E.NTop < T - 1.f) || (FMath::Abs(E.NTop - T) < 1.f && Idx < E.N);
-				if (bOwn && Len > 250.f && !bLow) Column(U, false, bRight);
+				if (bOwn && Len > 330.f && !bLow) Column(U, false, bRight);
 			}
 			else if (E.Type == 2 && !bLow && !bAwn && H01(Hs, bRight ? 3 : 2) < 0.5f)
 				Put(FName("drain_pipe"), F.P(U + (bRight ? -16.f : 16.f), 0.f, Base), Psi, FVector(1.f, 0.55f, 1.f), White, NAME_None, NAME_None, CSmall, false, AWall, GItem, Idx);
@@ -351,6 +351,34 @@ namespace OPDr
 			Box(F.P(U, -Dp * 0.5f, 0.f) + FVector(0, 0, E.NTop + (T - 1.f - E.NTop) * 0.5f), Psi + 90.f, FVector(Dp, 6.f, T - 1.f - E.NTop), Plaster, Tint, CCore, true);
 		};
 		Side(EL, false); Side(ER, true);
+
+		// ---- richness: wall niche, vent grille, hanging shop sign (all within 15 cm of the wall or above 2.6 m)
+		if (!bLow && H >= 400.f)
+		{
+			auto Free = [&](float U, float Half) { for (const FKid& Kd : AllKids) if (FMath::Abs(Kd.U - U) < Half + 100.f) return false; return U - Half > U0 + 60.f && U + Half < U1 - 60.f; };
+			bool bNiche = false;
+			if (Len >= 400.f && H01(Hs, 21) < 0.5f)
+			{
+				const float Un = U0 + 120.f + H01(Hs, 22) * (Len - 240.f);
+				if (Free(Un, 50.f)) { bNiche = true; Put(FName("wall_niche_a"), F.P(Un, -5.f, Base + 120.f), Psi, FVector(1.f), White, NAME_None, NAME_None, CSmall, false, AWall, GOpen, Idx); }
+			}
+			if (!bNiche && Len >= 300.f && H01(Hs, 23) < 0.35f)
+			{
+				const float Uv = U0 + 100.f + H01(Hs, 24) * (Len - 200.f);
+				if (Free(Uv, 40.f)) Put(FName("vent_grille_a"), F.P(Uv, 0.f, Base + 90.f), Psi, FVector(1.f), White, NAME_None, NAME_None, CSmall, false, AWall, GOpen, Idx);
+			}
+			if (!bAwn)
+				for (const FKid& Kd : AllKids)
+				{
+					const FOPMapSlot& Dk = (*C.Slots)[Kd.I];
+					if (Dk.Kind == TEXT("door") && Dk.Tag == FName(TEXT("shop")) && Kd.U > U0 + 220.f && Kd.U < U1 - 120.f && H01(Hs, 25) < 0.8f)
+					{
+						static const char* const Sg[4] = { "sign_bread", "sign_fish", "sign_key", "sign_scissors" };
+						const FName Sn = Pick({ Sg[(Idx + Kd.I) & 3] });
+						if (!Sn.IsNone()) Put(Sn, F.P(Kd.U + 130.f, 0.f, Base + 280.f), Psi, FVector(1.f), White, NAME_None, NAME_None, CSmall, false, AWall, GOpen, Idx);
+					}
+				}
+		}
 
 		// ---- roof: cap, tiles, ridge, chimney or terrace
 		const float DepthCm = FMath::Min(Depth, 8) * 100.f;
@@ -546,7 +574,7 @@ namespace OPDr
 		AOPMap* M = C.Map; const float Half = Span * 50.f + 50.f;
 		auto Wall = [&](const FVector& Q) { int32 X, Y; return M->WorldToCell(Q, X, Y) && M->GetCell(X, Y) == '#'; };
 		static TArray<FVector> Placed; if (Idx == 0 || Placed.Num() > 400) Placed.Reset();
-		for (const FVector& Pq : Placed) if (FVector::DistSquared2D(Pq, S.Loc) < 250.f * 250.f) return;   // one arch per opening
+		for (const FVector& Pq : Placed) if (FVector::DistSquared2D(Pq, S.Loc) < 600.f * 600.f) return;   // one arch per opening
 		Placed.Add(S.Loc);
 		const FVector L = S.Loc;
 		const bool bAlongY = Wall(L + FVector(0, -Half, 0)) && Wall(L + FVector(0, Half, 0));
@@ -615,10 +643,10 @@ namespace OPDr
 			for (int32 j = 0; j < Hh; ++j) for (int32 i = 0; i < W; ++i)
 			{
 				const FVector Cc = Cell(i, j);
-				Box(Cc + FVector(0, 0, 42.f), 0.f, FVector(100.f, 100.f, 84.f), FName("Stone"), FLinearColor(0.62f, 0.58f, 0.52f), CCore, true, AGround);
-				Box(Cc + FVector(0, 0, 88.f), 0.f, FVector(100.f, 100.f, 8.f), FName("Trim"), FLinearColor(0.75f, 0.72f, 0.66f), CCore, true);
-				for (int32 s2 = 0; s2 < 4; ++s2) { const float Yw = s2 * 90.f; const FVector Dr(FMath::Cos(FMath::DegreesToRadians(Yw)), FMath::Sin(FMath::DegreesToRadians(Yw)), 0.f); Box(Cc + Dr * 45.f + FVector(0, 0, 94.f), Yw, FVector(10.f, 100.f, 12.f), FName("Trim"), FLinearColor(0.75f, 0.72f, 0.66f), CCore, true); }
-				Box(Cc + FVector(0, 0, 97.f), 0.f, FVector(82.f, 82.f, 6.f), FName("Soil"), White, CCore, false);
+				Box(Cc + FVector(0, 0, 24.f), 0.f, FVector(100.f, 100.f, 48.f), FName("Stone"), FLinearColor(0.62f, 0.58f, 0.52f), CCore, true, AGround);
+				Box(Cc + FVector(0, 0, 49.f), 0.f, FVector(104.f, 104.f, 6.f), FName("Trim"), FLinearColor(0.75f, 0.72f, 0.66f), CCore, true);
+				Box(Cc + FVector(0, 0, 76.f), 0.f, FVector(92.f, 92.f, 48.f), FName("Sack"), White, CCore, true);
+				Put(FName("sacks_a"), Cc + FVector(-17.f, 8.f, 52.f), 0.f, FVector(0.8f, 0.8f, 0.66f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
 			}
 		}
 		else if (Tag == TEXT("tent"))
@@ -675,8 +703,8 @@ namespace OPDr
 			const float Z = M->FloorZ(x, y);
 			static const TCHAR* const Slots[5] = { TEXT("Paving"), TEXT("Paving"), TEXT("Terracotta"), TEXT("WoodH"), TEXT("StoneDark") };
 			FLinearColor Tn(1.f, 1.f, 1.f);
-			if (St == 0) Tn = Grp == 2 ? FLinearColor(0.50f, 0.54f, 0.56f) : (Grp == 1 ? FLinearColor(0.56f, 0.50f, 0.44f) : FLinearColor(0.56f, 0.52f, 0.46f));
-			else if (St == 1) Tn = Grp == 2 ? FLinearColor(0.48f, 0.48f, 0.47f) : FLinearColor(0.52f, 0.47f, 0.40f);
+			if (St == 0) Tn = Grp == 2 ? FLinearColor(0.30f, 0.36f, 0.45f) : (Grp == 1 ? FLinearColor(0.34f, 0.37f, 0.42f) : FLinearColor(0.36f, 0.38f, 0.44f));   // grey cobble in lanes
+			else if (St == 1) Tn = Grp == 2 ? FLinearColor(0.58f, 0.64f, 0.72f) : FLinearColor(0.62f, 0.66f, 0.74f);   // light limestone on squares
 			else if (St == 4) Tn = FLinearColor(0.6f, 0.58f, 0.55f);
 			else if (St == 3) Tn = FLinearColor(0.9f, 0.85f, 0.8f);
 			Box(FVector((A.X + B.X) * 0.5f, (A.Y + B.Y) * 0.5f, Z + 0.3f), 0.f, FVector(W * 100.f, Hh * 100.f, 0.6f), FName(Slots[St]), Tn, CCore, false);
@@ -823,7 +851,7 @@ namespace OPDr
 			const float Fl = W.Loc.Z;
 			const FName Med = Sp.Site == 0 ? FName("wall_letter_A_200") : FName("wall_letter_B_200");
 			Put(Med, F.P(-Dir * 120.f, 0.f, Fl + 300.f), F.Psi, FVector(1.f), FLinearColor::White, NAME_None, NAME_None, CCore, false, AWall, GNone, -1);
-			Letter(TEXT('>'), F.P(Dir * 60.f, 0.f, Fl + 400.f), F.X * Dir, FVector::UpVector, F.N, 0.7f, 26.f, 4.f, 0.f, FName("WoodDark"), CCore);
+			Letter(TEXT('>'), F.P(Dir * 60.f, 0.f, Fl + 400.f), F.X * Dir, FVector::UpVector, F.N, 0.7f, 30.f, 3.f, 0.f, Sp.Site == 0 ? FName("PaintTeal") : FName("Terracotta"), CCore);
 
 		}
 		(void)C;
