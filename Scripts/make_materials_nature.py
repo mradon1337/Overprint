@@ -267,30 +267,38 @@ else if (mode == 5)
   float env = 0.92 + 0.10 * sin(an * 5.0 + seed) + 0.06 * sin(an * 11.0 + seed * 2.0);
   float bestH = 0.0; float tipT = 0.5; float edgeT = 0.0; float isAcc = 0.0;
   float fwg = max(length(ddx(g)), length(ddy(g)));
+  if (rr < env + 0.12)
+  {
   [unroll] for (int dy = -1; dy <= 1; dy++)
   {
     [unroll] for (int dx = -1; dx <= 1; dx++)
     {
       float2 c = gi + float2(dx, dy);
-      float h0 = H1(dot(c, float2(12.7, 78.2)) + seed);
-      float h1 = H1(dot(c, float2(39.3, 17.1)) + seed * 1.7);
-      float h2 = H1(dot(c, float2(91.7, 3.9)) + seed * 0.6);
-      float h3 = H1(dot(c, float2(7.1, 51.3)) + seed * 2.3);
+      float3 p3 = frac((float3(c.xyx) + seed) * float3(0.1031, 0.1030, 0.0973));
+      p3 += dot(p3, p3.yzx + 33.33);
+      float2 hA = frac((p3.xx + p3.yz) * p3.zy);
+      float3 q3 = frac((float3(c.yxy) + seed * 1.7 + 7.3) * float3(0.1031, 0.1030, 0.0973));
+      q3 += dot(q3, q3.yzx + 33.33);
+      float2 hB = frac((q3.xx + q3.yz) * q3.zy);
+      float h0 = hA.x, h1 = hA.y, h2 = hB.x, h3 = hB.y;
       float2 ctr = c + 0.5 + (float2(h0, h1) - 0.5) * 0.7;
+      float2 lp = g - ctr;
+      float reach = Ll * 0.8 + 0.1;
+      if (dot(lp, lp) > reach * reach) continue;
       float2 pq = (ctr / Ncl - 0.5) * 2.0;
       float ok = step(length(pq), env - 0.02) * step(Sp, h2);
+      if (ok < 0.5) continue;
       float acc = step(h3, AccAmt * (0.35 + 0.65 * smoothstep(0.1, 0.9, length(pq))));
       float ang = radians(90.0 + (h1 - 0.5) * 2.0 * Ang) + (acc > 0.5 ? (h0 - 0.5) * 3.0 : 0.0);
       float2 d = float2(cos(ang), sin(ang));
       float2 nn = float2(-d.y, d.x);
-      float2 lp = g - ctr;
       float a = dot(lp, d) + Ll * 0.5; float b = dot(lp, nn);
       float len = Ll * (0.8 + 0.4 * h2) * (acc > 0.5 ? 0.8 : 1.0);
       float tt = saturate(a / len);
       float skw = acc > 0.5 ? 0.9 : Skew;
-      float hw = Ww * (acc > 0.5 ? 1.15 : 1.0) * pow(max(sin(3.14159 * pow(tt, skw)), 0.0), 0.8);
+      float s0 = sin(3.14159 * pow(tt, skw));
+      float hw = Ww * (acc > 0.5 ? 1.15 : 1.0) * (s0 > 0.0 ? sqrt(s0) : 0.0);
       float sd = max(abs(b) - hw, max(-a, a - len));
-      sd = (ok > 0.5) ? sd : 1e3;
       if (sd < best)
       {
         best = sd; bestH = h3; tipT = tt; isAcc = acc;
@@ -302,6 +310,7 @@ else if (mode == 5)
         col = lerp(col, CTop2 * 1.3, vein * 0.4 * (1.0 - acc));
       }
     }
+  }
   }
   if (StemW > 0.0005)
   {
