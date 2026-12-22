@@ -48,6 +48,11 @@ public:
 #endif
 	/** Client: server time of the world that is drawn now for remote players; on the server: now. Sent with every shot. */
 	static double GetRenderTime(const UWorld* World);
+	/** Client: server time of the remote players as they are on screen (placed during the last frame); what a shot reports. */
+	static double GetShotTime(const UWorld* World);
+	/** Listen host: true for a remote human player, whose body is drawn a little behind the server's capsule, interpolated.
+	 *  The host's own shots are tested against the drawn pose; everybody else's against the history as before. */
+	bool IsDrawnBehind() const { return bDrawnBehind; }
 	/** Debug (net test): current estimate of serverTime - clientTime, 0 if none yet. */
 	static double DebugOffset(const UWorld* World);
 #if !UE_BUILD_SHIPPING
@@ -69,5 +74,10 @@ private:
 	FOPPoseRing History;
 	TArray<FRec> Snaps;
 	double LastSnapSend = -10;
-	void UpdateVisual();
+	/** Places VisualRoot from Snaps at time RT (in the clock the snaps are stamped with). */
+	void UpdateVisual(double RT);
+	// listen host: Snaps stamped with the remote player's own move time stamps, so uneven packet arrival does not show
+	void UpdateHostVisual(class AOPCharacter* C);
+	double HostOffset = 0, HostRender = 0;
+	bool bDrawnBehind = false;
 };

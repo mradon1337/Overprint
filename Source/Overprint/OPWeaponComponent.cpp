@@ -698,7 +698,7 @@ void UOPWeaponComponent::FireOne(double Now)
 	// predicted tracer, impact, flash and shell in the same frame as the click (nothing waits for the server). The direction and the
 	// trace are the server's: same seed, this machine's own spread. What can still differ: speed, recoil recovery and wall state as
 	// the server sees them, and where the enemies were.
-	const double RenderT = UOPLagCompComponent::GetRenderTime(W);
+	const double RenderT = UOPLagCompComponent::GetShotTime(W);
 	const float Spread = ComputeSpread(Cur, bScoped, Index);
 	const FVector Dir = OPShotDir(C, Aim, Spread, ShotCounter);
 	const FOPShotHit Hit = OPTraceShot(C, Origin, Dir, RenderT, [](const AOPCharacter* V, FOPHitPose& P) { return OPDrawnPose(V, P); });
@@ -797,7 +797,14 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 
 	const FVector Dir = OPShotDir(C, Aim, Spread, Counter);
 	const EOPTeam MyTeam = C->GetTeam();
-	const FOPShotHit Hit = OPTraceShot(C, Start, Dir, Time, [Time](const AOPCharacter* V, FOPHitPose& P) { return V->LagComp && V->LagComp->GetPoseAt(Time, P); });
+	// the listen host aims at what his screen shows: remote humans are drawn interpolated there, a little behind their capsules
+	const bool bOwnScreen = C->IsPlayerControlled() && C->IsLocallyControlled();
+	const FOPShotHit Hit = OPTraceShot(C, Start, Dir, Time, [Time, bOwnScreen](const AOPCharacter* V, FOPHitPose& P)
+	{
+		if (!V->LagComp) return false;
+		if (bOwnScreen && V->LagComp->IsDrawnBehind()) return OPDrawnPose(V, P);
+		return V->LagComp->GetPoseAt(Time, P);
+	});
 #if !UE_BUILD_SHIPPING
 	if (bLogShot)
 	{
