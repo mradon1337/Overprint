@@ -374,24 +374,11 @@ void AOPGameMode::CancelUse()
 
 bool AOPGameMode::CanUseConditions(AOPCharacter* Ch, int32 Mode) const
 {
-	AOPGameState* G = GS();
-	if (!Ch || !G || !Map || !Ch->IsAlive() || !Ch->bUsing) return false;
+	if (!Ch || !Ch->bUsing) return false;
 	UCharacterMovementComponent* Mv = Ch->GetCharacterMovement();
-	if (!Mv || !Mv->IsMovingOnGround()) return false;
-	if (Mode == 1)
-	{
-		if (G->Phase != EOPRoundPhase::Live) return false;
-		if (Ch->GetTeam() != EOPTeam::Attack || !Ch->bHasBomb) return false;
-		if (Map->GetBombsite(Ch->GetActorLocation()) < 0) return false;
-		return Ch->GetVelocity().SizeSquared2D() < 25.f * 25.f;
-	}
-	if (Mode == 2)
-	{
-		if (G->Phase != EOPRoundPhase::Planted || !Bomb || !Bomb->bPlanted) return false;
-		if (Ch->GetTeam() != EOPTeam::Defend) return false;
-		return FVector::Dist2D(Ch->GetActorLocation(), Bomb->GetActorLocation()) <= 150.f;
-	}
-	return false;
+	// moving cancels (a predicting client stops by itself while it holds the key, see UOPMovementComponent::bUseHold)
+	if (!Mv || !Mv->IsMovingOnGround() || Ch->GetVelocity().SizeSquared2D() >= 25.f * 25.f) return false;
+	return Ch->UseModeHere() == Mode;
 }
 
 void AOPGameMode::TickUse(double Now)
@@ -433,6 +420,7 @@ void AOPGameMode::TickUse(double Now)
 				Bomb->Site = UseSite >= 0 ? UseSite : Map->GetBombsite(Ch->GetActorLocation());
 				Bomb->ExplodeAt = Now + 35.0;
 			}
+			UE_LOG(LogTemp, Display, TEXT("OPUSE planted round=%d site=%d"), G->Round, Bomb ? Bomb->Site : -1);
 			AddMoney(C, 300);
 			G->Phase = EOPRoundPhase::Planted;
 			G->PhaseEnd = Now + 35.0;
@@ -441,7 +429,7 @@ void AOPGameMode::TickUse(double Now)
 		else
 		{
 			CancelUse();
-			if (Bomb && Now < Bomb->ExplodeAt) EndRound(EOPTeam::Defend);
+			if (Bomb && Now < Bomb->ExplodeAt) { UE_LOG(LogTemp, Display, TEXT("OPUSE defused round=%d"), G->Round); EndRound(EOPTeam::Defend); }
 		}
 		return;
 	}

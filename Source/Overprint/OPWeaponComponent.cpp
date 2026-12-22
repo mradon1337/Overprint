@@ -550,6 +550,7 @@ void UOPWeaponComponent::ServerUseUtilityInternal()
 	if (!C || !W || !C->IsAlive()) return;
 	const AOPGameState* GS = W->GetGameState<AOPGameState>();
 	if (GS && !GS->CanShoot()) return;
+	if (C->bUsing && GS && GS->UsePlayer && GS->UsePlayer == C->GetPlayerState()) return;
 	if (W->GetTimeSeconds() < SvDrawUntil - 0.1) return;
 	const FVector Eye = C->GetEye();
 	const FVector Dir = C->GetControlRotation().Vector();
@@ -641,6 +642,7 @@ void UOPWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	const bool bClicked = bClick;   // a press and release inside one frame still fires once
 	bClick = false;
 	if (!bAlive || !(bTrigger || bClicked)) return;
+	if (C->GetOPMove() && C->GetOPMove()->bUseHold) return;   // planting or defusing: no shooting or throwing
 	const AOPGameState* GS = W->GetGameState<AOPGameState>();
 	if (GS && !GS->CanShoot()) return;
 
@@ -759,6 +761,7 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 
 	const AOPGameState* GS = W->GetGameState<AOPGameState>();
 	const EOPWeaponId Id = GetCurrent();
+	if (C->bUsing && GS && GS->UsePlayer && GS->UsePlayer == C->GetPlayerState()) { OPREJECT("using"); SyncAmmoNet(); return; }
 	// the client fires in the tick its reload ends, so that shot can arrive just before this machine's own reload finishes
 	if (bReloading && ReloadEnd - Now < 0.1) FinishReload();
 	if (!C->IsAlive() || (GS && !GS->CanShoot()) || Id == EOPWeaponId::None || bReloading || Now < SvDrawUntil - 0.1)

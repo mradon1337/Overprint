@@ -36,8 +36,12 @@ public:
 
 	/** Server. Lowers health; on death calls AOPGameMode::OnKilled and starts the death visuals on all machines. */
 	void ServerDamage(float Amount, AController* From, EOPWeaponId WeaponId, bool bHead);
-	/** Server RPC when called on an owning client, direct on the server (bots). */
+	/** The use key, on the machine that controls the character (server RPC on an owning client, direct for bots and the host). */
 	void SetUsing(bool b);
+	bool bWantsUse = false;   // local: the key is held; bUsing is the server's copy
+	/** What holding the use key would do where the character stands: 0 nothing, 1 plant, 2 defuse (range, height and line of sight).
+	 *  One answer for the server, the client's movement prediction and the HUD hint. Standing still is checked by the caller. */
+	int32 UseModeHere() const;
 	/** Owning client only: white screen. HUD reads GetFlashAlpha (0..1). Bots: IsBlind on the server. */
 	UFUNCTION(Client, Reliable) void ClientFlash(float Strength, float Duration, FVector_NetQuantize Pos);
 	float GetFlashAlpha() const;

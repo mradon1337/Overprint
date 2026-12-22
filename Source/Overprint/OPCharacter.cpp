@@ -8,6 +8,9 @@
 #include "OPLagCompComponent.h"
 #include "OPGameState.h"
 #include "OPGameMode.h"
+#include "OPBomb.h"
+#include "OPMap.h"
+#include "EngineUtils.h"
 #include "OPVisuals.h"
 #include "OPSound.h"
 #include "OPAnim.h"
@@ -383,8 +386,34 @@ void AOPCharacter::StartDeath()
 	// the body stays (death clip holds its last frame) until the round restarts and the pawn is replaced
 }
 
+int32 AOPCharacter::UseModeHere() const
+{
+	UWorld* W = GetWorld();
+	const AOPGameState* GS = W ? W->GetGameState<AOPGameState>() : nullptr;
+	if (!GS || !IsAlive()) return 0;
+	if (GS->Phase == EOPRoundPhase::Live)
+	{
+		const AOPMap* Map = AOPMap::Get(W);
+		return GetTeam() == EOPTeam::Attack && bHasBomb && Map && Map->GetBombsite(GetActorLocation()) >= 0 ? 1 : 0;
+	}
+	if (GS->Phase != EOPRoundPhase::Planted || GetTeam() != EOPTeam::Defend) return 0;
+	const float Feet = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	for (TActorIterator<AOPBomb> It(W); It; ++It)
+	{
+		const AOPBomb* B = *It;
+		const FVector L = B->GetActorLocation();
+		if (!B->bPlanted || FVector::Dist2D(GetActorLocation(), L) > 150.f || FMath::Abs(Feet - L.Z) > 100.f) continue;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(OPUseLos), false, this);
+		Q.AddIgnoredActor(B);
+		FHitResult H;
+		if (!W->LineTraceSingleByChannel(H, GetEye(), L + FVector(0, 0, 20.f), ECC_Visibility, Q)) return 2;
+	}
+	return 0;
+}
+
 void AOPCharacter::SetUsing(bool b)
 {
+	bWantsUse = b;
 	if (HasAuthority()) bUsing = b;
 	else ServerSetUsing(b);
 }
