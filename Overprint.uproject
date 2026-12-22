@@ -4,5 +4,5 @@
 	"Category": "",
 	"Description": "Overprint 5v5",
 	"Modules": [ { "Name": "Overprint", "Type": "Runtime", "LoadingPhase": "Default" } ],
-	"Plugins": [ { "Name": "Reflex", "Enabled": true, "PlatformAllowList": [ "Win64" ] }, { "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] }, { "Name": "GeometryScripting", "Enabled": true }, { "Name": "AndroidFileServer", "Enabled": false }, { "Name": "AllToolsets", "Enabled": true, "TargetDenyList": [ "Game", "Client", "Server" ] }, { "Name": "ModelContextProtocol", "Enabled": true, "TargetDenyList": [ "Game", "Client", "Server" ] }, { "Name": "AIAssistant", "Enabled": true, "TargetDenyList": [ "Game", "Client", "Server" ] } ]
+	"Plugins": [ { "Name": "Reflex", "Enabled": true, "PlatformAllowList": [ "Win64" ] }, { "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] }, { "Name": "GeometryScripting", "Enabled": true, "TargetAllowList": [ "Editor" ] }, { "Name": "AndroidFileServer", "Enabled": false }, { "Name": "AllToolsets", "Enabled": true, "TargetDenyList": [ "Game", "Client", "Server" ] }, { "Name": "ModelContextProtocol", "Enabled": true, "TargetDenyList": [ "Game", "Client", "Server" ] }, { "Name": "AIAssistant", "Enabled": true, "TargetDenyList": [ "Game", "Client", "Server" ] } ]
 }
