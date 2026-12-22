@@ -89,6 +89,8 @@ struct FOPBotStats
 	static int32 BuyCount[4]; static int32 SmokesThrown, FlashesThrown, Breaches, Retakes, RotateEvents;
 	static int32 LastPhase, LastRound; static double RoundStart; static bool bPlantedThis;
 	static double FrameAcc; static uint64 AccFrame;
+	// wall clock per frame, time to the first site entry, plant / defuse attempts
+	static double LastWall, WallSum, SiteSum, PlantAtSum; static int64 WallFrames; static int32 SiteRounds, PlantStarts, DefuseStarts; static bool bSiteThis, bUsingNow;
 	static void AddBotMs(double Ms);
 	static void Tick(UWorld* W, AOPGameState* GS, double Now);
 	static void Report(UWorld* W);

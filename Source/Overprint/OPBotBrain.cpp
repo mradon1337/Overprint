@@ -500,6 +500,8 @@ double FOPBotStats::BotMsSum = 0; int64 FOPBotStats::BotFrames = 0; double FOPBo
 int32 FOPBotStats::BuyCount[4] = {}; int32 FOPBotStats::SmokesThrown = 0, FOPBotStats::FlashesThrown = 0, FOPBotStats::Breaches = 0, FOPBotStats::Retakes = 0, FOPBotStats::RotateEvents = 0;
 int32 FOPBotStats::LastPhase = -1, FOPBotStats::LastRound = -1; double FOPBotStats::RoundStart = 0; bool FOPBotStats::bPlantedThis = false;
 double FOPBotStats::FrameAcc = 0; uint64 FOPBotStats::AccFrame = ~0ull;
+double FOPBotStats::LastWall = 0, FOPBotStats::WallSum = 0, FOPBotStats::SiteSum = 0, FOPBotStats::PlantAtSum = 0; int64 FOPBotStats::WallFrames = 0;
+int32 FOPBotStats::SiteRounds = 0, FOPBotStats::PlantStarts = 0, FOPBotStats::DefuseStarts = 0; bool FOPBotStats::bSiteThis = false, FOPBotStats::bUsingNow = false;
 
 void FOPBotStats::AddBotMs(double Ms)
 {
@@ -529,9 +531,27 @@ void FOPBotStats::Tick(UWorld* W, AOPGameState* GS, double Now)
 	const int32 Ph = (int32)GS->Phase;
 	static const bool bDump = FParse::Param(FCommandLine::Get(), TEXT("OPBotDump")); static double NextDump = 0;
 	if (bDump && (Ph == (int32)EOPRoundPhase::Live || Ph == (int32)EOPRoundPhase::Planted) && Now >= NextDump) { NextDump = Now + 20.0; AOPBotController::DumpState(Now - RoundStart); }
+	const double Wall = FPlatformTime::Seconds();
+	if (LastWall > 0 && (Ph == (int32)EOPRoundPhase::Live || Ph == (int32)EOPRoundPhase::Planted)) { WallSum += Wall - LastWall; ++WallFrames; }
+	LastWall = Wall;
+	const bool bUse = GS->UsePlayer != nullptr;
+	if (bUse && !bUsingNow) { if (Ph == (int32)EOPRoundPhase::Planted) ++DefuseStarts; else if (Ph == (int32)EOPRoundPhase::Live) ++PlantStarts; }
+	bUsingNow = bUse;
+	if (Ph == (int32)EOPRoundPhase::Live && LastPhase == Ph && !bSiteThis)
+	{
+		const FOPNav& Nav = FOPNav::Get();
+		for (APlayerState* P : GS->PlayerArray)
+			if (AOPPlayerState* O = Cast<AOPPlayerState>(P)) if (O->Team == EOPTeam::Attack)
+				if (AOPCharacter* C = Cast<AOPCharacter>(O->GetPawn())) if (C->IsAlive())
+				{
+					const int32 c = Nav.CellOf(C->GetActorLocation());
+					if (!bSiteThis && c >= 0 && Nav.SiteId[c] >= 0) { bSiteThis = true; SiteSum += Now - RoundStart; ++SiteRounds; }
+				}
+	}
 	if (Ph != LastPhase)
 	{
-		if (Ph == (int32)EOPRoundPhase::Buy) bPlantedThis = false;
+		if (Ph == (int32)EOPRoundPhase::Buy) { bPlantedThis = false; bSiteThis = false; }
+		if (Ph == (int32)EOPRoundPhase::Planted) PlantAtSum += Now - RoundStart;
 		if (Ph == (int32)EOPRoundPhase::Live) RoundStart = Now;
 		if (Ph == (int32)EOPRoundPhase::Planted) { ++Plants; bPlantedThis = true; }
 		if (Ph == (int32)EOPRoundPhase::RoundEnd && LastPhase >= (int32)EOPRoundPhase::Live)
@@ -563,5 +583,7 @@ void FOPBotStats::Report(UWorld* W)
 	UE_LOG(LogTemp, Display, TEXT("OPBOTSTATS bots server time per frame (all 10 bots, think+move+aim, without pathfinding pump): avg=%.4f ms worst=%.3f ms over %lld frames"), BotFrames ? BotMsSum / BotFrames : 0.0, BotMsMax, BotFrames);
 	UE_LOG(LogTemp, Display, TEXT("OPBOTSTATS pathfinding pump per frame: avg=%.4f ms worst=%.3f ms; searches=%lld avgSearch=%.3f ms worst=%.3f ms cacheHits=%lld rebuilds=%lld analysis=%.1f ms"),
 		Nav.Frames ? Nav.SumFrameMs / Nav.Frames : 0.0, Nav.MaxFrameMs, Nav.SearchCount, Nav.SearchCount ? Nav.SumSearchMs / Nav.SearchCount : 0.0, Nav.MaxSearchMs, Nav.CacheHits, Nav.Rebuilds, Nav.AnalysisMs);
+	UE_LOG(LogTemp, Display, TEXT("OPBOTSTATS siteEntries=%d avgTimeToSite=%.1fs avgTimeToPlant=%.1fs plantStarts=%d defuseStarts=%d avgFrameWall=%.3f ms over %lld live frames"),
+		SiteRounds, SiteRounds ? SiteSum / SiteRounds : 0.0, Plants ? PlantAtSum / Plants : 0.0, PlantStarts, DefuseStarts, WallFrames ? 1000.0 * WallSum / WallFrames : 0.0, WallFrames);
 	UE_LOG(LogTemp, Display, TEXT("OPBOTSTATS buys: pistol=%d eco=%d half=%d full=%d | smokes thrown=%d flashes thrown=%d breaches=%d retakes=%d rotations=%d"), BuyCount[0], BuyCount[1], BuyCount[2], BuyCount[3], SmokesThrown, FlashesThrown, Breaches, Retakes, RotateEvents);
 }
