@@ -1,5 +1,6 @@
 #include "OPView.h"
 #include "OPLight.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/StaticMeshSocket.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -17,7 +18,7 @@ bool OPLeftGrip(EOPModel M, FVector& Out)
 {
 	switch (M)
 	{
-	case EOPModel::SMG: Out = FVector(0, 24.f, -4.f); return true;
+	case EOPModel::SMG: Out = FVector(0, 24.f, 0.f); return true;
 	case EOPModel::QuietRifle: Out = FVector(0, 27.f, -1.f); return true;
 	case EOPModel::HeavyRifle: Out = FVector(0, 29.f, -2.f); return true;
 	case EOPModel::Sniper: Out = FVector(0, 28.f, -1.f); return true;
@@ -32,7 +33,7 @@ static UMaterialInterface* OPFlashMaterial()
 	return M.Get();
 }
 
-UMaterialInstanceDynamic* OPPropMaterial(UObject* Outer, const FLinearColor& C, float Metal, float Rough, float Emissive)
+UMaterialInstanceDynamic* OPPropMaterial(UObject* Outer, const FLinearColor& C, float Metal, float Rough, float Emissive, float Lift)
 {
 	static TWeakObjectPtr<UMaterialInterface> Base;
 	if (!Base.IsValid())
@@ -50,6 +51,7 @@ UMaterialInstanceDynamic* OPPropMaterial(UObject* Outer, const FLinearColor& C, 
 		D->SetScalarParameterValue(TEXT("Metallic"), Metal);
 		D->SetScalarParameterValue(TEXT("Roughness"), Rough);
 		D->SetScalarParameterValue(TEXT("Emissive"), Emissive);
+		if (Lift >= 0.f) D->SetScalarParameterValue(TEXT("Lift"), Lift);
 	}
 	return D;
 }
@@ -84,7 +86,7 @@ UStaticMeshComponent* UOPWeaponModel::AddPart(UStaticMesh* Mesh, const FVector& 
 	C->SetMobility(EComponentMobility::Movable);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->SetGenerateOverlapEvents(false);
-	if (bFlash && OPFlashMaterial()) C->SetMaterial(0, OPFlashMaterial()); else C->SetMaterial(0, OPPropMaterial(C, Col, Metal, Rough, Emissive));
+	if (bFlash && OPFlashMaterial()) C->SetMaterial(0, OPFlashMaterial()); else C->SetMaterial(0, OPPropMaterial(C, Col, Metal, Rough, Emissive, 1.25f));
 	C->SetupAttachment(this);
 	C->SetRelativeLocationAndRotation(Loc, Rot);
 	C->SetRelativeScale3D(Scale);
@@ -131,7 +133,7 @@ void UOPWeaponModel::SetModel(EOPModel M, bool bFirstPerson)
 	auto Box = [&](FVector Loc, FVector Size, FLinearColor C, float Met = 0.2f, float Rg = 0.5f, float Em = 0.f) { AddPart(Cube, Loc, FRotator::ZeroRotator, Size / 100.f, C, Met, Rg, Em); };
 	auto Tube = [&](FVector Loc, float Len, float Rad, FLinearColor C, float Met = 0.3f, float Rg = 0.4f, float Em = 0.f) { AddPart(Cyl, Loc, AlongY, FVector(Rad * 2.f, Rad * 2.f, Len) / 100.f, C, Met, Rg, Em); };
 
-	const FLinearColor Steel(0.20f, 0.23f, 0.30f), Dark(0.08f, 0.09f, 0.12f), Teal(0.10f, 0.80f, 0.85f), Orange(1.f, 0.45f, 0.08f), Gold(0.95f, 0.72f, 0.2f), Olive(0.28f, 0.34f, 0.2f), Light(0.55f, 0.58f, 0.65f);
+	const FLinearColor Steel(0.42f, 0.46f, 0.54f), Dark(0.20f, 0.22f, 0.27f), Teal(0.10f, 0.80f, 0.85f), Orange(1.f, 0.45f, 0.08f), Gold(0.95f, 0.72f, 0.2f), Olive(0.40f, 0.48f, 0.28f), Light(0.55f, 0.58f, 0.65f);
 
 	switch (M)
 	{
@@ -141,9 +143,9 @@ void UOPWeaponModel::SetModel(EOPModel M, bool bFirstPerson)
 		MuzzleLocal = FVector(0, 21.5f, 9.f);
 		break;
 	case EOPModel::HeavyPistol:
-		AddPart(P, FVector::ZeroVector, FRotator::ZeroRotator, FVector(1.35f, 1.5f, 1.35f), Light, 0.85f, 0.25f, 0.f);
+		AddPart(P, FVector::ZeroVector, FRotator::ZeroRotator, FVector(1.2f, 1.3f, 1.2f), Light, 0.85f, 0.25f, 0.f);
 		Tube(FVector(0, 31.f, 11.f), 8.f, 1.7f, Dark, 0.7f, 0.3f);
-		Box(FVector(0, 9, 17.5f), FVector(1.6f, 22, 1.f), Gold, 0.9f, 0.2f, 0.f);
+		Box(FVector(0, 8, 15.7f), FVector(1.6f, 20, 1.f), Gold, 0.9f, 0.2f, 0.f);
 		Box(FVector(0, 2, -2.f), FVector(4.f, 3.f, 3.f), Gold, 0.9f, 0.2f, 0.f);
 		MuzzleLocal = FVector(0, 36.f, 11.f);
 		break;
@@ -153,6 +155,7 @@ void UOPWeaponModel::SetModel(EOPModel M, bool bFirstPerson)
 		Box(FVector(0, 10, 15.f), FVector(1.6f, 28, 1.4f), Teal, 0.f, 0.3f, 0.6f);
 		Tube(FVector(0, -12.f, 8.f), 14.f, 1.3f, Dark, 0.5f, 0.4f);
 		Tube(FVector(0, 38.5f, 9.f), 8.f, 1.5f, Dark, 0.7f, 0.3f);
+		Box(FVector(0, 24.f, 3.f), FVector(4.2f, 11.f, 9.f), Dark, 0.3f, 0.5f);   // foregrip for the left hand
 		MuzzleLocal = FVector(0, 43.f, 9.f);
 		break;
 	case EOPModel::QuietRifle:
@@ -252,6 +255,9 @@ void UOPWeaponModel::TickComponent(float DeltaTime, ELevelTick TickType, FActorC
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "UnrealClient.h"
 
 bool OPStudioActive() { static int32 V = -1; if (V < 0) V = (FParse::Param(FCommandLine::Get(), TEXT("OPModelShots")) || FParse::Param(FCommandLine::Get(), TEXT("OPMapShots"))) ? 1 : 0; return V == 1; }
 
@@ -273,7 +279,7 @@ namespace
 		StudioDummy = D;
 		return D;
 	}
-	void Cam(AOPCharacter* Local, float Deg, float Dist = 420.f, float Height = 125.f, float Fov = 38.f)
+	void Cam(AOPCharacter* Local, float Deg, float Dist = 460.f, float Height = 125.f, float Fov = 52.f)
 	{
 		UWorld* W = Local->GetWorld();
 		if (!CamActor.IsValid()) CamActor = W->SpawnActor<ACameraActor>(FVector::ZeroVector, FRotator::ZeroRotator);
@@ -330,12 +336,65 @@ namespace
 				}
 	}
 
+	// -OPStudioPerf=N: N running / standing dummies in front of the camera, frame times sampled (compare with N=0)
+	int32 PerfN() { int32 N = -1; FParse::Value(FCommandLine::Get(), TEXT("OPStudioPerf="), N); return N; }
+	TArray<float> PDt, PGame, PRender, PGpu; double PStart = 0; bool PDone = false;
+	void SpawnCrowd(AOPCharacter* Local, int32 N)
+	{
+		UWorld* W = Local->GetWorld();
+		const EOPWeaponId Ws[6] = { EOPWeaponId::Pistol, EOPWeaponId::HeavyPistol, EOPWeaponId::SMG, EOPWeaponId::QuietRifle, EOPWeaponId::HeavyRifle, EOPWeaponId::Sniper };
+		for (int32 i = 0; i < N; ++i)
+		{
+			const FVector P(-200.f - 130.f * (i / 5), -480.f + 240.f * (i % 5), 8000.f + 90.f);
+			FTransform T(FRotator(0, 180.f, 0), P);
+			AOPCharacter* D = W->SpawnActorDeferred<AOPCharacter>(AOPCharacter::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (!D) continue;
+			D->AutoPossessAI = EAutoPossessAI::Disabled; D->bUseControllerRotationYaw = false; D->Dbg.bOn = true; D->FinishSpawning(T); D->SetActorRotation(FRotator(0, 180.f, 0));
+			D->Dbg.W = Ws[i % 6]; D->Dbg.bEnemy = (i & 1) != 0; D->Dbg.Speed = (i % 3 == 0) ? 0.f : (i % 3 == 1 ? 312.f : 600.f); D->Dbg.Angle = 0.f; D->Dbg.bCrouch = false; D->Dbg.Pitch = 0.f;
+			D->Dbg.bOn = true;
+		}
+	}
+	void PerfTick(AOPCharacter* Local, float Dt)
+	{
+		if (PDone) return;
+		const double Now = FPlatformTime::Seconds();
+		if (PStart == 0) { PStart = Now; if (GEngine) GEngine->Exec(Local->GetWorld(), TEXT("stat unit")); }
+		if (Now - PStart < 12.0) return;
+		PDt.Add(Dt * 1000.f);
+		if (GEngine && GEngine->GameViewport) if (const FStatUnitData* D = GEngine->GameViewport->GetStatUnitData()) { PGame.Add(D->RawGameThreadTime); PRender.Add(D->RawRenderThreadTime); PGpu.Add(D->RawGPUFrameTime[0]); }
+		if (Now - PStart > 24.0)
+		{
+			PDone = true;
+			auto Avg = [](const TArray<float>& A) { double S = 0; for (float V : A) S += V; return A.Num() ? S / A.Num() : 0.0; };
+			UE_LOG(LogTemp, Display, TEXT("OPSTUDIOPERF n=%d frames=%d frame %.2f ms | game %.2f render %.2f gpu %.2f"), PerfN(), PDt.Num(), Avg(PDt), Avg(PGame), Avg(PRender), Avg(PGpu));
+		}
+	}
+
 	void Build()
 	{
+		if (PerfN() >= 0) { Steps.Add({ TEXT("perf"), [](AOPCharacter* L) { FPView(L); L->Dbg.bOn = true; L->Dbg.W = EOPWeaponId::HeavyRifle; if (PerfN() > 0) SpawnCrowd(L, PerfN()); }, 100000.f, false }); return; }
 		const bool bFPOnly = FParse::Param(FCommandLine::Get(), TEXT("OPStudioFP"));
 		const EOPWeaponId Ws[6] = { EOPWeaponId::Pistol, EOPWeaponId::HeavyPistol, EOPWeaponId::SMG, EOPWeaponId::QuietRifle, EOPWeaponId::HeavyRifle, EOPWeaponId::Sniper };
 		const TCHAR* Names[6] = { TEXT("pistol"), TEXT("heavypistol"), TEXT("smg"), TEXT("quietrifle"), TEXT("heavyrifle"), TEXT("sniper") };
-		for (int32 i = 0; i < 6; ++i)
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioSeries")))
+		{
+			// draw and reload of every item, one picture every 0.1 s
+			struct FIt { const TCHAR* N; EOPWeaponId W; EOPItem It; };
+			const FIt Its[] = { { TEXT("pistol"), EOPWeaponId::Pistol, EOPItem::None }, { TEXT("heavypistol"), EOPWeaponId::HeavyPistol, EOPItem::None }, { TEXT("smg"), EOPWeaponId::SMG, EOPItem::None }, { TEXT("quietrifle"), EOPWeaponId::QuietRifle, EOPItem::None }, { TEXT("heavyrifle"), EOPWeaponId::HeavyRifle, EOPItem::None }, { TEXT("sniper"), EOPWeaponId::Sniper, EOPItem::None }, { TEXT("smoke"), EOPWeaponId::HeavyRifle, EOPItem::Smoke }, { TEXT("flash"), EOPWeaponId::HeavyRifle, EOPItem::Flash }, { TEXT("charge"), EOPWeaponId::HeavyRifle, EOPItem::Charge } };
+			for (const FIt& I : Its)
+			{
+				const FIt Ic = I;
+				Steps.Add({ TEXT("settle"), [Ic](AOPCharacter* L) { FPView(L); L->Dbg.bOn = true; L->Dbg.bReload = false; L->Dbg.Speed = 0; L->Dbg.W = EOPWeaponId::Pistol; L->Dbg.Item = EOPItem::None; }, 1.2f, false });
+				Steps.Add({ FString::Printf(TEXT("SER %s draw 0"), Ic.N), [Ic](AOPCharacter* L) { L->Dbg.W = Ic.W; L->Dbg.Item = Ic.It; }, 0.1f });
+				for (int32 k = 1; k < 8; ++k) Steps.Add({ FString::Printf(TEXT("SER %s draw %d"), Ic.N, k), [](AOPCharacter*) {}, 0.1f });
+				Steps.Add({ TEXT("settle"), [](AOPCharacter*) {}, 1.0f, false });
+				Steps.Add({ FString::Printf(TEXT("SER %s reload 0"), Ic.N), [](AOPCharacter* L) { L->Dbg.bReload = true; }, 0.1f });
+				for (int32 k = 1; k < 11; ++k) Steps.Add({ FString::Printf(TEXT("SER %s reload %d"), Ic.N, k), [](AOPCharacter*) {}, 0.1f });
+			}
+			return;
+		}
+		const bool bNoFP = FParse::Param(FCommandLine::Get(), TEXT("OPStudioNoFP"));
+		for (int32 i = 0; i < 6 && !bNoFP; ++i)
 		{
 			const EOPWeaponId W = Ws[i];
 			Steps.Add({ FString::Printf(TEXT("FP %s idle"), Names[i]), [W](AOPCharacter* L) { FPView(L); L->Dbg.bOn = true; L->Dbg.W = W; L->Dbg.Item = EOPItem::None; L->Dbg.bReload = false; L->Dbg.Speed = 0; }, 1.6f });
@@ -343,19 +402,26 @@ namespace
 			Steps.Add({ FString::Printf(TEXT("FP %s reload"), Names[i]), [](AOPCharacter* L) { L->Dbg.bReload = true; }, 1.0f });
 			Steps.Add({ TEXT("settle"), [](AOPCharacter* L) { L->Dbg.bReload = false; }, 0.6f, false });
 		}
+		if (!bNoFP) {
 		Steps.Add({ TEXT("FP smoke"), [](AOPCharacter* L) { L->Dbg.Item = EOPItem::Smoke; }, 1.6f });
 		Steps.Add({ TEXT("FP charge"), [](AOPCharacter* L) { L->Dbg.Item = EOPItem::Charge; }, 1.6f });
 		Steps.Add({ TEXT("FP run rifle"), [](AOPCharacter* L) { L->Dbg.Item = EOPItem::None; L->Dbg.W = EOPWeaponId::HeavyRifle; }, 1.0f });
+		}
 		if (bFPOnly) return;
 		struct FPose { const TCHAR* N; EOPWeaponId W; bool bEnemy, bCrouch, bDead; float Speed, Pitch, Angle; int32 Var; };
 		const FPose Poses[] = {
 			{ TEXT("idle ally rifle"), EOPWeaponId::HeavyRifle, false, false, false, 0, 0, 0, 0 },
+			{ TEXT("idle ally smg"), EOPWeaponId::SMG, false, false, false, 0, 0, 0, 0 },
+			{ TEXT("idle enemy pistol"), EOPWeaponId::Pistol, true, false, false, 0, 0, 0, 0 },
+			{ TEXT("idle ally sniper"), EOPWeaponId::Sniper, false, false, false, 0, 0, 0, 0 },
 			{ TEXT("run enemy rifle"), EOPWeaponId::QuietRifle, true, false, false, 600, 0, 0, 0 },
 			{ TEXT("crouch ally rifle"), EOPWeaponId::HeavyRifle, false, true, false, 0, 0, 0, 0 },
 			{ TEXT("aimup enemy sniper"), EOPWeaponId::Sniper, true, false, false, 0, 60, 0, 0 },
 			{ TEXT("aimdown ally rifle"), EOPWeaponId::HeavyRifle, false, false, false, 0, -50, 0, 0 },
 			{ TEXT("strafe ally smg"), EOPWeaponId::SMG, false, false, false, 312, 0, 90, 0 },
 			{ TEXT("crouch-walk enemy pistol"), EOPWeaponId::HeavyPistol, true, true, false, 204, 0, 0, 0 },
+			{ TEXT("walk enemy smg"), EOPWeaponId::SMG, true, false, false, 250, 0, 0, 0 },
+			{ TEXT("run ally smg"), EOPWeaponId::SMG, false, false, false, 600, 0, 0, 0 },
 			{ TEXT("dead enemy front"), EOPWeaponId::HeavyRifle, true, false, true, 0, 0, 0, 0 },
 			{ TEXT("dead ally back"), EOPWeaponId::Pistol, false, false, true, 0, 0, 0, 3 },
 			{ TEXT("dead enemy left"), EOPWeaponId::SMG, true, false, true, 0, 0, 0, 4 },
@@ -370,7 +436,7 @@ namespace
 				{
 					L->SetActorHiddenInGame(true); AOPCharacter* D = GetDummy(L); if (!D) return;
 					D->Dbg.bOn = true; D->Dbg.W = Pc.W; D->Dbg.bEnemy = Pc.bEnemy; D->Dbg.bCrouch = Pc.bCrouch; D->Dbg.bDead = Pc.bDead; D->Dbg.Speed = Pc.Speed; D->Dbg.Pitch = Pc.Pitch; D->Dbg.Angle = Pc.Angle; D->Dbg.Variant = Pc.Var;
-					if (Pc.bCrouch) D->Crouch(); else D->UnCrouch();
+					if (Pc.bCrouch) D->GetCharacterMovement()->Crouch(true); else D->GetCharacterMovement()->UnCrouch(true);
 					Cam(L, Vd);
 				}, Pc.bDead ? 2.0f : 1.5f });
 			}
@@ -397,6 +463,7 @@ void OPStudioTick(AOPCharacter* Local)
 			A->SetActorScale3D(Size / 100.f);
 			A->GetStaticMeshComponent()->SetMaterial(0, OPPropMaterial(A, Col, 0.f, 0.8f, 0.f));
 		};
+		if (!bMapMode && FParse::Param(FCommandLine::Get(), TEXT("OPStudioShade"))) Slab(FVector(-700, 0, Z0 + 330.f), FVector(900, 900, 20), FLinearColor(0.5f, 0.5f, 0.5f));
 		if (!bMapMode) {
 		Slab(FVector(0, 0, Z0 - 50.f), FVector(6000, 6000, 100), FLinearColor(0.62f, 0.60f, 0.55f));
 		Slab(FVector(1800, 0, Z0 + 300.f), FVector(100, 4000, 600), FLinearColor(0.85f, 0.80f, 0.70f));
@@ -413,9 +480,12 @@ void OPStudioTick(AOPCharacter* Local)
 		return;
 	}
 	if (StepIdx >= Steps.Num()) return;
+	if (PerfN() >= 0) PerfTick(Local, W->GetDeltaSeconds());
 	if (Now < StepAt + Steps[StepIdx].Wait) return;
 	if (Steps[StepIdx].bShot)
 	{
+		if (Steps[StepIdx].Name.StartsWith(TEXT("SER"))) Local->LogFPNear(Steps[StepIdx].Name);
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPMeasure")) && StudioDummy.IsValid() && Steps[StepIdx].Name.StartsWith(TEXT("TP"))) StudioDummy->LogVisible(Steps[StepIdx].Name);
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/model_%03d.png"), ShotNo), true, false);
 		UE_LOG(LogTemp, Display, TEXT("OPMODEL shot %d: %s"), ShotNo, *Steps[StepIdx].Name);
 		++ShotNo;

@@ -27,7 +27,6 @@ struct FOPSettings
 	int32 RenderScale = 100;       // percent 50..150
 	int32 AA = 3;                  // 0 off, 1 FXAA, 2 MSAA 2x, 3 MSAA 4x
 	int32 Shadows = 3;             // 0 off, 1 low, 2 medium, 3 high
-	int32 Aniso = 8;               // 1,2,4,8,16
 	int32 Decor = 2;               // 0 off, 1 reduced, 2 full
 	int32 Effects = 2;             // 0 low, 1 medium, 2 full (debris amount)
 

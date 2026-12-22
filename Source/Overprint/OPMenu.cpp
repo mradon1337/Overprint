@@ -2,6 +2,7 @@
 #include "OPHUD.h"
 #include "OPPlayerController.h"
 #include "OPSettings.h"
+#include "OPUi.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
@@ -9,13 +10,10 @@
 
 namespace
 {
-	FLinearColor Col(int32 R, int32 G, int32 B, float A = 1.f)
-	{
-		FLinearColor C = FLinearColor::FromSRGBColor(FColor((uint8)R, (uint8)G, (uint8)B, 255)); C.A = A; return C;
-	}
-	const FLinearColor cPanel = Col(13, 16, 22, 0.94f), cRow = Col(255, 255, 255, 0.045f), cHover = Col(255, 255, 255, 0.11f), cBtn = Col(255, 255, 255, 0.08f),
-		cAccent = Col(46, 226, 196), cAccentHi = Col(110, 244, 222), cAccentLo = Col(30, 170, 148), cText = Col(236, 240, 246), cMuted = Col(139, 150, 165),
-		cTrack = Col(255, 255, 255, 0.14f), cDark = Col(8, 14, 16), cLine = Col(255, 255, 255, 0.09f), cWarn = Col(255, 190, 70), cAccentDim = Col(46, 226, 196, 0.22f);
+	using OPUi::Col;
+	const FLinearColor cPanel = OPUi::Panel, cRow = OPUi::Row, cHover = OPUi::Hover, cBtn = OPUi::Btn,
+		cAccent = OPUi::Accent, cAccentHi = OPUi::AccentHi, cAccentLo = OPUi::AccentLo, cText = OPUi::Text, cMuted = OPUi::Muted,
+		cTrack = OPUi::Track, cDark = OPUi::Dark, cLine = OPUi::Line, cWarn = OPUi::Warn, cAccentDim = OPUi::AccentDim;
 
 	bool KeyChar(const FKey& Key, bool bShift, TCHAR& Out)
 	{
@@ -590,9 +588,6 @@ void FOPMenu::TabGraphics()
 	Slider(TEXT("scale"), TEXT("Skala renderowania"), []() { return (float)OPS().RenderScale; }, [this](float V) { OPS().RenderScale = FMath::RoundToInt(V); GfxChanged(); }, 50.f, 150.f, 5.f, 0, TEXT(" %"));
 	Choice(TEXT("aa"), TEXT("Antyaliasing"), { TEXT("Wył."), TEXT("FXAA"), TEXT("MSAA 2x"), TEXT("MSAA 4x") }, O.AA, [this](int32 i) { OPS().AA = i; GfxChanged(); });
 	Choice(TEXT("shadows"), TEXT("Cienie"), { TEXT("Wył."), TEXT("Niskie"), TEXT("Średnie"), TEXT("Wysokie") }, O.Shadows, [this](int32 i) { OPS().Shadows = i; GfxChanged(); });
-	static const int32 An[5] = { 1, 2, 4, 8, 16 };
-	int32 AI = 3; for (int32 i = 0; i < 5; ++i) if (O.Aniso == An[i]) AI = i;
-	Choice(TEXT("aniso"), TEXT("Filtrowanie tekstur"), { TEXT("1x"), TEXT("2x"), TEXT("4x"), TEXT("8x"), TEXT("16x") }, AI, [this](int32 i) { OPS().Aniso = An[i]; GfxChanged(); });
 	Choice(TEXT("decor"), TEXT("Dekoracje"), { TEXT("Wył."), TEXT("Mniej"), TEXT("Pełne") }, O.Decor, [this](int32 i) { OPS().Decor = i; GfxChanged(); });
 	Choice(TEXT("effects"), TEXT("Efekty (odłamki)"), { TEXT("Mało"), TEXT("Średnio"), TEXT("Dużo") }, O.Effects, [this](int32 i) { OPS().Effects = i; GfxChanged(); });
 
@@ -601,7 +596,6 @@ void FOPMenu::TabGraphics()
 	Note(TEXT("Skala renderowania – rozdzielczość obrazu 3D (HUD zostaje ostry)."));
 	Note(TEXT("Antyaliasing – wygładzanie krawędzi (MSAA albo FXAA)."));
 	Note(TEXT("Cienie – rozdzielczość, zasięg i kaskady cienia słońca."));
-	Note(TEXT("Filtrowanie – ostrość tekstur oglądanych pod kątem."));
 	Note(TEXT("Dekoracje – detale fasad i panorama miasta za murami."));
 	Note(TEXT("Efekty – liczba odłamków przy niszczeniu ścian."));
 	Cy += 14.f * S;
@@ -852,7 +846,6 @@ void FOPMenu::TestTick(AOPHUD* InHud)
 			Check(TEXT("preset_low"), OPS().RenderScale == 75 && OPS().AA == 1 && OPS().Preset == EOPGfxPreset::Low);
 			Check(TEXT("cvar_scale"), FMath::IsNearlyEqual(CVF(TEXT("r.ScreenPercentage")), 75.f), FString::Printf(TEXT("%.1f"), CVF(TEXT("r.ScreenPercentage"))));
 			Check(TEXT("cvar_aa"), FMath::IsNearlyEqual(CVF(TEXT("r.AntiAliasingMethod")), 1.f));
-			Check(TEXT("cvar_aniso"), FMath::IsNearlyEqual(CVF(TEXT("r.MaxAnisotropy")), 2.f));
 			ClickHit(TEXT("shadows.0"));
 			bool bSunShadow = true, bFound = false;
 			for (TObjectIterator<UDirectionalLightComponent> It; It; ++It) if (It->GetWorld() == PC->GetWorld()) { bFound = true; bSunShadow = It->CastShadows; }
@@ -867,7 +860,7 @@ void FOPMenu::TestTick(AOPHUD* InHud)
 			Check(TEXT("decor_levels"), Vis1 > 0 && Vis2 > Vis1, FString::Printf(TEXT("reduced %d full %d"), Vis1, Vis2));
 			ClickHit(TEXT("effects.0")); Check(TEXT("effects_scale"), FMath::IsNearlyEqual(OPDebrisScale(), 0.25f));
 			ClickHit(TEXT("scale"), 1.f); Check(TEXT("scale_slider"), OPS().RenderScale == 150 && FMath::IsNearlyEqual(CVF(TEXT("r.ScreenPercentage")), 150.f));
-			ClickHit(TEXT("preset.3")); Check(TEXT("preset_ultra"), OPS().RenderScale == 125 && OPS().Aniso == 16 && OPS().Preset == EOPGfxPreset::Ultra);
+			ClickHit(TEXT("preset.3")); Check(TEXT("preset_ultra"), OPS().RenderScale == 125 && OPS().Preset == EOPGfxPreset::Ultra);
 			Check(TEXT("shadows_back_on"), FMath::IsNearlyEqual(CVF(TEXT("r.Shadow.MaxCSMResolution")), 2048.f));
 			ClickHit(TEXT("preset.2")); Check(TEXT("preset_high"), OPS().Preset == EOPGfxPreset::High && FMath::IsNearlyEqual(CVF(TEXT("r.MSAACount")), 4.f));
 		});

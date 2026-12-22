@@ -1,4 +1,6 @@
 #include "OPGameMode.h"
+#include "OPLoading.h"
+#include "OPBench.h"
 #include "OPGameState.h"
 #include "OPBomb.h"
 #include "OPMap.h"
@@ -677,6 +679,8 @@ void AOPGameMode::Tick(float DeltaSeconds)
 	switch (G->Phase)
 	{
 	case EOPRoundPhase::Warmup:
+		// the first round waits until the local player's machine finished building its pipelines (loading screen)
+		if (!OPLoading::IsLocalReady(GetWorld()) || OPBenchHold()) { if (G->PhaseEnd - Now < 1.0) G->PhaseEnd = Now + 1.5; break; }
 		if (bWarmupArmed && Now >= G->PhaseEnd) StartRound();
 		break;
 	case EOPRoundPhase::Buy:

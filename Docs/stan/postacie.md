@@ -22,7 +22,23 @@ Mapa (branch mapa 847fb35) jest zmergowana. Testowe swiatla usuniete (flaga -OPT
   Zdjecia w Saved/Shots (run.sh czysci). Zbiorczy arkusz: `powershell -File Scripts/sheet.ps1 -Prefix model -Idx '0,3,12' -Out s.png`.
   UWAGA: po zmianie materialu pierwszy bieg ma "Preparing Shaders" -> postacie czarne; powtorzyc bieg.
 
-## Lista przegladu koordynatora
+## Stan po etapie 2 (22.12.2026, commity na branchu postacie)
+- Wyposazenie (BuildGear): srednie tony (hełm lupek 0.34, kamizelka 0.30, kieszenie piaskowe, akcenty druzyny), hełm 17.5x21x15 bez daszka (pasek druzyny na czubku + boki), rekawice plaskie 5.6x8x3.6.
+  Wszystkie czesci doczepione do kosci. `OPPropMaterial(..., Lift)`: bron i gear maja Lift 1.25 (ambient polkuli jak M_Paint), wiec w cieniu nie sa czarne. Kolory broni rozjasnione.
+- FP: obrot przy przeladowaniu/dobyciu jest teraz wokol KAMERY (nie wokol dloni), wiec tors ramion zostaje za kamera. `-OPStudioSeries` robi serie co 0.1 s (dobycie 8 klatek, reload 11) dla 9 przedmiotow,
+  `OPFPNEAR` w logu: najblizsza kosc ramion w osi kamery (po zmianie max -1.1 cm, czyli zawsze za kamera). Skala FP 0.74, pistolety wyzej.
+- SMG: dodany przedni chwyt (lewa reka trzyma). Pistolet ciezki: pasek zlota dopasowany do skali.
+- Kucanie: CrouchDrop = 1.15 * (90-HH) = 29 cm (bylo 45: glowa lądowala 26 cm ponizej boxa). Przesuniecie miednicy do tylu 0.06 (bylo 0.16).
+- Pitch celowania: 40% kregoslup, 50% obojczyki, szyja +0.4*0.34 (glowa mniej ucieka przy +-60 st.).
+- Smierc: tylko poczatek klipu (6%), potem cale cialo przewraca sie na stopach o 90 st. w strone zalezna od wariantu (przod: na plecy, tyl: na twarz, boki), ulozone na podlodze (min. Z = 12). Bez ragdolla. Klipy Epica konczyly sie w pol upadku.
+- Hitbox (OPTypes.h FOPHitShapes): glowa srodek (6,5,HH-20) ekstent 13x13x13 (bylo (4,0,HH-13) 12x11x13), cialo srodek X -3, ekstent X 21 (bylo 0 / 18). Pomiar: `-OPMeasure` (log OPMEAS) w `-OPModelShots`.
+  Studio: kucanie naprawde zmienia kapsule (CMC Crouch(true)), kamera FOV 52 z 4.6 m, -OPStudioNoFP, -OPStudioShade (dach nad graczem), -OPStudioPerf=N, -OPNoGear.
+- Content: usuniete niereferowane assety (Quinn, rigi CR_*, HitReact, Attack, AIM, SK_* broni, tekstury Manny/Quinn po przestawieniu materialow siatki na M_Suit): 135 MB -> 53 MB. Skrypty: `Scripts/prune_report.py` (raport domkniecia zaleznosci), `prune_apply.py` (kasuje), `prune_mats.py`.
+- Koszt (studio 1920x1080, bez innych obciazen: N=0 game 1.33 ms, gpu 2.0-2.1 ms; z N=10 pomiary 6.5-8.5 ms GPU przy 5 edytorach na jednej karcie - NIEWIARYGODNE, do powtorzenia na czystej maszynie; w grze z botami FPS 230-380 offscreen): `bash Scripts/perfchars.sh` (10 manekinow w polu widzenia; N=0, N=10, N=10 bez gearu). Pomiary zaszumione, bo na tej samej karcie pracuja inne kopie edytora.
+- Siec: `Scripts/nettest.sh` zaadaptowany do tej kopii; klient widzi zdalnych, strzaly (OPFLASH), smierc, obserwowanie, nowa runde.
+- Synchronizacja kroków: faza z dystansu (predkosc klipu mierzona: karabin walk ~300, jog ~600 cm/s; gra: chod 312, bieg 600, kuc. 204), wiec brak slizgania z konstrukcji.
+
+## Stara lista przegladu koordynatora (czesciowo nieaktualna)
 1. Ramiona FP rwane / otwarta lewa dlon: DONE w wiekszosci (brak rwania, IK lewej dloni na rifle; pistolet bez IK, 2 rece z klipu). Do sprawdzenia: pozycja reki przy reloadzie, rekawice FP sa czarnymi kulami (za duze).
    Brak "kamera we wnetrzu ramion": nie widac juz na zdjeciach, nie przetestowano po rundzie startu.
 2. Os broni na celownik, nisko po prawej: HALF (pistolet OK, karabiny ok, ale ustawienie wymaga dostrojenia -OPFPOff). Blysk: DONE (gwiazda).
@@ -35,6 +51,8 @@ Mapa (branch mapa 847fb35) jest zmergowana. Testowe swiatla usuniete (flaga -OPT
 Ambient w materialach (M_Suit, M_Prop): DONE; M_Flash addytywny nie wymaga. Zdjecia z mapy: wrog widoczny w slonce i cieniu na 5/15/35 m (czerwony vs niebieski), ale postaci z gearem sa ciemne w cieniu — rozjasnic Vest/Dark.
 
 ## Nastepne kroki
+0. Powtorzyc -OPStudioPerf=0/10 na czystej maszynie (cel 0.7 ms CPU i GPU); jesli GPU za duze: mniej czesci gearu (scalic w jedna siatke) i cienie tylko od helmu/kamizelki (juz tak jest).
+   Uwaga uzytkownika: "modele gotowe wyrzucic, zrobimy sami" - docelowo wlasne postacie/bron zamiast Manny/SM_Rifle (rozwazyc z koordynatorem).
 1. Zbudowac standalone: `"/d/UE_5.9/Engine/Build/BatchFiles/Build.bat" Overprint Win64 Development "D:/Overprint/Saved/Wk_postacie/Overprint.uproject" -WaitMutex`.
 2. Rozjasnic gear (Vest 0.09->0.16, helm mniejszy 21x25x18 -> 19x22x15), rekawice FP mniejsze (8.5 -> 6).
 3. Przejrzec zdjecia kucania/smierci/celowania po zmianach, dostroic pitch.
