@@ -22,16 +22,34 @@ V-Sync, limit FPS gra/menu (t.MaxFPS 120 w menu, limit gry po zamknięciu), wła
 ## Niesprawdzone
 - Zmiana trybu okna i rozdzielczości naprawdę (offscreen pomijane celowo, log „window change skipped”), przełączanie monitora.
 - Reflex: komenda `ReflexMode=1` jest obsłużona (plugin ładuje się), ale realny efekt opóźnienia nieprzetestowany (RTX 4070 Ti użytkownika to obsługuje).
-- Pomiary „każda opcja zmienia obraz” (różnica zrzutów) i czasy klatki na preset – NIE zrobione. Do usunięcia, jeśli nic nie zmienia: filtrowanie tekstur (podejrzane, tekstury proceduralne), do sprawdzenia.
 - Sterowanie ręczne w grze (ruch/strzał po rebindzie) – tylko logika tabeli.
 ## Niskie opóźnienie
 Reflex = plugin `Runtime/Nvidia/Reflex` (ClientOnly), sterowany komendą `ReflexMode=0/1/2`. `r.OneFrameThreadLag=0` / `r.GTSyncType` istnieją, ale nie włączone w menu (bez pomiaru).
 
-## Ekran ładowania shaderów – NIE ZACZĘTY
-Plan: nieprzezroczysty ekran w HUD (zamiast świata i HUD), dopóki `PipelineStateCache::NumActivePrecacheRequests()`, `GetNumActivePipelinePrecompileTasks()`,
-`FShaderPipelineCache::NumPrecompilesRemaining()` nie są 0 przez kilka klatek po utworzeniu mapy, postaci, broni, dymu, odłamków (wymusić precache tych materiałów za ekranem);
-limit 120 s; serwer listen/solo wstrzymuje rozgrzewkę do gotowości lokalnego gracza; Esc i wyjście działają. Co dokładnie liczą liczniki – przeczytać w źródle RHI/RenderCore.
-Zimny stan testować BEZ `-clearPSODriverCache` (czyści współdzielony cache sterownika użytkownika): np. tymczasowa stała w materiale zmieniająca hash shadera, potem cofnąć; gęste zrzuty od startu procesu.
+## Ekran ładowania grafiki (zrobione, 22.12.2026) – `OPLoading.h/.cpp`
+- `OPLoading::Tick(PC)` z `PlayerTick` lokalnego gracza. Liczniki: `PipelineStateCache::NumActivePrecacheRequests` (PSO precache zarejestrowanych komponentów),
+  `GetNumActivePipelinePrecompileTasks` (zadania kompilacji w locie), `FShaderPipelineCache::NumPrecompilesRemaining` (precompile z pliku + precache),
+  `GetPSORuntimeCreationStats().TotalPSOCreations` (PSO tworzone przez renderer „na żądanie”, czyli to, czego precache nie złapał: globalne, postprocess, wszystko niezarejestrowane),
+  w buildach nie-Shipping także `GShaderCompilingManager` (kompilacja shaderów w edytorze). Nie liczą: kompilacji sterownika, której silnik nie śledzi po utworzeniu PSO.
+- Gotowe, gdy: jest GameState + mapa + kamera, aktor rozgrzewki żyje >12 klatek, a liczniki są 0 i `TotalPSOCreations` stoi przez 30 klatek i 0,75 s. Limit 120 s (log `OPLOAD ... TIMEOUT`).
+- Aktor rozgrzewki (przezroczysty dla gracza, ukryty za ekranem): sześcian/kula/walec × M_Flat/M_Paint/M_Prop × zwykły i instancjonowany mesh, M_Flash, M_Sky, wszystkie modele broni i granatów (TP i FP, `UOPWeaponModel`).
+  Dym, odłamki, tracery, bomba, ładunek używają tych samych siatek i materiałów, więc ich PSO są gotowe przed pierwszym strzałem.
+- HUD (`AOPHUD::DrawLoading`) maluje pełny nieprzezroczysty ekran zamiast świata i HUD (menu Esc działa nad nim); wejście gracza (ruch, mysz, strzał) wyłączone, Esc i wyjście działają.
+- Host / gra solo: `AOPGameMode::Tick` nie startuje pierwszej rundy, dopóki `OPLoading::IsLocalReady`. Klient dołączający widzi ekran, nikogo nie wstrzymuje.
+- Zmiana antyaliasingu w menu (inne PSO: FXAA/MSAA 2x) wywołuje `OPLoading::Restart()` – ekran wraca na czas budowy pipeline'ów.
+- `-OPNoLoading` pomija ekran (testy innych agentów).
+- Test zimny: bez `-clearPSODriverCache`. Cache sterownika jest wspólny i MSAA 8x NIE dało zimnego startu (2 s), więc użyto `-ini:Engine:[SystemSettings]:r.Shaders.Optimize=0`
+  (inny DXIL; edytor kompiluje shadery ~13 min przed startem). Wynik: zrzuty co 1 s: 3 klatki LOADING, potem gra, 0 klatek czarnego świata (`Scripts/blackscan.ps1`).
+  NIE udało się odtworzyć 45 s sterownikowej kompilacji paczki – to trzeba sprawdzić na świeżej paczce.
+
+## Pomiary opcji grafiki (22.12.2026) – `-OPBench`, `Scripts/benchsum.py`, `Scripts/imgdiff.ps1`
+Tabela presetów (min / mediana, ms; 3 rundy po 3 s, maszyna współdzielona, więc mediany zaszumione): 1080p GPU low 0,51/0,65, medium 0,74/1,42, high 0,97/1,91, ultra 1,33/4,79; 4K GPU low 0,97/2,89, medium 1,96/7,61, high 2,93/8,24, ultra 4,45/12,50. Surowe CSV: `Saved/Bench/`. Usunięte: filtrowanie tekstur (Aniso) – różnica obrazu 0,03 % = szum, czas bez zmian.
+`-OPBench -OPBenchRounds=3 -OPBenchSecs=3 [-OPBenchOnly=a,b] [-OPBenchTag=_x]` – mecz stoi w rozgrzewce, kamera stała (spawn ataku → site A), HUD ukryty,
+wynik w `Saved/Bench/bench_<res>_<tag>.csv`, zrzuty `Saved/Shots/bench_<res>_<opcja>.png`.
+
+## HUD w stylu menu (zrobione)
+`OPUi.h` – wspólna paleta (menu, HUD, ładowanie). Panele z akcentem, pigułki żywych graczy, czas do wybuchu, pasek zdrowia i magazynka, klawisze z ustawień na chipach granatów,
+sklep i tabela w stylu menu, nazwy kolegów przez ściany (mniejsze i wyblakłe bez linii wzroku), `-OPHudDemo` (kolejne panele do zrzutów), `-OPHudCost` (koszt DrawHUD).
 
 ## Następne kroki
 1. `bash Saved/runshots.sh 1920x1080` (też 1280x720, 3440x1440) – regresja menu; wszystko powinno dać `ok`.

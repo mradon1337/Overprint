@@ -55,7 +55,6 @@ namespace
 		for (int32 V : { 50, 75, 100, 125, 150 }) Add(FString::Printf(TEXT("scale_%d"), V), [V](FOPSettings& S) { S.ApplyPreset(EOPGfxPreset::High); S.RenderScale = V; });
 		for (int32 V = 0; V < 4; ++V) Add(FString::Printf(TEXT("aa_%d"), V), [V](FOPSettings& S) { S.ApplyPreset(EOPGfxPreset::High); S.AA = V; });
 		for (int32 V = 0; V < 4; ++V) Add(FString::Printf(TEXT("shadows_%d"), V), [V](FOPSettings& S) { S.ApplyPreset(EOPGfxPreset::High); S.Shadows = V; });
-		for (int32 V : { 1, 2, 4, 8, 16 }) Add(FString::Printf(TEXT("aniso_%d"), V), [V](FOPSettings& S) { S.ApplyPreset(EOPGfxPreset::High); S.Aniso = V; });
 		for (int32 V = 0; V < 3; ++V) Add(FString::Printf(TEXT("decor_%d"), V), [V](FOPSettings& S) { S.ApplyPreset(EOPGfxPreset::High); S.Decor = V; });
 		for (int32 V = 0; V < 3; ++V) Add(FString::Printf(TEXT("effects_%d"), V), [V](FOPSettings& S) { S.ApplyPreset(EOPGfxPreset::High); S.Effects = V; }, false, true);
 		Add(TEXT("hud_off"), [](FOPSettings& S) { S.ApplyPreset(EOPGfxPreset::High); }, false);
@@ -122,16 +121,6 @@ void OPBenchTick(APlayerController* PC, float Dt)
 		S.DetectPreset();
 		OPApplyGraphics(W); OPApplyWorld(W);
 		if (PC->MyHUD) PC->MyHUD->bShowHUD = Cfg.bHud;
-		if (Cfg.bBurst)
-		{
-			FMath::RandInit(4711);
-			if (AActor* C = GCam.Get())
-				if (UOPDebrisSubsystem* Sub = W->GetSubsystem<UOPDebrisSubsystem>())
-				{
-					const FVector L = C->GetActorLocation() + C->GetActorRotation().Vector() * 350.f;
-					Sub->Burst(L, L - C->GetActorRotation().Vector() * 100.f, 200);
-				}
-		}
 		GCreated0 = Created; GStable = 0; GSettleStart = Now; GFrames = 0; GStage = 1;
 		break;
 	}
@@ -161,6 +150,16 @@ void OPBenchTick(APlayerController* PC, float Dt)
 				GMeasureStart - GSettleStart, (uint32)(Created - GCreated0)));
 			if (GShots && GRound == 0)
 			{
+				if (Cfg.bBurst)
+				{
+					FMath::RandInit(4711);
+					if (AActor* C = GCam.Get())
+						if (UOPDebrisSubsystem* Sub = W->GetSubsystem<UOPDebrisSubsystem>())
+						{
+							const FVector L = C->GetActorLocation() + C->GetActorRotation().Vector() * 350.f;
+							Sub->Burst(L, L - C->GetActorRotation().Vector() * 100.f, 200);
+						}
+				}
 				FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/bench_%s_%s.png"), *GRes, *Cfg.Name), Cfg.bHud, false);
 				GFrames = 0; GStage = 3;
 			}
