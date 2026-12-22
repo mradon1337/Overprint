@@ -57,7 +57,7 @@
 | planter_stone | arch | 126×56×60 | 928/370/138 | c(0,0,30) e(60,25,30) | prop,cover | stone planter 120x50x60 with moulded rim and soil |
 | fountain_round | arch | 316×314×272 | 6630/2652/1315 | c(0,0,40) e(150,150,40) | prop,cover,landmark | round fountain 300 diameter, basin 80 high, tiered column to 230, water surface |
 | bench_a | arch | 176×53×89 | 1944/777/290 | c(0,0,22) e(90,22,22) | prop,cover | park bench 180x50x85 with iron ends and slatted seat/back |
-| stall_market | arch | 208×107×253 | 2650/1060/400 | c(0,0,50) e(100,50,50) | prop,cover,life | market stall 200x110: counter 100 high (cover), canopy above 215, crates of fruit on top |
+| stall_market | arch | 208×107×253 | 2650/1060/411 | c(0,0,50) e(100,50,50) | prop,cover,life | market stall 200x110: counter 100 high (cover), canopy above 215, crates of fruit on top |
 | cart_hand | arch | 259×199×58 | 3592/1436/538 | c(-10,0,52) e(80,40,30); c(-10,0,90) e(80,40,10) | prop,cover | two-wheel hand cart 220x110x110 with bed, side rails, shafts and wheels |
 | kerb_stone_100 | arch | 99×20×18 | 108/43/24 | - | trim,floor | stone kerb 100 long, 20 wide, 18 high; floor trim, origin bottom centre of the front (y 0 .. 20) |
 | step_edge_100 | arch | 99×32×8 | 58/24 | - | trim,floor,stairs | stone step nosing 100 x 32 x 8, anti-slip grooves; y 0 is the riser line |
@@ -70,12 +70,12 @@
 | well_a | arch | 156×138×293 | 1628/650/251 | c(0,0,45) e(62,62,45) | prop,cover,landmark | village well D 124 x 90 with timber frame, windlass and a little tiled roof from 2.6 m (frame posts are thin) |
 | statue_pedestal | arch | 180×180×444 | 1570/627/257 | c(0,0,82) e(90,90,82); c(0,0,282) e(28,28,118) | prop,cover,landmark | statue on a stepped pedestal, 400 high: a robed figure raising a torch (stylised, no text) |
 | market_tent_300 | arch | 303×303×366 | 1024/408/153 | c(-146,-146,128) e(4,4,128); c(146,-146,128) e(4,4,128); c(-146,146,128) e(4,4,128); c(146,146,128) e(4,4,128) | prop,awning,life | market tent 300 x 300: four poles, striped pyramid canopy whose lower edge stays at 2.5 m; nothing below hides a player |
-| sign_bread | arch | 46×63×63 | 474/189/119 | - | wall,trim,sign | hanging shop sign with a loaf of bread (no text), bracket 45 proud; place at z about 280 |
-| sign_fish | arch | 46×49×63 | 418/167/73 | - | wall,trim,sign | hanging shop sign with a fish (no text) |
-| sign_key | arch | 46×49×63 | 1018/407/152 | - | wall,trim,sign | hanging shop sign with a key (no text) |
-| sign_scissors | arch | 46×49×63 | 966/386/181 | - | wall,trim,sign | hanging shop sign with scissors (no text) |
-| wall_letter_A_200 | arch | 200×17×200 | 1616/646/242 | - | wall,landmark,sign | enamel wall medallion D 200 with a big block letter A (tile ring, not text); centre at z 100, 14 proud; place at z about 200 |
-| wall_letter_B_200 | arch | 200×18×200 | 1960/784/294 | - | wall,landmark,sign | enamel wall medallion D 200 with a big block letter B (tile ring, not text); centre at z 100, 14 proud; place at z about 200 |
+| sign_bread | arch | 46×50×63 | 430/172/71 | - | wall,trim,sign | hanging shop sign with a loaf of bread (no text), bracket 45 proud; place at z about 280 |
+| sign_fish | arch | 46×49×63 | 398/159/73 | - | wall,trim,sign | hanging shop sign with a fish (no text) |
+| sign_key | arch | 46×49×63 | 998/399/149 | - | wall,trim,sign | hanging shop sign with a key (no text) |
+| sign_scissors | arch | 46×49×63 | 946/378/173 | - | wall,trim,sign | hanging shop sign with scissors (no text) |
+| wall_letter_A_200 | arch | 200×17×200 | 3420/1367/513 | - | wall,landmark,sign | enamel wall medallion D 200 with a big block letter A (tile ring, not text); centre at z 100, 14 proud; place at z about 200 |
+| wall_letter_B_200 | arch | 200×17×200 | 3628/1451/544 | - | wall,landmark,sign | enamel wall medallion D 200 with a big block letter B (tile ring, not text); centre at z 100, 14 proud; place at z about 200 |
 | wall_niche_a | arch | 94×19×134 | 1146/458/171 | - | wall,trim | arched wall niche 70 x 120 with a stone surround, shelf and a clay jar; 12 proud, the recess is painted inset |
 | vent_grille_a | arch | 64×6×40 | 506/202/75 | - | wall,trim | ventilation grille 60 x 40 in a stone frame, 6 proud |
 | electric_box_a | arch | 214×27×137 | 916/366/137 | - | wall,life | utility electric box 50 x 22 x 70 with conduit and two sagging cables; mount at z 140, cables span 200 to the right |
@@ -83,9 +83,9 @@
 | frieze_wave_b | arch | 99×4×20 | 640/255/96 | - | wall,trim | frieze strip 100 x 20 x 3, tile/chalk pattern 2 of 3, flat on the wall (mount at z >= 250 or as a band at 100) |
 | frieze_check_c | arch | 99×3×20 | 324/128/47 | - | wall,trim | frieze strip 100 x 20 x 3, tile/chalk pattern 3 of 3, flat on the wall (mount at z >= 250 or as a band at 100) |
 | shopfront_300 | arch | 300×48×340 | 3422/1367/512 | - | wall,window,door,life | shop front 300 wide, 340 high: big window 200 x 170 in a timber frame, hinged stall board 200 x 45 at 100, blank sign board above; 12 proud at the apron |
-| bridge_arch_300 | arch | 390×118×781 | 3146/1257/471 | c(0,0,590) e(184,46,190) | wall,arch,bridge | archway with a room above for a 300 cm lane: the arch module of arch_300 plus a closed upper storey z 400-760 with windows on both faces and a flat tiled terrace roof; depth 92, Y not scalable |
-| bridge_arch_400 | arch | 490×118×781 | 3786/1513/567 | c(0,0,590) e(234,46,190) | wall,arch,bridge | archway with a room above for a 400 cm lane: the arch module of arch_400 plus a closed upper storey z 400-760 with windows on both faces and a flat tiled terrace roof; depth 92, Y not scalable |
-| bridge_arch_500 | arch | 590×118×781 | 4582/1831/686 | c(0,0,590) e(284,46,190) | wall,arch,bridge | archway with a room above for a 500 cm lane: the arch module of arch_500 plus a closed upper storey z 400-760 with windows on both faces and a flat tiled terrace roof; depth 92, Y not scalable |
-| bridge_arch_600 | arch | 690×118×781 | 5498/2199/824 | c(0,0,590) e(334,46,190) | wall,arch,bridge | archway with a room above for a 600 cm lane: the arch module of arch_600 plus a closed upper storey z 400-760 with windows on both faces and a flat tiled terrace roof; depth 92, Y not scalable |
+| bridge_arch_300 | arch | 390×118×781 | 2146/857/321 | c(0,0,590) e(184,46,190) | wall,arch,bridge | archway with a room above for a 300 cm lane: the arch module of arch_300 plus a closed upper storey z 400-760 with windows on both faces and a flat tiled terrace roof; depth 92, Y not scalable |
+| bridge_arch_400 | arch | 490×118×781 | 2018/807/302 | c(0,0,590) e(234,46,190) | wall,arch,bridge | archway with a room above for a 400 cm lane: the arch module of arch_400 plus a closed upper storey z 400-760 with windows on both faces and a flat tiled terrace roof; depth 92, Y not scalable |
+| bridge_arch_500 | arch | 590×118×781 | 2758/1103/413 | c(0,0,590) e(284,46,190) | wall,arch,bridge | archway with a room above for a 500 cm lane: the arch module of arch_500 plus a closed upper storey z 400-760 with windows on both faces and a flat tiled terrace roof; depth 92, Y not scalable |
+| bridge_arch_600 | arch | 690×118×781 | 2906/1161/435 | c(0,0,590) e(334,46,190) | wall,arch,bridge | archway with a room above for a 600 cm lane: the arch module of arch_600 plus a closed upper storey z 400-760 with windows on both faces and a flat tiled terrace roof; depth 92, Y not scalable |
 | tower_clock_1200 | arch | 320×320×1202 | 5866/2346/879 | c(0,0,600) e(160,160,600) | prop,landmark,tower | clock tower 320 x 320 x 1200: stone base, plaster shaft with quoins and slit windows, four clock faces, open belfry, pyramid roof with finial; the whole body is solid cover |
 | tower_dome_1200 | arch | 448×448×1195 | 7140/2856/1071 | c(0,0,600) e(190,190,600) | prop,landmark,tower | dome tower D 380 x 1200: round shaft with string courses, balcony ring, windowed drum, patina-green ribbed dome, lantern and gilt ball; solid cover |
