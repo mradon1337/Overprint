@@ -89,7 +89,7 @@ namespace OPDr
 		{
 			const FPlaced& P = GPlaced[i];
 			FBKey K; K.P = P.Piece; K.S0 = P.S0; K.S1 = P.S1; K.Cls = P.Cls; K.bSh = P.bShadow;
-			const FVector L = P.T.GetLocation(); { const float Ck = P.Cls == CSmall ? ChunkCm * 2.4f : (P.Cls == CMid ? ChunkCm * 1.6f : ChunkCm); K.CX = FMath::FloorToInt(L.X / Ck); K.CY = FMath::FloorToInt(L.Y / Ck); }
+			const FVector L = P.T.GetLocation(); { const float Ck = (P.Cls != CCore && OPDressDetail::IsDetailPiece(P.Piece.ToString())) ? ChunkCm * 4.f : (P.Cls == CSmall ? ChunkCm * 2.4f : (P.Cls == CMid ? ChunkCm * 1.6f : ChunkCm)); K.CX = FMath::FloorToInt(L.X / Ck); K.CY = FMath::FloorToInt(L.Y / Ck); }
 			B.FindOrAdd(K).Add(i);
 		}
 		TMap<FName, UStaticMesh*> Meshes;
@@ -140,8 +140,9 @@ namespace OPDr
 				if (T.R == 1.f && T.G == 1.f && T.B == 1.f) { const float D[3] = { 1.f, 1.f, 1.f }; I->SetCustomData(j, MakeArrayView(D, 3), false); }
 				else { const float D[3] = { T.R, T.G, T.B }; I->SetCustomData(j, MakeArrayView(D, 3), false); }
 			}
-			if (K.Cls == CSmall) I->SetCullDistances(0, 3200);
-			else if (K.Cls == CMid) I->SetCullDistances(0, 7500);
+			const bool bDet = OPDressDetail::IsDetailPiece(K.P.ToString());   // the detail layer is culled sooner (draw call budget)
+			if (K.Cls == CSmall) I->SetCullDistances(0, bDet ? 1600 : 3200);
+			else if (K.Cls == CMid) I->SetCullDistances(0, bDet ? 3800 : 7500);
 			I->MarkRenderStateDirty();
 			GComps[K.Cls].Add(I);
 			St.Inst += KV.Value.Num(); ++St.Comps;
@@ -1004,7 +1005,7 @@ namespace OPDr
 				const FVector Back = Loc + Q.RotateVector(FVector(0.f, -8.f, 0.f));
 				int32 BX, BY;
 				if (!M->WorldToCell(Back, BX, BY) || M->GetCell(BX, BY) != '#') { ++NFloat; Fail(TEXT("floating"), P, TEXT("no wall behind")); }
-				else { const float Tp = WallTopAt(M, BX, BY); if (Tp > 0.f && Z1 > Tp + 6.f && !Nm.StartsWith(TEXT("pilaster")) && !Nm.StartsWith(TEXT("roof")) && !Nm.StartsWith(TEXT("cornice"))) { ++NFloat; Fail(TEXT("floating"), P, FString::Printf(TEXT("above wall top %.0f > %.0f"), Z1, Tp)); } }
+				else { const float Tp = WallTopAt(M, BX, BY); if (Tp > 0.f && Z1 > Tp + 6.f && !Nm.StartsWith(TEXT("pilaster")) && !Nm.StartsWith(TEXT("flue_")) && !Nm.StartsWith(TEXT("roof")) && !Nm.StartsWith(TEXT("cornice"))) { ++NFloat; Fail(TEXT("floating"), P, FString::Printf(TEXT("above wall top %.0f > %.0f"), Z1, Tp)); } }
 			}
 			else if (P.Anchor == AGround && Z0 > Fl + 3.f && !M->IsRampCell(CX, CY)) { ++NFloat; Fail(TEXT("floating"), P, FString::Printf(TEXT("z %.1f floor %.1f"), Z0, Fl)); }
 			if (Z1 - Fl <= 4.f && Z0 >= Fl - 30.f) continue;   // flat floor coverings

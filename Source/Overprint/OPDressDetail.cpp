@@ -5,11 +5,9 @@
 #include "OPKit.h"
 #include "Misc/CommandLine.h"
 
-using namespace OPDr;
-
 namespace
 {
-	struct FOPDetailRect { float U0, U1, Z0, Z1; };
+	struct FOPDetailRect { float U0, U1, Z0, Z1; bool bUp = false; };
 	const FLinearColor OPDetailWhite(1.f, 1.f, 1.f);
 
 	bool OPDetailBreakableNear(AOPMap* M, const FVector& P, float R)
@@ -17,7 +15,7 @@ namespace
 		for (float dy = -R; dy <= R; dy += 50.f) for (float dx = -R; dx <= R; dx += 50.f)
 		{
 			int32 X, Y; if (!M->WorldToCell(P + FVector(dx, dy, 0.f), X, Y)) continue;
-			const char Ch = M->GetCell(X, Y); if (Ch == 'w' || Ch == 'k') return true;
+			const char Ch = M->GetCell(X, Y); if (Ch == 'w') return true;
 		}
 		return false;
 	}
@@ -45,8 +43,10 @@ namespace
 	}
 }
 
+TMap<FName, int32> OPDetStat;
 namespace OPDressDetail
 {
+	using namespace OPDr;
 	bool Enabled()
 	{
 		static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("OPNoDetail"));
@@ -72,6 +72,7 @@ namespace OPDressDetail
 	{
 		FPlan Plan;
 		if (!Enabled()) return Plan;
+		const bool bTallU = (T - Base) >= 760.f && !bLow;
 		AOPMap* M = C.Map; const FOPMapSlot& S = (*C.Slots)[Idx];
 		const FString AreaS = S.Area.ToString();
 		const int32 Grp = GroupOf(AreaS);
@@ -80,23 +81,23 @@ namespace OPDressDetail
 		const uint32 Hs = (uint32)Idx * 977u + (uint32)Unit * 61u + 5u;
 		const FCol Cl = HouseColour(Grp, C.HouseK[Idx]);
 		const FLinearColor HT(Cl.R, Cl.G, Cl.B); const FName PlSlot(Cl.Slot);
-		const FOPDetailProfile Pr = OPDetailProfile(Grp);
+		FOPDetailProfile Pr = OPDetailProfile(Grp); Pr.Bay *= 2.4f; Pr.Gallery *= 2.4f; Pr.Flue *= 2.4f; Pr.Arcade *= 2.6f; Pr.Buttress *= 2.4f; Pr.Patch = FMath::Min(0.8f, Pr.Patch * 1.2f);
 		const bool bSite = OPDetailSiteArea(AreaS);
 		int32 SignSite = -1; for (const TPair<int32, int32>& Sg : GSigns) if (Sg.Key == Idx) SignSite = Sg.Value;
 		const bool bSignWall = false;
-		const float RichK = bSite ? 0.45f : 1.f;   // bomb sites stay readable
+		const float RichK = bSite ? 0.7f : 1.f;   // bomb sites stay readable
 		const bool bGlass = !bLow && H >= 500.f && S.Area != TEXT("baza") && S.Area != TEXT("garaz");
 
 		// ---- occupancy of the unit: rectangles (U range x height) that detail keeps clear
 		TArray<FOPDetailRect> Occ;
-		auto AddOcc = [&](float A, float B, float Z0, float Z1) { Occ.Add({ A, B, Z0, Z1 }); };
+		auto AddOcc = [&](float A, float B, float Z0, float Z1, bool bUp = false) { Occ.Add({ A, B, Z0, Z1, bUp }); };
 		if (Len > 330.f) { AddOcc(U0, U0 + 78.f, Base, T + 100.f); AddOcc(U1 - 78.f, U1, Base, T + 100.f); } else { AddOcc(U0, U0 + 22.f, Base, T + 100.f); AddOcc(U1 - 22.f, U1, Base, T + 100.f); }
 		TArray<float> KidU; TArray<float> ShopDoorU;
 		for (int32 Ki : C.Kids[Idx])
 		{
 			const FOPMapSlot& Ks = (*C.Slots)[Ki]; const float U = FVector::DotProduct(Ks.Loc - S.Loc, F.X);
 			if (U < U0 - 200.f || U > U1 + 200.f) continue;
-			if (Ks.Kind == TEXT("window")) AddOcc(U - 112.f, U + 112.f, Ks.Loc.Z - 18.f, Ks.Loc.Z + 195.f);
+			if (Ks.Kind == TEXT("window")) AddOcc(U - 100.f, U + 100.f, Ks.Loc.Z - 18.f, Ks.Loc.Z + 195.f, Ks.Tag == TEXT("upper"));
 			else if (Ks.Kind == TEXT("door")) { AddOcc(U - 125.f, U + 125.f, Base, Base + 285.f); AddOcc(U + 95.f, U + 175.f, Base + 255.f, Base + 380.f); AddOcc(U - 175.f, U - 95.f, Base + 205.f, Base + 270.f); if (Ks.Tag == TEXT("shop") && U > U0 + 140.f && U < U1 - 140.f) ShopDoorU.Add(U); }
 			else if (Ks.Kind == TEXT("balcony")) { AddOcc(U - 135.f, U + 135.f, Base + 285.f, Base + 520.f); KidU.Add(U); }
 			else if (Ks.Kind == TEXT("awning")) { AddOcc(U - Ks.Len * 50.f - 30.f, U + Ks.Len * 50.f + 30.f, Base + 230.f, Base + 400.f); KidU.Add(U); }
@@ -114,17 +115,19 @@ namespace OPDressDetail
 			AddOcc(-Dir * 120.f - 140.f, -Dir * 120.f + 140.f, Base + 140.f, Base + 540.f); AddOcc(Dir * 60.f - 120.f, Dir * 60.f + 120.f, Base + 300.f, Base + 520.f);
 		}
 		if (EL.Type == 2 || ER.Type == 2) { AddOcc(U0, U0 + 60.f, Base, T); AddOcc(U1 - 60.f, U1, Base, T); }
-		auto Fits = [&](float A, float B, float Z0, float Z1)
+		auto Fits = [&](float A, float B, float Z0, float Z1, bool bTakeUp = false)
 		{
 			if (A < U0 + 4.f || B > U1 - 4.f) return false;
-			for (const FOPDetailRect& R : Occ) if (A < R.U1 && B > R.U0 && Z0 < R.Z1 && Z1 > R.Z0) return false;
+			for (const FOPDetailRect& R : Occ) if (!(bTakeUp && R.bUp) && A < R.U1 && B > R.U0 && Z0 < R.Z1 && Z1 > R.Z0) return false;
 			return true;
 		};
-		auto NearBr = [&](float U) { return OPDetailBreakableNear(M, F.P(U, -50.f, Base + 10.f), 400.f) || OPDetailBreakableNear(M, F.P(U, 60.f, Base + 10.f), 250.f); };
+		auto NearBr = [&](float U) { return OPDetailBreakableNear(M, F.P(U, -50.f, Base + 10.f), 60.f); };
 		auto Wall = [&](FName Piece, float U, float V, float Z, const FVector& Sc, const FLinearColor& Tn, FName S0, uint8 Cls, bool bSh = false)
 		{
+			OPDetStat.FindOrAdd(Piece)++;
 			Put(Piece, F.P(U, V, Z), Psi, Sc, Tn, S0, NAME_None, Cls, bSh, AWall, GNone, Idx, -1);
 		};
+		OPDetStat.FindOrAdd(FName("_units"))++; if (Len >= 330.f && !bLow) OPDetStat.FindOrAdd(FName("_units330"))++; if (bTallU) OPDetStat.FindOrAdd(FName("_tall"))++;
 		auto PlaceFlue = [&](float U)
 		{
 			const float Zb = Base + 260.f, Ztop = T + 52.f;
@@ -147,16 +150,16 @@ namespace OPDressDetail
 				if (bTall)
 				{
 					Acc += Pr.Bay * RichK * 0.34f;
-					if (R < Acc && Cur - LastBay > 450.f && Fits(Cur - 130.f, Cur + 130.f, Base + 330.f, Base + 715.f))
+					if (R < Acc && Cur - LastBay > 450.f && Fits(Cur - 130.f, Cur + 130.f, Base + 330.f, Base + 715.f, true))
 					{
 						Wall(FName("bay_oriel_a"), Cur, 0.f, Base + 405.f, FVector(1.f), OPDetailWhite, NAME_None, CMid, true);
-						AddOcc(Cur - 130.f, Cur + 130.f, Base + 330.f, Base + 720.f); Plan.NoUpperWin.Add(FVector2D(Cur - 145.f, Cur + 145.f)); LastBay = Cur; Br.Add(Cur); Cur += 120.f; continue;
+						AddOcc(Cur - 130.f, Cur + 130.f, Base + 330.f, Base + 720.f); Plan.NoUpperWin.Add(FVector2D(Cur - 232.f, Cur + 232.f)); LastBay = Cur; Br.Add(Cur); Cur += 120.f; continue;
 					}
 					Acc += Pr.Gallery * RichK * 0.28f;
-					if (R < Acc && !bGallery && Len >= 560.f && Fits(Cur - 165.f, Cur + 165.f, Base + 360.f, Base + 705.f))
+					if (R < Acc && !bGallery && Len >= 560.f && Fits(Cur - 165.f, Cur + 165.f, Base + 360.f, Base + 705.f, true))
 					{
 						Wall(FName("gallery_a"), Cur, 0.f, Base + 400.f, FVector(1.f), OPDetailWhite, NAME_None, CMid, true);
-						AddOcc(Cur - 165.f, Cur + 165.f, Base + 360.f, Base + 705.f); Plan.NoUpperWin.Add(FVector2D(Cur - 175.f, Cur + 175.f)); bGallery = true; Br.Add(Cur); Cur += 160.f; continue;
+						AddOcc(Cur - 165.f, Cur + 165.f, Base + 360.f, Base + 705.f); Plan.NoUpperWin.Add(FVector2D(Cur - 262.f, Cur + 262.f)); bGallery = true; Br.Add(Cur); Cur += 160.f; continue;
 					}
 				}
 				if (H >= 620.f)
@@ -187,7 +190,7 @@ namespace OPDressDetail
 				Acc += Pr.Buttress * RichK * 0.34f;
 				if (R < Acc && Cur - LastBut > 380.f && Fits(Cur - 40.f, Cur + 40.f, Base, Base + 345.f) && !NearBr(Cur))
 				{
-					Wall(FName("buttress_a"), Cur, 0.f, Base, FVector(1.f), OPDetailWhite, NAME_None, CMid, true);
+					Wall(FName("buttress_a"), Cur, 0.f, Base, FVector(1.f, 0.9f, 1.f), OPDetailWhite, NAME_None, CMid, true);
 					AddOcc(Cur - 40.f, Cur + 40.f, Base, Base + 345.f); LastBut = Cur; Br.Add(Cur); Cur += 60.f; continue;
 				}
 			}
@@ -195,15 +198,15 @@ namespace OPDressDetail
 			for (int32 i = 0; i + 1 < Br.Num(); ++i)
 			{
 				const float A = Br[i], B = Br[i + 1];
-				if (B - A <= 650.f) continue;
+				if (B - A <= 440.f) continue;
 				const float Mid = (A + B) * 0.5f; bool bDone = false;
-				for (float Off = 0.f; Off <= 190.f && !bDone; Off += 30.f) for (float Sg : { -1.f, 1.f })
+				for (float Off = 0.f; Off <= FMath::Min(190.f, (B - A) * 0.3f) && !bDone; Off += 30.f) for (float Sg : { -1.f, 1.f })
 				{
 					const float U = Mid + Sg * Off;
 					if (H >= 620.f && Fits(U - 38.f, U + 38.f, Base + 250.f, T + 60.f)) { PlaceFlue(U); bDone = true; break; }
 					if (Fits(U - 40.f, U + 40.f, Base, Base + 345.f) && !NearBr(U))
 					{
-						Wall(FName("buttress_a"), U, 0.f, Base, FVector(1.f), OPDetailWhite, NAME_None, CMid, true);
+						Wall(FName("buttress_a"), U, 0.f, Base, FVector(1.f, 0.9f, 1.f), OPDetailWhite, NAME_None, CMid, true);
 						AddOcc(U - 40.f, U + 40.f, Base, Base + 345.f); bDone = true; break;
 					}
 				}
@@ -215,7 +218,7 @@ namespace OPDressDetail
 		{
 			struct FPatchDef { const TCHAR* Key; float HW, HH; };
 			static const FPatchDef Pd[3] = { { TEXT("a"), 73.f, 54.f }, { TEXT("b"), 40.f, 84.f }, { TEXT("c"), 34.f, 32.f } };
-			const int32 NP = FMath::Max(1, FMath::RoundToInt(Len / 230.f));
+			const int32 NP = FMath::Max(1, FMath::RoundToInt(Len / 130.f));
 			for (int32 k = 0; k < NP; ++k)
 			{
 				if (H01(Hs, 41, k) > Pr.Patch * RichK) continue;
@@ -276,7 +279,7 @@ namespace OPDressDetail
 		}
 
 		// ---- B2. rain stains under the sills and blotches under the cornice, friezes below the cornice
-		if (bGlass)
+		if (!bLow && H >= 380.f && S.Area != TEXT("baza") && S.Area != TEXT("garaz"))
 		{
 			const FLinearColor Dk(HT.R * 0.86f, HT.G * 0.86f, HT.B * 0.88f);
 			for (int32 Ki : C.Kids[Idx])
@@ -313,7 +316,7 @@ namespace OPDressDetail
 		{
 			for (float Ud : ShopDoorU)
 			{
-				if (OPDetailBreakableNear(M, F.P(Ud, -50.f, Base + 10.f), 400.f)) continue;
+				if (OPDetailBreakableNear(M, F.P(Ud, -50.f, Base + 10.f), 100.f)) continue;
 				if (H01(Hs, 60, (uint32)Ud) < 0.85f) Wall(FName("plaque_a"), Ud - 135.f, 3.f, Base + 236.f, FVector(1.f), OPDetailWhite, NAME_None, CSmall);
 				if (!bAwn && !bHasBalc && H >= 480.f && H01(Hs, 61, (uint32)Ud) < 0.55f && Fits(Ud - 95.f, Ud + 95.f, Base + 287.f, Base + 335.f))
 					Wall(FName("door_canopy_a"), Ud, 3.f, Base + 292.f, FVector(1.f), OPDetailWhite, NAME_None, CMid, true);
@@ -385,8 +388,8 @@ namespace OPDressDetail
 				const float R2 = H01(Hs, 201, m);
 				if (R2 < 0.10f && !bSite) Put(FName("rubble_a"), F.P(U + (H01(Hs, 202, m) - 0.5f) * 40.f, 2.f, Base), Psi + 180.f * (H01(Hs, 203, m) < 0.5f ? 0.f : 1.f) * 0.f, FVector(1.f), OPDetailWhite, NAME_None, NAME_None, CSmall, false, AWall, GNone, Idx, -1);
 				else if (R2 < 0.16f && !bSite) { const FName W = Pick({ "GrassTuft" }); if (!W.IsNone()) for (int32 g = 0; g < 3; ++g) Put(W, F.P(U + (g - 1) * 14.f + H01(Hs, 204, m * 3 + g) * 10.f, 5.f + H01(Hs, 205, m * 3 + g) * 4.f, Base), H01(Hs, 206, m * 3 + g) * 360.f, FVector(0.8f + 0.5f * H01(Hs, 207, m * 3 + g)), OPDetailWhite, NAME_None, NAME_None, CSmall, false, AFree, GNone, Idx, -1); }
-				else if (R2 < 0.19f && !bSite) Put(FName("bucket_a"), F.P(U, 17.f, Base), Psi, FVector(1.f), OPDetailWhite, NAME_None, NAME_None, CSmall, false, AWall, GNone, Idx, -1);
-				else if (R2 < 0.215f && !bSite) Put(FName("rope_coil_a"), F.P(U, 19.f, Base), H01(Hs, 208, m) * 360.f, FVector(1.f), OPDetailWhite, NAME_None, NAME_None, CSmall, false, AWall, GNone, Idx, -1);
+				else if (R2 < 0.19f && !bSite) Put(FName("bucket_a"), F.P(U, 9.5f, Base), Psi, FVector(1.f), OPDetailWhite, NAME_None, NAME_None, CSmall, false, AGround, GNone, Idx, -1);
+				else if (R2 < 0.215f && !bSite) Put(FName("rope_coil_a"), F.P(U, 1.0f, Base), H01(Hs, 208, m) * 360.f, FVector(1.f), OPDetailWhite, NAME_None, NAME_None, CSmall, false, AGround, GNone, Idx, -1);
 				else if (R2 < 0.235f && !bSite) Put(FName("tiles_stack_a"), F.P(U, 0.f, Base), Psi, FVector(1.f), OPDetailWhite, NAME_None, NAME_None, CSmall, false, AWall, GNone, Idx, -1);
 				if (H01(Hs, 209, m) < 0.08f)   // moss streak on the foot of the plinth
 					Box(F.P(U, 12.f, Base + 0.5f), Psi, FVector(60.f + 30.f * H01(Hs, 210, m), 14.f, 0.5f), FName("Soil"), FLinearColor(1.1f, 2.4f, 0.7f), CSmall, false, AGround, GNone, Idx);
@@ -399,6 +402,7 @@ namespace OPDressDetail
 	// ---------------------------------------------------------------------------------------------------- floor wear
 	void Floor(FCtx& C)
 	{
+		{ FString L; for (auto& P : OPDetStat) L += FString::Printf(TEXT("%s=%d "), *P.Key.ToString(), P.Value); UE_LOG(LogTemp, Display, TEXT("OPDETSTAT %s"), *L); }
 		if (!Enabled()) return;
 		AOPMap* M = C.Map; const TArray<FOPMapSlot>& S = *C.Slots;
 		FVector Sites[2] = { M->GetBombsiteCenter(0), M->GetBombsiteCenter(1) };
