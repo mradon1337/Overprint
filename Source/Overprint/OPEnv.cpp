@@ -2,6 +2,7 @@
 #include "OPSettings.h"
 #include "OPMap.h"
 #include "OPBreakable.h"
+#include "OPKitNature.h"
 #include "OPVisuals.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -606,6 +607,13 @@ void AOPEnv::Decorate()
 		if (Cls == 1) DecorDetail.Add(I); else if (Cls == 2) DecorSky.Add(I);
 	}
 	OPApplyWorld(GetWorld());
+#if !UE_BUILD_SHIPPING
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPNatureShow")))   // dev scene of the nature kit, far above the map (see OPKitNature.cpp)
+	{
+		SetDecorLevel(0);
+		if (AOPNatureShow* NS = GetWorld()->SpawnActor<AOPNatureShow>()) NS->Begin();
+	}
+#endif
 }
 
 int32 AOPEnv::CountVisibleDecor() const
@@ -644,12 +652,12 @@ void AOPEnv::TickPerf(float Dt)
 	if (Now - PerfStart > 25.0)
 	{
 		bPerfDone = true;
-		auto Stat = [](TArray<float>& A, float& Avg, float& Min, float& P95)
+		auto Stat = [](TArray<float>& A, float& Avg, float& Min, float& P95, float& P50)
 		{
-			A.Sort(); Avg = 0; for (float V : A) Avg += V; Avg /= FMath::Max(1, A.Num()); Min = A.Num() ? A[0] : 0; P95 = A.Num() ? A[(int32)(A.Num() * 0.95f)] : 0;
+			A.Sort(); Avg = 0; for (float V : A) Avg += V; Avg /= FMath::Max(1, A.Num()); Min = A.Num() ? A[0] : 0; P95 = A.Num() ? A[(int32)(A.Num() * 0.95f)] : 0; P50 = A.Num() ? A[A.Num() / 2] : 0;
 		};
-		float A1, M1, P1, A2, M2, P2; Stat(Dts, A1, M1, P1); Stat(Gpus, A2, M2, P2);
-		UE_LOG(LogTemp, Display, TEXT("OPPERF frames %d  frame dt ms avg %.2f min %.2f p95 %.2f | gpu ms avg %.2f min %.2f p95 %.2f"), Dts.Num(), A1, M1, P1, A2, M2, P2);
+		float A1, M1, P1, Q1, A2, M2, P2, Q2; Stat(Dts, A1, M1, P1, Q1); Stat(Gpus, A2, M2, P2, Q2);
+		UE_LOG(LogTemp, Display, TEXT("OPPERF frames %d  frame dt ms avg %.2f min %.2f p50 %.2f p95 %.2f | gpu ms avg %.2f min %.2f p50 %.2f p95 %.2f"), Dts.Num(), A1, M1, Q1, P1, A2, M2, Q2, P2);
 	}
 }
 
