@@ -413,6 +413,8 @@ namespace
 		if (Stage == 1)                                      // 20 quiet frames, then the event, then 30 frames of watching
 		{
 			++Fr;
+			if (Fr == 5 && Ev == 5) for (AOPBreakable* B : Map->GetBreakables()) if (B) B->ServerReset();
+			if (Fr > 20 && Fr < 26) UE_LOG(LogTemp, Display, TEXT("OPHITCH   frame +%d %.2f ms"), Fr - 20, Dt * 1000.f);
 			if (Fr == 20)
 			{
 				FMath::RandInit(3);
@@ -424,7 +426,7 @@ namespace
 				case 2: { FActorSpawnParameters P; P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn; GSmoke = W->SpawnActor<AOPSmoke>(AOPSmoke::StaticClass(), GGroundP, FRotator::ZeroRotator, P); break; }
 				case 3: OPFx::BombBlast(W, (GWallP + GWallN * 600.f + FVector(0, 0, 6))); break;
 				case 4: OPFx::FlashPop(W, GWallP + GWallN * 300.f + FVector(0, 0, 160)); break;
-				default: for (AOPBreakable* B : Map->GetBreakables()) if (B && FVector::Dist(B->GetActorLocation(), GWallP) < 400.f) { B->ServerBreak(B->GetActorLocation(), 90.f); break; }
+				default: for (AOPBreakable* B : Map->GetBreakables()) if (B && FVector::Dist(B->GetActorLocation(), GWallP) < 400.f) { const double Tb = FPlatformTime::Seconds(); B->ServerBreak(B->GetActorLocation(), 90.f); UE_LOG(LogTemp, Display, TEXT("OPHITCH break call %.2f ms"), (FPlatformTime::Seconds() - Tb) * 1000.0); break; }
 				}
 			}
 			if (Fr > 20) Mx = FMath::Max(Mx, Dt * 1000.f); else Base = FMath::Max(Base, Fr > 5 ? Dt * 1000.f : 0.f);

@@ -1,4 +1,5 @@
 #include "OPLoading.h"
+#include "OPBreakable.h"
 #include "OPLight.h"
 #include "OPMap.h"
 #include "OPView.h"
@@ -116,6 +117,7 @@ namespace
 				C->SetStaticMesh(Meshes[0]); C->SetMaterial(0, M); Common(C, inst == 1); Place(C, 0.2f); C->RegisterComponent();
 			}
 		}
+		if (UOPDebrisSubsystem* Deb = W->GetSubsystem<UOPDebrisSubsystem>()) Deb->WarmUp(Loc);
 		OPFx::WarmUp(W, Loc);   // creates the effect pools now (no hitch at the first shot) and draws every sprite kind once
 		// the real weapon / grenade models, first and third person
 		for (int32 fp = 0; fp < 2; ++fp)
