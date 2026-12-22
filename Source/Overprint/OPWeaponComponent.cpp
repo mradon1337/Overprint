@@ -114,6 +114,90 @@ static FVector2D RecoilAt(const FOPWeaponStats& W, float Idx)
 	return FMath::Lerp(W.Recoil[I], W.Recoil[J], Idx - I);
 }
 
+// ---------------------------------------------------------------- one shot, the same code on the shooter's machine and on the server
+
+static constexpr float OPShotRange = 10000.f;
+
+/** Aim as it arrives through the RPC (FRotator travels as 3 x uint16), so both sides start from the same numbers. */
+static FRotator OPQuantAim(const FRotator& R)
+{
+	return FRotator(FRotator::DecompressAxisFromShort(FRotator::CompressAxisToShort(R.Pitch)), FRotator::DecompressAxisFromShort(FRotator::CompressAxisToShort(R.Yaw)), 0.f);
+}
+
+/** Bullet direction inside the spread cone. The seed uses only values both sides know: shot counter, replicated player id, round. */
+static FVector OPShotDir(const AOPCharacter* C, const FRotator& Aim, float SpreadDeg, uint16 Counter)
+{
+	const APlayerState* PS = C->GetPlayerState();
+	const AOPGameState* GS = C->GetWorld()->GetGameState<AOPGameState>();
+	const uint32 Seed = HashCombine(HashCombine(GetTypeHash(PS ? PS->GetPlayerId() : 0), GetTypeHash(GS ? GS->Round : 0)), GetTypeHash((int32)Counter));
+	FRandomStream Rs((int32)Seed);
+	return Rs.VRandCone(Aim.Vector(), FMath::DegreesToRadians(SpreadDeg));
+}
+
+/** Where the body of V is drawn on this machine right now. */
+static bool OPDrawnPose(const AOPCharacter* V, FOPHitPose& Out)
+{
+	if (!V->VisualRoot) return false;
+	Out.Location = V->VisualRoot->GetComponentLocation();
+	Out.Yaw = V->VisualRoot->GetComponentRotation().Yaw;
+	Out.HalfHeight = V->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	Out.bAlive = V->IsAlive();
+	return true;
+}
+
+namespace
+{
+	enum class EOPHit : uint8 { None, World, Wall, Player };
+	struct FOPShotHit
+	{
+		EOPHit Kind = EOPHit::None;
+		FVector Point = FVector::ZeroVector, Normal = FVector::ZeroVector;
+		EOPSurface Surface = EOPSurface::Plaster;
+		float Dist = OPShotRange;
+		AOPBreakable* Wall = nullptr;
+		AOPCharacter* Victim = nullptr;
+		bool bHead = false;
+		FHitResult World;
+		FOPHitPose Pose;   // pose of the victim that was tested
+	};
+}
+
+/** First thing on the ray: static world, breakable walls as they were at WallTime, enemies where PoseOf puts them. */
+static FOPShotHit OPTraceShot(AOPCharacter* C, const FVector& Start, const FVector& Dir, double WallTime, TFunctionRef<bool(const AOPCharacter*, FOPHitPose&)> PoseOf)
+{
+	FOPShotHit R;
+	UWorld* W = C->GetWorld();
+	const FVector End = Start + Dir * OPShotRange;
+	R.Normal = -Dir;
+	FCollisionQueryParams P(SCENE_QUERY_STAT(OPShot), true, C);
+	if (W->LineTraceSingleByChannel(R.World, Start, End, OP_TRACE_SHOT, P)) { R.Dist = R.World.Distance; R.Kind = EOPHit::World; R.Normal = R.World.ImpactNormal; R.Surface = OPFx::SurfaceOf(R.World); }
+	if (AOPMap* Map = AOPMap::Get(W))
+		for (AOPBreakable* B : Map->GetBreakables())
+		{
+			FVector Hit;
+			if (!B || !B->LineHit(Start, End, WallTime, Hit)) continue;
+			const float D = (float)FVector::Dist(Start, Hit);
+			if (D >= R.Dist) continue;
+			R.Dist = D; R.Kind = EOPHit::Wall; R.Wall = B; R.Surface = EOPSurface::Wood;
+			const FVector Lc = (Hit - B->GetActorLocation()) / (FVector(B->GetSize()) * 0.5f);
+			const int32 Ax = (FMath::Abs(Lc.X) > FMath::Abs(Lc.Y) && FMath::Abs(Lc.X) > FMath::Abs(Lc.Z)) ? 0 : (FMath::Abs(Lc.Y) > FMath::Abs(Lc.Z) ? 1 : 2);
+			R.Normal = FVector::ZeroVector; R.Normal[Ax] = Lc[Ax] >= 0.f ? 1.f : -1.f;
+		}
+	const EOPTeam MyTeam = C->GetTeam();
+	for (TActorIterator<AOPCharacter> It(W); It; ++It)
+	{
+		AOPCharacter* V = *It;
+		if (V == C || !V->IsAlive() || (MyTeam != EOPTeam::None && V->GetTeam() == MyTeam)) continue;
+		FOPHitPose Pose;
+		if (!PoseOf(V, Pose) || !Pose.bAlive) continue;
+		float T; bool bH;
+		if (UOPLagCompComponent::TestPose(Pose, Start, End, T, bH) && T * OPShotRange < R.Dist)
+		{ R.Dist = T * OPShotRange; R.Kind = EOPHit::Player; R.Victim = V; R.bHead = bH; R.Pose = Pose; }
+	}
+	R.Point = Start + Dir * R.Dist;
+	return R;
+}
+
 // ---------------------------------------------------------------- component
 
 UOPWeaponComponent::UOPWeaponComponent()
@@ -532,34 +616,23 @@ void UOPWeaponComponent::FireOne(double Now)
 	++ShotCounter;
 	const FRotator Ctrl = C->GetControlRotation();
 	const FVector2D Off = RecoilAt(St, RecoilIdx);
-	const FRotator Aim(Ctrl.Pitch + Off.Y, Ctrl.Yaw + Off.X, 0.f);
-	const FVector Origin = C->GetEye();
+	const FRotator Aim = OPQuantAim(FRotator(Ctrl.Pitch + Off.Y, Ctrl.Yaw + Off.X, 0.f));
+	FVector Origin = C->GetEye();
+	Origin = FVector(FMath::RoundToDouble(Origin.X * 100.0), FMath::RoundToDouble(Origin.Y * 100.0), FMath::RoundToDouble(Origin.Z * 100.0)) / 100.0;
 
 	if (!C->HasAuthority()) AmmoMag[Idx] = FMath::Max<int16>(0, AmmoMag[Idx] - 1);
 
-	// predicted tracer, impact, flash and shell in the same frame as the click (no spread, nothing waits for the server)
+	// predicted tracer, impact, flash and shell in the same frame as the click (nothing waits for the server). The direction and the
+	// trace are the server's: same seed, this machine's own spread. What can still differ: speed, recoil recovery and wall state as
+	// the server sees them, and where the enemies were.
+	const double RenderT = UOPLagCompComponent::GetRenderTime(W);
+	const float Spread = ComputeSpread(Cur, bScoped, RecoilIdx);
+	const FVector Dir = OPShotDir(C, Aim, Spread, ShotCounter);
+	const FOPShotHit Hit = OPTraceShot(C, Origin, Dir, RenderT, [](const AOPCharacter* V, FOPHitPose& P) { return OPDrawnPose(V, P); });
 	{
-		const FVector Dir = Aim.Vector();
-		FVector End = Origin + Dir * 6000.f;
-		FHitResult H;
-		FCollisionQueryParams P(SCENE_QUERY_STAT(OPLocalShot), true, C);
-		bool bHit = false; FVector HitN = -Dir; EOPSurface Surf = EOPSurface::Plaster;
-		if (W->LineTraceSingleByChannel(H, Origin, End, OP_TRACE_SHOT, P)) { End = H.ImpactPoint; HitN = H.ImpactNormal; Surf = OPFx::SurfaceOf(H); bHit = true; }
-		if (AOPMap* Map = AOPMap::Get(W))
-			for (AOPBreakable* B : Map->GetBreakables())
-			{
-				FVector Hit;
-				if (B && B->LineHit(Origin, Origin + Dir * 6000.f, UOPLagCompComponent::GetRenderTime(W), Hit) && FVector::Dist(Origin, Hit) < FVector::Dist(Origin, End))
-				{
-					End = Hit; bHit = true; Surf = EOPSurface::Wood;
-					const FVector Lc = (Hit - B->GetActorLocation()) / (FVector(B->GetSize()) * 0.5f);
-					const int32 Ax = (FMath::Abs(Lc.X) > FMath::Abs(Lc.Y) && FMath::Abs(Lc.X) > FMath::Abs(Lc.Z)) ? 0 : (FMath::Abs(Lc.Y) > FMath::Abs(Lc.Z) ? 1 : 2);
-					HitN = FVector::ZeroVector; HitN[Ax] = Lc[Ax] >= 0.f ? 1.f : -1.f;
-				}
-			}
 		const bool bMine = OPIsLocalPlayerPawn(C);
-		SpawnTracer(Origin + Aim.RotateVector(FVector(40.f, 12.f, -10.f)), End, bMine);
-		if (bHit) OPFx::Impact(W, End, HitN, Surf, Cur);
+		SpawnTracer(Origin + Aim.RotateVector(FVector(40.f, 12.f, -10.f)), Hit.Point, bMine);
+		if (Hit.Kind == EOPHit::World || Hit.Kind == EOPHit::Wall) OPFx::Impact(W, Hit.Point, Hit.Normal, Hit.Surface, Cur); // body hits come from the server
 		if (bMine && Cur != EOPWeaponId::Sniper)
 		{
 			const FRotator CR = C->GetControlRotation();
@@ -575,37 +648,15 @@ void UOPWeaponComponent::FireOne(double Now)
 	if (OPIsLocalPlayerPawn(C)) OPPlaySound2D(this, OPShotSound(Cur));
 	else OPPlaySound(this, OPShotSound(Cur), Origin);
 
-	const double RenderT = UOPLagCompComponent::GetRenderTime(W);
 #if !UE_BUILD_SHIPPING
 	if (OPNetLogOn() && Cast<APlayerController>(C->GetController()))
 	{
-		// what a trace against the pose drawn right now hits (same boxes the server uses), same origin and direction as sent
-		const FVector End = Origin + Aim.Vector() * 10000.f;
-		float Best = 10000.f; FString Who = TEXT("-"); bool bHd = false; FString VPose;
-		FHitResult H; FCollisionQueryParams P2(SCENE_QUERY_STAT(OPLocalShotLog), true, C);
-		FString WorldName = TEXT("-");
-		if (W->LineTraceSingleByChannel(H, Origin, End, OP_TRACE_SHOT, P2)) { Best = H.Distance; WorldName = FString::Printf(TEXT("%s@%.0f,%.0f,%.0f"), *GetNameSafe(H.GetComponent()), H.ImpactPoint.X, H.ImpactPoint.Y, H.ImpactPoint.Z); }
-		if (AOPMap* Map = AOPMap::Get(W))
-			for (AOPBreakable* B : Map->GetBreakables())
-			{
-				FVector Hit;
-				if (B && B->LineHit(Origin, End, RenderT, Hit) && FVector::Dist(Origin, Hit) < Best) { Best = (float)FVector::Dist(Origin, Hit); WorldName = GetNameSafe(B); }
-			}
-		const EOPTeam MyTeam = C->GetTeam();
-		for (TActorIterator<AOPCharacter> It(W); It; ++It)
-		{
-			const AOPCharacter* V = *It;
-			if (V == C || !V->IsAlive() || !V->VisualRoot || (MyTeam != EOPTeam::None && V->GetTeam() == MyTeam)) continue;
-			FOPHitPose Pose;
-			Pose.Location = V->VisualRoot->GetComponentLocation();
-			Pose.Yaw = V->VisualRoot->GetComponentRotation().Yaw;
-			Pose.HalfHeight = V->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-			Pose.bAlive = true;
-			float T; bool bH;
-			if (UOPLagCompComponent::TestPose(Pose, Origin, End, T, bH) && T * 10000.f < Best) { Best = T * 10000.f; Who = V->GetName(); bHd = bH; VPose = FString::Printf(TEXT("%.0f,%.0f,%.0f,y%.0f,h%.0f"), Pose.Location.X, Pose.Location.Y, Pose.Location.Z, Pose.Yaw, Pose.HalfHeight); }
-		}
-		UE_LOG(LogTemp, Display, TEXT("OPNET cspd n=%u spd=%.1f crouch=%d"), (uint32)ShotCounter, C->GetVelocity().Size2D(), C->bIsCrouched ? 1 : 0);
-		UE_LOG(LogTemp, Display, TEXT("OPNET shot n=%u clientHit=%d head=%d victim=%s dist=%.0f block=%s renderT=%.3f offset=%.3f gsServerT=%.3f now=%.3f org=%.1f,%.1f,%.1f aim=%.2f,%.2f vpose=%s"), (uint32)ShotCounter, Who != TEXT("-") ? 1 : 0, bHd ? 1 : 0, *Who, Best,
+		const bool bBody = Hit.Kind == EOPHit::Player;
+		const FString WorldName = Hit.Kind == EOPHit::World ? FString::Printf(TEXT("%s@%.0f,%.0f,%.0f"), *GetNameSafe(Hit.World.GetComponent()), Hit.Point.X, Hit.Point.Y, Hit.Point.Z)
+			: (Hit.Kind == EOPHit::Wall ? GetNameSafe(Hit.Wall) : FString(TEXT("-")));
+		const FString VPose = bBody ? FString::Printf(TEXT("%.0f,%.0f,%.0f,y%.0f,h%.0f"), Hit.Pose.Location.X, Hit.Pose.Location.Y, Hit.Pose.Location.Z, Hit.Pose.Yaw, Hit.Pose.HalfHeight) : FString();
+		UE_LOG(LogTemp, Display, TEXT("OPNET cspd n=%u spd=%.1f crouch=%d spread=%.2f dir=%.2f,%.2f"), (uint32)ShotCounter, C->GetVelocity().Size2D(), C->bIsCrouched ? 1 : 0, Spread, Dir.Rotation().Pitch, Dir.Rotation().Yaw);
+		UE_LOG(LogTemp, Display, TEXT("OPNET shot n=%u clientHit=%d head=%d victim=%s dist=%.0f block=%s renderT=%.3f offset=%.3f gsServerT=%.3f now=%.3f org=%.1f,%.1f,%.1f aim=%.2f,%.2f vpose=%s"), (uint32)ShotCounter, bBody ? 1 : 0, Hit.bHead ? 1 : 0, *GetNameSafe(Hit.Victim), Hit.Dist,
 			*WorldName, RenderT, UOPLagCompComponent::DebugOffset(W), W->GetGameState() ? W->GetGameState()->GetServerWorldTimeSeconds() : 0.0, Now, Origin.X, Origin.Y, Origin.Z, Aim.Pitch, Aim.Yaw, *VPose);
 	}
 #endif
@@ -670,56 +721,13 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 	if (!FMath::IsFinite(Time)) Time = Now;
 	Time = FMath::Clamp(Time, Now - UOPLagCompComponent::MaxRewind, Now);
 
-	FRandomStream Rs((int32)(Counter * 7919u + GetUniqueID()));
-	const FVector Dir = Rs.VRandCone(Aim.Vector(), FMath::DegreesToRadians(Spread));
-	const float Range = 10000.f;
-	const FVector End = Start + Dir * Range;
-
-	float Best = Range;
-	enum class EKind { None, World, Wall, Player } Kind = EKind::None;
-	FVector WallHit = FVector::ZeroVector;
-	AOPBreakable* Wall = nullptr;
-	AOPCharacter* Victim = nullptr;
-	bool bHead = false;
-
-	FHitResult H;
-	FCollisionQueryParams P(SCENE_QUERY_STAT(OPShot), true, C);
-	FString SvBlock = TEXT("-");
-	if (W->LineTraceSingleByChannel(H, Start, End, OP_TRACE_SHOT, P)) { Best = H.Distance; Kind = EKind::World; SvBlock = FString::Printf(TEXT("%s@%.0f,%.0f,%.0f"), *GetNameSafe(H.GetComponent()), H.ImpactPoint.X, H.ImpactPoint.Y, H.ImpactPoint.Z); }
-
-	if (AOPMap* Map = AOPMap::Get(W))
-	{
-		for (AOPBreakable* B : Map->GetBreakables())
-		{
-			FVector Hit;
-			if (B && B->LineHit(Start, End, Time, Hit))
-			{
-				const float D = (float)FVector::Dist(Start, Hit);
-				if (D < Best) { Best = D; Kind = EKind::Wall; Wall = B; WallHit = Hit; SvBlock = GetNameSafe(B); }
-			}
-		}
-	}
-
+	const FVector Dir = OPShotDir(C, Aim, Spread, Counter);
 	const EOPTeam MyTeam = C->GetTeam();
-	for (TActorIterator<AOPCharacter> It(W); It; ++It)
-	{
-		AOPCharacter* V = *It;
-		if (V == C || !V->IsAlive() || !V->LagComp) continue;
-		if (MyTeam != EOPTeam::None && V->GetTeam() == MyTeam) continue;
-		FOPHitPose Pose;
-		if (!V->LagComp->GetPoseAt(Time, Pose) || !Pose.bAlive) continue;
-		float T; bool bH;
-		if (UOPLagCompComponent::TestPose(Pose, Start, End, T, bH))
-		{
-			const float D = T * Range;
-			if (D < Best) { Best = D; Kind = EKind::Player; Victim = V; bHead = bH; }
-		}
-	}
-
-	const FVector HitPoint = Start + Dir * Best;
+	const FOPShotHit Hit = OPTraceShot(C, Start, Dir, Time, [Time](const AOPCharacter* V, FOPHitPose& P) { return V->LagComp && V->LagComp->GetPoseAt(Time, P); });
 #if !UE_BUILD_SHIPPING
-	FString SvPoses;
 	if (bLogShot)
+	{
+		FString SvPoses;
 		for (TActorIterator<AOPCharacter> It2(W); It2; ++It2)
 		{
 			AOPCharacter* V2 = *It2; FOPHitPose P2;
@@ -728,32 +736,27 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 			{ SvPoses += FString::Printf(TEXT(" %s=SKIP(alive%d,team%d/%d,hp%d@%.0f,%.0f,%.0f)"), *V2->GetName(), V2->IsAlive() ? 1 : 0, (int32)V2->GetTeam(), (int32)MyTeam, V2->Health, V2->GetActorLocation().X, V2->GetActorLocation().Y, V2->GetActorLocation().Z); continue; }
 			SvPoses += FString::Printf(TEXT(" %s=%.0f,%.0f,%.0f,y%.0f,h%.0f"), *V2->GetName(), P2.Location.X, P2.Location.Y, P2.Location.Z, P2.Yaw, P2.HalfHeight);
 		}
-	if (bLogShot) UE_LOG(LogTemp, Display, TEXT("OPNET sspd n=%u spd=%.1f crouch=%d spread=%.2f dir=%.2f,%.2f"), (uint32)Counter, C->GetVelocity().Size2D(), C->bIsCrouched ? 1 : 0, Spread, Dir.Rotation().Pitch, Dir.Rotation().Yaw);
-	if (bLogShot)
-		UE_LOG(LogTemp, Display, TEXT("OPNET server n=%u hit=%d head=%d kind=%d victim=%s rewindMs=%.1f dist=%.0f block=%s time=%.3f now=%.3f org=%.1f,%.1f,%.1f aim=%.2f,%.2f poses=%s"), (uint32)Counter, Kind == EKind::Player ? 1 : 0, bHead ? 1 : 0, (int32)Kind, Victim ? *Victim->GetName() : TEXT("-"), RewindMs, Best, *SvBlock, Time, Now, Start.X, Start.Y, Start.Z, Aim.Pitch, Aim.Yaw, *SvPoses);
-#endif
-	if (Kind == EKind::Player && Victim)
-	{
-		const float Dmg = bHead ? St.HeadDamage : St.BodyDamage;
-		Victim->ServerDamage(Dmg, C->GetController(), Id, bHead);
-		ClientHitConfirm(!Victim->IsAlive() ? (bHead ? 3 : 2) : (bHead ? 1 : 0));
+		const FString SvBlock = Hit.Kind == EOPHit::World ? FString::Printf(TEXT("%s@%.0f,%.0f,%.0f"), *GetNameSafe(Hit.World.GetComponent()), Hit.Point.X, Hit.Point.Y, Hit.Point.Z)
+			: (Hit.Kind == EOPHit::Wall ? GetNameSafe(Hit.Wall) : FString(TEXT("-")));
+		UE_LOG(LogTemp, Display, TEXT("OPNET sspd n=%u spd=%.1f crouch=%d spread=%.2f dir=%.2f,%.2f"), (uint32)Counter, C->GetVelocity().Size2D(), C->bIsCrouched ? 1 : 0, Spread, Dir.Rotation().Pitch, Dir.Rotation().Yaw);
+		UE_LOG(LogTemp, Display, TEXT("OPNET server n=%u hit=%d head=%d kind=%d victim=%s rewindMs=%.1f dist=%.0f block=%s time=%.3f now=%.3f org=%.1f,%.1f,%.1f aim=%.2f,%.2f poses=%s"), (uint32)Counter, Hit.Kind == EOPHit::Player ? 1 : 0, Hit.bHead ? 1 : 0, (int32)Hit.Kind, *GetNameSafe(Hit.Victim), RewindMs, Hit.Dist, *SvBlock, Time, Now, Start.X, Start.Y, Start.Z, Aim.Pitch, Aim.Yaw, *SvPoses);
 	}
-	else if (Kind == EKind::Wall && Wall)
+#endif
+	if (Hit.Kind == EOPHit::Player)
+	{
+		const float Dmg = Hit.bHead ? St.HeadDamage : St.BodyDamage;
+		Hit.Victim->ServerDamage(Dmg, C->GetController(), Id, Hit.bHead);
+		ClientHitConfirm(!Hit.Victim->IsAlive() ? (Hit.bHead ? 3 : 2) : (Hit.bHead ? 1 : 0));
+	}
+	else if (Hit.Kind == EOPHit::Wall)
 	{
 		const float R = (Id == EOPWeaponId::Sniper) ? 22.f : ((Id == EOPWeaponId::QuietRifle || Id == EOPWeaponId::HeavyRifle) ? 14.f : 10.f);
-		Wall->ServerBreak(WallHit, R);
+		Hit.Wall->ServerBreak(Hit.Point, R);
 	}
 
-	uint8 Info = 0; FVector Nrm = -Dir;
-	if (Kind == EKind::Player) Info = bHead ? 3 : 2;
-	else if (Kind == EKind::World) { Info = 1 | ((uint8)OPFx::SurfaceOf(H) << 4); Nrm = H.ImpactNormal; }
-	else if (Kind == EKind::Wall && Wall)
-	{
-		const FVector Lc = (WallHit - Wall->GetActorLocation()) / (FVector(Wall->GetSize()) * 0.5f);
-		const int32 Ax = (FMath::Abs(Lc.X) > FMath::Abs(Lc.Y) && FMath::Abs(Lc.X) > FMath::Abs(Lc.Z)) ? 0 : (FMath::Abs(Lc.Y) > FMath::Abs(Lc.Z) ? 1 : 2);
-		Nrm = FVector::ZeroVector; Nrm[Ax] = Lc[Ax] >= 0.f ? 1.f : -1.f;
-		Info = 1 | ((uint8)EOPSurface::Wood << 4);
-	}
-	MulticastTracer(FVector_NetQuantize(Start + Aim.RotateVector(FVector(40.f, 12.f, -10.f))), FVector_NetQuantize(HitPoint), Info, FVector_NetQuantizeNormal(Nrm.GetSafeNormal()));
+	uint8 Info = 0;
+	if (Hit.Kind == EOPHit::Player) Info = Hit.bHead ? 3 : 2;
+	else if (Hit.Kind != EOPHit::None) Info = 1 | ((uint8)Hit.Surface << 4);
+	MulticastTracer(FVector_NetQuantize(Start + Aim.RotateVector(FVector(40.f, 12.f, -10.f))), FVector_NetQuantize(Hit.Point), Info, FVector_NetQuantizeNormal(Hit.Normal.GetSafeNormal()));
 }
 #undef OPREJECT
