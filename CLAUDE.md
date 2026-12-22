@@ -34,6 +34,8 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
   atak do site'u 14–17 s, obrona 5–7 s, rotacja 13–17 s. Trzy linie, różne wysokości, jeden poziom chodzenia na pole.
 - Grafika ma robić wrażenie: stylizowana, ale jakości filmu 4K (22.12.2026), czyli filmowe światło, bogaty detal, ostre materiały z bliska.
   Płynność nadal jest priorytetem, więc najcięższe efekty da się wyłączyć w ustawieniach.
+- Kolory miasta: paleta „chłodne wybrzeże” (22.12.2026): kremy, szałwia, błękitne szarości, pomarańczowe dachy; żółto-pomarańczowa odrzucona.
+- Mapa ma mieć dużo więcej detali; jej wielkość na razie jest dobra (22.12.2026, po zagraniu).
 - Wszystkie modele otoczenia robimy sami, bez gotowych paczek z Fab (22.12.2026, zmiana wcześniejszej zgody).
 - Niszczenie mapy w stylu Teardowna, „w pewnym sensie” (21.12.2026). Ma nie być odczuwalne w FPS-ach.
   Potwierdzone: tylko wybrane elementy, nie cała mapa, oraz kupowany ładunek wyburzeniowy
