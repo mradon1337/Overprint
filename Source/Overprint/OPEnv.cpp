@@ -4,6 +4,8 @@
 #include "OPBreakable.h"
 #include "OPVisuals.h"
 #include "OPKit.h"
+#include "OPDress.h"
+#include "RHIStats.h"
 #include "OPLight.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -211,6 +213,7 @@ void AOPEnv::BuildLighting()
 		LS->Build(M, LP, [this, M](int32 X, int32 Y, EOPSurf K) -> FLinearColor
 		{
 			const FLook& Lk = LookOf(AreaOf(X, Y));
+			{ FLinearColor DW, DF; if ((K == EOPSurf::Floor || K == EOPSurf::Wall) && OPDress::AreaAlbedo(M->AreaKeyById(M->AreaId(X, Y)), DW, DF) && K == EOPSurf::Floor) return DF; }
 			switch (K)
 			{
 			case EOPSurf::Floor: return (Lk.FloorA + Lk.FloorB) * 0.5f;
@@ -221,6 +224,7 @@ void AOPEnv::BuildLighting()
 				FLinearColor Acc(0, 0, 0, 0); int32 N = 0;
 				static const int32 D[4][2] = { {1,0},{-1,0},{0,1},{0,-1} };
 				for (auto& d : D) { if (M->GetCell(X + d[0], Y + d[1]) != '#') { Acc += LookOf(AreaOf(X + d[0], Y + d[1])).Wall; ++N; } }
+				{ FLinearColor DW, DF; for (auto& d : D) if (M->GetCell(X + d[0], Y + d[1]) != '#' && OPDress::AreaAlbedo(M->AreaKeyById(M->AreaId(X + d[0], Y + d[1])), DW, DF)) return DW; }
 				return N ? Acc * (1.f / N) : Lk.Wall;
 			}
 			}
@@ -267,6 +271,7 @@ void AOPEnv::Decorate()
 	UWorld* W = GetWorld();
 	if (!W || !Map) return;
 	const bool bSky = true; (void)bSky;
+	const bool bDressed = OPDress::Build(this, Root, Map);   // town dressing (OPDress.cpp): replaces the simple crates and site letters below
 	UStaticMesh* Meshes[5] = { OPCube(), nullptr, OPCylinder(), OPSphere(), LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone")) };
 	Meshes[1] = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/LevelPrototyping/Meshes/SM_ChamferCube.SM_ChamferCube"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Meshes[1]) Meshes[1] = Meshes[0];
@@ -307,6 +312,7 @@ void AOPEnv::Decorate()
 	}
 
 	// ------------------------------------------------------------ crates
+	if (!bDressed)
 	{
 		const FLinearColor WoodA(0.82f, 0.58f, 0.34f), WoodB(0.60f, 0.38f, 0.22f), Dark(0.38f, 0.24f, 0.15f);
 		for (int32 y = 0; y < AOPMap::GH; ++y)
@@ -360,7 +366,7 @@ void AOPEnv::Decorate()
 	// stage 1 is a blockout: no facade details yet (OPMapLayout zones carry the data for stage 2)
 	// ------------------------------------------------------------ painted letters on the site floors (flat, no collision)
 	DecorClass = 0;
-	for (int32 Site = 0; Site < 2; ++Site)
+	for (int32 Site = 0; Site < 2 && !bDressed; ++Site)
 	{
 		const FVector SC = Map->GetBombsiteCenter(Site);
 		Glyph(Site == 0 ? TEXT('A') : TEXT('B'), FVector(SC.X, SC.Y, SC.Z + 1.f), FVector::YAxisVector, FVector::XAxisVector, FVector::ZAxisVector, 1.f);
@@ -462,6 +468,7 @@ void AOPEnv::SetDecorLevel(int32 Level)
 	// 2 full, 1 no facade details, 0 also no skyline. Gameplay geometry (floor, crates, wall skin) is never touched.
 	for (UPrimitiveComponent* C : DecorDetail) if (C) C->SetVisibility(Level >= 2);
 	for (UPrimitiveComponent* C : DecorSky) if (C) C->SetVisibility(Level >= 1);
+	OPDress::SetDetailLevel(Level);
 }
 void AOPEnv::Tick(float DeltaSeconds)
 {
@@ -479,15 +486,38 @@ void AOPEnv::Tick(float DeltaSeconds)
 }
 
 #if !UE_BUILD_SHIPPING
+namespace
+{
+	/** Layout cameras plus the fixed eye-height views of OPDress (same list for -OPTour and -OPPerfCam). */
+	const TArray<FOPMapCam>& TourViews(AOPMap* Map)
+	{
+		static TArray<FOPMapCam> V;
+		if (V.Num() == 0 && Map) { V = Map->GetCams(); OPDress::AppendTourViews(Map, V); }
+		return V;
+	}
+}
+
 void AOPEnv::TickPerf(float Dt)
 {
 	if (bPerfDone) return;
+	// -OPPerfCam=<view name part>: measure from one fixed tour view (A-B comparisons of the town dressing)
+	FString CamArg;
+	if (Map && FParse::Value(FCommandLine::Get(), TEXT("OPPerfCam="), CamArg))
+	{
+		UWorld* W = GetWorld(); APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;
+		if (PC && W->GetTimeSeconds() > 4.f)
+		{
+			if (!TourCam) { FActorSpawnParameters P; P.ObjectFlags |= RF_Transient; TourCam = W->SpawnActor<ACameraActor>(FVector::ZeroVector, FRotator::ZeroRotator, P); if (ACameraActor* C = Cast<ACameraActor>(TourCam)) { C->GetCameraComponent()->SetFieldOfView(100.f); C->GetCameraComponent()->bConstrainAspectRatio = false; } }
+			for (const FOPMapCam& V : TourViews(Map)) if (V.Name.ToString().Contains(CamArg)) { TourCam->SetActorLocationAndRotation(V.Loc, V.Rot); break; }
+			PC->SetViewTarget(TourCam); if (PC->MyHUD) PC->MyHUD->bShowHUD = false;
+		}
+	}
 	const double Now = FPlatformTime::Seconds();
 	if (PerfStart == 0) { PerfStart = Now; if (GEngine) GEngine->Exec(GetWorld(), TEXT("stat unit")); }
 	if (GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) { PerfStart = Now; return; }
 	if (Now - PerfStart < 15.0) return; // warm up: shaders, spawn
-	Dts.Add(Dt * 1000.f);
-	if (GEngine && GEngine->GameViewport) { if (const FStatUnitData* D = GEngine->GameViewport->GetStatUnitData()) Gpus.Add(D->RawGPUFrameTime[0]); }
+	Dts.Add(Dt * 1000.f); Calls.Add((float)GNumDrawCallsRHI[0]);
+	if (GEngine && GEngine->GameViewport) { if (const FStatUnitData* D = GEngine->GameViewport->GetStatUnitData()) { Gpus.Add(D->RawGPUFrameTime[0]); Gts.Add(D->RawGameThreadTime); } }
 	if (Now - PerfStart > 25.0)
 	{
 		bPerfDone = true;
@@ -498,6 +528,8 @@ void AOPEnv::TickPerf(float Dt)
 		};
 		float A1, M1, P1, A2, M2, P2; Stat(Dts, A1, M1, P1); Med1 = GMedian; Stat(Gpus, A2, M2, P2);
 		UE_LOG(LogTemp, Display, TEXT("OPPERF frames %d  frame dt ms avg %.2f med %.2f min %.2f p95 %.2f | gpu ms avg %.2f med %.2f min %.2f p95 %.2f"), Dts.Num(), A1, Med1, M1, P1, A2, GMedian, M2, P2);
+		float A3, M3, P3, A4, M4, P4; const float GpuMed = GMedian; Stat(Calls, A3, M3, P3); const float CallMed = GMedian; Stat(Gts, A4, M4, P4);
+		UE_LOG(LogTemp, Display, TEXT("OPPERF2 game ms median %.2f | draw calls median %.0f max %.0f | gpu median %.2f"), GMedian, CallMed, Calls.Num() ? Calls.Last() : 0.f, GpuMed);
 	}
 }
 
@@ -506,7 +538,7 @@ void AOPEnv::TickTour(float Dt)
 	UWorld* W = GetWorld();
 	APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;
 	if (!PC || !Map) return;
-	const TArray<FOPMapCam>& Views = Map->GetCams();
+	const TArray<FOPMapCam>& Views = TourViews(Map);
 	const int32 N = Views.Num();
 	if (!bTourInit)
 	{
@@ -528,7 +560,7 @@ void AOPEnv::TickTour(float Dt)
 	++TourWait;
 	if (TourWait == 40)
 	{
-		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/tour_%d.png"), TourStep), false, false);
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/tour_%02d_%s.png"), TourStep, *V.Name.ToString()), false, false);
 		UE_LOG(LogTemp, Display, TEXT("OPTEST tour %d %s"), TourStep, *V.Name.ToString());
 	}
 	if (TourWait > 52) { ++TourStep; TourWait = 0; }
