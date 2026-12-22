@@ -18,6 +18,7 @@ namespace
 			Add({
 #include "OPKitTable_arch.inc"
 #include "OPKitTable_props.inc"
+#include "OPKitTable_detail.inc"
 			});
 		}
 		return T;
