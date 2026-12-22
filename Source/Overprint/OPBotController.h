@@ -25,6 +25,7 @@ public:
 	static bool bStatsMode;
 	/** Reads the URL options (BotLevel) and the command line (-OPBotStats=, -OPBotLevel=). Called once by the game mode. */
 	static void InitFlags(const FString& Options);
+	static void DumpState(double Now);
 	bool Rnd_Util(float P) { return Rnd.FRand() < P; }
 	int32 Level = 1;
 	int32 GetLevel() const { return Level; }

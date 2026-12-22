@@ -38,6 +38,18 @@ void AOPBotController::InitFlags(const FString& Options)
 	FOPTeamBrain::ResetAll();
 }
 
+void AOPBotController::DumpState(double Now)
+{
+	FOPNav& Nav = FOPNav::Get();
+	for (const TWeakObjectPtr<AOPBotController>& W : GBots)
+	{
+		AOPBotController* B = W.Get(); AOPCharacter* C = B ? Cast<AOPCharacter>(B->GetPawn()) : nullptr; if (!C) continue;
+		const FVector P = C->GetActorLocation();
+		UE_LOG(LogTemp, Display, TEXT("OPBOT dump t=%.0f %s team=%d hp=%d cell=%d,%d order=%d tag=%d dist=%.0f arrived=%d fight=%d vel=%.0f path=%d weapon=%d"), Now, *B->GetName(), (int32)C->GetTeam(), C->Health, Nav.CellOf(P) % Nav.W, Nav.CellOf(P) / Nav.W,
+			(int32)B->Order.Kind, B->Order.Tag, FVector::Dist2D(P, B->Order.Pos), B->bArrived ? 1 : 0, B->bFightNow ? 1 : 0, C->GetVelocity().Size2D(), B->Path.Num(), C->Weapon ? (int32)C->Weapon->GetCurrent() : -1);
+	}
+}
+
 AOPBotController::AOPBotController()
 {
 	bWantsPlayerState = true;
@@ -427,7 +439,14 @@ bool AOPBotController::Follow(AOPCharacter* Me, const FOPOrder& O, float Dt, dou
 	const FVector Loc = Me->GetActorLocation(); const EOPTeam Team = Me->GetTeam();
 	const FVector Dest = O.Pos;
 	if (FVector::Dist2D(Loc, Dest) < O.Radius) { Path.Reset(); if (Ticket) { Nav.Cancel(Ticket); Ticket = 0; } return true; }
+	if (Now - LastWantMove > 0.5)
+	{
+		if (bStuckLogged) { const double Dur = LastWantMove - StuckSince; if (FOPBotStats::bOn) { FOPBotStats::StuckMax = FMath::Max<double>(FOPBotStats::StuckMax, Dur); if (Dur > 3.0) FOPBotStats::StuckOver3++; } bStuckLogged = false; }
+		StuckSecs = 0; StuckSince = Now; StuckRef = Loc; StuckStage = 0; StuckCheckAt = Now + 0.3;
+	}
 	LastWantMove = Now;
+	// holding a spot that a mate is standing on: close enough counts as arrived (no endless pushing)
+	if (O.Kind == EOPOrderKind::Hold && StuckSecs > 0.8f && FVector::Dist2D(Loc, Dest) < 260.f) { Path.Reset(); if (Ticket) { Nav.Cancel(Ticket); Ticket = 0; } return true; }
 
 	// ---- path requests (queued, answered within the frame budget); the old path stays in use meanwhile
 	const bool bFar = FVector::Dist2D(PathDest, Dest) > 150.f;
@@ -589,7 +608,14 @@ void AOPBotController::Tick(float DeltaSeconds)
 			FRotator R;
 			if (ThrowState == 1)
 			{
-				if (!SolveThrow(Me, ThrowAimW, R)) { ThrowState = 0; }
+				bool bOk = false; const FVector E0 = Me->GetEye();
+				for (float F : { 1.f, 0.85f, 0.7f, 0.55f, 0.4f })
+				{
+					const FVector A = E0 + (ThrowAimW - E0) * FVector(F, F, 1.f);
+					if (SolveThrow(Me, A, R)) { bOk = true; break; }
+				}
+				static int32 NTh = 0; if (!bOk && NTh++ < 12) UE_LOG(LogTemp, Display, TEXT("OPBOT throw impossible item=%d from %.0f,%.0f to %.0f,%.0f"), (int32)ThrowItem, Me->GetActorLocation().X, Me->GetActorLocation().Y, ThrowAimW.X, ThrowAimW.Y);
+				if (!bOk) { ThrowState = 0; }
 				else { ThrowRot = R; W->SelectSlot(ThrowItem == EOPItem::Smoke ? EOPSlot::Smoke : EOPSlot::Flash); ThrowState = 2; ThrowAt = Now + 0.7; }
 			}
 			if (ThrowState == 2)
@@ -694,7 +720,5 @@ void AOPBotController::Tick(float DeltaSeconds)
 	if (bWantUse != UseSet) { Me->SetUsing(bWantUse); UseSet = bWantUse; }
 	if (Ph == EOPRoundPhase::Planted && Order.Kind == EOPOrderKind::Plant) { Me->SetUsing(false); UseSet = false; }
 
-	// idle time is not stuck time
-	if (Now - LastWantMove > 0.5) { if (bStuckLogged) { const double Dur = LastWantMove - StuckSince; if (FOPBotStats::bOn) { FOPBotStats::StuckMax = FMath::Max<double>(FOPBotStats::StuckMax, Dur); if (Dur > 3.0) FOPBotStats::StuckOver3++; } bStuckLogged = false; } StuckSecs = 0; StuckSince = Now; StuckRef = Me->GetActorLocation(); StuckStage = 0; }
 	TurnTo(Me, DeltaSeconds, LookRot, L.TurnSpeed * 0.8f);
 }

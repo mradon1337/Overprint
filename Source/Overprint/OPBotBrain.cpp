@@ -393,8 +393,7 @@ FOPOrder FOPTeamBrain::ThinkAttack(AOPBotController* Bot, AOPCharacter* Me, cons
 	{
 		if (Wc->Smokes > 0 && !bLaneSmoked[Site][Lane] && Bot->Rnd_Util(Lv.UtilChance))
 		{
-			int32 Aim = Rt.Choke; float Bs = -1e9f;
-			for (const FOPSpot& D : S.DefSpots) if (D.Target == Rt.Entry && D.Score > Bs) { Bs = D.Score; Aim = D.Cell; }
+			const int32 Aim = Rt.Entry;
 			O.ThrowItem = 1; O.ThrowAim = Nav.CellPos(Aim) + FVector(0, 0, 100); O.ThrowLane = Lane; bLaneSmoked[Site][Lane] = true; PushAt = FMath::Max(PushAt, Now + 1.2);
 			O.Kind = EOPOrderKind::Hold; O.Pos = My; O.Radius = 5000.f;
 		}
@@ -518,6 +517,8 @@ void FOPBotStats::Tick(UWorld* W, AOPGameState* GS, double Now)
 {
 	if (!bOn || !GS) return;
 	const int32 Ph = (int32)GS->Phase;
+	static const bool bDump = FParse::Param(FCommandLine::Get(), TEXT("OPBotDump")); static double NextDump = 0;
+	if (bDump && (Ph == (int32)EOPRoundPhase::Live || Ph == (int32)EOPRoundPhase::Planted) && Now >= NextDump) { NextDump = Now + 20.0; AOPBotController::DumpState(Now - RoundStart); }
 	if (Ph != LastPhase)
 	{
 		if (Ph == (int32)EOPRoundPhase::Buy) bPlantedThis = false;
@@ -529,6 +530,8 @@ void FOPBotStats::Tick(UWorld* W, AOPGameState* GS, double Now)
 			const bool bAtk = GS->LastWinner == EOPTeam::Attack; if (bAtk) ++WinsAtk; else ++WinsDef;
 			int32 AtkAlive = 0; for (APlayerState* P : GS->PlayerArray) if (AOPPlayerState* O = Cast<AOPPlayerState>(P)) if (O->Team == EOPTeam::Attack && O->bAlive) ++AtkAlive;
 			if (bPlantedThis) { if (bAtk) ++Explosions; else ++Defuses; } else if (bAtk) ++Elims; else if (AtkAlive == 0) ++Elims; else ++TimeOuts;
+			{ int32 AA = 0, DA = 0; for (APlayerState* P : GS->PlayerArray) if (AOPPlayerState* O = Cast<AOPPlayerState>(P)) { if (O->Team == EOPTeam::Attack && O->bAlive) ++AA; if (O->Team == EOPTeam::Defend && O->bAlive) ++DA; }
+			  UE_LOG(LogTemp, Display, TEXT("OPBOT round %d: winner=%s planted=%d len=%.0fs alive atk=%d def=%d plan=%d"), GS->Round, bAtk ? TEXT("ATK") : TEXT("DEF"), bPlantedThis ? 1 : 0, Now - RoundStart, AA, DA, FOPTeamBrain::Get(EOPTeam::Attack).Plan); }
 			if (Rounds % 10 == 0) UE_LOG(LogTemp, Display, TEXT("OPBOTSTATS progress rounds=%d atk=%d def=%d"), Rounds, WinsAtk, WinsDef);
 			if (Rounds >= TargetRounds) { Report(W); FPlatformMisc::RequestExit(false); }
 		}
