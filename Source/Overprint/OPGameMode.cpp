@@ -17,6 +17,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace
 {
@@ -200,6 +202,16 @@ void AOPGameMode::SpawnPawnFor(AController* C, EOPTeam Team, int32 Index)
 	C->SetControlRotation(Rot);
 	if (APlayerController* PC = Cast<APlayerController>(C)) PC->ClientSetRotation(Rot);
 	if (AOPPlayerState* PSt = PS(C)) PSt->bAlive = true;
+}
+
+void AOPGameMode::PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
+{
+	Super::PreLogin(Options, Address, UniqueId, ErrorMessage);
+	int32 Max = TeamSize * 2;
+#if !UE_BUILD_SHIPPING
+	FParse::Value(FCommandLine::Get(), TEXT("OPMaxHumans="), Max); // test of the refusal with two machines
+#endif
+	if (ErrorMessage.IsEmpty() && GetNumPlayers() >= Max) ErrorMessage = TEXT("OP_SERVER_FULL");
 }
 
 void AOPGameMode::PostLogin(APlayerController* NewPlayer)

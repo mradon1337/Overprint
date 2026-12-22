@@ -30,6 +30,7 @@
 #include "OPLagCompComponent.h"
 #include "OPLoading.h"
 #include "OPBench.h"
+#include "Overprint.h"
 
 AOPPlayerController::AOPPlayerController()
 {
@@ -140,6 +141,7 @@ void AOPPlayerController::SetMenuOpen(bool bOpen)
 {
 	if (bMenu == bOpen) return;
 	bMenu = bOpen;
+	if (!bOpen) OPNetMessage().Empty(); // read and closed (also by joining or starting a game again)
 	if (bOpen)
 	{
 		if (AOPCharacter* C = GetOPChar())
@@ -489,6 +491,8 @@ void AOPPlayerController::PlayerTick(float DeltaTime)
 	Super::PlayerTick(DeltaTime);
 	if (!IsLocalController()) return;
 	OPLoading::Tick(this);
+	// a failed join or a lost host: the engine has put us back in a local game, say why
+	if (!bMenu && !OPNetMessage().IsEmpty() && !OPLoading::IsActive(GetWorld())) SetMenuOpen(true);
 	UpdateSpectate(DeltaTime);
 	TickSounds();
 #if !UE_BUILD_SHIPPING
