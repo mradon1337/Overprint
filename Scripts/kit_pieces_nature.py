@@ -64,7 +64,7 @@ def build_olive(lod):
     m = Mesh()
     rng = random.Random(11)
     # trunk: three twisting strands, base flare
-    ncard = (44, 16, 6)[lod]; size = (58.0, 90.0, 140.0)[lod]; rows = (2, 1, 1)[lod]
+    ncard = (46, 18, 7)[lod]; size = (86.0, 120.0, 170.0)[lod]; rows = (1, 1, 1)[lod]
     tsegs = (7, 5, 4)[lod]; tn = (11, 6, 4)[lod]
     lathe(m, "bark", [(38, 0), (30, 18), (24, 55), (21, 90)], 10 if lod == 0 else 6, (0, 0, 0), (0, 0, 0.5, 1.0))
     crown_c = (0, 0, 395); crown_r = 215.0
@@ -99,18 +99,16 @@ def build_olive(lod):
     for k, e in enumerate(pads):
         c = (e[0] * 1.0, e[1] * 1.0, e[2] + 28)
         r = random.Random(100 + k)
-        clump_pad(m, "clump", r, c, (78, 78, 52), (4, 3, 2)[lod], (150.0, 190.0, 230.0)[lod], crown_c, crown_r)
-        leaf_pad(m, "leaf", r, c, (74, 74, 50), ncard, size, 1.5, crown_c, crown_r, droop=0.22, rows=rows, surface=(0.7, 1.15))
+        leaf_pad(m, "leaf", r, c, (74, 74, 50), ncard, size, 1.0, crown_c, crown_r, droop=0.1, rows=rows, surface=(0.7, 1.15))
     # one skirt pad per limb group fills the gaps under the crown (never below 270 cm)
     for k in range(5):
         a = k * 1.2566 + 0.5
         c = (math.cos(a) * 120, math.sin(a) * 120, 330)
         r = random.Random(300 + k)
-        clump_pad(m, "clump", r, c, (56, 56, 40), (3, 2, 1)[lod], (120.0, 160.0, 200.0)[lod], crown_c, crown_r)
-        leaf_pad(m, "leaf", r, c, (54, 54, 38), max(2, ncard // 2), size, 1.5, crown_c, crown_r, droop=0.3, rows=rows, surface=(0.7, 1.15))
+        leaf_pad(m, "leaf", r, c, (54, 54, 38), max(2, ncard // 2), size, 1.0, crown_c, crown_r, droop=0.1, rows=rows, surface=(0.7, 1.15))
     return m
 
-@piece("Olive", "Nature", ["nature", "floor", "landmark"], {"bark": "MI_Bark", "leaf": "MI_Olive", "clump": "MI_OliveClump"}, collision=("cyl", 30.0, 300.0, 0.0), screen=(1.0, 0.22, 0.07, 0.02),
+@piece("Olive", "Nature", ["nature", "floor", "landmark"], {"bark": "MI_Bark", "leaf": "MI_Olive"}, collision=("cyl", 30.0, 300.0, 0.0), screen=(1.0, 0.22, 0.07, 0.02),
        notes="Olive tree 5 m, silvery crown from 2.7 m up, solid trunk (cylinder 30 cm x 3 m)")
 def olive():
     return [build_olive(0), build_olive(1), build_olive(2)]
@@ -218,12 +216,12 @@ def build_bougain_wall(lod):
     m = Mesh(); rng = random.Random(21)
     w, h = 210.0, 160.0
     mask = patch_mask(rng, w, h, 6)
-    n = (110, 48, 20)[lod]; size = (36.0, 54.0, 82.0)[lod]
+    n = (110, 48, 20)[lod]; size = (40.0, 56.0, 84.0)[lod]
     wall_vines(m, "wood", rng, w, h, 5 if lod == 0 else 3, 1.8, mask)
-    wall_cards(m, "leaf", rng, w, h, n, size, 1.1, 5.0, 22.0, mask, rows=2 if lod == 0 else 1)
+    wall_cards(m, "leaf", rng, w, h, n, size, 1.0, 5.0, 22.0, mask, rows=2 if lod == 0 else 1)
     return m
 
-@piece("BougainWall", "Nature", ["nature", "wall"], {"wood": "MI_Bark", "leaf": "MI_BougainOrange"}, variants="1:MI_BougainOrange|MI_BougainViolet|MI_BougainWhite", screen=(1.0, 0.2, 0.06),
+@piece("BougainWall", "Nature", ["nature", "wall"], {"wood": "MI_Bark", "leaf": "MI_BougainOrange"}, shadow=False, variants="1:MI_BougainOrange|MI_BougainViolet|MI_BougainWhite", screen=(1.0, 0.2, 0.06),
        notes="Bougainvillea on a wall 2.1 x 1.6 m, <= 26 cm deep. Origin bottom centre on the wall. Pink/violet kept pale; orange default.")
 def bougain_wall():
     return [build_bougain_wall(i) for i in range(3)]
@@ -303,12 +301,12 @@ def build_ivy(lod):
     m = Mesh(); rng = random.Random(31)
     w, h = 200.0, 240.0
     mask = patch_mask(rng, w, h, 7)
-    n = (150, 64, 26)[lod]; size = (34.0, 52.0, 80.0)[lod]
+    n = (120, 56, 24)[lod]; size = (34.0, 50.0, 76.0)[lod]
     wall_vines(m, "wood", rng, w, h, 6 if lod == 0 else 3, 1.5, mask)
     wall_cards(m, "leaf", rng, w, h, n, size, 1.0, 2.0, 11.0, mask, rows=1, down_bias=0.1, fall=0.0, wind_base=0.05, bent_x=0.8, ao_dmax=12.0)
     return m
 
-@piece("IvyWall", "Nature", ["nature", "wall"], {"wood": "MI_Bark", "leaf": "MI_Ivy"}, screen=(1.0, 0.2, 0.06),
+@piece("IvyWall", "Nature", ["nature", "wall"], {"wood": "MI_Bark", "leaf": "MI_Ivy"}, shadow=False, screen=(1.0, 0.2, 0.06),
        notes="Ivy on a wall 2 x 2.4 m, at most 12 cm deep, rises from the floor. Origin bottom centre on the wall.")
 def ivy_wall():
     return [build_ivy(i) for i in range(3)]
@@ -350,10 +348,9 @@ def build_lemon(lod):
     wood_tube(m, "bark", [ (p[0], p[1], p[2]) for p in bez(trunk[0], trunk[1], trunk[2], trunk[3], 6)], 6.0, 3.5, 6 if lod == 0 else 4)
     crown_c = (0, 0, 175); crown_r = 70.0
     pads = [((0, 0, 190), (46, 46, 34)), ((26, 8, 160), (34, 32, 26)), ((-26, -6, 164), (34, 32, 26)), ((4, -28, 150), (30, 30, 24)), ((-6, 26, 152), (30, 28, 24))]
-    ncard = (20, 9, 4)[lod]; size = (34.0, 50.0, 74.0)[lod]
+    ncard = (22, 10, 5)[lod]; size = (50.0, 66.0, 90.0)[lod]
     for k, (c, r) in enumerate(pads):
-        clump_pad(m, "clump", random.Random(70 + k), c, r, (3, 2, 1)[lod], (62.0, 80.0, 100.0)[lod], crown_c, crown_r, ao_min=0.5)
-        leaf_pad(m, "leaf", random.Random(60 + k), c, r, ncard, size, 1.3, crown_c, crown_r, droop=0.25, rows=2 if lod == 0 else 1, ao_min=0.5, surface=(0.7, 1.15))
+        leaf_pad(m, "leaf", random.Random(60 + k), c, r, ncard, size, 1.0, crown_c, crown_r, droop=0.1, rows=2 if lod == 0 else 1, ao_min=0.5, surface=(0.7, 1.15))
     if lod == 0:
         for k in range(7):
             a = rng.uniform(0, 6.28); rr = rng.uniform(18, 48)
@@ -361,7 +358,7 @@ def build_lemon(lod):
             lathe(m, "fruit", [(0.01, -3.6), (2.8, -2.0), (3.4, 0.5), (2.6, 3.0), (0.01, 4.4)], 6, p, (0, 0, 0.5, 1.0))
     return m
 
-@piece("LemonPot", "Nature", ["nature", "floor"], {"pot": "MI_Terracotta", "soil": "MI_Soil", "bark": "MI_Bark", "leaf": "MI_Lemon", "fruit": "MI_Fruit", "clump": "MI_LemonClump"}, collision=("cyl", 40.0, 215.0, 0.0), screen=(1.0, 0.2, 0.06),
+@piece("LemonPot", "Nature", ["nature", "floor"], {"pot": "MI_Terracotta", "soil": "MI_Soil", "bark": "MI_Bark", "leaf": "MI_Lemon", "fruit": "MI_Fruit"}, collision=("cyl", 40.0, 215.0, 0.0), screen=(1.0, 0.2, 0.06),
        notes="Lemon tree in a terracotta pot, 2.2 m, solid (cylinder 40 cm x 2.15 m).")
 def lemon():
     return [build_lemon(i) for i in range(3)]
@@ -407,11 +404,10 @@ def build_oleander(lod):
         p0 = (math.cos(a) * 10, math.sin(a) * 10, 0); p3 = (math.cos(a) * 42, math.sin(a) * 42, 90 + rng.uniform(0, 30))
         wood_tube(m, "bark", bez(p0, (p0[0], p0[1], 40), (p3[0] * 0.7, p3[1] * 0.7, 60), p3, 5), 3.0, 1.2, 5 if lod == 0 else 3)
         c = (p3[0] * 1.15, p3[1] * 1.15, p3[2] + 8)
-        clump_pad(m, "clump", random.Random(120 + k), c, (36, 36, 28), (2, 1, 1)[lod], (70.0, 90.0, 110.0)[lod], crown_c, crown_r, ao_min=0.5)
-        leaf_pad(m, "leaf", random.Random(90 + k), c, (38, 38, 30), (14, 6, 3)[lod], (40.0, 58.0, 85.0)[lod], 1.6, crown_c, crown_r, droop=0.2, rows=2 if lod == 0 else 1, ao_min=0.5)
-    leaf_pad(m, "leaf", random.Random(99), (0, 0, 120), (34, 34, 24), (12, 5, 3)[lod], (40.0, 58.0, 85.0)[lod], 1.6, crown_c, crown_r, droop=0.2, rows=2 if lod == 0 else 1, ao_min=0.5)
+        leaf_pad(m, "leaf", random.Random(90 + k), c, (38, 38, 30), (14, 6, 3)[lod], (50.0, 66.0, 90.0)[lod], 1.0, crown_c, crown_r, droop=0.2, rows=2 if lod == 0 else 1, ao_min=0.5)
+    leaf_pad(m, "leaf", random.Random(99), (0, 0, 120), (34, 34, 24), (12, 5, 3)[lod], (50.0, 66.0, 90.0)[lod], 1.0, crown_c, crown_r, droop=0.2, rows=2 if lod == 0 else 1, ao_min=0.5)
     return m
-@piece("Oleander", "Nature", ["nature", "floor"], {"bark": "MI_Bark", "leaf": "MI_Oleander", "clump": "MI_OleanderClump"}, collision=("cyl", 50.0, 135.0, 0.0), screen=(1.0, 0.2, 0.06),
+@piece("Oleander", "Nature", ["nature", "floor"], {"bark": "MI_Bark", "leaf": "MI_Oleander"}, collision=("cyl", 50.0, 135.0, 0.0), screen=(1.0, 0.2, 0.06),
        notes="Oleander bush 1.4 m with pale cream flowers, solid (cylinder 50 x 135 cm).")
 def oleander(): return [build_oleander(i) for i in range(3)]
 

@@ -255,6 +255,62 @@ else if (mode == 4)
   shade = lerp(0.8, 1.1, y);
   fillShape = saturate(1.4 - abs(xn));
 }
+else if (mode == 5)
+{
+  // cluster: one card = a twig with many small leaves painted by cell. Nb cells across, Ll leaf length, Ww half width (cell units),
+  // Ang direction jitter (deg), Sp = share of empty cells (gaps), AccAmt = share of accent bracts/flowers, StemW twig width
+  float2 q = (UV - 0.5) * 2.0;
+  float Ncl = max(Nb, 3.0);
+  float2 g = UV * Ncl;
+  float2 gi = floor(g);
+  float rr = length(q); float an = atan2(q.y, q.x);
+  float env = 0.92 + 0.10 * sin(an * 5.0 + seed) + 0.06 * sin(an * 11.0 + seed * 2.0);
+  float bestH = 0.0; float tipT = 0.5; float edgeT = 0.0; float isAcc = 0.0;
+  float fwg = max(length(ddx(g)), length(ddy(g)));
+  [unroll] for (int dy = -1; dy <= 1; dy++)
+  {
+    [unroll] for (int dx = -1; dx <= 1; dx++)
+    {
+      float2 c = gi + float2(dx, dy);
+      float h0 = H1(dot(c, float2(12.7, 78.2)) + seed);
+      float h1 = H1(dot(c, float2(39.3, 17.1)) + seed * 1.7);
+      float h2 = H1(dot(c, float2(91.7, 3.9)) + seed * 0.6);
+      float h3 = H1(dot(c, float2(7.1, 51.3)) + seed * 2.3);
+      float2 ctr = c + 0.5 + (float2(h0, h1) - 0.5) * 0.7;
+      float2 pq = (ctr / Ncl - 0.5) * 2.0;
+      float ok = step(length(pq), env - 0.02) * step(Sp, h2);
+      float acc = step(h3, AccAmt * (0.35 + 0.65 * smoothstep(0.1, 0.9, length(pq))));
+      float ang = radians(90.0 + (h1 - 0.5) * 2.0 * Ang) + (acc > 0.5 ? (h0 - 0.5) * 3.0 : 0.0);
+      float2 d = float2(cos(ang), sin(ang));
+      float2 nn = float2(-d.y, d.x);
+      float2 lp = g - ctr;
+      float a = dot(lp, d) + Ll * 0.5; float b = dot(lp, nn);
+      float len = Ll * (0.8 + 0.4 * h2) * (acc > 0.5 ? 0.8 : 1.0);
+      float tt = saturate(a / len);
+      float skw = acc > 0.5 ? 0.9 : Skew;
+      float hw = Ww * (acc > 0.5 ? 1.15 : 1.0) * pow(max(sin(3.14159 * pow(tt, skw)), 0.0), 0.8);
+      float sd = max(abs(b) - hw, max(-a, a - len));
+      sd = (ok > 0.5) ? sd : 1e3;
+      if (sd < best)
+      {
+        best = sd; bestH = h3; tipT = tt; isAcc = acc;
+        edgeT = saturate(-sd / max(hw, 1e-3) * 1.6);
+        float vein = 1.0 - smoothstep(0.0, 0.05, abs(b));
+        col = lerp(CTop, CTop2, saturate(0.2 + h1 * 0.8)) * (h2 > 0.82 ? 1.28 : 1.0);
+        if (acc > 0.5) col = CAccent * (0.8 + 0.4 * h0);
+        shade = (0.7 + 0.38 * tt) * (0.84 + 0.16 * edgeT) * (1.0 - 0.10 * vein * (1.0 - acc)) * (0.88 + 0.24 * h0);
+      }
+    }
+  }
+  if (StemW > 0.0005)
+  {
+    float sdl = abs(q.x * Ncl * 0.5) - StemW * Ncl * 0.5;
+    sdl = max(sdl, max(-q.y - 1.0, q.y - 1.0));
+    if (UV.y < 0.98 && sdl < best && rr < env) { best = sdl; col = CStem; shade = 0.9; }
+  }
+  fillShape = saturate((env - rr) * 3.0);
+  best = best / max(fwg, 1e-4) * (fw / 1.0) * 0.0 + best * 0.0 + best;
+}
 else
 {
   // flower head: radial petals around the card centre
@@ -269,9 +325,17 @@ else
   shade = 0.9 + 0.2 * saturate(1.0 - r);
   fillShape = 1.0;
 }
-float m = 1.0 - smoothstep(-aa, aa, best);
-// far away the fine silhouette would shimmer: blend to a soft, stable cloud of the average colour
+float aaE = aa;
 float farF = saturate((fw - FarA) / FarB);
+if (mode == 5)
+{
+  float2 gg = UV * max(Nb, 3.0);
+  float fwc = max(length(ddx(gg)), length(ddy(gg)));
+  aaE = max(fwc * 0.8, 0.002);
+  farF = saturate((fwc - 0.30) / 0.45);
+}
+float m = 1.0 - smoothstep(-aaE, aaE, best);
+// far away the fine silhouette would shimmer: blend to a soft, stable cloud of the average colour
 m = lerp(m, FarFill * fillShape, farF);
 if (!front) col = lerp(col, CBack * shade, saturate(BackAmt));
 else col = col * shade;
@@ -483,29 +547,79 @@ float fw = max(length(ddx(uvm)), length(ddy(uvm)));
 float dist = length(WP - CamPos);
 if (st == 0)
 {
-  // plaster house wall with windows and shutters; VC.r = 1 on wall faces, 0 on roof faces
-  float3 wall = lerp(C1, C2, H1(seed) * 0.5);
-  wall *= 0.92 + 0.12 * lerp(0.5, VN(uvm * 0.9 + seed), saturate(1.0 - fw * 0.6));
-  float2 cell = float2(3.0, 3.1);
+  // old-town house: plaster wall, floors of windows (3 patterns), shutters, balcony, cornice, laundry; VC.r = wall(1)/roof(0), VC.g*40 = height in m, VC.b = house id
+  float isWall = step(0.5, VC.r);
+  float Hm = max(VC.g * 40.0, 4.0);
+  float id = VC.b;
+  float hid = H1(id * 91.7 + 3.0);
+  float det = saturate(1.0 - fw * 0.5);
+  float3 wall = lerp(C1, C2, 0.5 * H1(id * 17.3));
+  wall *= 0.94 + 0.10 * lerp(0.5, VN(uvm * 0.7 + id * 50.0), det);
+  float bayW = lerp(2.7, 3.7, H1(id * 7.1));
+  float floorH = 3.1;
+  float2 cell = float2(bayW, floorH);
   float2 cid = floor(uvm / cell);
   float2 cf = frac(uvm / cell) * cell;
-  float has = step(0.25, H2(cid + seed)) * step(2.4, uvm.y) * step(1.4, uvm.x);
-  float2 wc = float2(1.5, 1.3);
-  float2 wd = abs(cf - float2(1.5, 1.35)) - float2(0.5, 0.7);
-  float win = (1.0 - smoothstep(-0.05 - fw, 0.05 + fw, max(wd.x, wd.y))) * has;
-  float3 glass = lerp(float3(0.10, 0.17, 0.26), float3(0.35, 0.55, 0.70), saturate((cf.y - 0.7) / 1.4));
-  float sh = (1.0 - smoothstep(-0.04, 0.04 + fw, max(abs(cf.x - 1.5) - 0.95, abs(cf.y - 1.35) - 0.72))) * has * (1.0 - win);
-  float3 shut = lerp(C3, C3 * 0.8, H1(cid.x + seed));
-  col = wall;
-  col = lerp(col, shut, sh * saturate(1.0 - fw * 0.8));
-  col = lerp(col, glass, win);
-  // plinth darkening at the bottom, painted band under the roof
-  col *= lerp(0.72, 1.0, smoothstep(0.0, 1.8, uvm.y));
-  // roof faces
-  float3 roof = lerp(C4, C4 * 0.8, H2(floor(uvm * float2(2.4, 3.2)) + seed)) ;
-  float2 rt = uvm * float2(3.0, 4.0);
-  roof *= 0.85 + 0.2 * smoothstep(0.1, 0.9, frac(rt.y)) * saturate(1.0 - fw * 3.0);
-  col = lerp(roof, col, step(0.5, VC.r));
+  int pat = (int)(hid * 2.999);
+  float ww = (pat == 1) ? 0.85 : ((pat == 2) ? 1.5 : 1.0);
+  float wh = (pat == 1) ? 1.75 : ((pat == 2) ? 1.1 : 1.4);
+  float2 wc = float2(bayW * 0.5, floorH * 0.55);
+  float hasWin = step(0.12, H2(cid + id * 40.0)) * step(0.6, uvm.y) * step(uvm.y, Hm - 0.9);
+  float ground = step(cid.y, 0.5);
+  float2 wd = abs(cf - wc) - float2(ww * 0.5, wh * 0.5);
+  float sdw = max(wd.x, wd.y);
+  if (pat == 1 && cf.y > wc.y + wh * 0.5 - ww * 0.5) sdw = length(float2(cf.x - wc.x, cf.y - (wc.y + wh * 0.5 - ww * 0.5))) - ww * 0.5;
+  float aaw = 0.04 + fw * 0.7;
+  float win = (1.0 - smoothstep(-aaw, aaw, sdw)) * hasWin * (1.0 - ground * 0.7);
+  float3 glass = lerp(float3(0.08, 0.12, 0.19), float3(0.38, 0.55, 0.68), saturate((cf.y - (wc.y - wh * 0.5)) / wh)) * (0.8 + 0.4 * H2(cid + id * 9.0));
+  float frame = (1.0 - smoothstep(-aaw, aaw, sdw - 0.07)) * hasWin * (1.0 - win) ;
+  // shutters on both sides of the window (open), or one closed shutter
+  float openSh = step(0.3, H1(id * 5.7));
+  float shGate = step(0.15, H1(id * 3.1 + 7.0));
+  float2 sl = abs(float2(abs(cf.x - wc.x) - (ww * 0.5 + 0.28), cf.y - wc.y)) - float2(0.26, wh * 0.5);
+  float shut = (1.0 - smoothstep(-aaw, aaw, max(sl.x, sl.y))) * hasWin * openSh * shGate * (1.0 - win);
+  float closedSh = win * 0.0 + (1.0 - smoothstep(-aaw, aaw, sdw + 0.02)) * hasWin * (1.0 - openSh) * shGate * step(0.5, H2(cid + 3.0 + id * 40.0));
+  float3 shutCol = lerp(C3, lerp(C3, float3(0.28, 0.42, 0.30), 0.6), step(0.5, H1(id * 9.9)));
+  shutCol *= 0.85 + 0.25 * H1(cid.x * 3.0 + id * 11.0);
+  float3 col0 = wall;
+  float slat = 0.88 + 0.12 * step(0.5, frac(cf.y * 7.0)) * det;
+  col0 = lerp(col0, shutCol * slat, saturate(shut) * det);
+  col0 = lerp(col0, glass, win);
+  col0 = lerp(col0, wall * 1.08, frame * 0.6 * det);
+  col0 = lerp(col0, shutCol * slat * 0.9, closedSh * det);
+  // ground floor: doors with lintel (every other bay)
+  float door = step(0.5, H2(float2(cid.x, 3.0) + id * 13.0)) * ground * step(1.0, uvm.y + 1.0);
+  float2 dd = abs(cf - float2(bayW * 0.5, 1.15)) - float2(0.65, 1.15);
+  float dsd = max(dd.x, dd.y);
+  float doorM = (1.0 - smoothstep(-aaw, aaw, dsd)) * door * step(0.0, uvm.y);
+  col0 = lerp(col0, lerp(float3(0.20, 0.13, 0.09), shutCol * 0.55, step(0.5, H1(id * 2.2))), doorM * det);
+  // balcony on the 2nd floor: slab + railing + a plant speck
+  float balc = step(0.55, H1(id * 4.3)) * step(1.0, cid.y) * step(cid.y, 1.5);
+  float2 bd = abs(cf - float2(bayW * 0.5, wc.y - wh * 0.5 - 0.05)) - float2(ww * 0.5 + 0.55, 0.09);
+  float slab = (1.0 - smoothstep(-aaw, aaw, max(bd.x, bd.y))) * balc * hasWin;
+  float rail = balc * hasWin * step(abs(cf.x - bayW * 0.5), ww * 0.5 + 0.5) * step(wc.y - wh * 0.5 + 0.05, cf.y) * step(cf.y, wc.y - wh * 0.5 + 0.55) * step(0.5, frac(cf.x * 5.0)) * det;
+  col0 = lerp(col0, wall * 0.55, slab * det);
+  col0 = lerp(col0, float3(0.12, 0.12, 0.12), rail * 0.55);
+  float plant = balc * hasWin * step(abs(cf.x - bayW * 0.5 - 0.35), 0.25) * step(wc.y - wh * 0.5 + 0.05, cf.y) * step(cf.y, wc.y - wh * 0.5 + 0.40) * det;
+  col0 = lerp(col0, float3(0.20, 0.40, 0.18), plant * 0.8);
+  // laundry line on some houses
+  float laun = step(0.72, H1(id * 3.3)) * step(abs(uvm.y - (floorH * 1.55 + 0.3)), 0.3) * step(frac(uvm.x * 1.3), 0.5) * step(1.2, uvm.y) * det;
+  float3 lc = float3(0.9, 0.9, 0.85);
+  float lh = H2(floor(uvm.x * 1.3) + id * 60.0);
+  lc = (lh < 0.3) ? float3(0.92, 0.92, 0.9) : ((lh < 0.55) ? float3(0.25, 0.5, 0.65) : ((lh < 0.8) ? float3(0.95, 0.78, 0.3) : float3(0.9, 0.9, 0.92)));
+  col0 = lerp(col0, lc, laun * 0.9);
+  // cornice under the roof and a plinth at the bottom
+  float topd = Hm - uvm.y;
+  col0 = lerp(col0, wall * 1.12, smoothstep(0.55, 0.45, topd) * step(0.0, topd));
+  col0 *= lerp(1.0, 0.72, smoothstep(0.55, 0.42, topd - 0.35) * step(0.0, topd - 0.35) * step(topd - 0.35, 0.3));
+  col0 *= lerp(0.74, 1.0, smoothstep(0.0, 1.5, uvm.y));
+  // roof faces: tile rows, ridge, some slate roofs
+  float3 roofc = lerp(C4, C4 * float3(0.85, 0.92, 1.0), H1(id * 6.1));
+  roofc = lerp(roofc, float3(0.46, 0.47, 0.52), step(0.9, H1(id * 5.5)));
+  float2 rt = uvm * float2(2.2, 3.4);
+  float rowl = smoothstep(0.1, 0.9, frac(rt.y));
+  float3 roof = roofc * (0.80 + 0.2 * lerp(0.6, rowl, det)) * (0.9 + 0.2 * H2(floor(rt) + id * 40.0));
+  col = lerp(roof, col0, isWall);
 }
 else if (st == 1)
 {
@@ -544,7 +658,7 @@ float3 sunCol = float3(1.05, 0.95, 0.80);
 col *= lerp(shadeCol, sunCol, litf) * (st == 3 ? 1.0 : 1.0);
 // aerial perspective: distance haze toward the horizon colour (fog in the scene adds on top, kept light)
 float h = 1.0 - exp(-dist * HazeDens);
-h = saturate(h * (0.55 + 0.9 * saturate(1.0 - WP.z / 14000.0)));
+h = saturate(h * (0.6 + 0.8 * saturate(1.0 - WP.z / 24000.0)));
 col = lerp(col, HazeCol, h * HazeAmt);
 return max(col, 0.0);
 """
@@ -568,8 +682,8 @@ def make_far():
     link(uv, "", c, "UV"); link(vc, "", c, "VC"); link(ir, "", c, "IR"); link(tm, "", c, "Time"); link(wp, "", c, "WP"); link(cp, "", c, "CamPos"); link(vn, "", c, "N")
     link(N.sp("Style", 0.0), "", c, "Style")
     link(N.vp("SunDir", (0.4, -0.3, 0.8, 0), ), "", c, "SunDir")
-    link(N.sp("HazeDens", 0.000018), "", c, "HazeDens"); link(N.sp("HazeAmt", 0.85), "", c, "HazeAmt")
-    link(N.vp("HazeCol", (0.74, 0.82, 0.93, 1)), "", c, "HazeCol")
+    link(N.sp("HazeDens", 0.000030), "", c, "HazeDens"); link(N.sp("HazeAmt", 0.85), "", c, "HazeAmt")
+    link(N.vp("HazeCol", (0.70, 0.80, 0.93, 1)), "", c, "HazeCol")
     link(N.vp("C1", (0.9, 0.8, 0.65, 1)), "", c, "C1"); link(N.vp("C2", (0.9, 0.7, 0.55, 1)), "", c, "C2")
     link(N.vp("C3", (0.2, 0.5, 0.55, 1)), "", c, "C3"); link(N.vp("C4", (0.7, 0.4, 0.3, 1)), "", c, "C4")
     lib.connect_material_property(c, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -733,7 +847,7 @@ def mi(name, parent_name, scalars=None, vectors=None, parent_path=None):
 def make_instances():
     L = "M_Leaf"
     # ---- trees and bushes
-    mi("MI_Olive", L, dict(Mode=0, Aspect=1.5, Sp=0.075, Ll=0.21, Ww=0.024, Ang=36, Skew=0.78, StemW=0.006, TransAmt=1.6),
+    mi("MI_Olive", L, dict(Mode=5, Aspect=1.0, Nb=15, Ll=1.5, Ww=0.20, Ang=62, Sp=0.30, Skew=0.8, StemW=0.0, TransAmt=1.6, FarFill=0.75),
        dict(CTop=(0.40, 0.50, 0.33), CTop2=(0.56, 0.66, 0.46), CBack=(0.84, 0.89, 0.82), CStem=(0.30, 0.25, 0.18), CTrans=(0.6, 0.75, 0.25)))
     mi("MI_OliveClump", L, dict(Mode=3, Aspect=1.0, TransAmt=1.4),
        dict(CTop=(0.30, 0.40, 0.27), CTop2=(0.52, 0.62, 0.44), CBack=(0.62, 0.72, 0.58), CTrans=(0.55, 0.7, 0.25)))
@@ -741,16 +855,16 @@ def make_instances():
        dict(CTop=(0.14, 0.34, 0.15), CTop2=(0.30, 0.52, 0.20), CBack=(0.30, 0.52, 0.24), CTrans=(0.6, 0.8, 0.15)))
     mi("MI_OleanderClump", L, dict(Mode=3, Aspect=1.0, TransAmt=1.8),
        dict(CTop=(0.16, 0.34, 0.18), CTop2=(0.30, 0.48, 0.24), CBack=(0.34, 0.5, 0.28), CTrans=(0.5, 0.75, 0.2)))
-    mi("MI_Lemon", L, dict(Mode=0, Aspect=1.3, Sp=0.24, Ll=0.40, Ww=0.115, Ang=48, Skew=0.7, StemW=0.008, AccAmt=0.0, TransAmt=2.0),
+    mi("MI_Lemon", L, dict(Mode=5, Aspect=1.0, Nb=7, Ll=1.3, Ww=0.42, Ang=70, Sp=0.22, Skew=0.7, StemW=0.0, TransAmt=2.0, FarFill=0.8),
        dict(CTop=(0.18, 0.43, 0.18), CTop2=(0.32, 0.58, 0.20), CBack=(0.40, 0.62, 0.28), CStem=(0.28, 0.22, 0.12), CTrans=(0.6, 0.8, 0.15)))
-    mi("MI_Oleander", L, dict(Mode=0, Aspect=1.6, Sp=0.18, Ll=0.42, Ww=0.052, Ang=40, Skew=0.82, StemW=0.008, AccAmt=0.3, AccR=0.05, TransAmt=1.8),
+    mi("MI_Oleander", L, dict(Mode=5, Aspect=1.0, Nb=9, Ll=1.6, Ww=0.20, Ang=60, Sp=0.25, Skew=0.8, AccAmt=0.12, StemW=0.0, TransAmt=1.8, FarFill=0.8),
        dict(CTop=(0.20, 0.42, 0.22), CTop2=(0.30, 0.52, 0.26), CBack=(0.42, 0.62, 0.38), CStem=(0.28, 0.24, 0.16), CAccent=(0.98, 0.86, 0.80), CTrans=(0.5, 0.75, 0.2)))
     mi("MI_Cypress", L, dict(Mode=4, Aspect=4.8, Ww=0.92, Nb=16, TransAmt=1.0, FarFill=0.85, SwayAmp=1.6, FlutterAmp=0.3, KeepBent=1.0),
        dict(CTop=(0.07, 0.20, 0.14), CTop2=(0.17, 0.36, 0.22), CBack=(0.12, 0.28, 0.19), CTrans=(0.25, 0.45, 0.2)))
-    mi("MI_Ivy", L, dict(Mode=0, Aspect=1.0, Sp=0.30, Ll=0.38, Ww=0.20, Ang=58, Skew=0.52, StemW=0.010, TransAmt=1.8),
+    mi("MI_Ivy", L, dict(Mode=5, Aspect=1.0, Nb=5, Ll=1.15, Ww=0.52, Ang=95, Sp=0.18, Skew=0.55, StemW=0.012, TransAmt=1.8, FarFill=0.8),
        dict(CTop=(0.14, 0.38, 0.17), CTop2=(0.26, 0.52, 0.22), CBack=(0.34, 0.54, 0.30), CStem=(0.30, 0.22, 0.14), CTrans=(0.5, 0.8, 0.2)))
     for nm, acc in (("Orange", (0.97, 0.52, 0.20)), ("Violet", (0.62, 0.32, 0.74)), ("White", (0.98, 0.95, 0.88))):
-        mi("MI_Bougain" + nm, L, dict(Mode=0, Aspect=1.1, Sp=0.20, Ll=0.30, Ww=0.10, Ang=50, Skew=0.62, StemW=0.008, AccAmt=0.72, AccR=0.075, TransAmt=1.6),
+        mi("MI_Bougain" + nm, L, dict(Mode=5, Aspect=1.0, Nb=9, Ll=1.0, Ww=0.40, Ang=85, Sp=0.22, Skew=0.7, AccAmt=0.95, StemW=0.010, TransAmt=1.6, FarFill=0.8),
            dict(CTop=(0.20, 0.45, 0.20), CTop2=(0.34, 0.58, 0.22), CBack=(0.36, 0.58, 0.28), CStem=(0.34, 0.24, 0.14), CAccent=acc, CTrans=(0.6, 0.8, 0.2)))
     mi("MI_Agave", L, dict(Mode=1, Aspect=0.42, Nb=1, Ww=0.27, AccAmt=1.0, TransAmt=1.0, FarFill=0.9),
        dict(CTop=(0.30, 0.52, 0.48), CTop2=(0.38, 0.60, 0.52), CBack=(0.40, 0.58, 0.52), CAccent=(0.85, 0.80, 0.42), CTrans=(0.4, 0.7, 0.4)))
@@ -763,7 +877,7 @@ def make_instances():
            dict(CTop=petal, CTop2=tuple(min(1, v * 0.9) for v in petal), CBack=tuple(v * 0.85 for v in petal), CAccent=cen, CTrans=petal))
     mi("MI_DryLeaf", L, dict(Mode=0, Aspect=1.0, Sp=0.6, Ll=0.8, Ww=0.20, Ang=3, Skew=0.8, StemW=0.012, TransAmt=1.2, SwayAmp=0.0, FlutterAmp=0.0),
        dict(CTop=(0.70, 0.52, 0.24), CTop2=(0.52, 0.40, 0.18), CBack=(0.60, 0.48, 0.24), CStem=(0.38, 0.28, 0.14), CTrans=(0.8, 0.6, 0.2)))
-    mi("MI_PotLeaf", L, dict(Mode=0, Aspect=1.2, Sp=0.22, Ll=0.38, Ww=0.10, Ang=44, Skew=0.7, StemW=0.008, TransAmt=1.8),
+    mi("MI_PotLeaf", L, dict(Mode=5, Aspect=1.0, Nb=6, Ll=1.3, Ww=0.38, Ang=70, Sp=0.2, Skew=0.7, StemW=0.0, TransAmt=1.8, FarFill=0.8),
        dict(CTop=(0.16, 0.44, 0.22), CTop2=(0.28, 0.58, 0.28), CBack=(0.34, 0.58, 0.32), CStem=(0.28, 0.22, 0.14), CTrans=(0.5, 0.8, 0.2)))
     # ---- cloth
     C = "M_Cloth"
@@ -810,10 +924,10 @@ def make_instances():
     def far(name, st, c1, c2=(0.9, 0.8, 0.7), c3=(0.2, 0.5, 0.55), c4=(0.7, 0.4, 0.3), **sc):
         d = dict(Style=st); d.update(sc)
         mi(name, F, d, dict(C1=c1, C2=c2, C3=c3, C4=c4))
-    pal = [((0.97, 0.90, 0.76), (0.94, 0.80, 0.66), (0.16, 0.52, 0.56)), ((0.95, 0.80, 0.62), (0.90, 0.70, 0.54), (0.24, 0.44, 0.66)),
-           ((0.98, 0.95, 0.88), (0.93, 0.88, 0.78), (0.30, 0.55, 0.40)), ((0.92, 0.74, 0.58), (0.86, 0.62, 0.48), (0.18, 0.46, 0.50))]
-    for i, (a, b, s) in enumerate(pal):
-        far("MI_FarHouse%d" % i, 0, a, b, s, (0.74, 0.40, 0.28))
+    pal = [((0.95, 0.86, 0.70), (0.92, 0.78, 0.62), (0.18, 0.50, 0.54)), ((0.93, 0.78, 0.60), (0.88, 0.68, 0.52), (0.30, 0.40, 0.30)),
+           ((0.97, 0.94, 0.86), (0.92, 0.87, 0.77), (0.32, 0.52, 0.42)), ((0.92, 0.80, 0.62), (0.86, 0.66, 0.50), (0.22, 0.42, 0.52))]
+    for i, (a, b, s_) in enumerate(pal):
+        far("MI_FarHouse%d" % i, 0, a, b, s_, (0.80, 0.50, 0.34))
     far("MI_FarStone", 1, (0.86, 0.80, 0.68), (0.80, 0.74, 0.62))
     far("MI_FarDome", 1, (0.20, 0.55, 0.58), (0.20, 0.55, 0.58))
     far("MI_FarRoofRed", 1, (0.72, 0.40, 0.28), (0.72, 0.40, 0.28))

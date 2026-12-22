@@ -386,6 +386,12 @@ void AOPEnv::Decorate()
 		if (Cls == 1) DecorDetail.Add(I); else if (Cls == 2) DecorSky.Add(I);
 	}
 	OPApplyWorld(GetWorld());
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPSkyline")))   // old town on the hills around the map (Kit/Skyline); flag until the lighting pass decides
+	{
+		FOPKitScatter Sky(this, Root);
+		OPKitBuildSkyline(Sky, FVector::ZeroVector, 1.f);
+		Sky.Flush();
+	}
 #if !UE_BUILD_SHIPPING
 	if (FParse::Param(FCommandLine::Get(), TEXT("OPNatureShow")))   // dev scene of the nature kit, far above the map (see OPKitNature.cpp)
 	{
