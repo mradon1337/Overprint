@@ -1,5 +1,7 @@
 #include "OPBomb.h"
 #include "OPView.h"
+#include "OPFx.h"
+#include "OPBreakable.h"
 #include "OPVisuals.h"
 #include "OPSound.h"
 #include "Net/UnrealNetwork.h"
@@ -99,6 +101,12 @@ void AOPBomb::Tick(float DeltaSeconds)
 	if (bOn != bLightOn)
 	{
 		bLightOn = bOn;
+		if (bOn && bPlanted)
+		{
+			const AGameStateBase* GS2 = GetWorld()->GetGameState();
+			const double Left2 = FMath::Max(0.0, ExplodeAt - (GS2 ? GS2->GetServerWorldTimeSeconds() : Now));
+			OPFx::BombPulse(GetWorld(), GetActorLocation(), 1.f - FMath::Clamp((float)(Left2 / 35.0), 0.f, 1.f));
+		}
 		if (LightMat) LightMat->SetVectorParameterValue(TEXT("Color"), OPLinear(bOn ? FLinearColor(1.f, 0.08f, 0.05f) : FLinearColor(0.25f, 0.02f, 0.02f)));
 	}
 }
@@ -112,12 +120,6 @@ void AOPBomb::MulticastExplode_Implementation()
 	if (Body) Body->SetVisibility(false);
 	if (Light) Light->SetVisibility(false);
 
-	Blast = NewObject<UStaticMeshComponent>(this, TEXT("Blast"));
-	Blast->SetStaticMesh(OPSphere());
-	Blast->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Blast->SetCastShadow(false);
-	Blast->SetupAttachment(GetRootComponent());
-	Blast->RegisterComponent();
-	Blast->SetMaterial(0, OPFlat(this, FLinearColor(1.f, 0.55f, 0.1f)));
-	Blast->SetWorldScale3D(FVector(0.1f));
+	OPFx::BombBlast(GetWorld(), GetActorLocation());
+	if (UOPDebrisSubsystem* Sub = GetWorld()->GetSubsystem<UOPDebrisSubsystem>()) Sub->Burst(GetActorLocation() + FVector(0, 0, 30), GetActorLocation() - FVector(0, 0, 60), 40);
 }

@@ -5,6 +5,13 @@
 #include "OPMap.h"
 #include "OPBreakable.h"
 #include "OPGameState.h"
+#include "OPFx.h"
+#include "OPGrenade.h"
+#include "OPCharacter.h"
+#include "OPWeaponComponent.h"
+#include "RenderTimer.h"
+#include "GameFramework/WorldSettings.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -69,11 +76,21 @@ namespace
 	}
 }
 
-bool OPBenchHold() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OPBench")); return b && !GFinished; }
+namespace
+{
+	bool FxShowOn() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OPFxShow")); return b; }
+	bool FxBenchOn() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OPFxBench")); return b; }
+	bool GFxDone = false;
+}
+
+bool OPBenchHold() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OPBench")); return (b && !GFinished) || ((FxShowOn() || FxBenchOn()) && !GFxDone); }
+
+namespace { bool FxTick(APlayerController* PC, float Dt); }
 
 void OPBenchTick(APlayerController* PC, float Dt)
 {
 	if (!OPBenchHold() || !PC) return;
+	if (FxShowOn() || FxBenchOn()) { FxTick(PC, Dt); return; }
 	UWorld* W = PC->GetWorld();
 	if (!W || !OPLoading::IsLocalReady(W)) return;
 	const double Now = FPlatformTime::Seconds();
@@ -175,6 +192,342 @@ void OPBenchTick(APlayerController* PC, float Dt)
 		GStage = 0;
 		if (++GIdx >= GList.Num()) { GIdx = 0; ++GRound; }
 		break;
+	}
+}
+
+// ================================================================ effects: -OPFxShow (pictures over time) and -OPFxBench (A-B-A-B cost)
+
+namespace
+{
+	struct FScene
+	{
+		FString Name; TArray<float> Times;
+		float Dilation = 0.1f; float Settle = 0.4f; bool bPawnView = false;
+		TFunction<void(UWorld*, AOPMap*, APlayerController*, ACameraActor*)> Setup;     // camera, state
+		TFunction<void(UWorld*, AOPMap*, APlayerController*)> Trigger;                  // the effect (world time T0 = now)
+		TFunction<void(UWorld*)> Cleanup;
+	};
+	TArray<FScene> GScenes;
+	int32 GSc = 0, GSk = 0, GSStage = 0, GSFrames = 0;
+	double GSReal0 = 0, GST0 = 0;
+	TWeakObjectPtr<ACameraActor> GFxCam;
+	FVector GWallP = FVector::ZeroVector, GWallN = FVector(1, 0, 0), GGroundP = FVector::ZeroVector, GBase = FVector::ZeroVector;
+	EOPSurface GWallSurf = EOPSurface::Plaster;
+	TWeakObjectPtr<AOPSmoke> GSmoke;
+
+	bool FindWall(UWorld* W, const FVector& Base)
+	{
+		float BestD = 0.f;
+		for (int32 r = 0; r < 3; ++r)
+			for (int32 k = 0; k < 24; ++k)
+			{
+				const float A = k * 15.f * PI / 180.f;
+				const FVector S = Base + FVector(0, 0, 140.f + r * 60.f), E = S + FVector(FMath::Cos(A), FMath::Sin(A), 0) * 2200.f;
+				FHitResult H;
+				if (W->LineTraceSingleByChannel(H, S, E, OP_TRACE_SHOT) && FMath::Abs(H.ImpactNormal.Z) < 0.2f && H.Distance > 500.f && H.Distance > BestD && !Cast<AOPBreakable>(H.GetActor()))
+				{ BestD = H.Distance; GWallP = H.ImpactPoint; GWallN = H.ImpactNormal; GWallSurf = OPFx::SurfaceOf(H); }
+			}
+		return BestD > 0.f;
+	}
+
+	void Aim(ACameraActor* C, const FVector& From, const FVector& To) { if (C) { C->SetActorLocation(From); C->SetActorRotation((To - From).Rotation()); } }
+
+	void BuildScenes()
+	{
+		FString Only; FParse::Value(FCommandLine::Get(), TEXT("OPFxOnly="), Only);
+		TArray<FString> Filter; Only.ParseIntoArray(Filter, TEXT("+"));
+		auto Add = [&](FScene S) { if (Filter.Num() == 0 || Filter.Contains(S.Name)) GScenes.Add(MoveTemp(S)); };
+		const TArray<float> Series = { 0.f, 0.03f, 0.06f, 0.12f, 0.25f, 0.5f };
+		auto Impact = [&](const FString& Name, float Dist, EOPWeaponId Wp)
+		{
+			FScene S; S.Name = Name; S.Times = Series;
+			S.Setup = [Dist](UWorld*, AOPMap*, APlayerController*, ACameraActor* C) { Aim(C, GWallP + GWallN * Dist + FVector(0, 0, 25), GWallP); };
+			S.Trigger = [Wp](UWorld* W, AOPMap*, APlayerController*)
+			{
+				FMath::RandInit(77);
+				const FVector T = GWallN.Cross(FVector(0, 0, 1)).GetSafeNormal();
+				for (int32 i = 0; i < 3; ++i)
+				{
+					const FVector P = GWallP + T * (i - 1) * 14.f + FVector(0, 0, (i - 1) * 6.f);
+					OPFx::Impact(W, P, GWallN, GWallSurf, Wp);
+				}
+				OPFx::Tracer(W, GWallP + GWallN * 600.f + T * 90.f - FVector(0, 0, 40), GWallP, false, Wp);
+			};
+			Add(S);
+		};
+		Impact(TEXT("impact_near"), 160.f, EOPWeaponId::HeavyRifle);
+		Impact(TEXT("impact_mid"), 450.f, EOPWeaponId::HeavyRifle);
+		Impact(TEXT("impact_far"), 1400.f, EOPWeaponId::QuietRifle);
+		{
+			FScene S; S.Name = TEXT("impact_ground"); S.Times = Series;
+			S.Setup = [](UWorld* W, AOPMap*, APlayerController*, ACameraActor* C) { Aim(C, GGroundP + FVector(-140, 40, 90), GGroundP); };
+			S.Trigger = [](UWorld* W, AOPMap*, APlayerController*) { FMath::RandInit(5); OPFx::Impact(W, GGroundP, FVector(0, 0, 1), EOPSurface::Ground, EOPWeaponId::HeavyRifle); OPFx::Impact(W, GGroundP + FVector(20, 10, 0), FVector(0, 0, 1), EOPSurface::Ground, EOPWeaponId::SMG); };
+			Add(S);
+		}
+		for (int32 h = 0; h < 2; ++h)
+		{
+			FScene S; S.Name = h ? TEXT("hit_head") : TEXT("hit_body"); S.Times = Series;
+			S.Setup = [](UWorld*, AOPMap*, APlayerController*, ACameraActor* C) { Aim(C, GWallP + GWallN * 520.f + FVector(0, 0, 150), GWallP + GWallN * 300.f + FVector(0, 0, 150)); };
+			S.Trigger = [h](UWorld* W, AOPMap*, APlayerController*) { FMath::RandInit(9); OPFx::BodyHit(W, GWallP + GWallN * 300.f + FVector(0, 0, 150), -GWallN, h == 1); };
+			Add(S);
+		}
+		{
+			FScene S; S.Name = TEXT("flash_pop"); S.Times = Series;
+			S.Setup = [](UWorld*, AOPMap*, APlayerController*, ACameraActor* C) { Aim(C, GWallP + GWallN * 700.f + FVector(0, 0, 170), GWallP + GWallN * 300.f + FVector(0, 0, 160)); };
+			S.Trigger = [](UWorld* W, AOPMap*, APlayerController*) { FMath::RandInit(3); OPFx::FlashPop(W, GWallP + GWallN * 300.f + FVector(0, 0, 160)); };
+			Add(S);
+		}
+		{
+			FScene S; S.Name = TEXT("bomb_blast"); S.Times = { 0.f, 0.06f, 0.15f, 0.3f, 0.6f, 1.2f, 2.5f }; S.Dilation = 0.15f;
+			S.Setup = [](UWorld*, AOPMap*, APlayerController*, ACameraActor* C) { Aim(C, GWallP + GWallN * 1400.f + FVector(0, 0, 350), GWallP + GWallN * 450.f + FVector(0, 0, 330)); };
+			S.Trigger = [](UWorld* W, AOPMap*, APlayerController*) { FMath::RandInit(1); { FHitResult Hg; FVector Gp = GWallP + GWallN * 450.f; if (W->LineTraceSingleByChannel(Hg, Gp + FVector(0, 0, 200), Gp - FVector(0, 0, 400), OP_TRACE_SHOT)) Gp = Hg.ImpactPoint; OPFx::BombBlast(W, Gp + FVector(0, 0, 6)); } };
+			Add(S);
+		}
+		{
+			FScene S; S.Name = TEXT("charge_wall"); S.Times = { 0.f, 0.05f, 0.12f, 0.25f, 0.5f, 1.0f };
+			S.Setup = [](UWorld*, AOPMap*, APlayerController*, ACameraActor* C) { Aim(C, GWallP + GWallN * 380 + FVector(0, 0, 20), GWallP); };
+			S.Trigger = [](UWorld* W, AOPMap*, APlayerController*) { FMath::RandInit(2); OPFx::ChargeBlast(W, GWallP + GWallN * 5.f, GWallN); };
+			Add(S);
+		}
+		{
+			FScene S; S.Name = TEXT("wall_break"); S.Times = { 0.f, 0.05f, 0.12f, 0.25f, 0.5f, 1.0f };
+			S.Setup = [](UWorld* W, AOPMap* M, APlayerController*, ACameraActor* C)
+			{
+				AOPBreakable* Best = nullptr; float BD = 1e9f;
+				for (AOPBreakable* B : M->GetBreakables()) { const float D = FVector::Dist(B->GetActorLocation(), GBase); if (B && D < BD) { BD = D; Best = B; } }
+				if (Best) { GWallP = Best->GetActorLocation(); GWallN = FVector(0, -1, 0); Aim(C, GWallP + FVector(0, -420, 40), GWallP); }
+			};
+			S.Trigger = [](UWorld* W, AOPMap* M, APlayerController*)
+			{
+				for (AOPBreakable* B : M->GetBreakables()) if (B && FVector::Dist(B->GetActorLocation(), GWallP) < 5.f) { B->ServerBreak(GWallP, 90.f); break; }
+			};
+			Add(S);
+		}
+		for (int32 k = 0; k < 3; ++k)   // smoke: outside, close to the edge, inside
+		{
+			static const TCHAR* Names[3] = { TEXT("smoke_out"), TEXT("smoke_edge"), TEXT("smoke_in") };
+			FScene S; S.Name = Names[k]; S.Times = { 0.f, 0.3f, 0.6f, 1.0f, 3.0f, 17.0f, 17.8f, 18.5f }; S.Dilation = 0.5f; S.Settle = 0.3f;
+			S.Setup = [k](UWorld*, AOPMap*, APlayerController*, ACameraActor* C)
+			{
+				const FVector Ctr = GGroundP + FVector(0, 0, 120);
+				if (k == 0) Aim(C, GGroundP + FVector(-900, 0, 220), Ctr);
+				else if (k == 1) Aim(C, GGroundP + FVector(-330, 0, 170), Ctr);
+				else Aim(C, Ctr + FVector(40, 0, 20), Ctr + FVector(300, 80, 0));
+			};
+			S.Trigger = [](UWorld* W, AOPMap*, APlayerController*)
+			{
+				FActorSpawnParameters P; P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+				GSmoke = W->SpawnActor<AOPSmoke>(AOPSmoke::StaticClass(), GGroundP, FRotator::ZeroRotator, P);
+			};
+			S.Cleanup = [](UWorld*) { if (GSmoke.IsValid()) GSmoke->Destroy(); };
+			Add(S);
+		}
+		const EOPWeaponId Ws[] = { EOPWeaponId::Pistol, EOPWeaponId::SMG, EOPWeaponId::QuietRifle, EOPWeaponId::HeavyRifle, EOPWeaponId::Sniper };
+		const TCHAR* Wn[] = { TEXT("pistol"), TEXT("smg"), TEXT("quiet"), TEXT("heavy"), TEXT("sniper") };
+		for (int32 i = 0; i < 5; ++i)
+		{
+			FScene S; S.Name = FString::Printf(TEXT("muzzle_%s"), Wn[i]); S.Times = { 0.f, 0.015f, 0.03f, 0.045f }; S.Dilation = 0.05f; S.bPawnView = true; S.Settle = 1.2f;
+			const EOPWeaponId Id = Ws[i];
+			S.Setup = [Id](UWorld*, AOPMap*, APlayerController* PC, ACameraActor*)
+			{
+				if (AOPCharacter* C = Cast<AOPCharacter>(PC->GetPawn()))
+					if (C->Weapon) { if (Id == EOPWeaponId::Pistol) C->Weapon->SelectSlot(EOPSlot::Pistol); else { C->Weapon->Primary = Id; C->Weapon->SelectSlot(EOPSlot::Primary); } }
+			};
+			S.Trigger = [](UWorld*, AOPMap*, APlayerController* PC) { FMath::RandInit(11); if (AOPCharacter* C = Cast<AOPCharacter>(PC->GetPawn())) C->OnShotVisual(); };
+			Add(S);
+		}
+	}
+
+	// ---- cost benchmark
+	struct FFxPhase { FString Name; bool bFx; double Secs; };
+	TArray<FFxPhase> GPhases; int32 GPh = 0, GPRound = 0, GPRounds = 4, GPStage = 0, GPFr = 0;
+	double GPT0 = 0, GFxCpu = 0; int32 GFxCpuFrames = 0;
+	TArray<float> GPDt, GPGpu, GPGame, GPRender, GPCpuFx;
+	FVector GBlastP = FVector::ZeroVector; FString GPCsv; double GFxAcc = 0, GShotAcc = 0, GChargeAcc = 0, GBombAcc = 0;
+	int32 GBenchMode = 0;   // 0 fight (effects only), 1 destruction, 2 all together, 3 smoke inside
+	TArray<TWeakObjectPtr<AOPBreakable>> GWalls;
+
+	void FxLog(const FString& L) { UE_LOG(LogTemp, Display, TEXT("OPFXBENCH %s"), *L); FFileHelper::SaveStringToFile(L + TEXT("\n"), *GPCsv, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append); }
+
+	/** One frame of heavy combat: 10 shooters x 10 shots/s into walls, some at players, a charge every 2 s, the bomb every 6 s. */
+	void FightFrame(UWorld* W, float Dt, bool bFx, bool bDestroy, bool bBlast = false)
+	{
+		if (bBlast) { GBombAcc += Dt; if (GBombAcc > 1.4) { GBombAcc = 0; if (bFx) { OPFx::BombBlast(W, GBlastP); OPFx::ChargeBlast(W, GBlastP + FVector(300, 0, 100), FVector(-1, 0, 0)); } } return; }
+		const double T0 = FPlatformTime::Seconds();
+		GShotAcc += Dt * 100.0;
+		while (GShotAcc >= 1.0)
+		{
+			GShotAcc -= 1.0;
+			const FVector T = GWallN.Cross(FVector(0, 0, 1)).GetSafeNormal();
+			const FVector P = GWallP + T * FMath::FRandRange(-400.f, 400.f) + FVector(0, 0, FMath::FRandRange(-60.f, 80.f));
+			const FVector From = P + GWallN * FMath::FRandRange(500.f, 1800.f) + T * FMath::FRandRange(-200.f, 200.f);
+			if (bFx)
+			{
+				OPFx::Tracer(W, From, P, false, EOPWeaponId::HeavyRifle);
+				if (FMath::FRand() < 0.2f) OPFx::BodyHit(W, P, -GWallN, FMath::FRand() < 0.2f); else OPFx::Impact(W, P, GWallN, GWallSurf, EOPWeaponId::HeavyRifle);
+			}
+		}
+		GChargeAcc += Dt; GBombAcc += Dt;
+		if (GChargeAcc > 2.0) { GChargeAcc = 0; if (bFx) OPFx::ChargeBlast(W, GWallP + GWallN * 5.f, GWallN); }
+		if (GBombAcc > 6.0) { GBombAcc = 0; if (bFx) OPFx::BombBlast(W, GGroundP); }
+		GFxCpu += (FPlatformTime::Seconds() - T0) * 1000.0;
+		if (bDestroy)
+		{
+			const double T1 = FPlatformTime::Seconds();
+			GFxAcc += Dt * 100.0;
+			while (GFxAcc >= 1.0 && GWalls.Num())
+			{
+				GFxAcc -= 1.0;
+				if (AOPBreakable* B = GWalls[FMath::RandRange(0, GWalls.Num() - 1)].Get())
+					B->ServerBreak(B->GetActorLocation() + FVector(FMath::FRandRange(-1.f, 1.f) * B->GetSize().X * 0.5f, FMath::FRandRange(-1.f, 1.f) * B->GetSize().Y * 0.5f, FMath::FRandRange(-1.f, 1.f) * B->GetSize().Z * 0.5f), 14.f);
+			}
+			GBombAcc += 0.f;
+			static double ChargeD = 0; ChargeD += Dt;
+			if (ChargeD > 2.0) { ChargeD = 0; if (GWalls.Num()) if (AOPBreakable* B = GWalls[FMath::RandRange(0, GWalls.Num() - 1)].Get()) B->ServerBreak(B->GetActorLocation(), 160.f); }
+			GFxCpu += (FPlatformTime::Seconds() - T1) * 1000.0;
+		}
+	}
+
+	bool FxTick(APlayerController* PC, float Dt)
+	{
+		UWorld* W = PC->GetWorld();
+		if (!W || !OPLoading::IsLocalReady(W)) return false;
+		AOPMap* Map = AOPMap::Get(W);
+		if (!Map) return false;
+		const double Now = FPlatformTime::Seconds();
+		static double Start = 0; if (Start == 0) Start = Now;
+		if (Now - Start < 4.0) return false;
+		static bool bInit = false;
+		if (!bInit)
+		{
+			bInit = true;
+			GBase = Map->GetBombsiteCenter(0);
+			FindWall(W, GBase);
+			GGroundP = GBase + FVector(0, 0, 2);
+			GBlastP = GGroundP;
+			{ FHitResult H; if (W->LineTraceSingleByChannel(H, GBase + FVector(0, 0, 200), GBase - FVector(0, 0, 400), OP_TRACE_SHOT)) GGroundP = H.ImpactPoint; }
+			const FTransform Sp = Map->GetSpawn(EOPTeam::Attack, 2);
+			FActorSpawnParameters P; P.ObjectFlags |= RF_Transient;
+			GFxCam = W->SpawnActor<ACameraActor>(Sp.GetLocation() + FVector(0, 0, 165), FRotator::ZeroRotator, P);
+			if (GFxCam.IsValid()) { GFxCam->GetCameraComponent()->SetFieldOfView(OPFov(false)); GFxCam->GetCameraComponent()->bConstrainAspectRatio = false; }
+			if (PC->MyHUD) PC->MyHUD->bShowHUD = false;
+			OPS().ApplyPreset(EOPGfxPreset::High);
+			FString E; if (FParse::Value(FCommandLine::Get(), TEXT("OPFxEffects="), E)) OPS().Effects = FCString::Atoi(*E);
+			OPApplyGraphics(W); OPApplyWorld(W);
+			{ FHitResult Hg; const FVector Gp = GWallP + GWallN * 600.f; GBlastP = Gp; if (W->LineTraceSingleByChannel(Hg, Gp + FVector(0, 0, 200), Gp - FVector(0, 0, 400), OP_TRACE_SHOT)) GBlastP = Hg.ImpactPoint + FVector(0, 0, 6); }
+			if (FxShowOn()) BuildScenes();
+			else
+			{
+				FParse::Value(FCommandLine::Get(), TEXT("OPFxRounds="), GPRounds);
+				FIntPoint Sz(0, 0); if (GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport) Sz = GEngine->GameViewport->Viewport->GetSizeXY();
+				FString Tag; FParse::Value(FCommandLine::Get(), TEXT("OPFxTag="), Tag);
+				GPCsv = FPaths::ProjectSavedDir() / FString::Printf(TEXT("Bench/fxbench_%dx%d%s.csv"), Sz.X, Sz.Y, *Tag);
+				IFileManager::Get().Delete(*GPCsv);
+				FxLog(TEXT("round,phase,fx,frames,dt_min,dt_med,dt_p99,dt_max,gpu_min,gpu_med,gpu_p99,game_med,game_p99,game_max,render_med,render_p99,fxcpu_ms_per_frame,spawned"));
+				for (AOPBreakable* B : Map->GetBreakables()) if (B && FVector::Dist(B->GetActorLocation(), GBase) < 3500.f) GWalls.Add(B);
+				// scene for the fight: the camera at the wall seen in the show scenes
+				Aim(GFxCam.Get(), GWallP + GWallN * 650.f + FVector(0, 0, 30), GWallP);
+				FString Only; FParse::Value(FCommandLine::Get(), TEXT("OPFxOnly="), Only);
+				auto Ph = [&](const TCHAR* N, bool b, double S) { if (Only.IsEmpty() || Only.Contains(N)) GPhases.Add({ N, b, S }); };
+				Ph(TEXT("fight"), true, 4.0);
+				Ph(TEXT("nofight"), false, 4.0);
+				Ph(TEXT("destroy"), false, 4.0);       // destruction only: ServerBreak storm without the effects
+				Ph(TEXT("destroy_fx"), true, 4.0);     // everything together
+				Ph(TEXT("blast"), true, 6.0);
+				Ph(TEXT("noblast"), false, 6.0);
+				Ph(TEXT("smoke_in"), true, 3.0);
+				Ph(TEXT("smoke_out"), false, 3.0);
+			}
+		}
+		if (AActor* C = GFxCam.Get()) { if (!(GSc < GScenes.Num() && GScenes[GSc].bPawnView)) PC->SetViewTarget(C); }
+
+		if (FxShowOn())
+		{
+			if (GSc >= GScenes.Num()) { GFxDone = true; if (W->GetWorldSettings()) W->GetWorldSettings()->SetTimeDilation(1.f); UE_LOG(LogTemp, Display, TEXT("OPFXSHOW finished")); FPlatformMisc::RequestExit(false); return true; }
+			FScene& S = GScenes[GSc];
+			if (S.bPawnView) { if (APawn* Pw = PC->GetPawn()) PC->SetViewTarget(Pw); }
+			switch (GSStage)
+			{
+			case 0:
+				W->GetWorldSettings()->SetTimeDilation(1.f);
+				S.Setup(W, Map, PC, GFxCam.Get());
+				GSReal0 = Now; GSStage = 1; break;
+			case 1:
+				if (Now - GSReal0 > S.Settle + 0.3)
+				{
+					W->GetWorldSettings()->SetTimeDilation(S.Dilation);
+					S.Trigger(W, Map, PC);
+					GST0 = W->GetTimeSeconds(); GSk = 0; GSStage = 2; GSFrames = 0;
+				}
+				break;
+			case 2:
+				if (GSk >= S.Times.Num()) { if (S.Cleanup) S.Cleanup(W); W->GetWorldSettings()->SetTimeDilation(1.f); GSStage = 4; GSReal0 = Now; break; }
+				if (W->GetTimeSeconds() - GST0 >= S.Times[GSk])
+				{
+					const double Ms = (W->GetTimeSeconds() - GST0) * 1000.0;
+					FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/fx_%s_%04d.png"), *S.Name, (int32)FMath::RoundToInt(S.Times[GSk] * 1000.f)), false, false);
+					UE_LOG(LogTemp, Display, TEXT("OPFXSHOW %s t=%.1f ms"), *S.Name, Ms);
+					GSFrames = 0; GSStage = 3;
+				}
+				break;
+			case 3:
+				if (++GSFrames > 8) { ++GSk; GSStage = 2; }
+				break;
+			default:
+				if (Now - GSReal0 > 0.3) { ++GSc; GSStage = 0; }
+				break;
+			}
+			return true;
+		}
+
+		// ---- bench
+		if (GPh >= GPhases.Num() * 0 + GPhases.Num() || GPRound >= GPRounds)
+		{
+			GFxDone = true; UE_LOG(LogTemp, Display, TEXT("OPFXBENCH finished")); FPlatformMisc::RequestExit(false); return true;
+		}
+		const FFxPhase& Ph = GPhases[GPh];
+		const bool bSmoke = Ph.Name.StartsWith(TEXT("smoke"));
+		const bool bDestroy = Ph.Name.StartsWith(TEXT("destroy"));
+		switch (GPStage)
+		{
+		case 0:
+			for (AOPBreakable* B : Map->GetBreakables()) if (B) B->ServerReset();
+			if (GSmoke.IsValid()) GSmoke->Destroy();
+			if (bSmoke)
+			{
+				const FVector Ctr = GGroundP + FVector(0, 0, 120);
+				Aim(GFxCam.Get(), Ph.Name == TEXT("smoke_in") ? Ctr : GGroundP + FVector(-900, 0, 220), Ph.Name == TEXT("smoke_in") ? Ctr + FVector(300, 80, 0) : Ctr);
+				if (Ph.Name == TEXT("smoke_in"))
+				{
+					FActorSpawnParameters P; P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+					GSmoke = W->SpawnActor<AOPSmoke>(AOPSmoke::StaticClass(), GGroundP, FRotator::ZeroRotator, P);
+				}
+			}
+			else if (Ph.Name.EndsWith(TEXT("blast"))) Aim(GFxCam.Get(), GBlastP + FVector(-700, 0, 220), GBlastP + FVector(0, 0, 220));
+			else Aim(GFxCam.Get(), GWallP + GWallN * 650.f + FVector(0, 0, 30), GWallP);
+			GPT0 = Now; GPStage = 1; GPFr = 0; break;
+		case 1:   // settle
+			if (bDestroy || Ph.bFx) FightFrame(W, Dt, Ph.bFx && !bSmoke, bDestroy, Ph.Name.EndsWith(TEXT("blast")));
+			if (Now - GPT0 > (bSmoke ? 2.0 : 1.0)) { GPDt.Reset(); GPGpu.Reset(); GPGame.Reset(); GPRender.Reset(); GFxCpu = 0; GFxCpuFrames = 0; GPT0 = Now; GPStage = 2; }
+			break;
+		case 2:
+		{
+			if (!bSmoke && (Ph.bFx || bDestroy)) FightFrame(W, Dt, Ph.bFx, bDestroy, Ph.Name.EndsWith(TEXT("blast")));
+			++GFxCpuFrames;
+			GPDt.Add(Dt * 1000.f); GPGpu.Add((float)FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+			GPGame.Add((float)FPlatformTime::ToMilliseconds(GGameThreadTime)); GPRender.Add((float)FPlatformTime::ToMilliseconds(GRenderThreadTime));
+			if (Now - GPT0 >= Ph.Secs)
+			{
+				TArray<float> D = GPDt, G = GPGpu, Gm = GPGame, R = GPRender;
+				FxLog(FString::Printf(TEXT("%d,%s,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.4f,%u"), GPRound, *Ph.Name, Ph.bFx ? 1 : 0, D.Num(), Pct(D, 0.f), Pct(D, 0.5f), Pct(D, 0.99f), Pct(D, 1.f),
+					Pct(G, 0.f), Pct(G, 0.5f), Pct(G, 0.99f), Pct(Gm, 0.5f), Pct(Gm, 0.99f), Pct(Gm, 1.f), Pct(R, 0.5f), Pct(R, 0.99f), GFxCpuFrames ? GFxCpu / GFxCpuFrames : 0.0, OPFx::SpawnedCount()));
+				GPStage = 0;
+				if (++GPh >= GPhases.Num()) { GPh = 0; ++GPRound; }
+			}
+			break;
+		}
+		}
+		return true;
 	}
 }
 #endif

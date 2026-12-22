@@ -33,8 +33,10 @@ public:
 	/** Server RPC when called on an owning client, direct on the server (bots). */
 	void SetUsing(bool b);
 	/** Owning client only: white screen. HUD reads GetFlashAlpha (0..1). Bots: IsBlind on the server. */
-	UFUNCTION(Client, Reliable) void ClientFlash(float Strength, float Duration);
+	UFUNCTION(Client, Reliable) void ClientFlash(float Strength, float Duration, FVector_NetQuantize Pos);
 	float GetFlashAlpha() const;
+	/** After-image of the flash: dark blob where the grenade was (world pos), 0 when none. */
+	float GetAfterImage(FVector& OutWorldPos) const;
 	void ServerSetBlind(float Duration) { BlindUntil = GetWorld()->GetTimeSeconds() + Duration; }
 	bool IsBlind() const { return GetWorld()->GetTimeSeconds() < BlindUntil; }
 	/** Local view kick in degrees (yaw, pitch), visual recoil only; the weapon owns the values. */
@@ -81,6 +83,7 @@ protected:
 	EOPTeam MeshTeam = EOPTeam::None;
 	bool bMateHidden = false;
 	float ModelReloadAge = 0.f;
+	float LiveMeasT = 0.f;
 	float CorpseT = 0.f; bool bCorpseDone = false, bWeaponDropped = false; FVector CorpseMeshRel0 = FVector::ZeroVector;
 	void UpdateCorpse(float DT);
 	void ApplyTeamMeshes(EOPTeam T);
@@ -88,7 +91,7 @@ protected:
 	float CamSmooth = 0.f, BobTime = 0.f, LastHH = -1.f, LastShapeHHCam = -1.f;
 	EOPTeam CachedMyTeam = EOPTeam::None, CachedViewTeam = EOPTeam::None;
 	bool bColorInit = false, bLastEnemy = false;
-	float FlashStrength = 0, FlashDuration = 1; double FlashStart = -100;
+	float FlashStrength = 0, FlashDuration = 1; double FlashStart = -100; FVector FlashPos = FVector::ZeroVector;
 	double BlindUntil = 0;
 	FVector2D ViewPunch = FVector2D::ZeroVector;
 	// sounds (steps / landing from the rendered position)

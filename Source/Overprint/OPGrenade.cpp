@@ -5,6 +5,7 @@
 #include "OPVisuals.h"
 #include "OPSound.h"
 #include "OPView.h"
+#include "OPFx.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -179,7 +180,7 @@ void AOPGrenade::DoFlash()
 		if (Strength < 0.03f) continue;
 		const float Duration = 3.5f * Strength;
 		AController* Ctl = C->GetController();
-		if (Ctl && Ctl->IsPlayerController()) C->ClientFlash(Strength, Duration);
+		if (Ctl && Ctl->IsPlayerController()) C->ClientFlash(Strength, Duration, FVector_NetQuantize(Loc));
 		else C->ServerSetBlind(Duration);
 	}
 	MulticastPop();
@@ -189,12 +190,11 @@ void AOPGrenade::DoFlash()
 
 void AOPGrenade::MulticastPop_Implementation()
 {
-	PopStart = GetWorld()->GetTimeSeconds();
+	PopStart = -1;
 	OPPlaySound(this, EOPSound::FlashPop, GetActorLocation());
 	Brick->SetVisibility(false);
-	Pop->SetVisibility(true);
-	Pop->SetRelativeScale3D(FVector(0.1f));
-	SetActorTickEnabled(true);
+	Pop->SetVisibility(false);
+	OPFx::FlashPop(GetWorld(), GetActorLocation());
 }
 
 void AOPGrenade::Tick(float DeltaSeconds)
@@ -242,17 +242,10 @@ AOPSmoke::AOPSmoke()
 	Body->SetupAttachment(Root);
 	Body->SetRelativeLocation(FVector(0, 0, 120.f));
 
-	Blobs = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Blobs"));
-	Blobs->SetupAttachment(Body);
-	NoCollision(Blobs);
-	Core = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Core"));
-	Core->SetupAttachment(Body);
-	Core->SetRelativeScale3D(FVector(Radius * 1.6f / 100.f, Radius * 1.6f / 100.f, 2.8f));
-	NoCollision(Core);
 	Shell = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Shell"));
 	Shell->SetupAttachment(Body);
-	// M_Flat is two-sided, so the shell also blocks the view from inside
-	Shell->SetRelativeScale3D(FVector(Radius * 2.f / 100.f, Radius * 2.f / 100.f, 4.f));
+	// visible volume == blocking volume (see HasLineOfSight): horizontal Radius*0.85, vertical 200*0.85, +1 % for the polygonal sphere
+	Shell->SetRelativeScale3D(FVector(Radius * 2.f * BlockFactor * 1.01f / 100.f, Radius * 2.f * BlockFactor * 1.01f / 100.f, 400.f * BlockFactor * 1.01f / 100.f));
 	NoCollision(Shell);
 }
 
@@ -272,8 +265,8 @@ double AOPSmoke::Now() const
 float AOPSmoke::GetGrowth() const
 {
 	const float E = float(Now() - StartTime);
-	const float Up = FMath::Clamp(E / 0.6f, 0.f, 1.f);
-	const float Down = FMath::Clamp(Lifetime - E, 0.f, 1.f);
+	const float Up = FMath::Clamp(E / 0.9f, 0.f, 1.f);
+	const float Down = FMath::Clamp((Lifetime - E) / 1.2f, 0.f, 1.f);
 	return FMath::InterpEaseOut(0.f, 1.f, FMath::Min(Up, Down), 2.f);
 }
 
@@ -292,22 +285,17 @@ void AOPSmoke::BeginPlay()
 		return;
 	}
 	if (Now() - StartTime < 1.0) OPPlaySound(this, EOPSound::SmokePop, GetCenter()); // not for a smoke that was already there when we joined
-	UStaticMesh* Sph = OPSphere();
-	UMaterialInstanceDynamic* Mat = OPFlat(this, OPColor::Smoke);
-	Blobs->SetStaticMesh(Sph);
-	Blobs->SetMaterial(0, Mat);
-	SetupVisual(Core, Sph, OPColor::Smoke);
-	SetupVisual(Shell, Sph, OPColor::Smoke);
-	const FVector L = GetActorLocation();
-	FRandomStream R(FMath::RoundToInt(L.X * 7.f + L.Y * 13.f + L.Z * 3.f));
-	for (int32 i = 0; i < 48; ++i)
+	if (Now() - StartTime < 1.0) OPFx::SmokePop(GetWorld(), GetCenter() - FVector(0, 0, 100.f));
+	Shell->SetStaticMesh(OPSphere());
+	if (UMaterialInterface* Base = OPFx::SmokeMaterial())
 	{
-		const float Rad = R.FRandRange(55.f, 100.f);
-		const FVector P(R.FRandRange(-1.f, 1.f) * Radius * 0.55f, R.FRandRange(-1.f, 1.f) * Radius * 0.55f, R.FRandRange(-60.f, 60.f));
-		if (FVector2D(P.X, P.Y).Size() > Radius * 0.6f) { --i; continue; }
-		const float S = Rad * 2.f / 100.f;
-		Blobs->AddInstance(FTransform(FRotator::ZeroRotator, P, FVector(S, S, S * R.FRandRange(0.7f, 1.0f))));
+		ShellMat = UMaterialInstanceDynamic::Create(Base, this);
+		const FVector L = GetActorLocation();
+		ShellMat->SetScalarParameterValue(TEXT("Seed"), FMath::Frac(FMath::Abs(L.X * 0.0137f + L.Y * 0.0291f)) * 5.f);
+		ShellMat->SetVectorParameterValue(TEXT("Center"), FLinearColor(GetCenter().X, GetCenter().Y, GetCenter().Z, 0.f));
+		Shell->SetMaterial(0, ShellMat);
 	}
+	else SetupVisual(Shell, OPSphere(), OPColor::Smoke);
 	UpdateScale();
 }
 
@@ -322,6 +310,12 @@ void AOPSmoke::UpdateScale()
 	const float G = GetGrowth();
 	Body->SetVisibility(G > 0.001f, true);
 	Body->SetRelativeScale3D(FVector(FMath::Max(G, 0.001f)));
+	if (ShellMat)
+	{
+		// dithered dissolve only while it grows or shrinks; steady state is fully closed
+		const float Diss = G >= 0.995f ? 0.f : FMath::Pow(1.f - G, 1.5f) * 0.8f;
+		if (Diss != LastDissolve && (Diss == 0.f || !FMath::IsNearlyEqual(Diss, LastDissolve, 0.004f))) { LastDissolve = Diss; ShellMat->SetScalarParameterValue(TEXT("Dissolve"), Diss); }
+	}
 }
 
 void AOPSmoke::Tick(float DeltaSeconds)
@@ -344,7 +338,7 @@ bool AOPSmoke::HasLineOfSight(const UWorld* World, const FVector& A, const FVect
 		if (S->GetWorld() != World) continue;
 		const float G = S->GetGrowth();
 		if (G < 0.05f) continue;
-		const float R = Radius * G * 0.85f;
+		const float R = Radius * G * BlockFactor;
 		const FVector C = S->GetCenter();
 		FVector PA = A - C, PB = B - C;
 		PA.Z *= ZSquash; PB.Z *= ZSquash;
@@ -449,9 +443,8 @@ void AOPCharge::MulticastExplode_Implementation()
 	BlastStart = GetWorld()->GetTimeSeconds();
 	OPPlaySound(this, EOPSound::Explosion, GetActorLocation());
 	Brick->SetVisibility(false);
-	Blast->SetVisibility(true);
-	Blast->SetRelativeScale3D(FVector(0.5f));
-	if (GetNetMode() != NM_DedicatedServer) SetActorTickEnabled(true);
+	Blast->SetVisibility(false);
+	if (GetNetMode() != NM_DedicatedServer) { OPFx::ChargeBlast(GetWorld(), GetActorLocation(), GetActorUpVector()); BlastStart = -1; }
 }
 
 bool AOPCharge::ServerPlace(AOPCharacter* Owner, const FVector& Eye, const FVector& Dir)

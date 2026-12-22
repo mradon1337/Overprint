@@ -45,7 +45,10 @@ private:
 	EOPModel Cur = EOPModel::None;
 	bool bFP = false;
 	FVector MuzzleLocal = FVector::ZeroVector;
-	double FlashEnd = 0;
+	double FlashEnd = 0, FlashStart = 0;
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> FlashMats;
+	float FlashPeak = 1.f, FlashDur = 0.045f;
+	void BuildMuzzleFlash(EOPModel M);
 	UStaticMeshComponent* AddPart(UStaticMesh* Mesh, const FVector& Loc, const FRotator& Rot, const FVector& Scale, const FLinearColor& Col, float Metal, float Rough, float Emissive, bool bFlash = false);
 	void ClearParts();
 };

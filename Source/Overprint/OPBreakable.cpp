@@ -1,4 +1,7 @@
 #include "OPBreakable.h"
+#include "OPFx.h"
+#include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
 #include "OPSettings.h"
 #include "OPMap.h"
 #include "OPTypes.h"
@@ -261,6 +264,20 @@ void AOPBreakable::SpawnDebris(const TArray<int32>& RemovedNow) const
 		FVector Sum = FVector::ZeroVector;
 		for (int32 I : RemovedNow) Sum += BlockCenterLocal(I % Nx, (I / Nx) % Ny, I / (Nx * Ny));
 		OPPlaySound(this, EOPSound::Break, GetActorLocation() + Sum / (double)RemovedNow.Num());
+	}
+	{
+		// bullet marks on removed blocks disappear; dust along the broken edge and chips in the wall material (inside the OPFx pools)
+		FBox Bounds(ForceInit);
+		for (int32 I : RemovedNow)
+		{
+			const FVector C = GetActorLocation() + BlockCenterLocal(I % Nx, (I / Nx) % Ny, I / (Nx * Ny));
+			const FBox One(C - FVector(Block * 0.5f + 1.5f), C + FVector(Block * 0.5f + 1.5f));
+			OPFx::RemoveMarksIn(W, One);
+			Bounds += One;
+		}
+		const APlayerController* PC0 = W->GetFirstPlayerController();
+		const FVector From = (PC0 && PC0->PlayerCameraManager) ? PC0->PlayerCameraManager->GetCameraLocation() : Bounds.GetCenter() - FVector(200, 0, 0);
+		OPFx::WallBreak(W, Bounds.GetCenter(), Bounds.GetExtent(), From, EOPSurface::Wood, RemovedNow.Num());
 	}
 	UOPDebrisSubsystem* Sub = W->GetSubsystem<UOPDebrisSubsystem>();
 	if (!Sub) return;

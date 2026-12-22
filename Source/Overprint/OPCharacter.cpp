@@ -1,6 +1,7 @@
 #include "OPCharacter.h"
 #include "OPLight.h"
 #include "OPSettings.h"
+#include "OPFx.h"
 #include "OPBotController.h"
 #include "OPMovementComponent.h"
 #include "OPWeaponComponent.h"
@@ -331,19 +332,36 @@ void AOPCharacter::SetUsing(bool b)
 }
 void AOPCharacter::ServerSetUsing_Implementation(bool b) { bUsing = b && IsAlive(); }
 
-void AOPCharacter::ClientFlash_Implementation(float Strength, float Duration)
+void AOPCharacter::ClientFlash_Implementation(float Strength, float Duration, FVector_NetQuantize Pos)
 {
 	FlashStrength = FMath::Clamp(Strength, 0.f, 1.f);
 	FlashDuration = FMath::Max(Duration, 0.05f);
 	FlashStart = GetWorld()->GetTimeSeconds();
+	FlashPos = Pos;
 }
 
+// white-out: hold at full for a third of the time (shorter for weak flashes), then an eased fade; strength scales the peak
 float AOPCharacter::GetFlashAlpha() const
 {
 	if (!GetWorld()) return 0.f;
 	const float T = (GetWorld()->GetTimeSeconds() - FlashStart) / FlashDuration;
 	if (T < 0.f || T >= 1.f) return 0.f;
-	return FlashStrength * (T < 0.4f ? 1.f : 1.f - (T - 0.4f) / 0.6f);
+	const float Peak = FMath::Clamp(FlashStrength * 1.5f, 0.f, 1.f);
+	const float Hold = 0.12f + 0.25f * FlashStrength;
+	if (T < Hold) return Peak;
+	const float X = (T - Hold) / (1.f - Hold);
+	return Peak * FMath::Square(1.f - X);
+}
+
+float AOPCharacter::GetAfterImage(FVector& OutWorldPos) const
+{
+	if (!GetWorld()) return 0.f;
+	const float T = (GetWorld()->GetTimeSeconds() - FlashStart) / FlashDuration;
+	if (T < 0.15f || T >= 1.9f) return 0.f;
+	OutWorldPos = FlashPos;
+	const float In = FMath::Clamp((T - 0.15f) / 0.3f, 0.f, 1.f);
+	const float Out = 1.f - FMath::Clamp((T - 0.9f) / 1.0f, 0.f, 1.f);
+	return FlashStrength * In * Out * 0.6f;
 }
 
 // ---------------------------------------------------------------- visuals
@@ -620,6 +638,21 @@ void AOPCharacter::Tick(float DT)
 #endif
 		UpdateVisualVelocity();
 		UpdateCorpse(DT);
+#if !UE_BUILD_SHIPPING
+		{
+			static const bool bLive = FParse::Param(FCommandLine::Get(), TEXT("OPMeasureLive"));
+			if (bLive && IsAlive() && !IsLocallyControlled())
+			{
+				LiveMeasT += DT;
+				if (LiveMeasT > 0.7f)
+				{
+					LiveMeasT = 0.f;
+					const FVector V = GetVelocity();
+					LogVisible(FString::Printf(TEXT("LIVE %s spd %.0f crouch %d pitch %.0f"), *GetName(), V.Size2D(), (int32)(GetCapsuleComponent()->GetScaledCapsuleHalfHeight() < 80.f), FRotator::NormalizeAxis(GetBaseAimRotation().Pitch)));
+				}
+			}
+		}
+#endif
 		RefreshColors();
 		UpdateModels();
 		UpdateFirstPerson(DT);
@@ -642,7 +675,7 @@ void AOPCharacter::Tick(float DT)
 	const bool bScoped = Weapon && Weapon->IsScoped();
 	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, OPFov(bScoped), DT, 30.f));
 	Camera->ClearAdditiveOffset();
-	Camera->AddAdditiveOffset(FTransform(FRotator(ViewPunch.Y, ViewPunch.X, 0.f)), 0.f);
+	{ const FRotator Sh = OPFx::GetShake(GetWorld(), Camera->GetComponentLocation()); Camera->AddAdditiveOffset(FTransform(FRotator(ViewPunch.Y + Sh.Pitch, ViewPunch.X + Sh.Yaw, Sh.Roll)), 0.f); }
 }
 
 
@@ -749,7 +782,7 @@ void AOPCharacter::LogVisible(const FString& Tag)
 			UE_LOG(LogTemp, Display, TEXT("OPLHAND %s dist %.1f delta(local to weapon) %s"), *Tag, FVector::Dist(GW, HL), *TPModel->GetComponentTransform().InverseTransformPosition(HL).ToString());
 		}
 	}
-	const FOPHitShapes S = FOPHitShapes::Make(HH, Dbg.bOn ? Dbg.Pitch : 0.f);
+	const FOPHitShapes S = FOPHitShapes::Make(HH, Dbg.bOn ? Dbg.Pitch : FRotator::NormalizeAxis(GetBaseAimRotation().Pitch));
 	const FVector BMn = S.BodyCenter - S.BodyExtent, BMx = S.BodyCenter + S.BodyExtent, BHMn = S.HeadCenter - S.HeadExtent, BHMx = S.HeadCenter + S.HeadExtent;
 	UE_LOG(LogTemp, Display, TEXT("OPMEAS %s HH=%.0f col=%d | head vis X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] box X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] | torso vis X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] box X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f]"),
 		*Tag, HH, bCol, HMn.X, HMx.X, HMn.Y, HMx.Y, HMn.Z, HMx.Z, BHMn.X, BHMx.X, BHMn.Y, BHMx.Y, BHMn.Z, BHMx.Z,
