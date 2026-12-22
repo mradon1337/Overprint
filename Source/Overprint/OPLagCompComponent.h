@@ -16,7 +16,22 @@ struct FOPLagSnap
 	UPROPERTY() double Time = 0;
 };
 
-/** Server: history of poses (~0.5 s). Remote clients: snapshot buffer with server time, interpolated for rendering instead of CMC smoothing. */
+/** Server pose history. At most one kept entry per MinStep, but the newest entry is always the current pose, so the span is at least
+ *  (Size - 2) * MinStep = 0.63 s at any frame rate, also with changing frame times. */
+struct FOPPoseRing
+{
+	static constexpr int32 Size = 160;
+	static constexpr double MinStep = 0.004;
+	TArray<FOPHitPose> Ring;
+	int32 Head = 0, Count = 0;
+	FOPPoseRing() { Ring.SetNum(Size); }
+	/** P.Time must not decrease. */
+	void Push(const FOPHitPose& P);
+	/** Pose at Time (interpolated, clamped to the oldest and newest entry). */
+	bool Get(double Time, FOPHitPose& Out) const;
+};
+
+/** Server: history of poses (~0.6 s). Remote clients: snapshot buffer with server time, interpolated for rendering instead of CMC smoothing. */
 UCLASS()
 class OVERPRINT_API UOPLagCompComponent : public UActorComponent
 {
@@ -26,7 +41,11 @@ public:
 	static constexpr double MaxRewind = 0.2;
 	static constexpr double InterpDelay = 0.03; // s behind the newest server time
 	/** Server: pose at Time (interpolated). */
-	bool GetPoseAt(double Time, FOPHitPose& Out) const;
+	bool GetPoseAt(double Time, FOPHitPose& Out) const { return History.Get(Time, Out); }
+#if !UE_BUILD_SHIPPING
+	/** -OPLagSelfTest: runs FOPPoseRing with simulated frame times against a known motion, logs PASS / FAIL. */
+	static void RunSelfTest();
+#endif
 	/** Client: server time of the world that is drawn now for remote players; on the server: now. Sent with every shot. */
 	static double GetRenderTime(const UWorld* World);
 	/** Debug (net test): current estimate of serverTime - clientTime, 0 if none yet. */
@@ -47,10 +66,7 @@ protected:
 
 private:
 	struct FRec { double T = 0; FVector L = FVector::ZeroVector; float Yaw = 0, HH = 90; };
-	static constexpr int32 RingSize = 160;       // entries at >= 4 ms spacing = at least 0.64 s, independent of the server frame rate
-	static constexpr double RingMinStep = 0.004;
-	TArray<FOPHitPose> Ring;
-	int32 Head = 0, Count = 0;
+	FOPPoseRing History;
 	TArray<FRec> Snaps;
 	double LastSnapSend = -10;
 	void UpdateVisual();
