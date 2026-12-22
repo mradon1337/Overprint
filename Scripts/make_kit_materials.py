@@ -69,8 +69,9 @@ else if (st == 1) {
 else if (st == 2) {
   // glazed clay / terracotta: mottled firing, soft glaze streaks, light on arrises
   float mot = FB3(q / 18.0 + sd, aa / 18.0);
-  float blk = frac(sin(vr * 53.1 + sd) * 123.7);
-  col = lerp(C1, C2, blk * 0.8) * Tint * (0.86 + 0.28 * mot);
+  float blk = (Cube > 1.5) ? frac(sin(vr * 53.1 + sd) * 123.7) : vr;
+  col = lerp(C1, C2, blk * 0.9) * Tint * (0.90 + 0.20 * mot);
+  col = lerp(col, float3(0.30, 0.42, 0.16) * (0.8 + 0.4 * mot), saturate((1.0 - VC.a) * 1.4 * smoothstep(0.25, 0.6, FB3(q / 5.0 + sd, aa / 5.0) + (1.0 - VC.a) * 0.3)));
   float streak = lerp(0.5, VN(float2(q.x / 6.0, q.y / 38.0) + sd), saturate(1.0 - aa / 5.0));
   col *= 0.94 + 0.12 * streak;
   col = lerp(col, C3, low * 0.45 * Wear * smoothstep(0.45, 0.8, mot));
