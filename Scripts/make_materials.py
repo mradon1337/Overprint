@@ -113,7 +113,7 @@ if (st == 0) {
   float n2 = lerp(0.5, NB(q * float2(1.0 / 64.0, 1.0 / 16.0) + sd + 9.0).r, f2);
   float n3 = lerp(0.5, NB(q * float2(1.0 / 18.0, 1.0 / 5.0) + sd + 3.0).r, f3);
   col = C1 * (0.78 + 0.44 * n1) * (0.90 + 0.20 * CTR(NB(q * float2(1.0 / 95.0, 1.0 / 70.0) + sd + 13.0).g)) * (0.965 + 0.07 * NB(q * (1.0 / 38.0) + sd + 31.0).b) * (0.95 + 0.07 * n2) * (0.97 + 0.05 * n3);
-  col *= lerp(float3(1.05, 1.0, 0.92), float3(0.94, 1.02, 0.97), nh);      // warm <-> green drift, never violet
+  col *= lerp(float3(1.04, 1.0, 0.94), float3(0.97, 1.0, 1.0), nh);      // warm <-> green drift, never violet
   col *= lerp(float3(1.02, 1.0, 0.96), float3(0.97, 1.01, 0.98), hs) * (0.97 + 0.06 * frac(hs * 7.3));
   float topB = vert * smoothstep(250.0, 520.0, zz);
   col = lerp(col, col * float3(1.05, 1.05, 1.03) + 0.025, topB * (0.6 + 0.4 * n1));
@@ -121,33 +121,40 @@ if (st == 0) {
   float edgeZ = 55.0 + 70.0 * CTR(nL.a) + (edgeW - 0.5) * 34.0;
   float bandM = vert * (1.0 - smoothstep(edgeZ - 2.0 - aa * 0.5, edgeZ + 2.0 + aa * 0.5, zz));
   float lip = vert * smoothstep(edgeZ, edgeZ + 1.5, zz) * (1.0 - smoothstep(edgeZ + 1.5, edgeZ + 5.0, zz)) * 0.07;
-  col *= lerp(float3(1, 1, 1), float3(0.80, 0.85, 0.72), bandM * (0.75 + 0.25 * n1));
+  col *= lerp(float3(1, 1, 1), float3(0.87, 0.84, 0.78), bandM * (0.75 + 0.25 * n1));
   col *= 1.0 + lip * saturate(1.0 - aa / 8.0);
   float low = vert * (1.0 - smoothstep(30.0, 150.0, zz));
   if (Detail > 0.5) {
     float g = saturate(1.0 - aa / 22.0);
     float sN = NB(float2(q.x / 13.0, zz / 300.0) + sd).g * 0.6 + NB(float2(q.x / 5.5, zz / 110.0) + sd + 4.0).a * 0.4;
     float streak = smoothstep(0.50, 0.62, sN) * smoothstep(180.0, 330.0, zz) * vert * g;
-    col *= lerp(float3(1, 1, 1), float3(0.84, 0.89, 0.84), streak * 0.8);
-    float2 hq = q + sd * 3.0;
-    float sparse = NB(hq * (1.0 / 210.0)).g;
-    float2 hsc = float2(1.0 / 30.0, 1.0 / 22.0);
-    float shape = NB(hq * hsc + 5.0).a;
-    float shapeUp = NB((hq + float2(0.0, 4.0)) * hsc + 5.0).a;
-    float gate = max(1.0 - smoothstep(55.0, 115.0, zz), smoothstep(215.0, 270.0, zz)) * vert;   // eye level (0.8-2 m) stays calm
-    float dd = (shape + sparse) * 0.5;
-    float holeUp = smoothstep(0.634, 0.646, (shapeUp + sparse) * 0.5) * gate;
-    float hole = smoothstep(0.634, 0.646, dd) * gate;
-    float rim = smoothstep(0.609, 0.632, dd) * (1.0 - smoothstep(0.632, 0.646, dd)) * gate;
-    float2 bq = q / float2(12.0, 5.5); bq.x += floor(bq.y) * 0.5;
+    col *= lerp(float3(1, 1, 1), float3(0.88, 0.86, 0.82), streak * 0.8);
+    float2 hq = float2(q.x, zz);
+    float2 cid = float2(floor(q.x / 300.0 + 0.0), 0.0);
+    float h1 = H2(cid + 3.7), h2 = H2(cid + 11.3), h3 = H2(cid + 19.9), h4 = H2(cid + 27.1);
+    float wallClean = step(0.34, frac(hs * 3.1 + 0.17));                 // about a third of the walls stay nearly clean
+    float has = step(0.28, h1) * wallClean;
+    float2 pc = float2((cid.x + 0.25 + 0.5 * h2) * 300.0, (h4 < 0.5) ? 20.0 + 25.0 * h3 : 270.0 + 40.0 * h3);   // near the ground or high up, never at eye level
+    float2 pr = (h4 < 0.5) ? float2(80.0 + 40.0 * h3, 35.0 + 25.0 * h2) : float2(60.0 + 40.0 * h3, 40.0 + 30.0 * h2);
+    float2 pw = float2(NB(hq * (1.0 / 31.0) + 5.0).a, NB(hq * (1.0 / 13.0) + 9.0).g);
+    float vv = 1.0 - length((hq - pc) / pr) + 0.50 * (pw.x - 0.5) + 0.20 * (pw.y - 0.5);
+    float2 hqU = hq + float2(0.0, 4.0);
+    float vvU = 1.0 - length((hqU - pc) / pr) + 0.50 * (NB(hqU * (1.0 / 31.0) + 5.0).a - 0.5) + 0.20 * (pw.y - 0.5);
+    float gate = vert * has;
+    float hole = smoothstep(0.02, 0.06, vv) * gate;
+    float holeUp = smoothstep(0.02, 0.06, vvU) * gate;
+    float rim = smoothstep(-0.03, 0.02, vv) * (1.0 - smoothstep(0.02, 0.06, vv)) * gate;
+    float chipsN = smoothstep(0.58, 0.70, NB(hq * (1.0 / 5.5) + 2.0).r) * smoothstep(-0.55, -0.05, vv) * (1.0 - hole) * gate;   // small chips only around the big areas
+    float2 bq = hq / float2(12.0, 5.5); bq.x += floor(bq.y) * 0.5;
     float2 bid = floor(bq); float2 bf = frac(bq);
-    float md = min(min(bf.x, 1.0 - bf.x) * 12.0, min(bf.y, 1.0 - bf.y) * 5.5);
-    float mortar = 1.0 - smoothstep(0.45, 0.95 + aa * 0.7, md);
-    float3 bc = lerp(float3(0.50, 0.30, 0.20), float3(0.56, 0.45, 0.32), step(0.55, hs));
-    float3 inner = lerp(bc * (0.85 + 0.30 * H2(bid + sd)), float3(0.62, 0.55, 0.42), mortar * 0.85);
-    inner = lerp(bc * 0.95, inner, g);
-    inner *= (0.62 + 0.38 * smoothstep(0.646, 0.69, dd)) * (1.0 - 0.45 * (1.0 - holeUp));
+    float bmd = min(min(bf.x, 1.0 - bf.x) * 12.0, min(bf.y, 1.0 - bf.y) * 5.5);
+    float mortar = 1.0 - smoothstep(0.45, 0.95 + aa * 0.7, bmd);
+    float3 bc = lerp(float3(0.50, 0.29, 0.20), float3(0.56, 0.35, 0.25), hs);
+    float3 inner = lerp(bc * (0.80 + 0.40 * H2(bid + sd)), float3(0.64, 0.57, 0.46), mortar * 0.85);
+    inner = lerp(bc * 0.97, inner, g);
+    inner *= (0.62 + 0.38 * smoothstep(0.06, 0.25, vv)) * (1.0 - 0.45 * (1.0 - holeUp));
     col = lerp(col, inner, hole);
+    col = lerp(col, bc * 1.05, chipsN * 0.8 * g);
     col *= 1.0 + 0.10 * rim * g;
     float cw = NB(q * (1.0 / 70.0) + sd + 1.7).r;
     float cg = smoothstep(0.50, 0.60, NB(q * (1.0 / 230.0) + sd + 8.0).b);
@@ -190,7 +197,7 @@ else if (st == 1) {
     float4 nS = NB(q * float2(1.0 / 380.0, 1.0 / 200.0) + sd + 30.0);
     col *= 0.84 + 0.32 * lerp(0.5, CTR(nS.g), saturate(1.0 - aa * 2.5 / 240.0));
     float damp = vert * (1.0 - smoothstep(20.0, 40.0 + 70.0 * nS.a, zz));   // damp, slightly green base (stone keeps its own colour)
-    col *= lerp(float3(1, 1, 1), float3(0.80, 0.86, 0.74), damp * 0.7);
+    col *= lerp(float3(1, 1, 1), float3(0.86, 0.84, 0.79), damp * 0.7);
     col = lerp(col, col * float3(1.05, 1.05, 1.02) + 0.02, vert * smoothstep(250.0, 520.0, zz) * 0.5);
     if (Detail > 0.5) {
       float sN = NB(float2(q.x / 15.0, zz / 260.0) + sd).g;
@@ -210,8 +217,8 @@ else if (st == 2) {
   float chk = fmod(abs(id.x + id.y), 2.0);
   float h = H2(id + sd);
   float h2 = H2(id * 1.7 + sd + 4.0);
-  col = lerp(C1, C2, chk * 0.85 + (h - 0.5) * 0.35) * (0.86 + 0.28 * H2(id * 2.3 + 5.0));
-  col *= lerp(float3(1.03, 1.0, 0.94), float3(0.96, 1.01, 0.97), h2);
+  col = lerp(C1, C2, chk * 0.85 + (h - 0.5) * 0.35) * (0.80 + 0.40 * H2(id * 2.3 + 5.0));
+  col *= lerp(float3(1.05, 1.0, 0.92), float3(0.95, 1.01, 0.98), h2);
   float d = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * ts;
   float gw = 0.9;
   float groutM = 1.0 - smoothstep(gw - aa * 0.5, gw + aa + 0.5, d);
@@ -219,22 +226,29 @@ else if (st == 2) {
   col *= 1.0 + bev * saturate(1.0 - aa / 6.0);
   float dirt = lerp(0.5, VN(q / 90.0 + sd), saturate(1.0 - aa / 40.0)) * 0.6 + lerp(0.5, VN(q / 22.0 + sd), saturate(1.0 - aa / 9.0)) * 0.4;
   col *= 0.88 + 0.22 * dirt;
-  col *= 0.88 + 0.24 * lerp(0.5, CTR(NB(q * (1.0 / 260.0) + sd + 3.0).g), saturate(1.0 - aa * 2.5 / 260.0));
+  {
+    float fl = saturate(1.0 - aa * 2.5 / 300.0);
+    float4 nF = NB(q * (1.0 / 330.0) + sd + 3.0);
+    col *= 0.82 + 0.36 * lerp(0.5, CTR(nF.g), fl);
+    col = lerp(col, col * float3(0.76, 0.73, 0.64), smoothstep(0.55, 0.80, lerp(0.0, CTR(nF.a), fl)) * 0.7);                  // dirty areas
+    float trail = 1.0 - smoothstep(0.0, 0.07, abs(NB(q * float2(1.0 / 300.0, 1.0 / 220.0) + sd + 8.0).r - 0.5));              // worn lighter walking trails
+    col = lerp(col, col * 1.16 + 0.03, trail * fl * 0.8);
+  }
   float de = min(q3.x, q3.y);
   float lw = min(S.x, S.y) * 50.0;
   float lane = (lw < 450.0) ? smoothstep(0.30, 0.80, de / max(lw, 1.0)) : 0.0;
-  col = lerp(col, col * 1.08 + 0.02, lane * (0.35 + 0.35 * lerp(0.5, NB(q * (1.0 / 60.0) + sd).g, saturate(1.0 - aa / 20.0))));
+  col = lerp(col, col * 1.16 + 0.03, lane * (0.55 + 0.40 * lerp(0.5, NB(q * (1.0 / 60.0) + sd).g, saturate(1.0 - aa / 20.0))));
   float2 tuv = (P.xy + float2(3000.0, 2400.0)) / float2(6000.0, 4800.0);
   float wallAO = Texture2DSample(AOTex, AOTexSampler, tuv).r;
-  col = lerp(col, col * float3(0.82, 0.80, 0.68), (1.0 - wallAO) * 0.55);
+  col = lerp(col, col * float3(0.76, 0.73, 0.62), (1.0 - wallAO) * 0.85);
   if (Detail > 0.5) {
     float g = saturate(1.0 - aa / 14.0);
     float ch = H2(id * 3.1 + sd + 9.0);
-    float sunk = step(0.93, ch);
-    float crk = step(0.84, ch) * (1.0 - sunk);
+    float sunk = step(0.91, ch);
+    float crk = step(0.86, ch) * (1.0 - sunk);
     float cl = abs(dot(f - 0.5, float2(0.62, -0.78)) + (h2 - 0.5) * 0.4) * ts;
-    col *= 1.0 - 0.35 * (1.0 - smoothstep(0.25, 0.6 + aa * 0.6, cl)) * crk * g;
-    col *= 1.0 - sunk * (0.08 + 0.12 * (1.0 - smoothstep(0.0, 6.0 + aa, d))) * g;
+    col *= 1.0 - 0.60 * (1.0 - smoothstep(0.35, 0.95 + aa * 0.6, cl)) * crk * g;
+    col *= 1.0 - sunk * (0.12 + 0.16 * (1.0 - smoothstep(0.0, 6.0 + aa, d))) * g;
     float chip = smoothstep(0.74, 0.82, NB(q / 3.0 + sd + 2.0).r) * (1.0 - smoothstep(0.0, 3.0 + aa, d)) * saturate(1.0 - aa / 3.0);
     col = lerp(col, col * 1.18 + 0.03, chip * 0.6);
   }
