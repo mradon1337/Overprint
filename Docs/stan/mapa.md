@@ -1,35 +1,35 @@
-# Stan: duża mapa (etap 1: układ i bryły) — 22.12.2026
+# Stan: duża mapa (etap 1b: nowy układ A/B, mid, obszary, sloty) — 22.12.2026
 
-**Etap 1 zrobiony w kodzie** (branch `mapa`): układ 112 x 100 m, wysokości, rampy, 30 zniszczalnych, walidator. Wygląd to tylko bryły ze starymi materiałami (bez fasad); dekoracja to etap 2.
+**Etap 1b zrobiony** (branch `mapa`): układ 112 x 100 m bez lustra, 25 zniszczalnych, walidator, nazwy obszarów, sloty dekoracji. Wygląd to tylko bryły ze starymi materiałami (bez fasad); dekoracja to etap 2.
 Pomiary i wyniki meczu botów: sekcja „Wyniki” na dole.
 
 ## Skąd się biorą dane
-`Scripts/map_layout.py` (Python, bez bibliotek) jest jedynym źródłem układu. `python Scripts/map_layout.py` zapisuje:
-- `Source/Overprint/OPMapConst.h` (GW, GH, CellCm, prędkość biegu) — stałe używane wszędzie (`AOPMap::GW/GH/Cell/WorldHalfX()`),
-- `Source/Overprint/OPMapLayout.inc` (teren znakami, strefy, wysokości w cm, rampy, punkty, chokes, sloty spawnów, kamery) — wkompilowane w `OPMap.cpp`, więc działa w paczce,
-- `Scripts/map_layout.json` (to samo + lista zniszczalnych; wejście dla późniejszego skryptu edytorowego pisającego `.umap`),
-- `Saved/Shots/plan.png` (widok z góry: wysokości kolorem, zniszczalne pomarańczowe, osłony brązowe) i metryki w konsoli (czasy BFS, LOS, ekspozycja spawnów).
-Po zmianie układu: uruchom skrypt, zbuduj. Żadnych literałów rozmiaru mapy w C++ (OPEnv: AO, skyline, tour liczą z `AOPMap::WorldHalfX/Y`).
+`Scripts/map_design.py` (ręczny projekt: A i B nie są lustrem, nazwy obszarów, rekwizyty, punkty) + `Scripts/map_layout.py` (analiza, pliki generowane). `python Scripts/map_layout.py` zapisuje:
+- `OPMapConst.h`, `OPMapLayout.inc` (teren, strefy, wysokości, rampy, punkty, chokes, sloty spawnu, kamery, **GArea** = id obszaru na komórkę, **GBld** = wysokość budynku 4–9 m na komórkach ściany, **GCut** = ścięte narożniki, nazwy obszarów),
+- `OPMapSlots.inc` + `Scripts/map_slots.json` (sloty dekoracji), `Scripts/map_layout.json`, `Saved/Shots/plan.png` (z nazwami obszarów), metryki w konsoli.
+Po zmianie układu: uruchom skrypt, zbuduj. Żadnych literałów rozmiaru mapy w C++.
+Znaki terenu bez zmian: `#` ściana, `.` podłoga, `T`/`D` pokoje spawnu, `A`/`B` witryna, `c` 1 m, `C` 2 m (blokuje wzrok), `F`, `w`, `k`.
+Orientacja: atak zachód, obrona wschód, A północ (mały y), B południe. Komórka 1 m. Typ rekwizytu (crate, barrel, stall, tent, planter, cart, well…) decyduje o znaku i trafia do slotów.
 
-Znaki terenu: `#` ściana, `.` podłoga, `T`/`D` pokoje spawnu (strefa kupowania), `A`/`B` podłoga witryny, `c` skrzynia 1 m, `C` skrzynia 2 m (blokuje wzrok), `F` fontanna 1,2 m, `w` zniszczalna ściana 4 m, `k` zniszczalna skrzynia 1 m.
-Wysokość podłogi na komórkę (cm). Rampy to lista prostokątów (kierunek wznoszenia, h0, h1) z nachylonym pudłem kolizji; schody to sąsiednie komórki co 20 cm.
-Orientacja: atak na zachodzie (mały x), obrona na wschodzie, A na północy (mały y), B na południu. Komórka = 1 m.
-
-## Układ
-- Spawn ataku x 2..17, spawn obrony x 95..108 (dwa pasma wokół „budynku” w środku, żeby rotacja przez obronę była dłuższa).
-- Trzy linie. A: spawn → ciasny korytarz → lobby z fontanną → długa linia głównej (ok. 43 m) → dziedziniec → tunel-rampa 4 m szerokości do witryny. „Garden” = drugie wąskie wejście obok tunelu (4 m), rozdzielone zniszczalną ścianą. A short = rampa z mida (4 m). A link = rampa od strony obrony (4 m).
-- Mid: obniżony do 0 (reszta 60), rampa zjazdowa ze spawnu, przegroda przy wyjściu, wyspa i „budynek” zasłaniający korytarz obrony, fontanna jako prawdziwa osłona.
-- Witryna A: podniesiona do 150 cm, „heaven” 270 cm ze schodami (zeskok jednokierunkowy 120 cm), ok. 21 x 19 m. Witryna B: bez heavenu, słup (drzewo) pośrodku, dziedziniec przed nią obniżony do 0.
-- Zniszczalne: 30 (4 ściany na połowę mapy: przegroda garden/tunel, pokój boczny ↔ main, korytarz ↔ zamknięty pokój, zamknięty pokój ↔ mid, plus 22 skrzynie-barykady). Nic nie otwiera widoku spawn–spawn (walidator).
+## Układ (etap 1b, 22.12.2026)
+**A (północ) zostaje otwarta:** Pasaż A → Targ (lobby, kramy) → „A long” 6 m szeroko, ok. 44 m → Dziedziniec → Tunel A (rampa 4 m) → Site A (150 cm, Heaven 270 cm). Boczne: Kantor (pokój przy Targu), Piwnica (zamknięta, tylko przez zniszczalne), Ogród (wąskie drugie wejście), A short (rampa z mida), Brama A (rampa od obrony), Podwórze A (5 m szeroki).
+**B (południe) to ciasne uliczki:** Pasaż B (4 m, stos kontenerów łamie linię do spawnu) → Skład (lobby L) → Szewska → Kolanko (przesunięcie o 6 rzędów, brak linii prostej) → Rzeźnicza (S-zakręt ze skrzyń) → **Arkady** (kryty przejazd 4 m z zatokami co 5 m) → Site B (17 x 22 m, poziom 60 cm). Druga droga: **Kręta** (4 m, cztery zakręty, wejście od zachodu na południu witryny). Wewnątrz witryny: **Studnia** (zapadnięty dziedziniec 0 cm, schody z zachodu i wschodu, studnia 2x2), **Balkon** (150 cm, po wschodniej stronie, schody od północy; A ma Heaven na północy), kontenery tną linię link–arkady. B short: rampa z placu, korytarz z dwoma zakrętami, wejście od północy. Boczne: Sklep, Magazyn (zniszczalna deska), Podwórze B (L), Brama B (rampa).
+**Mid:** zjazd z bazy → przedsionek (przegroda, brak linii spawn–mid) → dwie ulice rozdzielone rzędem domów: **Rynek** (południe, 9 m, namioty w schodkach tną każdy rząd poza pasem snajperskim y 56–58, 44 m) i **Zaułek** (północ, 5 m, +40 cm, szykana ze skrzyń). **Okno** = zniszczalne deski w domu między nimi (alkowy po obu stronach). **Nisze** = 4 kieszenie 3x2. **Plac** na wschodzie (budynek i kiosk zasłaniają wylot Przejazdu, A short i B short zaczynają się tu).
+**Obrona:** Garaż 14 x 10 m (spawn w dwóch rzędach, każdy slot patrzy w otwartą przestrzeń ≥ 7 m), na północ Podwórze A, na południe Podwórze B, na zachód Przejazd (do mida). Rzędy są tuż przy wylotach, więc bliska witryna 5,9–6,9 s, dalsza do 7,4 s, a rotacja przez obronę nadal 13,3 s (rotacja = bliska + dalsza, więc nie da się mieć obu bliżej bez zejścia poniżej 13 s).
+Zniszczalne: 25 (4 ściany na A, Okno, Magazyn, skrzynie).
 
 ## Kod
-- `OPMap.h/.cpp`: wspólny interfejs dla botów (`WorldToCell, CellCenter(Z=podłoga), FloorZ, CellWalkable, CanStep, CellBreakable, GridVersion`), `GetBlocks()` (lista pudeł podłóg/ramp/ścian dla kolizji i wyglądu), `GetPoint`, `GetCams`, `IsReachable`. `CanStep`: góra ≤ 35 cm, dół do 180 cm jednokierunkowo (kara w A*), ukośnie oba narożniki otwarte i w granicy 35 cm względem obu końców.
-  `FindPath` (stary A*, tylko dostosowany do wysokości) przejmie agent „Boty” (OPPath.*).
-- `OPMapCheck.cpp`: walidator + monitor meczu. W buildach deweloperskich startuje 1,5 s po BeginPlay (serwer/standalone); `-OPMapCheck` kończy po nim grę. Linie `OPCHECK ...` (MISS/FAIL = cel niespełniony). Sprawdza: osiągalność, czasy (siatka i A* wygładzony), szerokość chokes, najdłuższe linie widzenia, ekspozycję spawnów (siatka + 2400 promieni na wysokości oczu), sweep kapsuły (komórka bez przeszkody i z podłogą ±3 cm; każdy dozwolony krok z dolną krawędzią kapsuły 36 cm nad wyższym końcem). Całość ok. 35 ms.
-  `-OPMonitor` / `-OPWatch`: `MonitorTick` loguje fazy, długość rund, podłożenia, liczbę atakujących na witrynach i boty stojące ≥ 3 s (`OPSTUCK`, z informacją, czy przy ścianie/zniszczalnej).
-- `OPEnv.cpp`: podłoga/rampy/ściany z `GetBlocks()` (materiał wg strefy), skrzynie i fontanny z siatki z wysokością, litery A/B na podłodze, skyline i AO z stałych mapy. Fasady wycięte (etap 2).
-- `OPBreakable.cpp`: `IsColumnOpen` liczy pasmo przejścia od podstawy ściany, nie od Z = 0.
-- Tour: `-OPTour` robi 8 zrzutów z oczu z kamer zapisanych w układzie (`Saved/Shots/tour_*.png`).
+- `OPMap.h/.cpp`: interfejs bez zmian + nowe: `AreaName(FVector)` (FName, polska nazwa), `AreaText`, `AreaKey` (ascii), `AreaId(x,y)`, `AreaCount/AreaNameById/AreaKeyById`, `BuildingHeightM(x,y)`, `GetSlots()` (`OPMapSlots.cpp`).
+- **Wysokości budynków**: ściana ma teraz wierzch = najwyższa sąsiednia podłoga + 4…9 m (z GBld), czyli ten sam blok służy wyglądowi i wysokiej kolizji; niskie mury ogrodu/podwórzy 4 m. Wysokość zmienia się co ok. 7 m ulicy, wieże 9 m przy landmarkach.
+- **Ścięte narożniki 45°**: włączone (7 sztuk, `GCut`). Komórka zostaje w siatce pełną ścianą (A*, LOS, kapsuła nic nie wiedzą), a kolizja i wygląd to jeden obrócony blok wzdłuż przekątnej plus podłoga pod komórką (`OPMap.cpp`, pętla „corner cuts”). Wybierane tylko na wypukłych narożnikach w jednym obszarze i tej samej wysokości, nie przy chokes ani zniszczalnych. Walidator sprawdza kapsułę.
+- `OPMapCheck.cpp`: dodane: czasy slotów obrony (dwa rzędy, blisko/daleko), linie wzroku ≥ 38 m tylko w midzie i A long (z nazwami obszarów końców), miara symetrii, widok ze spawnu (ślad 7 m z oczu), liczba obszarów (≥ 14), liczba slotów.
+
+## Sloty dekoracji (`GetSlots()` / `Scripts/map_slots.json`)
+Każdy slot: `Kind, Tag, Area` (klucz ascii), `Loc` (świat, Z = podłoga lub wysokość montażu), `Yaw` (wzdłuż ściany: patrzy w przestrzeń), `Len`, `Height` (m), `Info` (`k=v;...`).
+- `wall`: odcinek ściany ≤ 10 m, Tag = obszar, Height = wysokość budynku, Info `bh=6;c0=inner|outer|flat;c1=...;n0=<indeks sąsiada>;n1=...;house|low`.
+- `window` (Tag ground/upper, sill w Info), `door` (shop/room), `awning`, `balcony`, `boards` (zniszczalne), `arch` (Tag choke lub lane, `span=`), `cut` (narożnik, `orient=`), `rope` (sznur z praniem przez wąską ulicę, `span=`), `tree`.
+- `prop`: Tag = crate, crate2, barrel, barrels, stall, cart, planter, well, tent (`size=WxH`), `landmark`: Tag = typ (po jednym na obszar, 37 sztuk).
+Modele: tabela nazwa → mesh, a sloty wybierają po Kind/Tag.
 
 ## Bot stojący przy zniszczalnej ścianie — ustalenie
 Niepotwierdzone na żywo (nie udało się odtworzyć na starej mapie), ale w kodzie są dwie rzeczy, które to powodują:
@@ -38,22 +38,24 @@ Niepotwierdzone na żywo (nie udało się odtworzyć na starej mapie), ale w kod
 Poprawione po stronie mapy: A* i kolizja korzystają z tej samej definicji „komórka chodna” (walidator ze sweepem kapsuły to pilnuje), a pasmo przejścia przez dziurę w ścianie jest liczone od podłogi.
 
 ## Wyniki (walidator `-OPMapCheck`: PASS, 0 braków; prędkość karabinu 5,6 m/s)
-| Cel | Wymagane | Zmierzone (A* wygładzony) |
+| Cel | Wymagane | Zmierzone |
 | --- | --- | --- |
-| atak → bramy kontaktu (A / mid / B) | 9–12 s | 10,8 / 9,9 / 10,6 s |
-| atak → wejście na A: main / garden / short | 14–17 s | 15,5 / 16,3 / 14,3 s |
-| atak → wejście na B: main / garden / short | 14–17 s | 15,1 / 16,0 / 14,5 s |
-| obrona → witryna (bliższe pasmo spawnu) A / B | 5–7 s | 5,6 / 5,6 s (z drugiego pasma 9,5 s) |
-| rotacja A↔B przez obronę | 13–17 s | 15,2 s (siatka) |
-| rotacja A↔B przez mid | 10–13 s | 12,4 s (siatka) |
-| szerokość chokes (8 sztuk) | 3–4 m | 4 m każdy |
-| najdłuższe linie widzenia | ≤ 45 m, 2 miejsca | 45 m: mid, A main, B main (pozostałe ≤ 42 m) |
-| LOS spawn → choke / bramy / drugi spawn | brak | 0 (siatka + 2400 promieni) |
-| sweep kapsuły | wszystkie chodne komórki i kroki | 0 z 4205 komórek, 0 z 14201 kroków |
-Przy 5,0 m/s czasy są o 12% dłuższe (atak → wejścia 16–19 s).
+| atak → bramy A / mid / B | 9–12 s | 10,8 / 10,4 / 10,7 s |
+| atak → wejście A main / garden / short | 14–17 s | 15,6 / 16,5 / 14,9 s |
+| atak → wejście B arkady / kręta / short | 14–17 s | 14,9 / 16,2 / 15,0 s |
+| obrona, rząd północny → A / → B (dalsza) | 5–7 / 5–7,5 s | 5,9–6,5 / 6,9–7,4 s |
+| obrona, rząd południowy → B / → A (dalsza) | 5–7 / 5–7,5 s | 6,3–6,9 / 6,4–7,1 s |
+| rotacja A↔B przez obronę / przez mid | 13–17 / 10–13 s | 13,3 / 12,2 s |
+| szerokość chokes (8) | 3–4 m | 4 m każdy |
+| linie wzroku | ≥ 38 m tylko mid i A long, ≤ 45 m | 45 (A long), 44 i 42 (pas Rynku), reszta ≤ 37 |
+| spawn → choke / bramy / drugi spawn | brak | 0 (siatka + 1904 promienie) |
+| widok ze spawnu | ≥ 7 m wolnego | min 7,8 m |
+| symetria B względem odbitego A | < 60 % | 30,6 % komórek otwartych w którejkolwiek połowie (65,4 % wszystkich, bo ściany) |
+| obszary z nazwą | ≥ 14 | 37 |
+| kapsuła | 0 | 0 z 4041 komórek, 0 z 12994 kroków |
+Dojście do A: kryjówka co ≤ 5 m na ostatnich 46 m dla A main i garden (4 m dla short), kątów obrońców (sektory 30° widoczne z wejścia) po 4 przy każdym wejściu A; chokes 4 m = dymne. B: 5–6 sektorów (ciasne, bliskie).
 
-Mecz botów offscreen (aktualni boty, 7 rund do przerwania, nikt nie kończył meczu; człowiek ginie na starcie rundy, więc atak ma 4 boty): atakowano obie witryny (A w rundach 2, 3, 6, 7, B w 1, 4, 5, 8); bomba podłożona na B w 4 rundach (po 20–23,5 s gry), na A nigdy (atakujący giną na wejściu w 17–25 s). Długość rund 17,5–48,5 s gry, limit 100 s nigdy nie został osiągnięty. Brak crashy.
-Stojące boty (OPSTUCK, ≥ 3 s w bezruchu): 130 linii, najdłużej 18 s; prawie wszystkie to obrońcy trzymający pozycję przy barykadach `k` lub w otwartym polu (walka/hold). Bot nie zgłasza z zewnątrz, czy stoi celowo, więc test nie odróżnia utknięcia od trzymania pozycji; żaden przypadek „pchania w ścianę” nie został potwierdzony.
+Mecz botów offscreen (6 rund, bez crashy): B podłożone w rundach 1, 4, 5 (19,5 / 23,5 / 22 s), na A nigdy: w rundach 2, 3, 6 do A idą tylko 2 boty (reszta na B) i giną w 18–21 s. To rozdział botów na witryny (agent „Boty”), nie szerokość wejść. Boty stojące ≥ 3 s: 100 wpisów, najdłuższy 18 s, 18 przy ścianie (prawie wszystkie to obrońcy przy barykadach `k`), żaden nie utknął w ścianie.
 
 ## Propozycje czasów rund (nie zastosowane)
 Czas rundy 100 s wystarcza na dojście (16 s) + podłożenie + rotację (15 s) + 35 s bomby; w testach rundy kończą się eliminacją po 17–48 s. Proponuję zostawić 100 s i ewentualnie 105 s po podłożeniu na A (rotacja obrońców 15 s + rozbrajanie 6 s zamyka się w 35 s bomby tylko przy sprawnej obronie), czas kupowania 12 s zostawić.

@@ -111,6 +111,15 @@ void AOPMap::BuildGrid()
 			Zone[I] = (uint8)FMath::Clamp((int32)GZone[y][x] - '0', 0, ZoneCount - 1);
 			HeightCm[I] = GHeight[I];
 		}
+	AreaGrid.SetNumUninitialized(GW * GH); BldGrid.SetNumUninitialized(GW * GH); CutGrid.SetNumUninitialized(GW * GH);
+	for (int32 y = 0; y < GH; ++y)
+		for (int32 x = 0; x < GW; ++x)
+		{
+			const int32 I = y * GW + x;
+			AreaGrid[I] = (uint8)FMath::Clamp((int32)GArea[y][x] - '0', 0, GAreaCount - 1);
+			BldGrid[I] = (uint8)FMath::Clamp((int32)GBld[y][x] - '0', 0, 9);
+			CutGrid[I] = (uint8)GCut[y][x];
+		}
 	for (const FRampDef& R : GRamps)
 		for (int32 y = R.Y0; y <= R.Y1; ++y)
 			for (int32 x = R.X0; x <= R.X1; ++x) RampCell[y * GW + x] = 1;
@@ -260,7 +269,7 @@ void AOPMap::BuildVisuals()
 	// walls: only cells touching open space; top = highest neighbouring floor + 4 m
 	auto WallTop = [&](int32 x, int32 y, int32& OutZone) -> int32
 	{
-		if (GetCell(x, y) != '#') return -1;
+		if (GetCell(x, y) != '#' || CutGrid[y * GW + x] != '0') return -1;   // corner cuts get their own chamfered box below
 		bool bTouch = false; float Top = -1e9f; OutZone = 0; bool bZone = false;
 		for (int32 dy = -1; dy <= 1; ++dy)
 			for (int32 dx = -1; dx <= 1; ++dx)
@@ -269,7 +278,8 @@ void AOPMap::BuildVisuals()
 				bTouch = true; Top = FMath::Max(Top, FloorZ(x + dx, y + dy));
 				if (!bZone || (!dx || !dy)) { OutZone = GetZone(x + dx, y + dy); bZone = bZone || (!dx || !dy); }
 			}
-		return bTouch ? (int32)(Top + 400.f) : -1;
+		const int32 Bm = BldGrid[y * GW + x];
+		return bTouch ? (int32)(Top + (Bm > 0 ? Bm : 4) * 100.f) : -1;
 	};
 	for (const auto& Q : Merge([&](int32 x, int32 y) -> int64 { int32 Zn; const int32 T = WallTop(x, y, Zn); return T < 0 ? -1 : ((int64)T << 8 | Zn); }))
 	{
@@ -279,6 +289,27 @@ void AOPMap::BuildVisuals()
 		B.Center = FVector(C.X, C.Y, (T - 100) * 0.5f); B.Size = FVector(Q.W * Cell, Q.H * Cell, T + 100.f);
 		Blocks.Add(B); Add(B.Center, B.Size, B.Rot);
 	}
+	// 45 degree corner cuts: floor under the whole cell, wall as one box whose face runs along the diagonal (the grid keeps the cell solid)
+	for (int32 y = 0; y < GH; ++y)
+		for (int32 x = 0; x < GW; ++x)
+		{
+			const char O = (char)CutGrid[y * GW + x];
+			if (O == '0') continue;
+			const int32 Sx = (O == 'a' || O == 'c') ? 1 : -1, Sy = (O == 'a' || O == 'b') ? 1 : -1;   // step towards the open side
+			const int32 FlI = (y) * GW + x; (void)FlI;
+			const float Fl = FloorZ(x + Sx, y + Sy);
+			const float Top = Fl + FMath::Max<int32>(BldGrid[y * GW + x], 4) * 100.f;
+			const FVector C = CellCenterFlat(x, y);
+			FOPMapBlock Fb; Fb.Kind = 0; Fb.Zone = (uint8)GetZone(x + Sx, y + Sy); Fb.Height = (int32)Fl;
+			Fb.Center = FVector(C.X, C.Y, (Fl - 100.f) * 0.5f); Fb.Size = FVector(Cell, Cell, Fl + 100.f);
+			Blocks.Add(Fb); Add(Fb.Center, Fb.Size, Fb.Rot);
+			const FVector N = FVector((float)Sx, (float)Sy, 0.f).GetSafeNormal();
+			const float Yaw = (O == 'a' || O == 'd') ? -45.f : 45.f;
+			FOPMapBlock B; B.Kind = 2; B.Zone = Fb.Zone; B.Height = (int32)Top; B.Rot = FQuat(FRotator(0.f, Yaw, 0.f));
+			B.Size = FVector(Cell * 1.4142f, 75.f, Top + 100.f);
+			B.Center = FVector(C.X - N.X * 37.5f, C.Y - N.Y * 37.5f, (Top - 100.f) * 0.5f);
+			Blocks.Add(B); Add(B.Center, B.Size, B.Rot);
+		}
 	// cover boxes (collision only, the environment draws the crates)
 	auto CoverH = [](char C) { return C == 'c' ? 100.f : (C == 'C' ? 200.f : (C == 'F' ? 120.f : 0.f)); };
 	for (const auto& Q : Merge([&](int32 x, int32 y) -> int64 { const char C = GetCell(x, y); return CoverH(C) > 0.f ? ((int64)(FloorZ(x, y) + 1000.f) << 8 | (uint8)C) : -1; }))
@@ -532,4 +563,33 @@ void AOPMap::ResetBreakables()
 	{
 		if (B) { B->ServerReset(); OnBreakableChanged(B); }
 	}
+}
+
+// ---------------------------------------------------------------------------------------------- callouts / building data
+int32 AOPMap::AreaId(int32 X, int32 Y) const
+{
+	const_cast<AOPMap*>(this)->BuildGrid();
+	if (X < 0 || Y < 0 || X >= GW || Y >= GH) return 0;
+	if (AreaGrid[Y * GW + X]) return AreaGrid[Y * GW + X];
+	for (int32 R = 1; R <= 3; ++R)   // walls and props: nearest painted neighbour
+		for (int32 dy = -R; dy <= R; ++dy)
+			for (int32 dx = -R; dx <= R; ++dx)
+			{
+				const int32 NX = X + dx, NY = Y + dy;
+				if (NX >= 0 && NY >= 0 && NX < GW && NY < GH && AreaGrid[NY * GW + NX]) return AreaGrid[NY * GW + NX];
+			}
+	return 0;
+}
+
+int32 AOPMap::AreaCount() { return OPMapData::GAreaCount; }
+FName AOPMap::AreaNameById(int32 Id) { return (Id > 0 && Id < OPMapData::GAreaCount) ? FName(UTF8_TO_TCHAR(OPMapData::GAreaNames[Id])) : FName(NAME_None); }
+FName AOPMap::AreaKeyById(int32 Id) { return (Id > 0 && Id < OPMapData::GAreaCount) ? FName(UTF8_TO_TCHAR(OPMapData::GAreaKeys[Id])) : FName(NAME_None); }
+
+FName AOPMap::AreaName(const FVector& P) const { int32 X, Y; ToCell(P, X, Y); return AreaNameById(AreaId(X, Y)); }
+FName AOPMap::AreaKey(const FVector& P) const { int32 X, Y; ToCell(P, X, Y); return AreaKeyById(AreaId(X, Y)); }
+
+int32 AOPMap::BuildingHeightM(int32 X, int32 Y) const
+{
+	const_cast<AOPMap*>(this)->BuildGrid();
+	return (X < 0 || Y < 0 || X >= GW || Y >= GH) ? 0 : (int32)BldGrid[Y * GW + X];
 }
