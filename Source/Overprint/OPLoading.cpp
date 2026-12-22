@@ -1,4 +1,5 @@
 #include "OPLoading.h"
+#include "OPBreakable.h"
 #include "OPLight.h"
 #include "OPMap.h"
 #include "OPView.h"
@@ -9,6 +10,8 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "GameFramework/PlayerController.h"
@@ -116,6 +119,20 @@ namespace
 				C->SetStaticMesh(Meshes[0]); C->SetMaterial(0, M); Common(C, inst == 1); Place(C, 0.2f); C->RegisterComponent();
 			}
 		}
+		if (UOPDebrisSubsystem* Deb = W->GetSubsystem<UOPDebrisSubsystem>()) Deb->WarmUp(Loc);
+		// the third person body of other players (skinned mannequin with the suit material, with shadow): first seen mid round otherwise
+		if (USkeletalMesh* Man = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+			if (UMaterialInterface* Suit = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Suit.M_Suit"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+				for (int32 v = 0; v < 2; ++v)
+				{
+					USkeletalMeshComponent* Sk = NewObject<USkeletalMeshComponent>(A);
+					Sk->SetSkeletalMesh(Man);
+					UMaterialInstanceDynamic* SM = UMaterialInstanceDynamic::Create(Suit, A);
+					OPLightBind(W, SM);
+					for (int32 i = 0; i < Sk->GetNumMaterials(); ++i) Sk->SetMaterial(i, SM);
+					Common(Sk, true); Place(Sk, 0.12f);
+					Sk->RegisterComponent();
+				}
 		OPFx::WarmUp(W, Loc);   // creates the effect pools now (no hitch at the first shot) and draws every sprite kind once
 		// the real weapon / grenade models, first and third person
 		for (int32 fp = 0; fp < 2; ++fp)

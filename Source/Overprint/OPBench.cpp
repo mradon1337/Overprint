@@ -13,6 +13,7 @@
 #include "GameFramework/WorldSettings.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "OPVisuals.h"
+#include "EngineUtils.h"
 #include "Engine/StaticMesh.h"
 #include "StaticMeshResources.h"
 #include "Engine/World.h"
@@ -217,6 +218,7 @@ namespace
 	FVector GWallP = FVector::ZeroVector, GWallN = FVector(1, 0, 0), GGroundP = FVector::ZeroVector, GBase = FVector::ZeroVector;
 	EOPSurface GWallSurf = EOPSurface::Plaster;
 	TWeakObjectPtr<AOPSmoke> GSmoke, GSmoke2;
+	TWeakObjectPtr<AOPCharacter> GTpChar;
 
 	bool FindWall(UWorld* W, const FVector& Base)
 	{
@@ -234,6 +236,28 @@ namespace
 	}
 
 	void Aim(ACameraActor* C, const FVector& From, const FVector& To) { if (C) { C->SetActorLocation(From); C->SetActorRotation((To - From).Rotation()); } }
+
+
+	/** A free standing position at ~Dist from C with a clear view of C: floor below, nothing around the eyes, no wall on the way. */
+	FVector FindCamSpot(UWorld* W, const FVector& C, float Dist)
+	{
+		FVector Best = C + FVector(-Dist, 0, 170.f); float BestScore = -1.f;
+		for (int32 k = 0; k < 36; ++k)
+		{
+			const float A = k * 10.f * PI / 180.f;
+			FVector P = C + FVector(FMath::Cos(A), FMath::Sin(A), 0) * Dist; P.Z = C.Z + 170.f;
+			FHitResult H;
+			if (!W->LineTraceSingleByChannel(H, P, P - FVector(0, 0, 400), ECC_Visibility)) continue;      // floor below
+			if (FMath::Abs(H.ImpactPoint.Z - C.Z) > 40.f) continue;                                // same level as the smoke
+			FCollisionShape Sh = FCollisionShape::MakeSphere(40.f);
+			if (W->OverlapBlockingTestByChannel(P, FQuat::Identity, ECC_Visibility, Sh)) continue;         // not inside a crate or wall
+			if (W->LineTraceSingleByChannel(H, P, C + FVector(0, 0, 150), ECC_Visibility)) continue;       // clear view of the smoke
+			// prefer places with a long free view behind the smoke so the sky / far walls frame it
+			const float Score = 1.f;
+			if (Score > BestScore) { BestScore = Score; Best = P; break; }
+		}
+		return Best;
+	}
 
 	void BuildScenes()
 	{
@@ -317,9 +341,9 @@ namespace
 				S.Setup = [k](UWorld* W, AOPMap*, APlayerController*, ACameraActor* C)
 				{
 					const FVector Ctr = GGroundP + FVector(0, 0, 150);
-					if (k == 0) Aim(C, GGroundP + FVector(-500, 0, 170), Ctr + FVector(0, 0, 40));
-					else if (k == 1) Aim(C, GGroundP + FVector(-1500, 0, 170), Ctr);
-					else if (k == 2) Aim(C, GGroundP + FVector(-3000, 0, 170), Ctr);
+					if (k == 0) Aim(C, FindCamSpot(W, GGroundP, 500.f), Ctr + FVector(0, 0, 40));
+					else if (k == 1) Aim(C, FindCamSpot(W, GGroundP, 1500.f), Ctr);
+					else if (k == 2) Aim(C, FindCamSpot(W, GGroundP, 3000.f), Ctr);
 					else if (k == 3) Aim(C, GGroundP + FVector(-420, 0, 170), GGroundP + FVector(0, 0, 100));
 					else if (k == 4) Aim(C, GGroundP + FVector(-420, 0, 25), GGroundP + FVector(0, 0, 25));
 					else if (k == 5) Aim(C, Ctr + FVector(40, 0, 20), Ctr + FVector(300, 80, 0));
@@ -337,6 +361,45 @@ namespace
 				S.Cleanup = [](UWorld*) { if (GSmoke.IsValid()) GSmoke->Destroy(); if (GSmoke2.IsValid()) GSmoke2->Destroy(); };
 				Add(S);
 			}
+		}
+		{
+			// third person muzzle flash: another character from the front; shell ejection: the player's own camera
+			FScene S; S.Name = TEXT("muzzle_tp"); S.Times = { 0.f, 0.015f, 0.03f, 0.05f, 0.08f }; S.Dilation = 0.05f; S.Settle = 0.6f;
+			S.Setup = [](UWorld* W, AOPMap*, APlayerController* PC, ACameraActor* C)
+			{
+				for (TActorIterator<AOPCharacter> It(W); It; ++It)
+					if (*It != PC->GetPawn() && It->IsAlive())
+					{
+						GTpChar = *It;
+						const FVector Ey = It->GetActorLocation() + FVector(0, 0, 50.f), F = It->GetActorForwardVector();
+						Aim(C, Ey + F * 230.f + It->GetActorRightVector() * 60.f, Ey + F * 40.f);
+						break;
+					}
+				if (!GTpChar.IsValid()) if (AOPCharacter* Me = Cast<AOPCharacter>(PC->GetPawn()))
+				{
+					GTpChar = Me;
+					const FVector Ey = Me->GetActorLocation() + FVector(0, 0, 50.f), F = Me->GetActorForwardVector();
+					Aim(C, Ey + F * 230.f + Me->GetActorRightVector() * 60.f, Ey + F * 40.f);
+				}
+			};
+			S.Trigger = [](UWorld*, AOPMap*, APlayerController*) { FMath::RandInit(21); if (GTpChar.IsValid()) GTpChar->OnShotVisual(); };
+			Add(S);
+		}
+		{
+			FScene S; S.Name = TEXT("shell"); S.Times = { 0.f, 0.05f, 0.1f, 0.2f, 0.35f, 0.6f }; S.Dilation = 0.15f; S.bPawnView = true; S.Settle = 1.0f;
+			S.Setup = [](UWorld*, AOPMap*, APlayerController* PC, ACameraActor*) { if (AOPCharacter* C = Cast<AOPCharacter>(PC->GetPawn())) if (C->Weapon) { C->Weapon->Primary = EOPWeaponId::HeavyRifle; C->Weapon->SelectSlot(EOPSlot::Primary); } };
+			S.Trigger = [](UWorld* W, AOPMap*, APlayerController* PC)
+			{
+				FMath::RandInit(31);
+				if (AOPCharacter* C = Cast<AOPCharacter>(PC->GetPawn()))
+				{
+					C->OnShotVisual();
+					const FRotator CR = PC->GetControlRotation();
+					const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
+					for (int32 i = 0; i < 3; ++i) OPFx::Shell(W, Cam, FRotationMatrix(CR).GetScaledAxis(EAxis::Y), FRotationMatrix(CR).GetScaledAxis(EAxis::Z), FRotationMatrix(CR).GetScaledAxis(EAxis::X));
+				}
+			};
+			Add(S);
 		}
 		const EOPWeaponId Ws[] = { EOPWeaponId::Pistol, EOPWeaponId::SMG, EOPWeaponId::QuietRifle, EOPWeaponId::HeavyRifle, EOPWeaponId::Sniper };
 		const TCHAR* Wn[] = { TEXT("pistol"), TEXT("smg"), TEXT("quiet"), TEXT("heavy"), TEXT("sniper") };
@@ -413,6 +476,8 @@ namespace
 		if (Stage == 1)                                      // 20 quiet frames, then the event, then 30 frames of watching
 		{
 			++Fr;
+			if (Fr == 5 && Ev == 5) for (AOPBreakable* B : Map->GetBreakables()) if (B) B->ServerReset();
+			if (Fr > 20 && Fr < 26) UE_LOG(LogTemp, Display, TEXT("OPHITCH   frame +%d %.2f ms"), Fr - 20, Dt * 1000.f);
 			if (Fr == 20)
 			{
 				FMath::RandInit(3);
@@ -424,7 +489,7 @@ namespace
 				case 2: { FActorSpawnParameters P; P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn; GSmoke = W->SpawnActor<AOPSmoke>(AOPSmoke::StaticClass(), GGroundP, FRotator::ZeroRotator, P); break; }
 				case 3: OPFx::BombBlast(W, (GWallP + GWallN * 600.f + FVector(0, 0, 6))); break;
 				case 4: OPFx::FlashPop(W, GWallP + GWallN * 300.f + FVector(0, 0, 160)); break;
-				default: for (AOPBreakable* B : Map->GetBreakables()) if (B && FVector::Dist(B->GetActorLocation(), GWallP) < 400.f) { B->ServerBreak(B->GetActorLocation(), 90.f); break; }
+				default: for (AOPBreakable* B : Map->GetBreakables()) if (B && FVector::Dist(B->GetActorLocation(), GWallP) < 400.f) { const double Tb = FPlatformTime::Seconds(); B->ServerBreak(B->GetActorLocation(), 90.f); UE_LOG(LogTemp, Display, TEXT("OPHITCH break call %.2f ms"), (FPlatformTime::Seconds() - Tb) * 1000.0); break; }
 				}
 			}
 			if (Fr > 20) Mx = FMath::Max(Mx, Dt * 1000.f); else Base = FMath::Max(Base, Fr > 5 ? Dt * 1000.f : 0.f);

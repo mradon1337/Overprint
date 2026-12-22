@@ -290,6 +290,22 @@ void AOPPlayerController::TickDevTest(float DeltaTime)
 	AOPCharacter* Me = GetOPChar();
 	const AOPGameState* GS = GetWorld()->GetGameState<AOPGameState>();
 	if (bWatch && HasAuthority() && Me && Me->IsAlive() && GS && GS->Phase == EOPRoundPhase::Live) Me->ServerDamage(1000.f, nullptr, EOPWeaponId::None, false);
+	{	// -OPKillProbe: kill bots at fixed times after the live phase starts and log markers (to match them with new PSO lines)
+		static double Live0 = 0; static int32 Step = 0; static const bool bProbe = FParse::Param(FCommandLine::Get(), TEXT("OPKillProbe"));
+		if (bProbe && HasAuthority() && GS && GS->Phase == EOPRoundPhase::Live)
+		{
+			if (Live0 == 0) Live0 = T;
+			static const float At[] = { 6.f, 14.f, 20.f };
+			if (Step < 3 && T - Live0 > At[Step])
+			{
+				AOPCharacter* Victim = nullptr; AOPCharacter* Killer = nullptr;
+				for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It)
+					if (*It != Me && It->IsAlive()) { if (!Victim) Victim = *It; else if (!Killer && It->GetTeam() != Victim->GetTeam()) Killer = *It; }
+				if (Victim) { UE_LOG(LogTemp, Display, TEXT("OPPROBE kill %d (%s) killer %d"), Step, Step == 1 ? TEXT("head") : TEXT("body"), Killer ? 1 : 0); Victim->ServerDamage(1000.f, Killer ? Killer->GetController() : nullptr, Step == 1 ? EOPWeaponId::Sniper : EOPWeaponId::HeavyRifle, Step == 1); }
+				++Step;
+			}
+		}
+	}
 	if (T < Next) return;
 	Next = T + Every;
 	FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/%s_%03d.png"), GetNetMode() == NM_Client ? TEXT("client") : TEXT("host"), N++), true, false);
