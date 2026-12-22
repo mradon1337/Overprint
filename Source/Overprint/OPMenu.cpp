@@ -2,6 +2,7 @@
 #include "OPHUD.h"
 #include "OPPlayerController.h"
 #include "OPSettings.h"
+#include "OPUi.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
@@ -9,13 +10,10 @@
 
 namespace
 {
-	FLinearColor Col(int32 R, int32 G, int32 B, float A = 1.f)
-	{
-		FLinearColor C = FLinearColor::FromSRGBColor(FColor((uint8)R, (uint8)G, (uint8)B, 255)); C.A = A; return C;
-	}
-	const FLinearColor cPanel = Col(13, 16, 22, 0.94f), cRow = Col(255, 255, 255, 0.045f), cHover = Col(255, 255, 255, 0.11f), cBtn = Col(255, 255, 255, 0.08f),
-		cAccent = Col(46, 226, 196), cAccentHi = Col(110, 244, 222), cAccentLo = Col(30, 170, 148), cText = Col(236, 240, 246), cMuted = Col(139, 150, 165),
-		cTrack = Col(255, 255, 255, 0.14f), cDark = Col(8, 14, 16), cLine = Col(255, 255, 255, 0.09f), cWarn = Col(255, 190, 70), cAccentDim = Col(46, 226, 196, 0.22f);
+	using OPUi::Col;
+	const FLinearColor cPanel = OPUi::Panel, cRow = OPUi::Row, cHover = OPUi::Hover, cBtn = OPUi::Btn,
+		cAccent = OPUi::Accent, cAccentHi = OPUi::AccentHi, cAccentLo = OPUi::AccentLo, cText = OPUi::Text, cMuted = OPUi::Muted,
+		cTrack = OPUi::Track, cDark = OPUi::Dark, cLine = OPUi::Line, cWarn = OPUi::Warn, cAccentDim = OPUi::AccentDim;
 
 	bool KeyChar(const FKey& Key, bool bShift, TCHAR& Out)
 	{

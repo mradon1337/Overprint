@@ -1,9 +1,13 @@
-﻿#include "OPHUD.h"
+#include "OPHUD.h"
 #include "OPPlayerController.h"
 #include "OPCharacter.h"
 #include "OPWeaponComponent.h"
 #include "OPGameState.h"
 #include "OPBomb.h"
+#include "OPGrenade.h"
+#include "OPUi.h"
+#include "OPLoading.h"
+#include "OPSettings.h"
 #include "OPMap.h"
 #include "OPTypes.h"
 #include "Engine/Canvas.h"
@@ -22,9 +26,11 @@
 
 namespace
 {
-	const FLinearColor White(1, 1, 1, 1), Red(1.f, 0.25f, 0.25f, 1), Grey(0.5f, 0.5f, 0.5f, 1), Yellow(1.f, 0.85f, 0.2f, 1), Green(0.4f, 1.f, 0.5f, 1);
-	const FLinearColor Panel(0.f, 0.f, 0.f, 0.6f);
+	using namespace OPUi;
+	const FLinearColor& cText = OPUi::Text;
+	const FLinearColor White(1, 1, 1, 1);
 	const TCHAR* TeamName(EOPTeam T) { return T == EOPTeam::Attack ? TEXT("Atak") : T == EOPTeam::Defend ? TEXT("Obrona") : TEXT("-"); }
+	FLinearColor A(const FLinearColor& C, float Alpha) { FLinearColor R = C; R.A *= Alpha; return R; }
 }
 
 const FSlateFontInfo& AOPHUD::Font(int32 Size)
@@ -57,6 +63,39 @@ void AOPHUD::Text(const FString& T, float X, float Y, int32 Size, const FLinearC
 	FCanvasTextItem Item(FVector2D(X, Y), FText::AsCultureInvariant(T), Font(Size), C);
 	Item.EnableShadow(FLinearColor(0, 0, 0, 0.9f), FVector2D(1.f, 1.f));
 	Canvas->DrawItem(Item);
+}
+
+
+// ---------------------------------------------------------------------------------------------------- building blocks
+
+void AOPHUD::Rect(float X, float Y, float Bw, float Bh, const FLinearColor& C)
+{
+	DrawRect(C, FMath::RoundToFloat(X), FMath::RoundToFloat(Y), FMath::RoundToFloat(Bw), FMath::RoundToFloat(Bh));
+}
+
+void AOPHUD::PanelBox(float X, float Y, float Bw, float Bh, const FLinearColor& Bg, const FLinearColor* Top)
+{
+	Rect(X, Y, Bw, Bh, Bg);
+	if (Top) Rect(X, Y, Bw, FMath::Max(2.f, 3.f * S), *Top);
+}
+
+float AOPHUD::TextW(const FString& T, int32 Size) { return Measure(T, FMath::Max(8, FMath::RoundToInt(Size * S))).X; }
+
+void AOPHUD::TextBox(const FString& T, float X, float Y, float Bw, float Bh, int32 Size, const FLinearColor& C, int32 Align)
+{
+	if (T.IsEmpty()) return;
+	if (Bw > 0.f) while (Size > 11 && TextW(T, Size) > Bw) --Size;
+	const float Ax = Align == 0 ? X : (Align == 1 ? X + Bw * 0.5f : X + Bw);
+	Text(T, Ax, Y + Bh * 0.5f - Size * S * 0.60f, Size, C, Align);
+}
+
+void AOPHUD::KeyCap(const FString& K, float X, float Y, float Hh, int32 Size, const FLinearColor& C, float* OutW)
+{
+	const float Wd = FMath::Max(Hh, TextW(K, Size) + 14.f * S);
+	Rect(X, Y, Wd, Hh, Btn);
+	Rect(X, Y + Hh - FMath::Max(1.f, S), Wd, FMath::Max(1.f, S), C);
+	TextBox(K, X, Y, Wd, Hh, Size, C, 1);
+	if (OutW) *OutW = Wd;
 }
 
 void AOPHUD::DrawCrosshair(AOPCharacter* Ch)
@@ -95,38 +134,77 @@ void AOPHUD::DrawCrosshair(AOPCharacter* Ch)
 	}
 }
 
+
 void AOPHUD::DrawStatus(AOPCharacter* Ch, AOPPlayerState* PS)
 {
 	if (!Ch) return;
-	const float M = 30 * S;
+	const float M = 28.f * S, Pw = 340.f * S, Ph = 120.f * S;
+	const float X = M, Y = H - M - Ph, Pad = 18.f * S;
 	const int32 Hp = FMath::Max(0, Ch->Health);
-	Text(FString::Printf(TEXT("%d"), Hp), M, H - 100 * S, 60, Hp > 30 ? White : Red);
-	Text(TEXT("HP"), M + 120 * S, H - 70 * S, 24, Grey);
-	if (PS) Text(FString::Printf(TEXT("$%d"), PS->Money), M, H - 150 * S, 32, Green);
-	if (Ch->bHasBomb) Text(TEXT("[ BOMBA ]"), M, H - 185 * S, 26, Yellow);
+	const FLinearColor Hc = Hp > 50 ? cText : (Hp > 30 ? Warn : Danger);
+	PanelBox(X, Y, Pw, Ph, HudPanel, &Accent);
+	Text(TEXT("ZDROWIE"), X + Pad, Y + 14.f * S, 16, Muted);
+	Text(FString::Printf(TEXT("%d"), Hp), X + Pad, Y + 30.f * S, 58, Hc);
+	const float By = Y + Ph - 24.f * S, Bw = Pw - 2.f * Pad;
+	Rect(X + Pad, By, Bw, 8.f * S, Track);
+	Rect(X + Pad, By, Bw * FMath::Clamp(Hp / 100.f, 0.f, 1.f), 8.f * S, Hp > 50 ? Accent : Hc);
+	if (PS)
+	{
+		TextBox(TEXT("KASA"), X + Pad, Y + 12.f * S, Pw - 2.f * Pad, 20.f * S, 16, Muted, 2);
+		TextBox(FString::Printf(TEXT("$%d"), PS->Money), X + Pad, Y + 32.f * S, Pw - 2.f * Pad, 40.f * S, 34, Accent, 2);
+	}
+	if (Ch->bHasBomb)
+	{
+		const float Cw = TextW(TEXT("NOSISZ BOMBĘ"), 20) + 28.f * S, Cy = Y - 46.f * S;
+		PanelBox(X, Cy, Cw, 38.f * S, HudChip, nullptr);
+		Rect(X, Cy, 4.f * S, 38.f * S, Warn);
+		TextBox(TEXT("NOSISZ BOMBĘ"), X + 4.f * S, Cy, Cw - 4.f * S, 38.f * S, 20, Warn, 1);
+	}
 
 	UOPWeaponComponent* Wp = Ch->Weapon.Get();
 	if (!Wp) return;
-	const float Rx = W - M;
+	const float Rw = 360.f * S, Rx = W - M - Rw;
 	const EOPWeaponId Cur = Wp->GetCurrent();
+	PanelBox(Rx, Y, Rw, Ph, HudPanel, &Accent);
 	if (Cur != EOPWeaponId::None)
 	{
-		Text(FString::Printf(TEXT("%d / %d"), Wp->GetAmmo(), Wp->GetReserve()), Rx, H - 100 * S, 52, Wp->GetAmmo() == 0 ? Red : White, 2);
-		Text(OPWeapon(Cur).Name, Rx, H - 135 * S, 26, Grey, 2);
-		if (Wp->IsReloading()) Text(TEXT("PRZEŁADOWANIE"), W * 0.5f, H * 0.5f + 60 * S, 26, Yellow, 1);
+		const int32 Ammo = Wp->GetAmmo();
+		const int32 Mag = FMath::Max(1, OPWeapon(Cur).Mag);
+		const FLinearColor Ac = Ammo == 0 ? Danger : (Ammo * 4 <= Mag ? Warn : cText);
+		TextBox(OPWeapon(Cur).Name, Rx + Pad, Y + 10.f * S, Rw - 2.f * Pad, 26.f * S, 20, Muted);
+		const FString Big = FString::Printf(TEXT("%d"), Ammo);
+		Text(Big, Rx + Pad, Y + 36.f * S, 62, Ac);
+		Text(FString::Printf(TEXT("/ %d"), Wp->GetReserve()), Rx + Pad + TextW(Big, 62) + 14.f * S, Y + 58.f * S, 30, Muted);
+		const float Tw = Rw - 2.f * Pad, Ty = Y + Ph - 24.f * S;
+		Rect(Rx + Pad, Ty, Tw, 8.f * S, Track);
+		Rect(Rx + Pad, Ty, Tw * FMath::Clamp((float)Ammo / Mag, 0.f, 1.f), 8.f * S, Ammo == 0 ? Danger : (Ammo * 4 <= Mag ? Warn : Accent));
+		if (Wp->IsReloading())
+		{
+			const float Cw = TextW(TEXT("PRZEŁADOWANIE"), 22) + 36.f * S;
+			PanelBox(W * 0.5f - Cw * 0.5f, H * 0.5f + 70.f * S, Cw, 40.f * S, HudChip, nullptr);
+			TextBox(TEXT("PRZEŁADOWANIE"), W * 0.5f - Cw * 0.5f, H * 0.5f + 70.f * S, Cw, 40.f * S, 22, Warn, 1);
+		}
 	}
-	// utility, right side
+	// utility (smoke, flash, charge): chips above the weapon panel
 	const EOPSlot Sl = Wp->GetSlot();
-	float Y = H - 250 * S;
-	auto Util = [&](const TCHAR* N, int32 Cnt, EOPSlot S2)
+	float Cy = Y - 46.f * S;
+	auto Util = [&](const TCHAR* N, int32 Cnt, EOPSlot S2, EOPAction Act)
 	{
 		if (Cnt <= 0) return;
-		Text(FString::Printf(TEXT("%s x%d"), N, Cnt), Rx, Y, 24, Sl == S2 ? Yellow : Grey, 2);
-		Y -= 30 * S;
+		const bool bSel = Sl == S2;
+		const float Cw = 250.f * S, Chh = 38.f * S, Cl = Rx + Rw - Cw;
+		PanelBox(Cl, Cy, Cw, Chh, HudChip, nullptr);
+		if (bSel) Rect(Cl, Cy, 4.f * S, Chh, Accent);
+		float Kw = 0.f;
+		KeyCap(OPKeyName(OPS().Keys[(int32)Act][0]), Cl + 12.f * S, Cy + 5.f * S, Chh - 10.f * S, 17, bSel ? Accent : Muted, &Kw);
+		const float Tx = Cl + 12.f * S + Kw + 10.f * S;
+		TextBox(N, Tx, Cy, Cl + Cw - 60.f * S - Tx, Chh, 19, bSel ? Accent : cText, 0);
+		TextBox(FString::Printf(TEXT("×%d"), Cnt), Cl + Cw - 14.f * S - 40.f * S, Cy, 40.f * S, Chh, 19, bSel ? Accent : Muted, 2);
+		Cy -= Chh + 6.f * S;
 	};
-	Util(TEXT("Ładunek [5]"), Wp->Charges, EOPSlot::Charge);
-	Util(TEXT("Błysk [4]"), Wp->Flashes, EOPSlot::Flash);
-	Util(TEXT("Dym [3]"), Wp->Smokes, EOPSlot::Smoke);
+	Util(TEXT("Ładunek"), Wp->Charges, EOPSlot::Charge, EOPAction::Slot5);
+	Util(TEXT("Błysk"), Wp->Flashes, EOPSlot::Flash, EOPAction::Slot4);
+	Util(TEXT("Dym"), Wp->Smokes, EOPSlot::Smoke, EOPAction::Slot3);
 }
 
 void AOPHUD::DrawTop(AOPPlayerState* PS)
@@ -134,72 +212,96 @@ void AOPHUD::DrawTop(AOPPlayerState* PS)
 	AOPGameState* GS = GetWorld()->GetGameState<AOPGameState>();
 	if (!GS) return;
 	const EOPTeam My = PS ? PS->Team : EOPTeam::None;
+	const EOPTeam Other = (My == EOPTeam::Defend) ? EOPTeam::Attack : EOPTeam::Defend;
 	const int32 Own = (My == EOPTeam::Defend) ? GS->ScoreDefend : GS->ScoreAttack;
-	const int32 Enemy = (My == EOPTeam::Defend) ? GS->ScoreAttack : GS->ScoreDefend;
-	int32 AliveOwn = 0, AliveEnemy = 0;
+	const int32 EnemyScore = (My == EOPTeam::Defend) ? GS->ScoreAttack : GS->ScoreDefend;
+	int32 AliveOwn = 0, AliveEnemy = 0, TotOwn = 0, TotEnemy = 0;
 	for (APlayerState* P : GS->PlayerArray)
 	{
 		AOPPlayerState* O = Cast<AOPPlayerState>(P);
-		if (!O || !O->bAlive || O->Team == EOPTeam::None) continue;
-		if (O->Team == My) ++AliveOwn; else ++AliveEnemy;
+		if (!O || O->Team == EOPTeam::None) continue;
+		if (O->Team == My) { ++TotOwn; if (O->bAlive) ++AliveOwn; } else { ++TotEnemy; if (O->bAlive) ++AliveEnemy; }
 	}
-	const float Cx = W * 0.5f;
-	Box(Cx - 150 * S, 0, 300 * S, 70 * S, Panel);
-	Text(FString::Printf(TEXT("%d"), Own), Cx - 110 * S, 8 * S, 34, FLinearColor(0.3f, 0.6f, 1.f), 1);
-	Text(FString::Printf(TEXT("%d"), Enemy), Cx + 110 * S, 8 * S, 34, FLinearColor(1.f, 0.3f, 0.4f), 1);
-	if (GS->Phase == EOPRoundPhase::Planted)
-	{
-		// too wide for the space between the scores, so the clock place only says BOMBA and the full text is the banner below
-		Text(TEXT("BOMBA"), Cx, 10 * S, 28, Red, 1);
-		Text(TEXT("BOMBA PODŁOŻONA"), Cx, 90 * S, 36, Red, 1);
-	}
-	else
-	{
-		const int32 T = FMath::Max(0, FMath::CeilToInt(GS->GetTimeLeft()));
-		Text(FString::Printf(TEXT("%d:%02d"), T / 60, T % 60), Cx, 8 * S, 34, White, 1);
-	}
-	Text(FString::Printf(TEXT("żywi %d – %d"), AliveOwn, AliveEnemy), Cx, 46 * S, 18, Grey, 1);
+	const bool bPlanted = GS->Phase == EOPRoundPhase::Planted;
+	const float Cx = W * 0.5f, Pw = 440.f * S, Ph = 66.f * S, X = Cx - Pw * 0.5f, Y = 14.f * S;
+	PanelBox(X, Y, Pw, Ph, HudPanel, nullptr);
+	const float Pulse = bPlanted ? 0.55f + 0.45f * FMath::Abs(FMath::Sin(HudTime * 5.f)) : 1.f;
+	const float Bar = FMath::Max(2.f, 3.f * S);
+	Rect(X, Y, Pw * 0.5f, Bar, Ally);
+	Rect(X + Pw * 0.5f, Y, Pw * 0.5f, Bar, bPlanted ? A(Danger, Pulse) : Enemy);
+	TextBox(FString::Printf(TEXT("%d"), Own), X, Y + 6.f * S, Pw * 0.34f, 40.f * S, 40, Ally, 1);
+	TextBox(FString::Printf(TEXT("%d"), EnemyScore), X + Pw * 0.66f, Y + 6.f * S, Pw * 0.34f, 40.f * S, 40, Enemy, 1);
+	TextBox(TeamName(My), X, Y + 42.f * S, Pw * 0.34f, 20.f * S, 16, Muted, 1);
+	TextBox(TeamName(Other), X + Pw * 0.66f, Y + 42.f * S, Pw * 0.34f, 20.f * S, 16, Muted, 1);
+	const int32 T = FMath::Max(0, FMath::CeilToInt(GS->GetTimeLeft()));
+	TextBox(FString::Printf(TEXT("%d:%02d"), T / 60, T % 60), X + Pw * 0.34f, Y + 6.f * S, Pw * 0.32f, 40.f * S, 40,
+		bPlanted ? A(Danger, 0.7f + 0.3f * Pulse) : (T <= 10 && GS->Phase == EOPRoundPhase::Live ? Warn : cText), 1);
+	TextBox(bPlanted ? FString(TEXT("BOMBA")) : (GS->Round > 0 ? FString::Printf(TEXT("RUNDA %d"), GS->Round) : FString()), X + Pw * 0.34f, Y + 42.f * S, Pw * 0.32f, 20.f * S, 16, bPlanted ? Danger : Muted, 1);
 
-	const TCHAR* Banner = nullptr; FLinearColor Bc = White; FString Tmp;
+	// players alive: one pip per player
+	auto Pips = [&](float Mid, int32 Alive, int32 Tot, const FLinearColor& C)
+	{
+		const int32 N = FMath::Max(5, Tot);
+		const float Pw2 = 20.f * S, Gap = 5.f * S, Ph2 = 7.f * S, Tw = N * Pw2 + (N - 1) * Gap;
+		for (int32 i = 0; i < N; ++i) Rect(Mid - Tw * 0.5f + i * (Pw2 + Gap), Y + Ph + 7.f * S, Pw2, Ph2, i < Alive ? C : Track);
+	};
+	Pips(X + Pw * 0.17f, AliveOwn, TotOwn, Ally);
+	Pips(X + Pw * 0.83f, AliveEnemy, TotEnemy, Enemy);
+
+	const TCHAR* Banner = nullptr; FLinearColor Bc = cText; FString Tmp;
 	switch (GS->Phase)
 	{
-	case EOPRoundPhase::Buy: Banner = TEXT("CZAS ZAKUPÓW"); Bc = Yellow; break;
-	case EOPRoundPhase::Warmup: Banner = TEXT("ROZGRZEWKA"); Bc = Grey; break;
+	case EOPRoundPhase::Buy: Banner = TEXT("CZAS ZAKUPÓW"); Bc = Warn; break;
+	case EOPRoundPhase::Warmup: Banner = TEXT("ROZGRZEWKA"); Bc = Muted; break;
+	case EOPRoundPhase::Planted: Banner = TEXT("BOMBA PODŁOŻONA"); Bc = Danger; break;
 	case EOPRoundPhase::RoundEnd:
 	case EOPRoundPhase::MatchEnd:
 		Tmp = (GS->Phase == EOPRoundPhase::MatchEnd ? TEXT("KONIEC MECZU – ") : TEXT("")) + FString(GS->LastWinner == My ? TEXT("WYGRANA RUNDA") : GS->LastWinner == EOPTeam::None ? TEXT("REMIS") : TEXT("PRZEGRANA RUNDA"));
-		Banner = *Tmp; Bc = (GS->LastWinner == My) ? Green : Red; break;
+		Banner = *Tmp; Bc = (GS->LastWinner == My) ? Accent : Danger; break;
 	default: break;
 	}
-	if (Banner) Text(Banner, Cx, 90 * S, 36, Bc, 1);
+	if (Banner)
+	{
+		const float Bw = TextW(Banner, 26) + 48.f * S, Bh = 44.f * S, By = Y + Ph + 24.f * S;
+		PanelBox(Cx - Bw * 0.5f, By, Bw, Bh, HudChip, nullptr);
+		Rect(Cx - Bw * 0.5f, By + Bh - Bar, Bw, Bar, Bc);
+		TextBox(Banner, Cx - Bw * 0.5f, By, Bw, Bh - Bar, 26, Bc, 1);
+	}
 }
 
-void AOPHUD::DrawKillFeed()
+void AOPHUD::DrawKillFeed(AOPPlayerState* PS)
 {
 	AOPGameState* GS = GetWorld()->GetGameState<AOPGameState>();
 	if (!GS) return;
 	const double Now = GetWorld()->GetTimeSeconds();
-	float Y = 20 * S;
+	const FString Me = PS ? PS->GetPlayerName() : FString();
+	const EOPTeam MyTeam = PS ? PS->Team : EOPTeam::None;
+	float Y = 20.f * S;
+	const float Rh = 38.f * S, Rx = W - 24.f * S, Pad = 14.f * S;
 	for (const FOPKill& K : GS->Kills)
 	{
 		const double Age = FMath::Max(0.0, Now - K.Time);
 		if (Age > 6.0) continue;
-		const float A = Age > 5.0 ? float(6.0 - Age) : 1.f;
-		const FLinearColor Kc = K.KillerTeam == EOPTeam::Attack ? FLinearColor(1.f, 0.8f, 0.3f, A) : FLinearColor(0.4f, 0.7f, 1.f, A);
-		const FLinearColor Vc = K.VictimTeam == EOPTeam::Attack ? FLinearColor(1.f, 0.8f, 0.3f, A) : FLinearColor(0.4f, 0.7f, 1.f, A);
-		const float Rx = W - 20 * S;
-		float X = Rx;
+		const float Al = Age > 5.0 ? float(6.0 - Age) : 1.f;
+		auto Tc = [&](EOPTeam T) { return A(T == MyTeam ? Ally : Enemy, Al); };
+		const FString Wn = K.Weapon, Hd = K.bHead ? TEXT("GŁOWA") : TEXT("");
 		const int32 Sz = 20;
-		const FString V = K.Victim, Wn = FString::Printf(TEXT(" [%s] "), *K.Weapon);
-		const FString Hd = K.bHead ? TEXT(" GŁOWA") : TEXT("");
-		const float Sc = Sz * S;
-		const float Wv = Measure(V, FMath::RoundToInt(Sc)).X, Ww = Measure(Wn, FMath::RoundToInt(Sc)).X, Wh = Measure(Hd, FMath::RoundToInt(Sc)).X;
-		Box(Rx - (Wv + Ww + Wh + Measure(K.Killer, FMath::RoundToInt(Sc)).X) - 8 * S, Y - 2 * S, (Wv + Ww + Wh + Measure(K.Killer, FMath::RoundToInt(Sc)).X) + 14 * S, Sc + 8 * S, FLinearColor(0, 0, 0, 0.45f * A));
-		if (K.bHead) { Text(Hd, X, Y, Sz, FLinearColor(1.f, 0.3f, 0.3f, A), 2); X -= Wh; }
-		Text(V, X, Y, Sz, Vc, 2); X -= Wv;
-		Text(Wn, X, Y, Sz, FLinearColor(0.8f, 0.8f, 0.8f, A), 2); X -= Ww;
-		Text(K.Killer, X, Y, Sz, Kc, 2);
-		Y += 30 * S;
+		const float Wk = TextW(K.Killer, Sz), Ww = TextW(Wn, 18), Wv = TextW(K.Victim, Sz), Wh = K.bHead ? TextW(Hd, 16) + 20.f * S : 0.f, G = 12.f * S;
+		const float Tot = Wk + G + Ww + G + Wv + (K.bHead ? G + Wh : 0.f) + 2.f * Pad;
+		const float X = Rx - Tot;
+		PanelBox(X, Y, Tot, Rh, A(HudChip, Al), nullptr);
+		if (K.Killer == Me) Rect(X, Y, 4.f * S, Rh, A(Accent, Al));
+		else if (K.Victim == Me) Rect(X, Y, 4.f * S, Rh, A(Danger, Al));
+		float Px = X + Pad;
+		TextBox(K.Killer, Px, Y, Wk + 2.f, Rh, Sz, Tc(K.KillerTeam)); Px += Wk + G;
+		TextBox(Wn, Px, Y, Ww + 2.f, Rh, 18, A(Muted, Al)); Px += Ww + G;
+		TextBox(K.Victim, Px, Y, Wv + 2.f, Rh, Sz, Tc(K.VictimTeam)); Px += Wv + G;
+		if (K.bHead)
+		{
+			Rect(Px, Y + 8.f * S, Wh, Rh - 16.f * S, A(Danger, 0.28f * Al));
+			TextBox(Hd, Px, Y + 8.f * S, Wh, Rh - 16.f * S, 16, A(Danger, Al), 1);
+		}
+		Y += Rh + 6.f * S;
 	}
 }
 
@@ -221,29 +323,42 @@ void AOPHUD::DrawHints(AOPCharacter* Me, AOPPlayerState* PS)
 	if (Bomb && Bomb->bPlanted)
 	{
 		if (PS && PS->Team == EOPTeam::Defend && FVector::DistSquared(Bomb->GetActorLocation(), Me->GetActorLocation()) < FMath::Square(250.f))
-			Hint = TEXT("Przytrzymaj E, aby rozbroić");
+			Hint = TEXT("Przytrzymaj, aby rozbroić");
 	}
 	else if (Me->bHasBomb && GS->Phase == EOPRoundPhase::Live)
 	{
 		if (AOPMap* Map = AOPMap::Get(Wd))
-			if (Map->GetBombsite(Me->GetActorLocation()) >= 0) Hint = TEXT("Przytrzymaj E, aby podłożyć");
+			if (Map->GetBombsite(Me->GetActorLocation()) >= 0) Hint = TEXT("Przytrzymaj, aby podłożyć");
 	}
-	if (!Hint.IsEmpty()) Text(Hint, W * 0.5f, H * 0.62f, 28, Yellow, 1);
+	const float Bar = FMath::Max(2.f, 3.f * S);
+	if (!Hint.IsEmpty())
+	{
+		const FString Key = OPKeyName(OPS().Keys[(int32)EOPAction::Use][0]);
+		const float Hh = 46.f * S, Kw = FMath::Max(Hh - 10.f * S, TextW(Key, 22) + 16.f * S), Tw = TextW(Hint, 24);
+		const float Tot = Kw + Tw + 54.f * S, X = W * 0.5f - Tot * 0.5f, Y = H * 0.62f;
+		PanelBox(X, Y, Tot, Hh, HudChip, nullptr);
+		Rect(X, Y + Hh - Bar, Tot, Bar, Warn);
+		Rect(X + 14.f * S, Y + 5.f * S, Kw, Hh - 13.f * S, Btn);
+		TextBox(Key, X + 14.f * S, Y + 5.f * S, Kw, Hh - 13.f * S, 22, Warn, 1);
+		TextBox(Hint, X + 28.f * S + Kw, Y, Tw + 4.f, Hh - Bar, 24, cText);
+	}
 
 	if (GS->UsePlayer && PS && GS->UsePlayer == PS && GS->UseProgress > 0.f)
 	{
-		const float Bw = 360 * S, Bh = 18 * S, X = (W - Bw) * 0.5f, Y = H * 0.68f;
-		Box(X - 2, Y - 2, Bw + 4, Bh + 4, FLinearColor(0, 0, 0, 0.8f));
-		Box(X, Y, Bw * FMath::Clamp(GS->UseProgress, 0.f, 1.f), Bh, Yellow);
-		Text(Bomb && Bomb->bPlanted ? TEXT("Rozbrajanie...") : TEXT("Podkładanie..."), W * 0.5f, Y - 32 * S, 22, White, 1);
+		const float Bw = 380.f * S, Bh = 12.f * S, X = (W - Bw) * 0.5f, Y = H * 0.70f;
+		PanelBox(X - 16.f * S, Y - 46.f * S, Bw + 32.f * S, Bh + 66.f * S, HudChip, nullptr);
+		TextBox(Bomb && Bomb->bPlanted ? TEXT("Rozbrajanie…") : TEXT("Podkładanie…"), X, Y - 42.f * S, Bw, 30.f * S, 22, cText, 1);
+		Rect(X, Y, Bw, Bh, Track);
+		Rect(X, Y, Bw * FMath::Clamp(GS->UseProgress, 0.f, 1.f), Bh, Warn);
 	}
 }
 
 void AOPHUD::DrawNames(AOPPlayerState* PS)
 {
-	if (!PS || !PC) return;
+	if (!PS || !PC || !PC->PlayerCameraManager) return;
 	AOPGameState* GS = GetWorld()->GetGameState<AOPGameState>();
 	if (!GS) return;
+	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
 	for (APlayerState* P : GS->PlayerArray)
 	{
 		AOPPlayerState* O = Cast<AOPPlayerState>(P);
@@ -251,63 +366,87 @@ void AOPHUD::DrawNames(AOPPlayerState* PS)
 		APawn* Pw = O->GetPawn();
 		if (!Pw || Pw == PC->GetViewTarget()) continue;
 		FVector2D Sp;
-		if (PC->ProjectWorldLocationToScreen(Pw->GetActorLocation() + FVector(0, 0, 115.f), Sp, false))
-			Text(O->GetPlayerName(), Sp.X, Sp.Y - 14 * S, 18, FLinearColor(0.3f, 0.65f, 1.f), 1);
+		const FVector Head = Pw->GetActorLocation() + FVector(0, 0, 115.f);
+		if (!PC->ProjectWorldLocationToScreen(Head, Sp, false)) continue;
+		// through walls the name stays, but smaller and faded
+		const bool bSeen = AOPSmoke::HasLineOfSight(GetWorld(), Cam, Head, true);
+		TextBox(O->GetPlayerName(), Sp.X - 150.f * S, Sp.Y - 36.f * S, 300.f * S, 24.f * S, bSeen ? 19 : 15, A(Ally, bSeen ? 1.f : 0.45f), 1);
 	}
 }
 
 void AOPHUD::DrawBuy(AOPPlayerState* PS)
 {
-	const float Pw = 460 * S, X = 40 * S, Y0 = H * 0.5f - 200 * S;
-	Box(X, Y0, Pw, 400 * S, FLinearColor(0, 0, 0, 0.7f));
-	Text(TEXT("SKLEP  (B – zamknij)"), X + 16 * S, Y0 + 10 * S, 26, Yellow);
+	const float Pw = 520.f * S, Rh = 44.f * S, Gp = 6.f * S, X = 40.f * S;
+	const float Ph = 70.f * S + 8 * (Rh + Gp) + 64.f * S, Y0 = H * 0.5f - Ph * 0.5f;
+	PanelBox(X, Y0, Pw, Ph, A(Panel, 0.92f), &Accent);
+	const float Ix = X + 22.f * S, Iw = Pw - 44.f * S;
+	TextBox(TEXT("SKLEP"), Ix, Y0 + 16.f * S, Iw, 30.f * S, 22, Accent);
+	TextBox(FString::Printf(TEXT("%s – zamknij"), *OPKeyName(OPS().Keys[(int32)EOPAction::Buy][0])), Ix, Y0 + 16.f * S, Iw, 30.f * S, 17, Muted, 2);
+	Rect(Ix, Y0 + 52.f * S, Iw, FMath::Max(1.f, S), Line);
 	const int32 Money = PS ? PS->Money : 0;
 	for (int32 i = 1; i <= 8; ++i)
 	{
 		const EOPItem It = static_cast<EOPItem>(static_cast<int32>(EOPItem::HeavyPistol) + i - 1);
 		const int32 Price = OPItemPrice(It);
-		const FLinearColor C = Money >= Price ? White : Grey;
-		const float Y = Y0 + 55 * S + (i - 1) * 40 * S;
-		Text(FString::Printf(TEXT("[%d]  %s"), i, *OPItemName(It)), X + 16 * S, Y, 24, C);
-		Text(FString::Printf(TEXT("$%d"), Price), X + Pw - 16 * S, Y, 24, Money >= Price ? Green : Grey, 2);
+		const bool bOk = Money >= Price;
+		const float Y = Y0 + 64.f * S + (i - 1) * (Rh + Gp);
+		Rect(Ix, Y, Iw, Rh, Row);
+		Rect(Ix + 8.f * S, Y + 7.f * S, Rh - 14.f * S, Rh - 14.f * S, bOk ? AccentDim : Btn);
+		TextBox(FString::Printf(TEXT("%d"), i), Ix + 8.f * S, Y + 7.f * S, Rh - 14.f * S, Rh - 14.f * S, 20, bOk ? Accent : Muted, 1);
+		TextBox(OPItemName(It), Ix + Rh + 12.f * S, Y, Iw - Rh - 140.f * S, Rh, 21, bOk ? cText : Muted);
+		TextBox(FString::Printf(TEXT("$%d"), Price), Ix, Y, Iw - 16.f * S, Rh, 21, bOk ? Accent : Muted, 2);
 	}
-	Text(FString::Printf(TEXT("Masz: $%d"), Money), X + 16 * S, Y0 + 370 * S - 10 * S, 22, Green);
+	const float Fy = Y0 + Ph - 52.f * S;
+	Rect(Ix, Fy - 6.f * S, Iw, FMath::Max(1.f, S), Line);
+	TextBox(TEXT("Masz"), Ix, Fy, Iw, 44.f * S, 19, Muted);
+	TextBox(FString::Printf(TEXT("$%d"), Money), Ix, Fy, Iw - 16.f * S, 44.f * S, 28, Accent, 2);
 }
 
 void AOPHUD::DrawScoreboard(AOPPlayerState* PS)
 {
 	AOPGameState* GS = GetWorld()->GetGameState<AOPGameState>();
 	if (!GS) return;
-	const float Pw = 900 * S, X = (W - Pw) * 0.5f;
-	Box(X, 120 * S, Pw, H - 240 * S, FLinearColor(0, 0, 0, 0.75f));
-	float Y = 135 * S;
 	const EOPTeam My = PS ? PS->Team : EOPTeam::Attack;
 	const EOPTeam Order[2] = { My == EOPTeam::None ? EOPTeam::Attack : My, (My == EOPTeam::Defend) ? EOPTeam::Attack : EOPTeam::Defend };
-	for (EOPTeam T : Order)
+	TArray<AOPPlayerState*> L[2];
+	for (int32 t = 0; t < 2; ++t)
 	{
-		TArray<AOPPlayerState*> L;
 		for (APlayerState* P : GS->PlayerArray)
-			if (AOPPlayerState* O = Cast<AOPPlayerState>(P)) if (O->Team == T) L.Add(O);
-		L.Sort([](const AOPPlayerState& A, const AOPPlayerState& B) { return A.Kills > B.Kills; });
+			if (AOPPlayerState* O = Cast<AOPPlayerState>(P)) if (O->Team == Order[t]) L[t].Add(O);
+		L[t].Sort([](const AOPPlayerState& P1, const AOPPlayerState& P2) { return P1.Kills > P2.Kills; });
+	}
+	const float Pw = 1040.f * S, X = (W - Pw) * 0.5f, Rh = 38.f * S, Hh = 46.f * S;
+	const float Ph = 28.f * S + 2 * (Hh + 22.f * S) + (L[0].Num() + L[1].Num()) * Rh + 24.f * S;
+	const float Y0 = FMath::Max(10.f * S, H * 0.5f - Ph * 0.5f);
+	PanelBox(X, Y0, Pw, Ph, A(Panel, 0.92f), &Accent);
+	float Y = Y0 + 22.f * S;
+	const float Ix = X + 26.f * S, Iw = Pw - 52.f * S;
+	for (int32 t = 0; t < 2; ++t)
+	{
+		const EOPTeam T = Order[t];
 		const bool bOwn = (T == My);
-		const FLinearColor Hc = bOwn ? FLinearColor(0.3f, 0.65f, 1.f) : FLinearColor(1.f, 0.3f, 0.4f);
-		Text(FString::Printf(TEXT("%s%s"), TeamName(T), bOwn ? TEXT(" (Twoja drużyna)") : TEXT("")), X + 16 * S, Y, 24, Hc);
-		Text(TEXT("Zab."), X + Pw * 0.55f, Y, 20, Grey, 2);
-		Text(TEXT("Śm."), X + Pw * 0.65f, Y, 20, Grey, 2);
-		if (bOwn) Text(TEXT("Kasa"), X + Pw * 0.8f, Y, 20, Grey, 2);
-		Text(TEXT("Ping"), X + Pw - 16 * S, Y, 20, Grey, 2);
-		Y += 34 * S;
-		for (AOPPlayerState* O : L)
+		const FLinearColor Hc = bOwn ? Ally : Enemy;
+		Rect(Ix, Y, 5.f * S, Hh, Hc);
+		TextBox(FString::Printf(TEXT("%s%s"), TeamName(T), bOwn ? TEXT("  ·  Twoja drużyna") : TEXT("")), Ix + 18.f * S, Y, Iw * 0.5f, Hh, 24, Hc);
+		TextBox(TEXT("Zab."), Ix + Iw * 0.52f, Y, 80.f * S, Hh, 17, Muted, 2);
+		TextBox(TEXT("Śm."), Ix + Iw * 0.62f, Y, 80.f * S, Hh, 17, Muted, 2);
+		if (bOwn) TextBox(TEXT("Kasa"), Ix + Iw * 0.80f, Y, 100.f * S, Hh, 17, Muted, 2);
+		TextBox(TEXT("Ping"), Ix, Y, Iw - 10.f * S, Hh, 17, Muted, 2);
+		Y += Hh + 4.f * S;
+		int32 n = 0;
+		for (AOPPlayerState* O : L[t])
 		{
-			const FLinearColor C = O == PS ? Yellow : (O->bAlive ? White : Grey);
-			Text(O->GetPlayerName(), X + 16 * S, Y, 20, C);
-			Text(FString::Printf(TEXT("%d"), O->Kills), X + Pw * 0.55f, Y, 20, C, 2);
-			Text(FString::Printf(TEXT("%d"), O->Deaths), X + Pw * 0.65f, Y, 20, C, 2);
-			if (bOwn) Text(FString::Printf(TEXT("$%d"), O->Money), X + Pw * 0.8f, Y, 20, Green, 2);
-			Text(FString::Printf(TEXT("%d"), FMath::RoundToInt(O->GetPingInMilliseconds())), X + Pw - 16 * S, Y, 20, C, 2);
-			Y += 28 * S;
+			const bool bMe = O == PS;
+			const FLinearColor C = bMe ? Accent : (O->bAlive ? cText : Muted);
+			Rect(Ix, Y, Iw, Rh - 3.f * S, bMe ? AccentDim : ((n++ & 1) ? Row : A(Row, 0.5f)));
+			TextBox(O->GetPlayerName(), Ix + 18.f * S, Y, Iw * 0.45f, Rh - 3.f * S, 21, C);
+			TextBox(FString::Printf(TEXT("%d"), O->Kills), Ix + Iw * 0.52f, Y, 80.f * S, Rh - 3.f * S, 21, C, 2);
+			TextBox(FString::Printf(TEXT("%d"), O->Deaths), Ix + Iw * 0.62f, Y, 80.f * S, Rh - 3.f * S, 21, C, 2);
+			if (bOwn) TextBox(FString::Printf(TEXT("$%d"), O->Money), Ix + Iw * 0.80f, Y, 100.f * S, Rh - 3.f * S, 21, Accent, 2);
+			TextBox(FString::Printf(TEXT("%d"), FMath::RoundToInt(O->GetPingInMilliseconds())), Ix, Y, Iw - 10.f * S, Rh - 3.f * S, 21, C, 2);
+			Y += Rh;
 		}
-		Y += 24 * S;
+		Y += 18.f * S;
 	}
 }
 
@@ -320,7 +459,68 @@ void AOPHUD::DrawNet(AOPPlayerState* PS)
 	if (PC)
 		if (UNetConnection* Conn = PC->GetNetConnection())
 			Loss = FMath::Max(Conn->GetInLossPercentage().GetLossPercentage(), Conn->GetOutLossPercentage().GetLossPercentage()) * 100.f;
-	Text(FString::Printf(TEXT("FPS %d   ping %d ms   strata %.0f%%"), FMath::RoundToInt(Fps), FMath::RoundToInt(Ping), Loss), 12 * S, 8 * S, 16, FLinearColor(0.8f, 0.8f, 0.8f, 0.8f));
+	const FString T = FString::Printf(TEXT("FPS %d  ·  ping %d ms  ·  strata %.0f%%"), FMath::RoundToInt(Fps), FMath::RoundToInt(Ping), Loss);
+	const float Tw = TextW(T, 16) + 24.f * S;
+	PanelBox(12.f * S, 12.f * S, Tw, 30.f * S, HudChip, nullptr);
+	TextBox(T, 12.f * S, 12.f * S, Tw, 30.f * S, 16, Muted, 1);
+}
+
+void AOPHUD::DrawSpectator(AOPCharacter* View, AOPCharacter* Own, AOPPlayerState* PS)
+{
+	// the money panel stays, like in the living state
+	const float M = 28.f * S, Pw = 240.f * S, Ph = 72.f * S;
+	PanelBox(M, H - M - Ph, Pw, Ph, HudPanel, &Accent);
+	TextBox(TEXT("KASA"), M + 18.f * S, H - M - Ph + 8.f * S, Pw - 36.f * S, 22.f * S, 16, Muted);
+	if (PS) TextBox(FString::Printf(TEXT("$%d"), PS->Money), M + 18.f * S, H - M - Ph + 28.f * S, Pw - 36.f * S, 38.f * S, 30, Accent);
+
+	const bool bSpec = View && View != Own;
+	const FString Name = bSpec && View->GetPlayerState() ? View->GetPlayerState()->GetPlayerName() : FString();
+	const FString Hint = bSpec ? FString::Printf(TEXT("%s – następny"), *OPKeyName(OPS().Keys[(int32)EOPAction::Fire][0])) : FString();
+	const FString Title = bSpec ? FString(TEXT("OBSERWUJESZ")) : FString(TEXT("NIE ŻYJESZ"));
+	const float Nw = FMath::Max(TextW(Name, 30), TextW(Title, 17)), Hw = bSpec ? TextW(Hint, 19) : 0.f;
+	const float Tot = Nw + (bSpec ? Hw + 60.f * S : 0.f) + 56.f * S, Hh = 70.f * S;
+	const float X = W * 0.5f - Tot * 0.5f, Y = H - 40.f * S - Hh;
+	PanelBox(X, Y, Tot, Hh, HudPanel, bSpec ? &Accent : &Danger);
+	TextBox(Title, X + 28.f * S, Y + 10.f * S, Nw + 4.f, 22.f * S, 16, bSpec ? Accent : Danger);
+	if (bSpec)
+	{
+		TextBox(Name, X + 28.f * S, Y + 30.f * S, Nw + 4.f, 36.f * S, 30, cText);
+		TextBox(Hint, X + Tot - 28.f * S - Hw - 4.f, Y + 3.f * S, Hw + 4.f, Hh, 19, Muted);
+	}
+}
+
+void AOPHUD::DrawLoading()
+{
+	const FOPLoadInfo& I = OPLoading::Info();
+	// opaque: nothing of the (black or half built) world and no HUD shows through
+	Rect(0, 0, W, H, Col(9, 12, 17));
+	Rect(0, H * 0.55f, W, H * 0.45f, Col(12, 16, 23));
+	const float Cx = W * 0.5f, Cy = H * 0.5f;
+	Rect(Cx - 60.f * S, Cy - 150.f * S, 120.f * S, 4.f * S, Accent);
+	TextBox(TEXT("OVERPRINT"), Cx - 400.f * S, Cy - 140.f * S, 800.f * S, 100.f * S, 78, cText, 1);
+	TextBox(TEXT("5 na 5 · bomba"), Cx - 400.f * S, Cy - 50.f * S, 800.f * S, 34.f * S, 22, Muted, 1);
+	const int32 Dots = 1 + (int32)(HudTime * 2.f) % 3;
+	const FString Head = FString(TEXT("Przygotowywanie grafiki")) + FString::ChrN(Dots, TEXT('.'));
+	TextBox(Head, Cx - 400.f * S, Cy + 30.f * S, 800.f * S, 40.f * S, 30, cText, 1);
+	const float Bw = 560.f * S, Bh = 8.f * S, X = Cx - Bw * 0.5f, Y = Cy + 90.f * S;
+	const float Pr = FMath::Clamp(I.Progress, 0.f, 1.f);
+	Rect(X, Y, Bw, Bh, Track);
+	Rect(X, Y, Bw * Pr, Bh, Accent);
+	// moving highlight: the screen is alive even when the numbers stand still
+	const float Hw = 90.f * S, Hx = X + (Bw - Hw) * FMath::Fmod(HudTime * 0.7f, 1.f);
+	const float Hend = FMath::Min(Hx + Hw, X + Bw * Pr);
+	if (Hend > Hx) Rect(Hx, Y, Hend - Hx, Bh, A(AccentHi, 0.9f));
+	FString St;
+	switch (I.Stage)
+	{
+	case 0: St = TEXT("Wczytywanie świata"); break;
+	case 1: St = FString::Printf(TEXT("Kompilowanie grafiki: zostało %d"), I.Pending); break;
+	default: St = TEXT("Sprawdzanie, czy wszystko gotowe"); break;
+	}
+	TextBox(St, Cx - 400.f * S, Y + 22.f * S, 800.f * S, 30.f * S, 20, Muted, 1);
+	TextBox(FString::Printf(TEXT("%d s"), (int32)I.Elapsed), Cx - 400.f * S, Y + 52.f * S, 800.f * S, 30.f * S, 18, Muted, 1);
+	TextBox(TEXT("Dzieje się to przy pierwszym uruchomieniu po aktualizacji. Kolejne starty są szybsze."), Cx - 600.f * S, H - 110.f * S, 1200.f * S, 30.f * S, 19, Muted, 1);
+	TextBox(TEXT("Esc – menu (wyjście z gry)"), Cx - 600.f * S, H - 78.f * S, 1200.f * S, 30.f * S, 17, A(Muted, 0.8f), 1);
 }
 
 void AOPHUD::DrawHUD()
@@ -329,32 +529,50 @@ void AOPHUD::DrawHUD()
 	if (!Canvas) return;
 	PC = Cast<AOPPlayerController>(GetOwningPlayerController());
 	if (!PC) return;
-	W = Canvas->ClipX; H = Canvas->ClipY; S = H / 1080.f;
+	W = Canvas->ClipX; H = Canvas->ClipY; S = FMath::Max(H / 1080.f, 0.75f);
+	HudTime = GetWorld()->GetRealTimeSeconds();
+#if !UE_BUILD_SHIPPING
+	const double T0 = FPlatformTime::Seconds();
+#endif
+	if (OPLoading::IsActive(GetWorld()))
+	{
+		DrawLoading();
+		if (PC->bMenu) Menu.Draw(this);
+		return;
+	}
 	AOPPlayerState* PS = PC->GetPlayerState<AOPPlayerState>();
 	AOPCharacter* Own = Cast<AOPCharacter>(PC->GetPawn());
 	AOPCharacter* View = PC->GetViewChar();
 	const bool bAlive = Own && Own->IsAlive();
 
 	DrawTop(PS);
-	DrawKillFeed();
+	DrawKillFeed(PS);
 	if (OPS().bShowStats) DrawNet(PS);
 	DrawNames(PS);
 	if (View) { DrawCrosshair(View); }
 	if (bAlive) { DrawStatus(Own, PS); DrawHints(Own, PS); }
-	else
-	{
-		if (PS) Text(FString::Printf(TEXT("$%d"), PS->Money), 30 * S, H - 100 * S, 36, Green);
-		if (View && View != Own) Text(FString::Printf(TEXT("Obserwujesz: %s  (LPM – następny)"), View->GetPlayerState() ? *View->GetPlayerState()->GetPlayerName() : TEXT("?")), W * 0.5f, H - 120 * S, 26, White, 1);
-		else Text(TEXT("Nie żyjesz"), W * 0.5f, H - 120 * S, 26, Red, 1);
-	}
+	else DrawSpectator(View, Own, PS);
 	if (PC->bBuyMenu && !PC->bMenu) DrawBuy(PS);
 	if (PC->bScoreboard && !PC->bMenu) DrawScoreboard(PS);
 
 	if (Own && Own->IsAlive())
 	{
 		const float Fa = Own->GetFlashAlpha();
-		if (Fa > 0.f) Box(0, 0, W, H, FLinearColor(1, 1, 1, FMath::Clamp(Fa, 0.f, 1.f)));
+		if (Fa > 0.f) Rect(0, 0, W, H, FLinearColor(1, 1, 1, FMath::Clamp(Fa, 0.f, 1.f)));
 	}
+#if !UE_BUILD_SHIPPING
+	{
+		// cost of the HUD on the game thread (-OPHudCost): average over 5 s
+		static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("OPHudCost"));
+		static double Acc = 0, Max = 0, Next = 0; static int32 N = 0;
+		if (bLog)
+		{
+			const double Ms = (FPlatformTime::Seconds() - T0) * 1000.0;
+			Acc += Ms; Max = FMath::Max(Max, Ms); ++N;
+			if (T0 >= Next && N > 0) { if (Next > 0) UE_LOG(LogTemp, Display, TEXT("OPHUDCOST %dx%d avg %.3f ms max %.3f ms frames %d"), (int32)W, (int32)H, Acc / N, Max, N); Next = T0 + 5.0; Acc = 0; Max = 0; N = 0; }
+		}
+	}
+#endif
 	if (PC->bMenu) Menu.Draw(this);
 #if !UE_BUILD_SHIPPING
 	if (Menu.TestRunning()) Menu.TestTick(this);
