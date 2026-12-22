@@ -217,17 +217,17 @@ def letter_medallion(kind):
     th = 6.5; y0 = 10.0
     def poly(pts, mt=3, dth=0.0):
         # viewer looks from local +Y at a wall piece placed with yaw 180, so local +X is the viewer's left: mirror x. dth lowers overlapping strokes (no coplanar fronts)
-        _outline(m, [(x_, z_ + 100) for (x_, z_) in pts], mt, y0, 0, th - dth, 0.5)
+        _outline(m, [(x_ * 0.88, z_ * 0.88 + 100) for (x_, z_) in pts], mt, y0, 0, th - dth, 0.5)
     if kind == "A":
-        poly([(-44, -70), (-26, -70), (6, 70), (-12, 70)]); poly([(44, -70), (26, -70), (-6, 70), (12, 70)], dth=0.25)
+        poly([(-44, -70), (-26, -70), (0, 52), (0, 70), (-12, 70)]); poly([(0, 52), (26, -70), (44, -70), (12, 70), (0, 70)])
         poly([(-25, -34), (25, -34), (25, -20), (-25, -20)], dth=0.5)
     else:
-        poly([(-42, -70), (-24, -70), (-24, 70), (-42, 70)])
-        def bowl(cx, cz, ro, ri, n_=14):
-            outer = [(cx + ro * math.cos(math.radians(-90 + 180 * k / n_)), cz + ro * math.sin(math.radians(-90 + 180 * k / n_))) for k in range(n_ + 1)]
-            inner = [(cx + ri * math.cos(math.radians(90 - 180 * k / n_)), cz + ri * math.sin(math.radians(90 - 180 * k / n_))) for k in range(n_ + 1)]
+        poly([(-29, -70), (-11, -70), (-11, 70), (-29, 70)])
+        def bowl(cx, cz, ro, ri, sx=1.14, n_=20):
+            outer = [(cx + sx * ro * math.cos(math.radians(-90 + 180 * k / n_)), cz + ro * math.sin(math.radians(-90 + 180 * k / n_))) for k in range(n_ + 1)]
+            inner = [(cx + sx * ri * math.cos(math.radians(90 - 180 * k / n_)), cz + ri * math.sin(math.radians(90 - 180 * k / n_))) for k in range(n_ + 1)]
             return outer + inner
-        poly(bowl(-33, 35, 35, 18), dth=0.25); poly(bowl(-33, -34, 36, 19), dth=0.5)
+        poly(bowl(-14, 35, 35, 18), dth=0.25); poly(bowl(-14, -34, 36, 19), dth=0.5)
     return m
 for _n, _k in (("wall_letter_A_200", "A"), ("wall_letter_B_200", "B")):
     def _mk(k=_k): return letter_medallion(k)
