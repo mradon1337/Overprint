@@ -7,7 +7,7 @@ namespace EOPKitTag
 {
 	enum Type : uint32 { None = 0, Wall = 1u << 0, Corner = 1u << 1, Door = 1u << 2, Prop = 1u << 3, Nature = 1u << 4, Skyline = 1u << 5, Landmark = 1u << 6, Window = 1u << 7,
 		Trim = 1u << 8, Arch = 1u << 9, Roof = 1u << 10, Stairs = 1u << 11, Cover = 1u << 12, Life = 1u << 13, Column = 1u << 14, Balcony = 1u << 15, Awning = 1u << 16,
-		Lamp = 1u << 17, Pipe = 1u << 18, Chimney = 1u << 19, Ramp = 1u << 20 };
+		Lamp = 1u << 17, Pipe = 1u << 18, Chimney = 1u << 19, Ramp = 1u << 20, Floor = 1u << 21, Sign = 1u << 22, Bridge = 1u << 23, Tower = 1u << 24 };
 }
 
 /** One kit piece: static mesh asset, size, simple collision (props), tags. Local frame: wall pieces have X along the wall, Y = 0 on the wall face, +Y outwards, Z up from the base;

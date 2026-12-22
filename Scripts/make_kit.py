@@ -945,6 +945,7 @@ def p_cart():
     arrow_mark(m, -30, 46.8, 62, 1, 1)
     return m
 
+exec(compile(open(os.path.join(HERE, 'make_kit_more.py'), encoding='utf-8').read(), 'make_kit_more.py', 'exec'), globals())
 # ----- registry of mesh/table emission is in kit_run.py logic below
 def run(pieces=None):
     mats = {}
