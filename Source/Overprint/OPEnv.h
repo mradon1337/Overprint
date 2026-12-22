@@ -32,10 +32,17 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> DecorDetail;
 	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> DecorSky;
 	void BuildLighting();
+	UPROPERTY() TObjectPtr<class UDirectionalLightComponent> SunComp;
+	UPROPERTY() TObjectPtr<class APostProcessVolume> PPVol;
+public:
+	/** Re-applies the "Efekty obrazu" level (grading, bloom, cloud shadows, sun shafts) to this environment. */
+	void RefreshLook();
+private:
 	void BuildAOTexture();
 #if !UE_BUILD_SHIPPING
 	void TickPerf(float Dt);
 	void TickTour(float Dt);
+	bool bBreakTested = false;
 	double PerfStart = 0; TArray<float> Dts, Gpus; bool bPerfDone = false;
 	int32 TourStep = 0, TourWait = 0; bool bTourInit = false;
 #endif
