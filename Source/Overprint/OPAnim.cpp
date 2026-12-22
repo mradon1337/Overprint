@@ -235,10 +235,10 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 		const UAnimSequence* D = L.Death[FMath::Clamp(In.DeathVariant, 0, 5)];
 		if (D)
 		{
-			// The Epic clips end in mid-fall (the template hands over to a ragdoll), so only the hit reaction of the clip is used (first 40%),
+			// The Epic clips end in mid-fall (the template hands over to a ragdoll), so only the very start of the clip (6%, still upright) is used,
 			// then the whole body tips over its feet onto the floor (direction by variant), is laid flat and held.
 			const float Len = D->GetPlayLength();
-			Samp(D, FMath::Min(DeathT, 0.4f * Len), Out, false);
+			Samp(D, FMath::Min(DeathT, 0.06f * Len), Out, false);
 			const float T = FMath::Clamp(DeathT / 0.75f, 0.f, 1.f);
 			const float W = T * T * (3.f - 2.f * T);
 			if (W > 0.001f && BPelvis != INDEX_NONE)
@@ -356,7 +356,7 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 		{
 			const FCompactPoseBoneIndex Pel(BPelvis);
 			const FTransform ParCS = CSOf(P, P.GetParentBoneIndex(Pel));
-			const FVector Delta = FVector(0, -SmDrop * 0.16f, -SmDrop);
+			const FVector Delta = FVector(0, -SmDrop * 0.06f, -SmDrop);
 			P[Pel].AddToTranslation(ParCS.GetRotation().Inverse().RotateVector(Delta));
 			for (int32 s = 0; s < 2; ++s)
 			{
