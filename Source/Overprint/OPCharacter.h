@@ -64,6 +64,7 @@ public:
 protected:
 	void StartDeath();
 	void RefreshColors();
+	void UpdateTeamCollision();                   // server and every client, so that movement prediction agrees
 	void UpdateModels();
 	void UpdateFirstPerson(float DT);
 	void UpdateVisualVelocity();

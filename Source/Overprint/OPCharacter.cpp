@@ -581,6 +581,17 @@ void AOPCharacter::UpdateFirstPerson(float DT)
 	FPArms->SetRelativeLocationAndRotation(Aim - Rf.RotateVector(Hand), Rf.Rotator());
 }
 
+void AOPCharacter::UpdateTeamCollision()
+{
+	const EOPTeam My = GetTeam();
+	if (My == CachedMyTeam) return;
+	CachedMyTeam = My;
+	UCapsuleComponent* Cap = GetCapsuleComponent();
+	Cap->SetCollisionObjectType(My == EOPTeam::Attack ? OP_PAWN_ATTACK : (My == EOPTeam::Defend ? OP_PAWN_DEFEND : ECC_Pawn));
+	Cap->SetCollisionResponseToChannel(OP_PAWN_ATTACK, My == EOPTeam::Attack ? ECR_Ignore : ECR_Block);
+	Cap->SetCollisionResponseToChannel(OP_PAWN_DEFEND, My == EOPTeam::Defend ? ECR_Ignore : ECR_Block);
+}
+
 void AOPCharacter::RefreshColors()
 {
 	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
@@ -615,6 +626,7 @@ void AOPCharacter::RefreshColors()
 void AOPCharacter::Tick(float DT)
 {
 	Super::Tick(DT);
+	UpdateTeamCollision();
 	UCapsuleComponent* Cap = GetCapsuleComponent();
 	const float HH = Cap->GetScaledCapsuleHalfHeight();
 	if (LastShapeHHCam > 0.f && FMath::Abs(HH - LastShapeHHCam) > 0.01f) CamSmooth += 2.f * (LastShapeHHCam - HH);
