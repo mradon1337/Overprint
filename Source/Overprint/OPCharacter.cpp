@@ -216,6 +216,7 @@ FOPHitPose AOPCharacter::GetHitPose() const
 	P.Yaw = GetActorRotation().Yaw;
 	P.HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	P.Pitch = FRotator::NormalizeAxis(GetBaseAimRotation().Pitch);
+	P.Speed = GetVelocity().Size2D();
 	P.bAlive = IsAlive();
 	return P;
 }
@@ -641,7 +642,7 @@ void AOPCharacter::Tick(float DT)
 #if !UE_BUILD_SHIPPING
 		{
 			static const bool bLive = FParse::Param(FCommandLine::Get(), TEXT("OPMeasureLive"));
-			if (bLive && IsAlive() && !IsLocallyControlled())
+			if (bLive && IsAlive() && GetController() != GetWorld()->GetFirstPlayerController())
 			{
 				LiveMeasT += DT;
 				if (LiveMeasT > 0.7f)
@@ -736,7 +737,7 @@ void AOPCharacter::UpdateCorpse(float DT)
 void AOPCharacter::LogVisible(const FString& Tag)
 {
 	USkeletalMeshComponent* M = GetMesh(); UCapsuleComponent* Cap = GetCapsuleComponent();
-	if (!M || !M->GetSkeletalMeshRenderData()) return;
+	if (!M || !M->GetSkeletalMeshRenderData()) { UE_LOG(LogTemp, Display, TEXT("OPMEAS no render data %s"), *Tag); return; }
 	const float HH = Cap->GetScaledCapsuleHalfHeight();
 	const FTransform CT(FRotator(0.f, GetActorRotation().Yaw, 0.f), Cap->GetComponentLocation());
 	// real skinned vertices, region id in the vertex colour alpha: 0.2 head, 0.6 torso (pelvis, spine, clavicles), 1 rest
@@ -782,7 +783,7 @@ void AOPCharacter::LogVisible(const FString& Tag)
 			UE_LOG(LogTemp, Display, TEXT("OPLHAND %s dist %.1f delta(local to weapon) %s"), *Tag, FVector::Dist(GW, HL), *TPModel->GetComponentTransform().InverseTransformPosition(HL).ToString());
 		}
 	}
-	const FOPHitShapes S = FOPHitShapes::Make(HH, Dbg.bOn ? Dbg.Pitch : FRotator::NormalizeAxis(GetBaseAimRotation().Pitch));
+	const FOPHitShapes S = FOPHitShapes::Make(HH, Dbg.bOn ? Dbg.Pitch : FRotator::NormalizeAxis(GetBaseAimRotation().Pitch), Dbg.bOn ? Dbg.Speed : GetVelocity().Size2D());
 	const FVector BMn = S.BodyCenter - S.BodyExtent, BMx = S.BodyCenter + S.BodyExtent, BHMn = S.HeadCenter - S.HeadExtent, BHMx = S.HeadCenter + S.HeadExtent;
 	UE_LOG(LogTemp, Display, TEXT("OPMEAS %s HH=%.0f col=%d | head vis X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] box X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] | torso vis X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f] box X[%.0f..%.0f] Y[%.0f..%.0f] Z[%.0f..%.0f]"),
 		*Tag, HH, bCol, HMn.X, HMx.X, HMn.Y, HMx.Y, HMn.Z, HMx.Z, BHMn.X, BHMx.X, BHMn.Y, BHMx.Y, BHMn.Z, BHMx.Z,

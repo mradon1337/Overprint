@@ -41,6 +41,7 @@ struct FOPHitPose
 	FVector Location = FVector::ZeroVector; // capsule centre
 	float Yaw = 0;
 	float HalfHeight = 90.f;
+	float Speed = 0.f;   // horizontal speed (running leans the head forward and down)
 	float Pitch = 0.f;   // aim pitch in degrees (the animation leans the upper body with it)
 	bool bAlive = false;
 };
@@ -50,12 +51,14 @@ struct FOPHitShapes
 {
 	static constexpr float HeadPitchUp = 0.10f, HeadPitchDown = 0.28f, HeadPitchZ = 0.11f;
 	FVector BodyCenter, BodyExtent, HeadCenter, HeadExtent;
-	static FOPHitShapes Make(float HalfHeight, float Pitch = 0.f)
+	static FOPHitShapes Make(float HalfHeight, float Pitch = 0.f, float Speed = 0.f)
 	{
 		FOPHitShapes S;
 		// measured from the skinned vertices of both team meshes (OPMeasure): head X -12..25, Y -6..23, top at 88 above the centre when standing
-		S.HeadExtent = FVector(16, 14, 14);
-		S.HeadCenter = FVector(7, 8, HalfHeight - 16 - (90.f - FMath::Min(HalfHeight, 90.f)) * 0.36f);
+		S.HeadExtent = FVector(15, 14, 15);
+		S.HeadCenter = FVector(4, 6, HalfHeight - 20 - (90.f - FMath::Min(HalfHeight, 90.f)) * 0.36f);
+		const float Run = FMath::Clamp((Speed - 80.f) / 220.f, 0.f, 1.f);   // live measurement with bots: run = +9 forward, -10 down, +3 right
+		S.HeadCenter += FVector(9.f, 3.f, -10.f) * Run;
 		S.HeadCenter.X += Pitch * (Pitch > 0.f ? HeadPitchUp : HeadPitchDown);   // head leans forward when looking up, back when looking down (measured with OPMeasure)
 		S.HeadCenter.Z -= FMath::Max(Pitch, 0.f) * HeadPitchZ;
 		const float Top = HalfHeight - 26;

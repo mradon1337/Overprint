@@ -46,6 +46,7 @@ bool UOPLagCompComponent::GetPoseAt(double Time, FOPHitPose& Out) const
 			Out.Yaw = Older.Yaw + FMath::FindDeltaAngleDegrees(Older.Yaw, Newer.Yaw) * A;
 			Out.HalfHeight = FMath::Lerp(Older.HalfHeight, Newer.HalfHeight, A);
 			Out.Pitch = FMath::Lerp(Older.Pitch, Newer.Pitch, A);
+			Out.Speed = FMath::Lerp(Older.Speed, Newer.Speed, A);
 			Out.bAlive = Older.bAlive;
 			return true;
 		}
@@ -84,7 +85,7 @@ bool UOPLagCompComponent::TestPose(const FOPHitPose& Pose, const FVector& Start,
 	const FRotator R(0.f, Pose.Yaw, 0.f);
 	const FVector S = R.UnrotateVector(Start - Pose.Location);
 	const FVector E = R.UnrotateVector(End - Pose.Location);
-	const FOPHitShapes Sh = FOPHitShapes::Make(Pose.HalfHeight, Pose.Pitch);
+	const FOPHitShapes Sh = FOPHitShapes::Make(Pose.HalfHeight, Pose.Pitch, Pose.Speed);
 	float TB = 0, TH = 0;
 	const bool bB = Slab(S, E, Sh.BodyCenter, Sh.BodyExtent, TB);
 	const bool bH = Slab(S, E, Sh.HeadCenter, Sh.HeadExtent, TH);
