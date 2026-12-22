@@ -7,7 +7,7 @@ Zacznij tutaj. Szczegóły obszarów są w tym folderze (`siec.md`, `mapa.md`, `
 | --- | --- | --- |
 | `main` | `D:\Overprint` (zwykle otwarta jest `scalanie`) | ostatnia wersja wydana graczowi |
 | `scalanie` | `D:\Overprint` | tu trafia wszystko sprawdzone; potem paczka, `Dist`, `main`, GitHub |
-| `detale` | `Saved/Wk_ubranie` | runda 1 odrzucona (różnica prawie niewidoczna, +440 draw calli). Runda 2: duże kompozycje fasad, rzeczy nad uliczkami, zestawy w narożnikach, limit +200; najpierw rynek i A |
+| `detale` | `Saved/Wk_ubranie` | rundy 1 i 2 odrzucone (losowe rozmieszczenie: słaby efekt, znikały okna i drogowskazy). Runda 3: sceny ustawiane ręcznie z listy, najpierw dziedziniec A i uliczka do rynku |
 | `sciany` | `Saved/Wk_modele` | w toku: bogate ściany i podłogi samym materiałem, bez nowych draw calli |
 | `postacie` | `Saved/Wk_postacie` | w toku: własne postacie i bronie. NIE scalać przed spełnieniem warunków niżej |
 
