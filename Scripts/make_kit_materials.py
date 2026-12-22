@@ -11,8 +11,9 @@ tools = unreal.AssetToolsHelpers.get_asset_tools()
 
 PRELUDE = r"""
 #define H2(p) frac(sin(dot((p), float2(127.1, 311.7))) * 43758.5453)
-#define VN(p) lerp(lerp(H2(floor((p))), H2(floor((p)) + float2(1,0)), smoothstep(0,1,frac((p)).x)), lerp(H2(floor((p)) + float2(0,1)), H2(floor((p)) + float2(1,1)), smoothstep(0,1,frac((p)).x)), smoothstep(0,1,frac((p)).y))
-#define FB3(p,w) (lerp(0.5, VN(p), saturate(1.0 - (w) * 1.3)) * 0.55 + lerp(0.5, VN((p) * 2.37 + 3.1), saturate(1.0 - (w) * 3.1)) * 0.30 + lerp(0.5, VN((p) * 5.71 + 1.3), saturate(1.0 - (w) * 7.4)) * 0.15)
+#define NB4(p) Texture2DSampleBias(NBank, NBankSampler, (p) * (1.0 / 64.0), -1.0)
+#define VN(p) (NB4(p).r)
+#define FB3(p,w) (NB4(p).g)
 float nl = dot(N, N);
 N = (nl > 1e-6) ? N * rsqrt(nl) : float3(0.0, 0.0, 1.0);
 float3 A = abs(N);
@@ -259,8 +260,27 @@ def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr):
     mat_light.ensure_assets()
     return mat_light.lit_color(mat, base_rgb, normal_expr, wpos_expr, "", -1200, 1500)
 
-def make_master():
-    name = "M_Kit"; full = PATH + "/" + name
+def noise_texture():
+    """Tileable noise bank (Scripts/gen_noise_bank.py -> Saved/gen/T_KitNoiseBank.png), imported once as /Game/Kit/Textures/T_KitNoiseBank (linear, BC7, mips, wrap)."""
+    tp = "/Game/Kit/Textures/T_KitNoiseBank"
+    if unreal.EditorAssetLibrary.does_asset_exist(tp):
+        return unreal.EditorAssetLibrary.load_asset(tp)
+    import os
+    png = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Saved", "gen", "T_KitNoiseBank.png"))
+    t = unreal.AssetImportTask(); t.set_editor_property("filename", png); t.set_editor_property("destination_path", "/Game/Kit/Textures")
+    t.set_editor_property("destination_name", "T_KitNoiseBank"); t.set_editor_property("replace_existing", True); t.set_editor_property("automated", True); t.set_editor_property("save", False)
+    tools.import_asset_tasks([t])
+    tex = unreal.EditorAssetLibrary.load_asset(tp)
+    tex.set_editor_property("srgb", False)
+    tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+    tex.set_editor_property("address_x", unreal.TextureAddress.TA_WRAP); tex.set_editor_property("address_y", unreal.TextureAddress.TA_WRAP)
+    tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_FROM_TEXTURE_GROUP)
+    tex.set_editor_property("never_stream", True)
+    unreal.EditorAssetLibrary.save_asset(tp)
+    return tex
+
+def make_master(style):
+    name = "M_Kit_S%d" % style; full = PATH + "/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(full):
         mat = unreal.EditorAssetLibrary.load_asset(full); lib.delete_all_material_expressions(mat)
     else:
@@ -291,8 +311,9 @@ def make_master():
     names = {}
     for nm, dv, y in (("Style", 0.0, 900), ("Seed", 0.0, 950), ("Wear", 1.0, 1000), ("Scale", 1.0, 1050), ("Alt", 0.0, 1100), ("EdgeAmt", 0.0, 1150), ("Emis", 0.0, 1200), ("BumpAmt", 1.0, 1250), ("Cube", 0.0, 1300)):
         names[nm] = sparam(mat, nm, dv, -1400, y)
-    ins = ["P", "N", "LP", "VC", "Tint", "C1", "C2", "C3", "Style", "Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Cube", "SZ", "VA"]
-    col = custom(mat, PRELUDE + COLOR, ins, unreal.CustomMaterialOutputType.CMOT_FLOAT4, -300, 300)
+    ins = ["P", "N", "LP", "VC", "Tint", "C1", "C2", "C3", "Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Cube", "SZ", "VA", "NBank"]
+    PRE = PRELUDE.replace("int st = (int)(Style + 0.5);", "int st = %d;" % style)   # constant style: the compiler drops every other branch
+    col = custom(mat, PRE + COLOR, ins, unreal.CustomMaterialOutputType.CMOT_FLOAT4, -300, 300)
     srcs = {"P": wpos, "N": vn, "LP": lp, "VC": vc, "Tint": tint, "C1": c1, "C2": c2, "C3": c3}
     szk = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1600, 1400)
     szk.set_editor_property("constant", unreal.LinearColor(0, 0, 1, 0))
@@ -304,13 +325,15 @@ def make_master():
     lib.connect_material_expressions(szt, "", szd, "A"); lib.connect_material_expressions(szt, "", szd, "B")
     szr = lib.create_material_expression(mat, unreal.MaterialExpressionSquareRoot, -1150, 1400)
     lib.connect_material_expressions(szd, "", szr, "")
-    srcs.update({k: names[k] for k in ("Style", "Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Cube")}); srcs["SZ"] = szr
+    srcs.update({k: names[k] for k in ("Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Cube")}); srcs["SZ"] = szr
+    nbk = lib.create_material_expression(mat, unreal.MaterialExpressionTextureObject, -1600, 1500)
+    nbk.set_editor_property("texture", noise_texture()); srcs["NBank"] = nbk
     for k in ins:
         if k == "VA": lib.connect_material_expressions(vc, "A", col, "VA")
         else: lib.connect_material_expressions(srcs[k], "", col, k)
-    bump = custom(mat, PRELUDE + HEIGHT, ["P", "N", "LP", "VC", "Style", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 800)
+    bump = custom(mat, PRE + HEIGHT, ["P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 800)
     srcs["BumpAmt"] = names["BumpAmt"]
-    for k in ("P", "N", "LP", "VC", "Style", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ"): lib.connect_material_expressions(srcs[k], "", bump, k)
+    for k in ("P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank"): lib.connect_material_expressions(srcs[k], "", bump, k)
     mrgb = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -100, 250)
     mrgb.set_editor_property("r", True); mrgb.set_editor_property("g", True); mrgb.set_editor_property("b", True); mrgb.set_editor_property("a", False)
     lib.connect_material_expressions(col, "", mrgb, "")
@@ -376,7 +399,7 @@ SLOTS = {
 
 def lin(c): return tuple(max(0.0, v) ** 2.2 for v in c)
 
-def make_instances(parent):
+def make_instances(masters):
     f = unreal.MaterialInstanceConstantFactoryNew()
     for nm, (style, c1, c2, c3, seed, alt, wear, scale) in SLOTS.items():
         full = PATH + "/MI_Kit_" + nm
@@ -384,7 +407,7 @@ def make_instances(parent):
             mi = unreal.EditorAssetLibrary.load_asset(full)
         else:
             mi = tools.create_asset("MI_Kit_" + nm, PATH, unreal.MaterialInstanceConstant, f)
-        mi.set_editor_property("parent", parent)
+        mi.set_editor_property("parent", masters[style])
         for pn, v in (("C1", c1), ("C2", c2), ("C3", c3)):
             l = lin(v); lib.set_material_instance_vector_parameter_value(mi, pn, unreal.LinearColor(l[0], l[1], l[2], 1))
         for pn, v in (("Style", style), ("Seed", seed), ("Alt", alt), ("Wear", wear), ("Scale", scale), ("Emis", 0.35 if nm == "Lamp" else 0.0)):
@@ -395,7 +418,10 @@ def make_instances(parent):
 
 try:
     unreal.EditorAssetLibrary.make_directory(PATH)
-    master = make_master()
-    make_instances(master)
+    masters = {}
+    for stl in sorted(set(v[0] for v in SLOTS.values())):
+        masters[stl] = make_master(stl)
+    make_instances(masters)
+    if unreal.EditorAssetLibrary.does_asset_exist(PATH + "/M_Kit"): unreal.EditorAssetLibrary.delete_asset(PATH + "/M_Kit")
 except Exception as e:
     unreal.log_error("ERROR: make_kit_materials: " + str(e)); print("ERROR: " + str(e))

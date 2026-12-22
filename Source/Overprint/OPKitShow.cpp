@@ -21,6 +21,8 @@
 
 namespace
 {
+	const FVector OE(-14000.f, -6000.f, 0.f);   // -OPMatBench: wall that fills the screen 2 m in front of the camera
+	UStaticMeshComponent* GBenchWall = nullptr;
 	const FVector OA(-14000.f, 0.f, 0.f), OB(-14000.f, 6000.f, 0.f), OC(-14000.f, 12000.f, 0.f);
 	FVector V(float X, float Y, float Z) { return FVector(X, Y, Z); }
 	const FVector OD(-2750.f, -1350.f, 0.f); // 8 x 8 m open floor inside the real map (and inside the light volume), for -OPKitInMap
@@ -45,6 +47,14 @@ void AOPKitShow::BeginPlay()
 {
 	Super::BeginPlay();
 	const bool bBare = FParse::Param(FCommandLine::Get(), TEXT("OPKitBare")), bNoPieces = FParse::Param(FCommandLine::Get(), TEXT("OPKitEmpty")) || bBare;
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPMatBench")))
+	{
+		GBenchWall = NewObject<UStaticMeshComponent>(this);
+		GBenchWall->SetStaticMesh(OPCube()); GBenchWall->SetMobility(EComponentMobility::Static); GBenchWall->SetupAttachment(Root);
+		GBenchWall->SetWorldLocationAndRotation(OE + V(0, 0, 150), FRotator::ZeroRotator); GBenchWall->SetWorldScale3D(V(40.f, 0.4f, 40.f));
+		GBenchWall->SetCollisionEnabled(ECollisionEnabled::NoCollision); GBenchWall->SetCastShadow(false); GBenchWall->RegisterComponent();
+		return;
+	}
 	FOPKitPlacer K(this, Root);
 	auto Put = [&](const TCHAR* Name, const FVector& O, float Yaw, float LX, float LY, float Z, const FLinearColor& Tint = FLinearColor::White, float Scale = 1.f, float ExtraYaw = 0.f, FName Slot1 = NAME_None)
 	{
@@ -197,6 +207,58 @@ void AOPKitShow::Tick(float Dt)
 {
 	Super::Tick(Dt);
 	UWorld* W = GetWorld(); APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr; if (!PC) return;
+	if (GBenchWall)
+	{
+		// A-B-A-B: trivial lit material (zero line) between every material under test, 2 repetitions; per material min and median of the GPU frame time.
+		static TArray<FString> Names; static int32 Idx = 0, Frames = 0; static TArray<float> Samples; static TArray<float> Seq; static bool bInit = false, bDone = false;
+		if (!bInit)
+		{
+			bInit = true;
+			TArray<FString> Items = { TEXT("kit:Plaster"), TEXT("kit:Stone"), TEXT("kit:Terracotta"), TEXT("kit:WoodDark"), TEXT("kit:Iron"), TEXT("kit:Fabric"), TEXT("kit:Glass"), TEXT("kit:PaintBlue"), TEXT("kit:Paving"), TEXT("kit:WallBrick"), TEXT("kit:WallPlank"), TEXT("kit:EnamelCream"),
+				TEXT("paint:0"), TEXT("paint:1"), TEXT("paint:2"), TEXT("paint:3"), TEXT("paint:4"), TEXT("paint:5"), TEXT("paint:6"), TEXT("paint:7") };
+			for (int32 Rep = 0; Rep < 3; ++Rep) for (const FString& It : Items) { Names.Add(TEXT("zero")); Names.Add(It); }
+			Names.Add(TEXT("zero"));
+			if (GEngine) GEngine->Exec(W, TEXT("stat unit"));
+		}
+		if (bDone) { if (Wait++ > 5) FPlatformMisc::RequestExit(false); return; }
+		if (!Cam)
+		{
+			if (W->GetTimeSeconds() < 4.f) return;
+			FActorSpawnParameters P; P.ObjectFlags |= RF_Transient;
+			Cam = W->SpawnActor<ACameraActor>(OE + V(0, -200, 150), FRotator(0, 90, 0), P);
+			if (ACameraActor* C = Cast<ACameraActor>(Cam)) { C->GetCameraComponent()->bConstrainAspectRatio = false; C->GetCameraComponent()->SetFieldOfView(90.f); }
+			Frames = -1;
+		}
+		PC->SetViewTarget(Cam); if (PC->MyHUD) PC->MyHUD->bShowHUD = false;
+		if (Frames < 0)
+		{
+			const FString& N = Names[Idx]; UMaterialInterface* M = nullptr;
+			if (N == TEXT("zero")) M = OPFlat(this, FLinearColor(0.5f, 0.5f, 0.5f));
+			else if (N.StartsWith(TEXT("kit:"))) M = FOPKit::Material(FName(*N.RightChop(4)));
+			else { FOPPaintSpec Sp; Sp.Style = (EOPPaint)FCString::Atoi(*N.RightChop(6)); M = OPPaint(this, Sp); }
+			GBenchWall->SetMaterial(0, M); Frames = 0; Samples.Reset(); return;
+		}
+		if (GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) { Frames = 0; Samples.Reset(); return; }
+		++Frames;
+		if (Frames > 40 && GEngine && GEngine->GameViewport) { if (const FStatUnitData* D = GEngine->GameViewport->GetStatUnitData()) Samples.Add(D->RawGPUFrameTime[0]); }
+		if (Frames > 40 + 150)
+		{
+			Samples.Sort();
+			Seq.Add(Samples[Samples.Num() / 10]);   // 10th percentile of the stage: robust against other jobs sharing the GPU
+			if (++Idx >= Names.Num())
+			{
+				bDone = true; Wait = 0;
+				TMap<FString, TArray<float>> D;   // per material: stage p10 minus the mean of the two neighbouring zero stages
+				for (int32 k = 1; k + 1 < Names.Num(); k += 2) D.FindOrAdd(Names[k]).Add(Seq[k] - 0.5f * (Seq[k - 1] + Seq[k + 1]));
+				float Z = 0; int32 Nz = 0; for (int32 k = 0; k < Names.Num(); k += 2) { Z += Seq[k]; ++Nz; }
+				UE_LOG(LogTemp, Display, TEXT("OPKIT matbench zero line p10 %.3f ms"), Z / FMath::Max(1, Nz));
+				for (auto& KV : D) { KV.Value.Sort(); UE_LOG(LogTemp, Display, TEXT("OPKIT matbench %-18s over zero (median of reps) %.3f ms  [min %.3f max %.3f]"), *KV.Key, KV.Value[KV.Value.Num() / 2], KV.Value[0], KV.Value.Last()); }
+				return;
+			}
+			Frames = -1;
+		}
+		return;
+	}
 	struct FView { FVector Pos; float Yaw, Pitch, Fov; const TCHAR* Name; };
 	static const FView Views[] = {
 		{ OA + V(750, 650, 165), -141.f, -3.f, 88.f, TEXT("A_street") },
