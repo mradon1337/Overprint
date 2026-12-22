@@ -48,8 +48,8 @@ bool UOPMovementComponent::MayMove() const
 	const AOPGameState* GS = GetWorld() ? GetWorld()->GetGameState<AOPGameState>() : nullptr;
 	if (!GS) return true;
 	const ENetRole Role = CharacterOwner ? CharacterOwner->GetLocalRole() : ROLE_Authority;
-	if (Role == ROLE_AutonomousProxy) return !bHold;
-	return GS->CanMove() && !bHold;
+	if (Role == ROLE_AutonomousProxy) return !bHold && !bUseHold;
+	return GS->CanMove() && !bHold && !bUseHold;
 }
 
 void UOPMovementComponent::TickComponent(float DeltaTime, enum ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -59,15 +59,22 @@ void UOPMovementComponent::TickComponent(float DeltaTime, enum ELevelTick TickTy
 		const AOPGameState* GS = GetWorld() ? GetWorld()->GetGameState<AOPGameState>() : nullptr;
 		bHold = GS && !GS->CanMove() && (GS->PhaseEnd <= 0.0 || GS->GetServerWorldTimeSeconds() < GS->PhaseEnd);
 	}
+	// whoever holds the keys decides (client prediction, host, bots); the server gets a remote player's answer with his moves.
+	// Held only where the use can really happen, so the key held elsewhere does not stop anybody.
+	if (CharacterOwner && CharacterOwner->IsLocallyControlled())
+	{
+		const AOPCharacter* P = Cast<AOPCharacter>(CharacterOwner);
+		bUseHold = P && P->bWantsUse && IsMovingOnGround() && P->UseModeHere() != 0;
+	}
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 }
 
 bool UOPMovementComponent::ClientUpdatePositionAfterServerUpdate()
 {
 	// the replay leaves the flags of the last old move behind; the coming move must use the present input
-	const bool bWalkNow = bWantsWalk, bHoldNow = bHold;
+	const bool bWalkNow = bWantsWalk, bHoldNow = bHold, bUseNow = bUseHold;
 	const bool bDone = Super::ClientUpdatePositionAfterServerUpdate();
-	bWantsWalk = bWalkNow; bHold = bHoldNow;
+	bWantsWalk = bWalkNow; bHold = bHoldNow; bUseHold = bUseNow;
 	return bDone;
 }
 
@@ -135,6 +142,7 @@ void UOPMovementComponent::UpdateFromCompressedFlags(uint8 Flags)
 	Super::UpdateFromCompressedFlags(Flags);
 	bWantsWalk = (Flags & FSavedMove_Character::FLAG_Custom_0) != 0;
 	bHold = (Flags & FSavedMove_Character::FLAG_Custom_1) != 0;
+	bUseHold = (Flags & FSavedMove_Character::FLAG_Custom_2) != 0;
 }
 
 FNetworkPredictionData_Client* UOPMovementComponent::GetPredictionData_Client() const
@@ -147,33 +155,34 @@ FNetworkPredictionData_Client* UOPMovementComponent::GetPredictionData_Client() 
 	return ClientPredictionData;
 }
 
-void FSavedMove_OP::Clear() { Super::Clear(); bSavedWantsWalk = false; bSavedHold = false; }
+void FSavedMove_OP::Clear() { Super::Clear(); bSavedWantsWalk = false; bSavedHold = false; bSavedUseHold = false; }
 
 uint8 FSavedMove_OP::GetCompressedFlags() const
 {
 	uint8 R = Super::GetCompressedFlags();
 	if (bSavedWantsWalk) R |= FLAG_Custom_0;
 	if (bSavedHold) R |= FLAG_Custom_1;
+	if (bSavedUseHold) R |= FLAG_Custom_2;
 	return R;
 }
 
 bool FSavedMove_OP::CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* InCharacter, float MaxDelta) const
 {
 	const FSavedMove_OP* Next = static_cast<const FSavedMove_OP*>(NewMove.Get());
-	if (bSavedWantsWalk != Next->bSavedWantsWalk || bSavedHold != Next->bSavedHold) return false;
+	if (bSavedWantsWalk != Next->bSavedWantsWalk || bSavedHold != Next->bSavedHold || bSavedUseHold != Next->bSavedUseHold) return false;
 	return Super::CanCombineWith(NewMove, InCharacter, MaxDelta);
 }
 
 void FSavedMove_OP::SetMoveFor(ACharacter* C, float InDeltaTime, FVector const& NewAccel, FNetworkPredictionData_Client_Character& ClientData)
 {
 	Super::SetMoveFor(C, InDeltaTime, NewAccel, ClientData);
-	if (const UOPMovementComponent* M = Cast<UOPMovementComponent>(C->GetCharacterMovement())) { bSavedWantsWalk = M->bWantsWalk; bSavedHold = M->bHold; }
+	if (const UOPMovementComponent* M = Cast<UOPMovementComponent>(C->GetCharacterMovement())) { bSavedWantsWalk = M->bWantsWalk; bSavedHold = M->bHold; bSavedUseHold = M->bUseHold; }
 }
 
 void FSavedMove_OP::PrepMoveFor(ACharacter* C)
 {
 	Super::PrepMoveFor(C);
-	if (UOPMovementComponent* M = Cast<UOPMovementComponent>(C->GetCharacterMovement())) { M->bWantsWalk = bSavedWantsWalk; M->bHold = bSavedHold; }
+	if (UOPMovementComponent* M = Cast<UOPMovementComponent>(C->GetCharacterMovement())) { M->bWantsWalk = bSavedWantsWalk; M->bHold = bSavedHold; M->bUseHold = bSavedUseHold; }
 }
 
 FSavedMovePtr FNetworkPredictionData_Client_OP::AllocateNewMove() { return MakeShared<FSavedMove_OP>(); }

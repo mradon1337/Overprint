@@ -30,6 +30,8 @@
 #include "OPLagCompComponent.h"
 #include "OPLoading.h"
 #include "OPBench.h"
+#include "OPBomb.h"
+#include "Overprint.h"
 
 AOPPlayerController::AOPPlayerController()
 {
@@ -85,6 +87,13 @@ void AOPPlayerController::TickSounds()
 	}
 }
 
+void AOPPlayerController::PawnLeavingGame()
+{
+	if (UWorld* W = GetWorld())
+		if (AOPGameMode* GM = W->GetAuthGameMode<AOPGameMode>()) GM->OnPawnLeaving(Cast<AOPCharacter>(GetPawn()));
+	Super::PawnLeavingGame();
+}
+
 void AOPPlayerController::SaveSettings()
 {
 	GConfig->SetString(TEXT("Overprint"), TEXT("LastIp"), *IpText, GGameUserSettingsIni);
@@ -133,6 +142,7 @@ void AOPPlayerController::SetMenuOpen(bool bOpen)
 {
 	if (bMenu == bOpen) return;
 	bMenu = bOpen;
+	if (!bOpen) OPNetMessage().Empty(); // read and closed (also by joining or starting a game again)
 	if (bOpen)
 	{
 		if (AOPCharacter* C = GetOPChar())
@@ -229,20 +239,25 @@ void AOPPlayerController::CycleSlot(int32 Dir)
 	}
 }
 
-void AOPPlayerController::SpectateNext()
+AOPCharacter* AOPPlayerController::NextMate(const AOPCharacter* After) const
 {
-	AOPCharacter* Cur = SpecTarget.Get();
-	AOPCharacter* First = nullptr; AOPCharacter* Next = nullptr; bool bPast = (Cur == nullptr);
+	const AOPPlayerState* MyPS = GetPlayerState<AOPPlayerState>();
+	const EOPTeam My = MyPS ? MyPS->Team : EOPTeam::None;
+	AOPCharacter* First = nullptr; bool bPast = false;
 	for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It)
 	{
 		AOPCharacter* C = *It;
-		if (!C->IsAlive() || C == GetPawn()) continue;
+		if (C == After) { bPast = true; continue; }
+		if (!C->IsAlive() || C == GetPawn() || (My != EOPTeam::None && C->GetTeam() != My)) continue;
+		if (bPast) return C;
 		if (!First) First = C;
-		if (bPast && !Next) Next = C;
-		if (C == Cur) bPast = true;
 	}
-	AOPCharacter* Pick = Next ? Next : First;
-	if (Pick && Pick != Cur) { SpecTarget = Pick; SetViewTarget(Pick); }
+	return First;
+}
+
+void AOPPlayerController::SpectateNext()
+{
+	if (AOPCharacter* Pick = NextMate(SpecTarget.Get())) { SpecTarget = Pick; SetViewTarget(Pick); }
 }
 
 void AOPPlayerController::UpdateSpectate(float DeltaTime)
@@ -263,19 +278,8 @@ void AOPPlayerController::UpdateSpectate(float DeltaTime)
 	if (DeadTime < 1.5f) return;
 	AOPCharacter* T = SpecTarget.Get();
 	if (T && T->IsAlive() && GetViewTarget() == T) return;
-	// choose: living teammate first, then anybody
-	AOPPlayerState* MyPS = GetPlayerState<AOPPlayerState>();
-	AOPCharacter* Any = nullptr; AOPCharacter* Mate = nullptr;
-	for (TActorIterator<AOPCharacter> It(W); It; ++It)
-	{
-		AOPCharacter* C = *It;
-		if (!C->IsAlive() || C == Me) continue;
-		if (!Any) Any = C;
-		if (!Mate && MyPS && C->GetTeam() == MyPS->Team) Mate = C;
-	}
-	AOPCharacter* Pick = Mate ? Mate : Any;
-	if (Pick) { SpecTarget = Pick; SetViewTarget(Pick); }
-	else SpecTarget = nullptr;
+	// only the own team; with nobody left stay where we are (the last teammate's body, or our own)
+	if (AOPCharacter* Pick = NextMate(T)) { SpecTarget = Pick; SetViewTarget(Pick); }
 }
 
 #if !UE_BUILD_SHIPPING
@@ -343,7 +347,7 @@ void AOPPlayerController::TickAuto(float DeltaTime)
 		const float Disp = (float)FVector::Dist(P, J.Prev) * (1.f / 60.f) / Win; // normalised to a 1/60 s window
 		const bool bTele = FVector::Dist(P, J.Prev) > 150.f;
 		J.Prev = P;
-		if (bTele || Win > 0.03f) // frame hitches (screenshots, loading) are not network jitter { J.bHaveDisp = false; continue; }
+		if (bTele || Win > 0.03f) { J.bHaveDisp = false; continue; }   // frame hitches (screenshots, loading) are not network jitter
 		AutoJitJump = FMath::Max(AutoJitJump, Disp - 650.f / 60.f);
 		if (J.bHaveDisp) AutoJitDev = FMath::Max(AutoJitDev, FMath::Abs(Disp - J.PrevDisp));
 		if (J.bHaveDisp && Disp < 0.05f && J.PrevDisp > 3.f) ++AutoStalls;
@@ -408,6 +412,52 @@ void AOPPlayerController::TickAuto(float DeltaTime)
 		}
 	}
 
+	// -OPUseTest: go to the bomb site (with the bomb) or to the planted bomb, holding the use key all the way (must not stop us), then
+	// hold, let go for half a second and hold again, pushing sideways and clicking all the time (must not move or shoot while holding)
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPUseTest")))
+	{
+		static double Arrived = -1, NextLog = 0, NextClick = 0;
+		const int32 Mode = Me->UseModeHere();
+		bool bHold = true;
+		if (Mode == 0)
+		{
+			Arrived = -1;
+			AOPMap* M = AOPMap::Get(W);
+			FVector Goal = Me->GetActorLocation();
+			if (M && Me->bHasBomb && GS->Phase == EOPRoundPhase::Live) Goal = M->GetBombsiteCenter(0);
+			else if (MyPS->Team == EOPTeam::Defend && GS->Phase == EOPRoundPhase::Planted)
+				for (TActorIterator<AOPBomb> It(W); It; ++It) Goal = It->GetActorLocation();
+			const FVector From(Me->GetActorLocation().X, Me->GetActorLocation().Y, 0.f), To(Goal.X, Goal.Y, 0.f);
+			if (M && FVector::Dist2D(From, To) > 60.f)
+			{
+				if (AutoPath.Num() == 0 || Now >= AutoRepathAt)
+				{
+					AutoPath.Reset();
+					if (!M->FindPath(From, To, AutoPath) || AutoPath.Num() == 0) { AutoPath.Reset(); AutoPath.Add(To); }
+					AutoPathIdx = 0; AutoRepathAt = Now + 1.0;
+				}
+				while (AutoPathIdx < AutoPath.Num() - 1 && FVector::DistSquared2D(From, AutoPath[AutoPathIdx]) < 70.f * 70.f) ++AutoPathIdx;
+				AutoMove = (AutoPath[AutoPathIdx] - From).GetSafeNormal2D();
+			}
+		}
+		else
+		{
+			if (Arrived < 0) Arrived = Now;
+			const double T = Now - Arrived;
+			bHold = !(T > 1.5 && T < 2.0);
+			AutoMove = FRotationMatrix(FRotator(0.f, GetControlRotation().Yaw, 0.f)).GetUnitAxis(EAxis::Y) * ((int32)(T * 2.0) % 2 ? 0.3f : -0.3f);
+			if (Now >= NextClick) { NextClick = Now + 0.3; Wp->SetTrigger(true); Wp->SetTrigger(false); }
+		}
+		if (bHold != Me->bWantsUse) Me->SetUsing(bHold);
+		if (Now >= NextLog)
+		{
+			NextLog = Now + 0.25;
+			UE_LOG(LogTemp, Display, TEXT("OPUSETEST t=%.2f mode=%d key=%d stand=%d speed=%.0f ammo=%d progress=%.2f"), Now, Mode, Me->bWantsUse ? 1 : 0, Me->GetOPMove()->bUseHold ? 1 : 0,
+				Me->GetVelocity().Size2D(), Wp->GetAmmo(), GS->UseProgress);
+		}
+		return;
+	}
+
 	// ---- aim and fire
 	if (Vis)
 	{
@@ -453,20 +503,64 @@ void AOPPlayerController::TickAuto(float DeltaTime)
 }
 #endif
 
+#if !UE_BUILD_SHIPPING
+// -OPNetLog / -OPAuto on the listen host: fps and how evenly remote human players move on this screen (frames without movement while they run).
+static void TickHostStats(UWorld* W, float DeltaTime)
+{
+	static const bool bOn = FParse::Param(FCommandLine::Get(), TEXT("OPNetLog")) || FParse::Param(FCommandLine::Get(), TEXT("OPAuto"));
+	if (!bOn || !W || W->GetNetMode() != NM_ListenServer) return;
+	static TMap<TWeakObjectPtr<AOPCharacter>, FVector> Prev;
+	static double Next = 0, T = 0; static int32 Frames = 0, Moving = 0, Still = 0; static float MaxStep = 0.f;
+	++Frames; T += DeltaTime;
+	for (TActorIterator<AOPCharacter> It(W); It; ++It)
+	{
+		AOPCharacter* C = *It;
+		if (C->IsLocallyControlled() || C->GetRemoteRole() != ROLE_AutonomousProxy || !C->IsAlive() || !C->VisualRoot) continue;
+		const FVector P = C->VisualRoot->GetComponentLocation();
+		if (const FVector* Old = Prev.Find(C))
+		{
+			const float Speed = (float)C->GetVelocity().Size2D(), D = (float)FVector::Dist2D(P, *Old);
+			if (Speed > 300.f && D < 150.f) { ++Moving; if (D < 0.01f) ++Still; MaxStep = FMath::Max(MaxStep, D / FMath::Max(1.f, Speed * DeltaTime)); }
+		}
+		Prev.Add(C, P);
+	}
+	if (W->GetTimeSeconds() >= Next)
+	{
+		Next = W->GetTimeSeconds() + 1.0;
+		UE_LOG(LogTemp, Display, TEXT("OPNET host fps=%.0f remoteMovingFrames=%d still=%d maxStepRatio=%.1f"), T > 0 ? Frames / T : 0.0, Moving, Still, MaxStep);
+		T = 0; Frames = Moving = Still = 0; MaxStep = 0.f;
+	}
+}
+#endif
+
 void AOPPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
 	if (!IsLocalController()) return;
 	OPLoading::Tick(this);
+	// a failed join or a lost host: the engine has put us back in a local game, say why
+	if (!bMenu && !OPNetMessage().IsEmpty() && !OPLoading::IsActive(GetWorld())) SetMenuOpen(true);
 	UpdateSpectate(DeltaTime);
 	TickSounds();
 #if !UE_BUILD_SHIPPING
+	{
+		static float QuitAfter = -1.f; static double Start = 0; static bool bDone = false;
+		if (QuitAfter < 0.f) { QuitAfter = 0.f; FParse::Value(FCommandLine::Get(), TEXT("OPQuitAfter="), QuitAfter); Start = FPlatformTime::Seconds(); }
+		if (QuitAfter > 0.f && !bDone && FPlatformTime::Seconds() - Start > QuitAfter) { bDone = true; UE_LOG(LogTemp, Display, TEXT("OPTEST quitting")); ConsoleCommand(TEXT("quit")); }
+	}
 	TickDevTest(DeltaTime);
 	TickAuto(DeltaTime);
+	TickHostStats(GetWorld(), DeltaTime);
 	OPBenchTick(this, DeltaTime);
 #endif
 
 	AOPCharacter* C = GetOPChar();
+	// the shop closes by itself when buying ends (also at round end, so never open in a new round) and on death; digits switch weapons again
+	if (bBuyMenu)
+	{
+		const AOPGameState* G = GetWorld()->GetGameState<AOPGameState>();
+		if (!C || !C->IsAlive() || !G || !G->IsBuyTime()) bBuyMenu = false;
+	}
 	if (!C || !C->IsAlive() || bMenu || OPLoading::IsActive(GetWorld())) return;
 
 #if !UE_BUILD_SHIPPING

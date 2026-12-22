@@ -16,6 +16,8 @@ public:
 	 *  its own answer (FLAG_Custom_1), so server, prediction and replay agree: no correction at the start of a round. */
 	bool MayMove() const;
 	bool bHold = false;
+	/** Planting or defusing: stands still. Predicted like bHold and carried by every move (FLAG_Custom_2). */
+	bool bUseHold = false;
 	/** 0 = standing, 1 = full run speed or in the air. Used for spread. */
 	float GetMoveFactor() const;
 
@@ -44,7 +46,7 @@ class FSavedMove_OP : public FSavedMove_Character
 {
 public:
 	typedef FSavedMove_Character Super;
-	bool bSavedWantsWalk = false, bSavedHold = false;
+	bool bSavedWantsWalk = false, bSavedHold = false, bSavedUseHold = false;
 	virtual void Clear() override;
 	virtual uint8 GetCompressedFlags() const override;
 	virtual bool CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* InCharacter, float MaxDelta) const override;
