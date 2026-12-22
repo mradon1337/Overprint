@@ -1,0 +1,222 @@
+#include "OPLoading.h"
+#include "OPMap.h"
+#include "OPView.h"
+#include "OPVisuals.h"
+#include "OPGameState.h"
+#include "Engine/World.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
+#include "PipelineStateCache.h"
+#include "ShaderPipelineCache.h"
+#include "ShaderCompiler.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+namespace
+{
+	constexpr double kLimit = 120.0;       // seconds
+	constexpr int32 kStableFrames = 30;
+	constexpr double kStableSeconds = 0.75;
+	constexpr int32 kWarmFrames = 12;      // frames the warm-up actor is drawn before counting
+
+	struct FState
+	{
+		TWeakObjectPtr<UWorld> World;
+		bool bDone = true, bAny = false;
+		double Start = 0, StableSince = 0, LastLog = 0;
+		int32 Stable = 0, WarmFrames = 0, Peak = 0;
+		uint32 LastCreated = 0;
+		TWeakObjectPtr<AActor> Warm;
+		FOPLoadInfo Info;
+	};
+	FState GState;
+	bool GRestart = false;
+
+	bool Disabled()
+	{
+#if !UE_BUILD_SHIPPING
+		static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OPNoLoading"));
+		return b;
+#else
+		return false;
+#endif
+	}
+
+	/** One of every kind of mesh component the game uses, with every material, so that their pipelines are built (and drawn) behind the screen. */
+	AActor* SpawnWarmup(UWorld* W, const FVector& Loc, const FRotator& Rot)
+	{
+		FActorSpawnParameters P; P.ObjectFlags |= RF_Transient; P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AActor* A = W->SpawnActor<AActor>(AActor::StaticClass(), FTransform(Rot, Loc), P);
+		if (!A) return nullptr;
+		USceneComponent* Root = NewObject<USceneComponent>(A, TEXT("Root"));
+		A->SetRootComponent(Root);
+		Root->RegisterComponent();
+
+		int32 N = 0;
+		auto Place = [&](USceneComponent* C, float Scale)
+		{
+			const int32 Col = N % 6, Row = N / 6; ++N;
+			C->SetupAttachment(Root);
+			C->SetRelativeLocation(FVector(0.f, (Col - 2.5f) * 32.f, (Row - 3.f) * 26.f));
+			C->SetRelativeScale3D(FVector(Scale));
+		};
+		auto Common = [](UPrimitiveComponent* C, bool bShadow)
+		{
+			C->SetMobility(EComponentMobility::Movable);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetGenerateOverlapEvents(false);
+			C->SetCastShadow(bShadow);
+			C->SetCanEverAffectNavigation(false);
+		};
+		UStaticMesh* Meshes[3] = { OPCube(), OPSphere(), OPCylinder() };
+		for (int32 m = 0; m < 3; ++m)
+		{
+			if (!Meshes[m]) continue;
+			for (int32 k = 0; k < 3; ++k)
+			{
+				UMaterialInterface* Mat = nullptr;
+				if (k == 0) Mat = OPFlat(A, OPColor::Smoke);
+				else if (k == 1) { FOPPaintSpec S; Mat = OPPaint(A, S); }
+				else Mat = OPPropMaterial(A, FLinearColor(0.3f, 0.35f, 0.5f), 0.5f, 0.4f, 0.f);
+				for (int32 inst = 0; inst < 2; ++inst)
+				{
+					UStaticMeshComponent* C;
+					if (inst == 0) C = NewObject<UStaticMeshComponent>(A);
+					else
+					{
+						UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(A);
+						I->AddInstance(FTransform::Identity);
+						C = I;
+					}
+					C->SetStaticMesh(Meshes[m]);
+					C->SetMaterial(0, Mat);
+					Common(C, true);
+					Place(C, 0.2f);
+					C->RegisterComponent();
+				}
+			}
+		}
+		// additive muzzle material and unlit sky material on static meshes
+		for (const TCHAR* Path : { TEXT("/Game/Materials/M_Flash.M_Flash"), TEXT("/Game/Materials/M_Sky.M_Sky") })
+		{
+			UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (!M || !Meshes[0]) continue;
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(A);
+			C->SetStaticMesh(Meshes[0]); C->SetMaterial(0, M); Common(C, false); Place(C, 0.2f); C->RegisterComponent();
+		}
+		// the real weapon / grenade models, first and third person
+		for (int32 fp = 0; fp < 2; ++fp)
+			for (int32 m = 1; m < (int32)EOPModel::Num; ++m)
+			{
+				UOPWeaponModel* Mo = NewObject<UOPWeaponModel>(A);
+				Mo->SetupAttachment(Root);
+				Mo->SetRelativeLocation(FVector(0.f, (m - 5) * 34.f, 50.f + fp * 30.f));
+				Mo->SetRelativeScale3D(FVector(0.3f));
+				Mo->RegisterComponent();
+				Mo->SetModel((EOPModel)m, fp == 1);
+			}
+		return A;
+	}
+}
+
+namespace OPLoading
+{
+	void Restart() { GRestart = true; }
+	const FOPLoadInfo& Info() { return GState.Info; }
+
+
+	bool IsLocalReady(const UWorld* World)
+	{
+		if (!World || Disabled()) return true;
+		bool bLocal = false;
+		for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+			if (It->Get() && It->Get()->IsLocalController()) { bLocal = true; break; }
+		if (!bLocal) return true;                       // dedicated server
+		if (GState.World.Get() != World) return false;      // local player exists but its first tick has not run yet
+		return GState.bDone;
+	}
+
+	bool IsActive(const UWorld* World) { return !IsLocalReady(World); }
+
+	void Tick(APlayerController* PC)
+	{
+		UWorld* W = PC ? PC->GetWorld() : nullptr;
+		if (!W) return;
+		const double Now = FPlatformTime::Seconds();
+		if (GState.World.Get() != W || GRestart)
+		{
+			if (AActor* Old = GState.Warm.Get()) Old->Destroy();
+			GRestart = false;
+			const uint32 Created = PipelineStateCache::GetPSORuntimeCreationStats().TotalPSOCreations;
+			GState = FState();
+			GState.World = W; GState.Start = Now; GState.LastCreated = Created; GState.bDone = Disabled(); GState.LastLog = Now;
+			GState.Info = FOPLoadInfo(); GState.Info.bActive = !GState.bDone;
+		}
+		if (GState.bDone) return;
+
+		FOPLoadInfo& I = GState.Info;
+		I.Elapsed = Now - GState.Start;
+
+		const uint32 Prec = PipelineStateCache::NumActivePrecacheRequests();
+		const int32 Tasks = PipelineStateCache::GetNumActivePipelinePrecompileTasks();
+		const uint32 Cache = FShaderPipelineCache::NumPrecompilesRemaining();
+		const uint32 Created = PipelineStateCache::GetPSORuntimeCreationStats().TotalPSOCreations;
+		int32 Shaders = 0;
+#if !UE_BUILD_SHIPPING
+		if (GShaderCompilingManager) Shaders = GShaderCompilingManager->GetNumRemainingJobs() + (GShaderCompilingManager->IsCompiling() ? 1 : 0);
+#endif
+		const int32 Pending = (int32)FMath::Max(Cache, Prec) + Tasks + Shaders;
+		const bool bQuiet = Pending == 0 && Created == GState.LastCreated;
+		GState.LastCreated = Created;
+
+		const AOPGameState* Gs = W->GetGameState<AOPGameState>();
+		const bool bWorld = Gs && AOPMap::Get(W) != nullptr && PC->PlayerCameraManager != nullptr;
+		I.Stage = !bWorld ? 0 : (Pending > 0 ? 1 : 2);
+		I.Pending = Pending;
+
+		if (bWorld && !GState.Warm.IsValid() && GState.WarmFrames == 0)
+		{
+			FVector Loc; FRotator Rot;
+			PC->GetPlayerViewPoint(Loc, Rot);
+			const FRotator Yaw(0.f, Rot.Yaw, 0.f);
+			GState.Warm = SpawnWarmup(W, Loc + Yaw.Vector() * 260.f, Yaw + FRotator(0.f, 180.f, 0.f));
+			GState.WarmFrames = 1;
+		}
+		else if (GState.WarmFrames > 0) ++GState.WarmFrames;
+
+		if (GState.WarmFrames > kWarmFrames && bQuiet)
+		{
+			if (GState.Stable == 0) GState.StableSince = Now;
+			++GState.Stable;
+		}
+		else { GState.Stable = 0; }
+
+		GState.Peak = FMath::Max(GState.Peak, Pending);
+		const float Work = GState.Peak > 0 ? 1.f - (float)Pending / GState.Peak : 0.f;
+		const float Check = GState.Stable > 0 ? FMath::Min(1.f, GState.Stable / (float)kStableFrames) : 0.f;
+		const float Target = !bWorld ? 0.04f : FMath::Min(0.98f, 0.10f + 0.72f * Work + 0.16f * Check);
+		I.Progress = FMath::Max(I.Progress, Target);
+
+		const bool bTimeout = I.Elapsed > kLimit;
+		const bool bReady = GState.Stable >= kStableFrames && (Now - GState.StableSince) >= kStableSeconds;
+		if (Now - GState.LastLog >= 0.5 || bReady || bTimeout)
+		{
+			GState.LastLog = Now;
+			UE_LOG(LogTemp, Display, TEXT("OPLOAD t=%.1f stage=%d pending=%d (precache %u tasks %d cache %u shaders %d) created=%u stable=%d warm=%d prog=%.2f"),
+				I.Elapsed, I.Stage, Pending, Prec, Tasks, Cache, Shaders, Created, GState.Stable, GState.WarmFrames, I.Progress);
+		}
+		if (bReady || bTimeout)
+		{
+			I.bTimedOut = bTimeout && !bReady;
+			I.bActive = false; I.Progress = 1.f; GState.bDone = true;
+			if (AActor* Wa = GState.Warm.Get()) Wa->Destroy();
+			GState.Warm = nullptr;
+			UE_LOG(LogTemp, Display, TEXT("OPLOAD done after %.1f s%s"), I.Elapsed, I.bTimedOut ? TEXT(" (TIMEOUT)") : TEXT(""));
+		}
+	}
+}

@@ -32,10 +32,19 @@ protected:
 	void DrawCrosshair(class AOPCharacter* Ch);
 	void DrawStatus(class AOPCharacter* Ch, class AOPPlayerState* PS);
 	void DrawTop(class AOPPlayerState* PS);
-	void DrawKillFeed();
+	void DrawKillFeed(class AOPPlayerState* PS);
 	void DrawHints(class AOPCharacter* Me, class AOPPlayerState* PS);
 	void DrawNames(class AOPPlayerState* PS);
 	void DrawBuy(class AOPPlayerState* PS);
 	void DrawScoreboard(class AOPPlayerState* PS);
 	void DrawNet(class AOPPlayerState* PS);
+	void DrawSpectator(class AOPCharacter* View, class AOPCharacter* Own, class AOPPlayerState* PS);
+	void DrawLoading();
+	// building blocks of the shared look (OPUi.h)
+	void Rect(float X, float Y, float Bw, float Bh, const FLinearColor& C);
+	void PanelBox(float X, float Y, float Bw, float Bh, const FLinearColor& Bg, const FLinearColor* Top = nullptr);
+	void TextBox(const FString& T, float X, float Y, float Bw, float Bh, int32 Size, const FLinearColor& C, int32 Align = 0);
+	float TextW(const FString& T, int32 Size);
+	void KeyCap(const FString& K, float X, float Y, float Hh, int32 Size, const FLinearColor& C, float* OutW = nullptr);
+	float HudTime = 0.f;
 };

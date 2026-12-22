@@ -28,6 +28,8 @@
 #include "Engine/GameViewportClient.h"
 #include "Components/CapsuleComponent.h"
 #include "OPLagCompComponent.h"
+#include "OPLoading.h"
+#include "OPBench.h"
 
 AOPPlayerController::AOPPlayerController()
 {
@@ -109,7 +111,7 @@ void AOPPlayerController::SetupInputComponent()
 
 void AOPPlayerController::MouseX(float V)
 {
-	if (bMenu || V == 0.f) return;
+	if (bMenu || V == 0.f || OPLoading::IsActive(GetWorld())) return;
 	AOPCharacter* C = GetOPChar();
 	const float Mul = (C && C->Weapon && C->Weapon->IsScoped()) ? OPS().ScopeMul : 1.f;
 	FRotator R = GetControlRotation();
@@ -119,7 +121,7 @@ void AOPPlayerController::MouseX(float V)
 
 void AOPPlayerController::MouseY(float V)
 {
-	if (bMenu || V == 0.f) return;
+	if (bMenu || V == 0.f || OPLoading::IsActive(GetWorld())) return;
 	AOPCharacter* C = GetOPChar();
 	const float Mul = (C && C->Weapon && C->Weapon->IsScoped()) ? OPS().ScopeMul : 1.f;
 	FRotator R = GetControlRotation();
@@ -439,15 +441,17 @@ void AOPPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
 	if (!IsLocalController()) return;
+	OPLoading::Tick(this);
 	UpdateSpectate(DeltaTime);
 	TickSounds();
 #if !UE_BUILD_SHIPPING
 	TickDevTest(DeltaTime);
 	TickAuto(DeltaTime);
+	OPBenchTick(this, DeltaTime);
 #endif
 
 	AOPCharacter* C = GetOPChar();
-	if (!C || !C->IsAlive() || bMenu) return;
+	if (!C || !C->IsAlive() || bMenu || OPLoading::IsActive(GetWorld())) return;
 
 #if !UE_BUILD_SHIPPING
 	if (bAutoOn)
@@ -544,6 +548,8 @@ bool AOPPlayerController::InputKey(const FInputKeyEventArgs& P)
 		// menu open without typing: movement keys still reach IsInputKeyDown, nothing else
 		return Super::InputKey(P);
 	}
+
+	if (OPLoading::IsActive(GetWorld())) return true;   // shader warm-up screen: only the menu (above) works
 
 	AOPCharacter* C = GetOPChar();
 	UOPWeaponComponent* Wp = C ? C->Weapon.Get() : nullptr;
