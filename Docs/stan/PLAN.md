@@ -44,3 +44,15 @@ Paczki: `Dist_mapa/Windows/Overprint.exe` (najnowsza grywalna), `Dist/Windows` (
   wspólna funkcja `Scripts/mat_light.py`), `modele` (zestaw architektury), `zielen` (drugie podejście: liście, panorama). Sprawdzić `git log` i `git status` w każdej kopii.
 - Potem: ubranie mapy zestawami przez `GetSlots()`, pomiar na pustym komputerze, atak botów lekko w dół (cel 42–58 %), poziom botów w menu.
 - Pomiar: 10 postaci kosztuje ok. +2,0 ms GPU (połowa to doczepiany sprzęt), cel 0,7 ms.
+
+## Stan 22.12.2026, ok. 14:30 (limit użycia, ważniejsze niż sekcje wyżej)
+- `main` = `scalanie`: duża mapa, boty, nowe światło (z naprawioną wywrotką po niszczeniu), efekty walki. Sieć 60 ms: 0 korekt, 84/86 trafień. Paczka testowa z efektami: `Dist_test` (eb6b81a, bez poprawki światła). `Dist` = stara, 5f965a6.
+- W toku, kopie w `Saved/Wk_*` (Sonnety wznawiać przez SendMessage, najpierw sprawdzić `git status` w kopii):
+  - `modele`: odchudzenie M_Kit/M_Paint (było 3300 instrukcji, cel ok. 350), smugi na kamieniu (za strome rysy 0,18 cm w HEIGHT, styl 1), szpary w łukach.
+  - `ubranie`: runda 8 (drzwi przed ścianami `w`, dachy, step_edge, osłony, kolory do OPLight, nettest).
+  - `znaki`: wieże, bazy, rynek, strzałki do A/B (OPDressMarks).
+  - `zielen`: rośliny i panorama na prawdziwej mapie (OPDressNature).
+  - `efekty` (Wk_mapa): smoke od nowa, suma kul zamiast elipsoidy; pierwszy strzał bez zacięcia.
+  - `postacie`: scalenie z efektami (konflikty OPBomb, OPGrenade, OPView), hitboksy w chodzie, test sieci z pitchem.
+- Do sprawdzenia: 5 stanów grafiki (PSO) powstaje dopiero w trakcie meczu, ok. 23 i 36 s po starcie rundy (`Saved/Logs/fx3.log`), możliwe drobne zacięcia.
+- Potem: scalić wszystko, zmierzyć na wolnym komputerze, sieć, paczka do `Dist`, wybór trudności botów, atak botów trochę słabszy.

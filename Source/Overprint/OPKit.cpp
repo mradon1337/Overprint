@@ -1,0 +1,86 @@
+#include "OPKit.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "GameFramework/Actor.h"
+
+namespace
+{
+	TArray<FOPKitPiece>& Table()
+	{
+		static TArray<FOPKitPiece> T;
+		static bool bInit = false;
+		if (!bInit)
+		{
+			bInit = true;
+			using namespace EOPKitTag;
+			auto Add = [&](std::initializer_list<FOPKitPiece> L) { for (const FOPKitPiece& P : L) T.Add(P); };
+			Add({
+#include "OPKitTable_arch.inc"
+#include "OPKitTable_props.inc"
+			});
+		}
+		return T;
+	}
+}
+
+const TArray<FOPKitPiece>& FOPKit::All() { return Table(); }
+void FOPKit::Register(const FOPKitPiece& P) { Table().Add(P); }
+const FOPKitPiece* FOPKit::Find(FName Name)
+{
+	for (const FOPKitPiece& P : Table()) if (P.Name == Name) return &P;
+	return nullptr;
+}
+TArray<const FOPKitPiece*> FOPKit::WithTag(uint32 Tag)
+{
+	TArray<const FOPKitPiece*> R; for (const FOPKitPiece& P : Table()) if (P.Has(Tag)) R.Add(&P); return R;
+}
+UStaticMesh* FOPKit::LoadMesh(const FOPKitPiece& P)
+{
+	return P.Path ? LoadObject<UStaticMesh>(nullptr, P.Path, nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+}
+UMaterialInterface* FOPKit::Material(FName Slot)
+{
+	return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Kit/Materials/MI_Kit_%s.MI_Kit_%s"), *Slot.ToString(), *Slot.ToString()), nullptr, LOAD_NoWarn | LOAD_Quiet);
+}
+void FOPKit::WorldCollision(const FOPKitPiece& P, const FTransform& T, TArray<TTuple<FVector, FVector, FQuat>>& Out)
+{
+	for (const FBox& B : P.Collision)
+		Out.Add(MakeTuple(T.TransformPosition(B.GetCenter()), B.GetExtent() * T.GetScale3D(), T.GetRotation()));
+}
+
+bool FOPKitPlacer::Add(FName Piece, const FTransform& T, const FLinearColor& Tint, FName Slot1)
+{
+	if (!FOPKit::Find(Piece)) { UE_LOG(LogTemp, Warning, TEXT("OPKIT unknown piece %s"), *Piece.ToString()); return false; }
+	const FString Key = Piece.ToString() + TEXT("|") + Slot1.ToString();
+	Inst.FindOrAdd(Key).Add(T); Tints.FindOrAdd(Key).Add(Tint); ++Count; return true;
+}
+
+void FOPKitPlacer::Flush()
+{
+	for (auto& KV : Inst)
+	{
+		FString PName, SName; KV.Key.Split(TEXT("|"), &PName, &SName);
+		const FOPKitPiece* P = FOPKit::Find(FName(*PName)); UStaticMesh* Mesh = P ? FOPKit::LoadMesh(*P) : nullptr;
+		if (!Mesh) { UE_LOG(LogTemp, Warning, TEXT("OPKIT mesh missing for %s"), *PName); continue; }
+		UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(Owner);
+		I->SetStaticMesh(Mesh);
+		if (!SName.IsEmpty() && SName != TEXT("None")) I->SetMaterial(1, FOPKit::Material(FName(*SName)));
+		I->SetMobility(EComponentMobility::Static);
+		I->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		I->bDisableCollision = true;
+		I->SetGenerateOverlapEvents(false);
+		I->SetCastShadow(bCastShadow);
+		I->SetCanEverAffectNavigation(false);
+		I->bFillCollisionUnderneathForNavmesh = false;
+		I->NumCustomDataFloats = 3;
+		I->SetupAttachment(Root);
+		I->RegisterComponent();
+		I->AddInstances(KV.Value, false, true, false);
+		const TArray<FLinearColor>& Ts = Tints[KV.Key];
+		for (int32 i = 0; i < Ts.Num(); ++i) { const float D[3] = { Ts[i].R, Ts[i].G, Ts[i].B }; I->SetCustomData(i, MakeArrayView(D, 3), false); }
+		I->MarkRenderStateDirty();
+		++Comps;
+	}
+	Inst.Empty(); Tints.Empty();
+}

@@ -1,0 +1,1148 @@
+// OPDress: automatic dressing of the big map from the grid and the slots (see OPDress.h, Docs/stan/ubranie.md).
+// Everything here is decoration: instanced static meshes (chunked, culled), no collision, no tick. Fixed hashes only, so every machine builds the same town.
+#include "OPDress.h"
+#include "OPMap.h"
+#include "OPKit.h"
+#include "OPDressNature.h"
+#include "OPVisuals.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "GameFramework/Actor.h"
+#include "Components/SceneComponent.h"
+#include "Misc/CommandLine.h"
+#include "HAL/PlatformTime.h"
+#include "HAL/PlatformMisc.h"
+
+namespace OPDr
+{
+	constexpr float ChunkCm = 2800.f;
+	enum : uint8 { CCore = 0, CMid = 1, CSmall = 2 };            // detail classes: never hidden / hidden at level 0 / hidden at levels 0 and 1
+	enum : uint8 { AFree = 0, AWall = 1, AGround = 2, ARoof = 3, AFlat = 4 }; // what a piece must be attached to (used by -OPDressCheck)
+	enum : uint8 { GNone = 0, GOpen = 1, GBand = 2, GItem = 3 };   // check groups: openings (windows, doors...), bands along the wall, other wall items
+
+	struct FPlaced
+	{
+		FName Piece, S0, S1;
+		FTransform T;
+		FLinearColor Tint = FLinearColor::White;
+		uint8 Cls = CCore, Anchor = AFree, Group = GNone;
+		bool bShadow = true;
+		int32 Face = -1, Link = -1;
+	};
+	struct FBKey
+	{
+		FName P, S0, S1; int32 CX = 0, CY = 0; uint8 Cls = 0; bool bSh = true;
+		bool operator==(const FBKey& O) const { return P == O.P && S0 == O.S0 && S1 == O.S1 && CX == O.CX && CY == O.CY && Cls == O.Cls && bSh == O.bSh; }
+		friend uint32 GetTypeHash(const FBKey& K) { return HashCombine(HashCombine(HashCombine(GetTypeHash(K.P), GetTypeHash(K.S0)), GetTypeHash(K.S1)), HashCombine(GetTypeHash(K.CX * 131 + K.CY), GetTypeHash((int32)(K.Cls * 2 + (K.bSh ? 1 : 0))))); }
+	};
+
+	TArray<FPlaced> GPlaced;
+	TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> GComps[3];
+	int32 GLink = 0;
+	const FName NCube(TEXT("$cube")), NCyl(TEXT("$cyl")), NCone(TEXT("$cone"));
+
+	float H01(uint32 A, uint32 B = 0, uint32 C = 0)
+	{
+		uint32 H = A * 73856093u ^ B * 19349663u ^ C * 83492791u; H ^= H >> 13; H *= 0x5bd1e995u; H ^= H >> 15;
+		return (H & 0xFFFFFF) / 16777216.f;
+	}
+	bool Known(FName P) { return P == NCube || P == NCyl || P == NCone || FOPKit::Find(P) != nullptr; }
+	bool LocalBounds(FName P, FVector& Mn, FVector& Mx)
+	{
+		if (P == NCube || P == NCyl || P == NCone) { Mn = FVector(-50.f); Mx = FVector(50.f); return true; }
+		if (const FOPKitPiece* K = FOPKit::Find(P)) { Mn = K->BMin; Mx = K->BMax; return true; }
+		return false;
+	}
+	/** First name of the list that exists in the kit table (the other agent adds better pieces under new names; the old ones stay the fallback). */
+	FName Pick(std::initializer_list<const ANSICHAR*> Names)
+	{
+		for (const ANSICHAR* N : Names) if (FOPKit::Find(FName(N))) return FName(N);
+		return NAME_None;
+	}
+
+	void PutQ(FName Piece, const FVector& Pos, const FQuat& Q, const FVector& Sc, const FLinearColor& Tint, FName S0, FName S1, uint8 Cls, bool bShadow, uint8 Anchor, uint8 Group, int32 Face, int32 Link = -1)
+	{
+		if (Piece.IsNone() || !Known(Piece)) return;
+		FPlaced P; P.Piece = Piece; P.T = FTransform(Q, Pos, Sc); P.Tint = Tint; P.S0 = S0; P.S1 = S1; P.Cls = Cls; P.bShadow = bShadow; P.Anchor = Anchor; P.Group = Group; P.Face = Face; P.Link = Link;
+		GPlaced.Add(P);
+	}
+	void Put(FName Piece, const FVector& Pos, float Yaw, const FVector& Sc, const FLinearColor& Tint, FName S0, FName S1, uint8 Cls, bool bShadow, uint8 Anchor, uint8 Group, int32 Face, int32 Link = -1)
+	{
+		PutQ(Piece, Pos, FQuat(FRotator(0.f, Yaw, 0.f)), Sc, Tint, S0, S1, Cls, bShadow, Anchor, Group, Face, Link);
+	}
+	void Box(const FVector& C, float Yaw, const FVector& Size, FName Slot, const FLinearColor& Tint = FLinearColor::White, uint8 Cls = CCore, bool bShadow = true, uint8 Anchor = AFree, uint8 Group = GNone, int32 Face = -1)
+	{
+		Put(NCube, C, Yaw, Size / 100.f, Tint, Slot, NAME_None, Cls, bShadow, Anchor, Group, Face);
+	}
+	void BoxQ(const FVector& C, const FQuat& Q, const FVector& Size, FName Slot, const FLinearColor& Tint = FLinearColor::White, uint8 Cls = CCore, bool bShadow = false)
+	{
+		PutQ(NCube, C, Q, Size / 100.f, Tint, Slot, NAME_None, Cls, bShadow, AFree, GNone, -1);
+	}
+
+	// ------------------------------------------------------------------------------------------------ flush into chunked instanced meshes
+	struct FFlushStats { int32 Inst = 0, Comps = 0; };
+	FFlushStats Flush(AActor* Owner, USceneComponent* Root)
+	{
+		FFlushStats St;
+		TMap<FBKey, TArray<int32>> B;
+		for (int32 i = 0; i < GPlaced.Num(); ++i)
+		{
+			const FPlaced& P = GPlaced[i];
+			FBKey K; K.P = P.Piece; K.S0 = P.S0; K.S1 = P.S1; K.Cls = P.Cls; K.bSh = P.bShadow;
+			const FVector L = P.T.GetLocation(); { const float Ck = P.Cls == CSmall ? ChunkCm * 2.4f : (P.Cls == CMid ? ChunkCm * 1.6f : ChunkCm); K.CX = FMath::FloorToInt(L.X / Ck); K.CY = FMath::FloorToInt(L.Y / Ck); }
+			B.FindOrAdd(K).Add(i);
+		}
+		TMap<FName, UStaticMesh*> Meshes;
+		auto MeshOf = [&](FName P) -> UStaticMesh*
+		{
+			if (UStaticMesh** F = Meshes.Find(P)) return *F;
+			UStaticMesh* M = nullptr;
+			if (P == NCube) M = OPCube(); else if (P == NCyl) M = OPCylinder();
+			else if (P == NCone) M = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
+			else if (const FOPKitPiece* K = FOPKit::Find(P)) M = FOPKit::LoadMesh(*K);
+			Meshes.Add(P, M); return M;
+		};
+		TMap<FName, UMaterialInterface*> Mats;
+		auto MatOf = [&](FName S) -> UMaterialInterface*
+		{
+			if (UMaterialInterface** F = Mats.Find(S)) return *F;
+			UMaterialInterface* M = FOPKit::Material(S); Mats.Add(S, M); return M;
+		};
+		for (auto& KV : B)
+		{
+			const FBKey& K = KV.Key;
+			UStaticMesh* Mesh = MeshOf(K.P);
+			if (!Mesh) continue;
+			UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(Owner);
+			I->SetStaticMesh(Mesh);
+			if (!K.S0.IsNone()) if (UMaterialInterface* M = MatOf(K.S0)) I->SetMaterial(0, M);
+			if (!K.S1.IsNone()) if (UMaterialInterface* M = MatOf(K.S1)) I->SetMaterial(1, M);
+			I->SetMobility(EComponentMobility::Static);
+			I->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			I->bDisableCollision = true;
+			I->SetGenerateOverlapEvents(false);
+			{
+				const FString Nm = K.P.ToString();
+				const bool bBig = Nm.StartsWith(TEXT("$")) || Nm.StartsWith(TEXT("cornice")) || Nm.StartsWith(TEXT("crate")) || Nm.StartsWith(TEXT("stall")) || Nm.StartsWith(TEXT("balcony")) || Nm.StartsWith(TEXT("arch_"));
+				I->SetCastShadow(K.bSh && bBig && K.Cls == CCore);   // small kit parts never cast shadows (perf)
+			}
+			I->SetCanEverAffectNavigation(false);
+			I->bFillCollisionUnderneathForNavmesh = false;
+			I->NumCustomDataFloats = 3;
+			I->SetupAttachment(Root);
+			I->RegisterComponent();
+			TArray<FTransform> Xf; Xf.Reserve(KV.Value.Num());
+			for (int32 Idx : KV.Value) Xf.Add(GPlaced[Idx].T);
+			I->AddInstances(Xf, false, true, false);
+			for (int32 j = 0; j < KV.Value.Num(); ++j)
+			{
+				const FLinearColor& T = GPlaced[KV.Value[j]].Tint;
+				if (T.R == 1.f && T.G == 1.f && T.B == 1.f) { const float D[3] = { 1.f, 1.f, 1.f }; I->SetCustomData(j, MakeArrayView(D, 3), false); }
+				else { const float D[3] = { T.R, T.G, T.B }; I->SetCustomData(j, MakeArrayView(D, 3), false); }
+			}
+			if (K.Cls == CSmall) I->SetCullDistances(0, 3200);
+			else if (K.Cls == CMid) I->SetCullDistances(0, 7500);
+			I->MarkRenderStateDirty();
+			GComps[K.Cls].Add(I);
+			St.Inst += KV.Value.Num(); ++St.Comps;
+		}
+		return St;
+	}
+
+	// ------------------------------------------------------------------------------------------------ palette
+	FString Inf(const FString& Info, const TCHAR* Key)
+	{
+		TArray<FString> Parts; Info.ParseIntoArray(Parts, TEXT(";"));
+		const FString Pre = FString(Key) + TEXT("=");
+		for (const FString& P : Parts) if (P.StartsWith(Pre)) return P.Mid(Pre.Len());
+		return FString();
+	}
+	bool InfHas(const FString& Info, const TCHAR* Flag)
+	{
+		TArray<FString> Parts; Info.ParseIntoArray(Parts, TEXT(";"));
+		for (const FString& P : Parts) if (P == Flag) return true;
+		return false;
+	}
+
+	/** 0 north / attack side (ochre), 1 centre (terracotta and rose), 2 south (cool sea tones), 3 spawns (cream). */
+	int32 GroupOf(const FString& A)
+	{
+		static const TCHAR* const GA[] = { TEXT("pasaz_a"), TEXT("targ"), TEXT("kantor"), TEXT("piwnica"), TEXT("a_long"), TEXT("dziedziniec"), TEXT("tunel_a"), TEXT("ogrod"), TEXT("site_a"), TEXT("heaven"), TEXT("a_short"), TEXT("podworze_a"), TEXT("brama_a") };
+		static const TCHAR* const GM[] = { TEXT("zjazd"), TEXT("rynek"), TEXT("zaulek"), TEXT("okno"), TEXT("plac"), TEXT("nisza"), TEXT("przejazd") };
+		for (const TCHAR* S : GA) if (A == S) return 0;
+		for (const TCHAR* S : GM) if (A == S) return 1;
+		if (A == TEXT("baza") || A == TEXT("garaz")) return 3;
+		return 2;
+	}
+	struct FCol { const TCHAR* Slot; float R, G, B; };
+	FCol HouseColour(int32 Grp, int32 K)
+	{
+		static const FCol Tab[4][4] = {
+			{ { TEXT("Plaster"), 0.98f, 0.96f, 1.12f }, { TEXT("PlasterTerra"), 1.10f, 1.06f, 1.08f }, { TEXT("Plaster"), 0.94f, 0.92f, 1.22f }, { TEXT("PlasterRose"), 1.06f, 1.04f, 1.04f } },
+			{ { TEXT("PlasterTerra"), 1.08f, 1.05f, 1.06f }, { TEXT("PlasterRose"), 1.04f, 1.03f, 1.03f }, { TEXT("Plaster"), 0.96f, 0.93f, 1.18f }, { TEXT("PlasterTerra"), 1.14f, 1.1f, 1.1f } },
+			{ { TEXT("Plaster"), 0.92f, 0.96f, 1.2f }, { TEXT("PlasterRose"), 0.98f, 1.03f, 1.05f }, { TEXT("PlasterTerra"), 1.1f, 1.12f, 1.16f }, { TEXT("Plaster"), 0.9f, 0.96f, 1.12f } },
+			{ { TEXT("Plaster"), 0.96f, 0.95f, 1.2f }, { TEXT("PlasterRose"), 1.02f, 1.02f, 1.03f }, { TEXT("Plaster"), 0.94f, 0.94f, 1.15f }, { TEXT("PlasterRose"), 1.04f, 1.04f, 1.05f } } };
+		return Tab[FMath::Clamp(Grp, 0, 3)][K & 3];
+	}
+	/** One accent (shutters, doors, floor border) per area: its identity colour. */
+	FName AccentOf(int32 AreaId, int32 Grp)
+	{
+		static const TCHAR* const A[3][4] = { { TEXT("PaintTeal"), TEXT("PaintGreen"), TEXT("WoodDark"), TEXT("PaintTeal") },
+			{ TEXT("PaintGreen"), TEXT("WoodDark"), TEXT("PaintCream"), TEXT("Wood") }, { TEXT("PaintGreen"), TEXT("PaintCream"), TEXT("WoodDark"), TEXT("Terracotta") } };
+		return FName(A[FMath::Clamp(Grp, 0, 2)][(AreaId * 7 + Grp) & 3]);
+	}
+	FName AwningOf(int32 AreaId) { return (AreaId & 1) ? FName(TEXT("FabricSand")) : FName(TEXT("Fabric")); }
+
+	/** 0 cobbles, 1 big slabs, 2 terracotta (gardens), 3 wood (inside), 4 dark stone (cellar, garage) */
+	int32 FloorStyle(const FString& A)
+	{
+		if (A == TEXT("site_a") || A == TEXT("site_b") || A == TEXT("targ") || A == TEXT("plac") || A == TEXT("dziedziniec") || A == TEXT("studnia") || A == TEXT("rynek")) return 1;
+		if (A == TEXT("ogrod") || A == TEXT("podworze_a") || A == TEXT("podworze_b") || A == TEXT("balkon") || A == TEXT("heaven") || A == TEXT("nisza")) return 2;
+		if (A == TEXT("kantor") || A == TEXT("sklep") || A == TEXT("magazyn")) return 3;
+		if (A == TEXT("piwnica") || A == TEXT("garaz") || A == TEXT("baza")) return 4;
+		return 0;
+	}
+
+	// ------------------------------------------------------------------------------------------------ wall faces
+	struct FFace
+	{
+		FVector O = FVector::ZeroVector, X = FVector::XAxisVector, N = FVector::YAxisVector; float Psi = 0.f;
+		FVector P(float U, float V, float Z) const { return FVector(O.X + X.X * U + N.X * V, O.Y + X.Y * U + N.Y * V, Z); }
+	};
+	FFace MakeFace(const FOPMapSlot& S)
+	{
+		FFace F; const float Th = FMath::DegreesToRadians(S.Yaw);
+		F.O = FVector(S.Loc.X, S.Loc.Y, 0.f); F.N = FVector(FMath::Cos(Th), FMath::Sin(Th), 0.f); F.X = FVector(FMath::Sin(Th), -FMath::Cos(Th), 0.f); F.Psi = S.Yaw - 90.f;
+		return F;
+	}
+	float WallTopAt(const AOPMap* M, int32 X, int32 Y)
+	{
+		if (M->GetCell(X, Y) != '#') return -1.f;
+		float Top = -1e9f; bool bTouch = false;
+		for (int32 dy = -1; dy <= 1; ++dy) for (int32 dx = -1; dx <= 1; ++dx)
+		{
+			if ((!dx && !dy) || M->GetCell(X + dx, Y + dy) == '#') continue;
+			bTouch = true; Top = FMath::Max(Top, M->FloorZ(X + dx, Y + dy));
+		}
+		const int32 Bm = M->BuildingHeightM(X, Y);
+		return bTouch ? Top + (Bm > 0 ? Bm : 4) * 100.f : -1.f;
+	}
+	float TopAtWorld(const AOPMap* M, const FVector& P) { int32 X, Y; if (!M->WorldToCell(P, X, Y)) return -1.f; return WallTopAt(M, X, Y); }
+
+	struct FEnd { int32 Type = 0; int32 N = -1; float NTop = -1.f; };  // Type 0 flat, 1 outer corner, 2 inner corner, 3 chamfer
+	struct FCtx
+	{
+		AOPMap* Map = nullptr; const TArray<FOPMapSlot>* Slots = nullptr;
+		TSet<int32> CutCells;           // y * GW + x
+		TArray<int32> HouseK;           // colour index per wall slot
+		TArray<TArray<int32>> Kids;     // windows, doors, awnings, balconies per wall slot
+		TSet<int32> ForceTerrace;       // wall slots that carry a roof sign
+		TArray<FVector> Chimneys;
+	};
+
+	/** Modules of a band over [A,B] without the excluded intervals (doors, balconies): each free stretch gets 1 m modules scaled to fit. */
+	template<typename F> void BandOver(float A, float B, TArray<FVector2D> Excl, F&& Fn)
+	{
+		Excl.Sort([](const FVector2D& X, const FVector2D& Y) { return X.X < Y.X; });
+		float Cur = A;
+		auto Run = [&](float P, float Q) { if (Q - P < 20.f) return; const int32 N = FMath::Max(1, FMath::RoundToInt((Q - P) / 100.f)); const float Sx = (Q - P) / (N * 100.f); for (int32 i = 0; i < N; ++i) Fn(P + (i + 0.5f) * Sx * 100.f, Sx); };
+		for (const FVector2D& E : Excl) { if (E.X > Cur) Run(Cur, FMath::Min(E.X, B)); Cur = FMath::Max(Cur, E.Y); }
+		if (Cur < B) Run(Cur, B);
+	}
+
+	// ------------------------------------------------------------------------------------------------ one unit of a facade
+	void DressUnit(FCtx& C, int32 Idx, const FFace& F, float L, bool bFlip, float U0, float U1, float Base, float T, int32 Depth, const FEnd& EL, const FEnd& ER, int32 Unit)
+	{
+		const FOPMapSlot& S = (*C.Slots)[Idx];
+		const FString& Info = S.Info; const bool bLow = InfHas(Info, TEXT("low"));
+		const int32 Grp = GroupOf(S.Area.ToString()); int32 AreaId = 0;
+		{ int32 X, Y; if (C.Map->WorldToCell(S.Loc - FVector(F.N.X, F.N.Y, 0.f) * 50.f, X, Y)) AreaId = C.Map->AreaId(X, Y); }
+		const FCol Cl = HouseColour(Grp, C.HouseK[Idx]);
+		FName Plaster(Cl.Slot); FLinearColor Tint(Cl.R, Cl.G, Cl.B);
+		const bool bShort = (U1 - U0) < 330.f && !bLow;
+		if (bShort) { Plaster = FName("Stone"); Tint = FLinearColor(0.78f, 0.74f, 0.68f); }   // short pillars: full stone, one material
+		const FName Accent = AccentOf(AreaId, Grp);
+		const float Len = U1 - U0, Uc = (U0 + U1) * 0.5f, H = T - Base, Psi = F.Psi;
+		const uint32 Hs = (uint32)Idx * 31u + (uint32)Unit;
+		const FLinearColor White = FLinearColor::White;
+		// plaster field: 6 cm slab around the face (3 cm proud), below the cornice line its top is hidden by the roof cap
+		Box(F.P(Uc, 0.f, Base - 20.f + (T - 1.f - Base + 20.f) * 0.5f), Psi, FVector(Len, 6.f, T - 1.f - (Base - 20.f)), Plaster, Tint, CCore, true);
+				auto Modules = [&](float A, float B, int32& N, float& Sx) { N = FMath::Max(1, FMath::RoundToInt((B - A) / 100.f)); Sx = (B - A) / (N * 100.f); };
+
+		// children of this unit (needed to keep the bands clear of doors, balconies and awnings)
+		TArray<FVector2D> Occ, DoorOcc;
+		struct FKid { int32 I; float U; };
+		TArray<FKid> Kids;
+		bool bAwn = false;
+		for (int32 K : C.Kids[Idx]) { const FOPMapSlot& Ks = (*C.Slots)[K]; const float U = FVector::DotProduct(Ks.Loc - S.Loc, F.X); if (U > U0 + 1.f && U < U1 - 1.f) Kids.Add({ K, U }); }
+		TArray<FKid> AllKids;
+		for (int32 K : C.Kids[Idx]) AllKids.Add({ K, (float)FVector::DotProduct((*C.Slots)[K].Loc - S.Loc, F.X) });
+		for (const FKid& K : AllKids)
+		{
+			const FOPMapSlot& Ks = (*C.Slots)[K.I];
+			if (Ks.Kind == FName(TEXT("balcony"))) Occ.Add(FVector2D(K.U - 110.f, K.U + 110.f));
+			if (Ks.Kind == FName(TEXT("awning"))) { Occ.Add(FVector2D(K.U - Ks.Len * 50.f - 10.f, K.U + Ks.Len * 50.f + 10.f)); bAwn = true; }
+			if (Ks.Kind == FName(TEXT("door")) && Ks.Tag == FName(TEXT("shop"))) DoorOcc.Add(FVector2D(K.U - 112.f, K.U + 112.f));
+		}
+		// plinth
+		{
+			const FName Pl = (Hs % 3 == 0) ? FName("plinth_b") : FName("plinth_a");
+			BandOver(U0, U1, DoorOcc, [&](float U, float Sx) { Put(Pl, F.P(U, 0.f, Base), Psi, FVector(Sx, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, AWall, GBand, Idx); });
+			if (EL.Type == 1) Put(Pl, F.P(U0 - 4.f, 0.f, Base), Psi, FVector(0.08f, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, AFree, GBand, Idx);
+			if (ER.Type == 1) Put(Pl, F.P(U1 + 4.f, 0.f, Base), Psi, FVector(0.08f, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, AFree, GBand, Idx);
+		}
+		// cornice
+		{
+			int32 N; float Sx; Modules(U0, U1, N, Sx);
+			const FName Co = bLow ? FName("cornice_a") : FName("cornice_b");   // one type, dentils run unbroken
+			for (int32 i = 0; i < N; ++i) Put(Co, F.P(U0 + (i + 0.5f) * Sx * 100.f, 0.f, T - 36.f), Psi, FVector(Sx, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, AWall, GBand, Idx);
+			if (EL.Type == 1) Put(Co, F.P(U0 - 11.f, 0.f, T - 36.f), Psi, FVector(0.23f, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, AFree, GBand, Idx);
+			if (ER.Type == 1) Put(Co, F.P(U1 + 11.f, 0.f, T - 36.f), Psi, FVector(0.23f, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, AFree, GBand, Idx);
+		}
+		const bool bString = !bLow && H >= 560.f;
+		if (bString)
+		{
+			TArray<FVector2D> Ex = Occ; Ex.Append(DoorOcc);
+			BandOver(U0, U1, Ex, [&](float U, float Sx) { Put(FName("string_course"), F.P(U, 0.f, Base + 300.f), Psi, FVector(Sx, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, AWall, GBand, Idx); });
+		}
+		// pilasters / quoins at the ends
+		auto Column = [&](float U, bool bQuoin, bool bRightEnd)
+		{
+			const float Top = T - 36.f;
+			if (bQuoin)
+			{
+				const FName Q = (H01(Hs, 9) < 0.5f) ? FName("quoin_corner_400") : FName("quoin_corner_400b");
+				const int32 N = FMath::Max(1, FMath::CeilToInt((T - Base) / 400.f));
+				for (int32 i = 0; i < N; ++i)
+				{
+					const float Z = FMath::Min(Base + i * 400.f, T - 400.f);
+					Put(Q, F.P(U, 0.f, Z), bRightEnd ? Psi : Psi + 90.f, FVector(1.f), White, NAME_None, NAME_None, CCore, true, AWall, GItem, Idx);
+				}
+			}
+			else
+			{
+								const FName Pv = (Hs % 3 == 0) ? FName("pilaster_a") : ((Hs % 3 == 1) ? FName("pilaster_b") : FName("pilaster_c"));
+				const int32 N = FMath::Max(1, FMath::CeilToInt((Top - Base) / 398.f));
+				for (int32 i = 0; i < N; ++i)
+				{
+					const float Z = (i == N - 1) ? FMath::Max(Base, Top - 398.f) : Base + i * 398.f;
+					Put(Pv, F.P(U + (bRightEnd ? -24.f : 24.f), 0.f, Z), Psi, FVector(1.f, 0.6f, 1.f), White, NAME_None, NAME_None, CCore, true, AWall, GItem, Idx);
+				}
+			}
+		};
+		auto EndLogic = [&](const FEnd& E, bool bRight)
+		{
+			const float U = bRight ? U1 : U0;
+			if (E.Type == 1) { if (E.N < 0 || Idx < E.N) Column(U, true, bRight); }
+			else if (E.Type == 0)
+			{
+				const bool bOwn = (E.N < 0) || (E.NTop < 0.f) || (E.NTop < T - 1.f) || (FMath::Abs(E.NTop - T) < 1.f && Idx < E.N);
+				if (bOwn && Len > 330.f && !bLow) Column(U, false, bRight);
+			}
+			else if (E.Type == 2 && !bLow && !bAwn && H01(Hs, bRight ? 3 : 2) < 0.5f)
+				Put(FName("drain_pipe"), F.P(U + (bRight ? -16.f : 16.f), 0.f, Base), Psi, FVector(1.f, 0.55f, 1.f), White, NAME_None, NAME_None, CSmall, false, AWall, GItem, Idx);
+		};
+		EndLogic(EL, false); EndLogic(ER, true);
+		// the taller neighbour's bare side wall above a lower house: plaster slab at the boundary plane, 4 m deep
+		auto Side = [&](const FEnd& E, bool bRight)
+		{
+			if (E.Type != 0 || E.NTop < 0.f || E.NTop >= T - 1.f) return;   // only where THIS unit is taller than the neighbour
+			const float U = bRight ? U1 : U0, Dp = FMath::Min(Depth, 4) * 100.f;
+			Box(F.P(U, -Dp * 0.5f, 0.f) + FVector(0, 0, E.NTop + (T - 1.f - E.NTop) * 0.5f), Psi + 90.f, FVector(Dp, 6.f, T - 1.f - E.NTop), Plaster, Tint, CCore, true);
+		};
+		Side(EL, false); Side(ER, true);
+
+		// ---- richness: wall niche, vent grille, hanging shop sign (all within 15 cm of the wall or above 2.6 m)
+		if (!bLow && H >= 400.f)
+		{
+			auto Free = [&](float U, float Half) { for (const FKid& Kd : AllKids) if (FMath::Abs(Kd.U - U) < Half + 100.f) return false; return U - Half > U0 + 60.f && U + Half < U1 - 60.f; };
+			bool bNiche = false;
+			if (Len >= 400.f && H01(Hs, 21) < 0.5f)
+			{
+				const float Un = U0 + 120.f + H01(Hs, 22) * (Len - 240.f);
+				if (Free(Un, 50.f)) { bNiche = true; Put(FName("wall_niche_a"), F.P(Un, -5.f, Base + 120.f), Psi, FVector(1.f), White, NAME_None, NAME_None, CSmall, false, AWall, GOpen, Idx); }
+			}
+			if (!bNiche && Len >= 300.f && H01(Hs, 23) < 0.35f)
+			{
+				const float Uv = U0 + 100.f + H01(Hs, 24) * (Len - 200.f);
+				if (Free(Uv, 40.f)) Put(FName("vent_grille_a"), F.P(Uv, 0.f, Base + 90.f), Psi, FVector(1.f), White, NAME_None, NAME_None, CSmall, false, AWall, GOpen, Idx);
+			}
+			if (!bAwn)
+				for (const FKid& Kd : AllKids)
+				{
+					const FOPMapSlot& Dk = (*C.Slots)[Kd.I];
+					if (Dk.Kind == TEXT("door") && Dk.Tag == FName(TEXT("shop")) && Kd.U > U0 + 220.f && Kd.U < U1 - 120.f && H01(Hs, 25) < 0.8f)
+					{
+						static const char* const Sg[4] = { "sign_bread", "sign_fish", "sign_key", "sign_scissors" };
+						const FName Sn = Pick({ Sg[(Idx + Kd.I) & 3] });
+						if (!Sn.IsNone()) Put(Sn, F.P(Kd.U + 130.f, 0.f, Base + 280.f), Psi, FVector(1.f), White, NAME_None, NAME_None, CSmall, false, AWall, GOpen, Idx);
+					}
+				}
+		}
+
+		// ---- roof: cap, tiles, ridge, chimney or terrace
+		const float DepthCm = FMath::Min(Depth, 8) * 100.f;
+		const bool bTerrace = bLow || DepthCm < 200.f || C.ForceTerrace.Contains(Idx) || H01(Hs, 4) < 0.22f;
+		const float Shr = 6.f;
+		const float RU0 = U0 + Shr + (EL.Type == 1 || EL.Type == 2 ? 70.f : 0.f), RU1 = U1 - Shr - (ER.Type == 1 || ER.Type == 2 ? 70.f : 0.f);
+		const FName RoofCap((H01(Hs, 5) < 0.5f) ? "Clay" : "Terracotta");
+		if (bTerrace)
+		{
+			const float Dd = FMath::Max(40.f, FMath::Min(DepthCm, 400.f));
+			Box(F.P(Uc, -Dd * 0.5f + 20.f, T + 5.f), Psi, FVector(Len - 2.f * Shr, Dd + 40.f, 12.f), FName("StoneDark"), FLinearColor(1.1f, 1.05f, 1.f), CCore, false);
+			// parapet along the street edge with a cornice cap
+			if (!bLow || true)
+			{
+				Box(F.P(Uc, -6.f, T + 50.f), Psi, FVector(Len - 2.f * Shr, 20.f, 90.f), Plaster, Tint, CCore, true);
+				int32 N; float Sx; Modules(U0 + Shr, U1 - Shr, N, Sx);
+				for (int32 i = 0; i < N; ++i) Put(FName("cornice_a"), F.P(U0 + Shr + (i + 0.5f) * Sx * 100.f, -6.f + 0.f, T + 90.f - 36.f + 36.f), Psi, FVector(Sx, 0.5f, 0.25f), White, NAME_None, NAME_None, CCore, false, ARoof, GBand, Idx);
+			}
+			if (!bLow && Len > 250.f && H01(Hs, 6) < 0.8f)
+			{
+				const float Pu = Uc + (H01(Hs, 7) - 0.5f) * Len * 0.5f;
+				Put(FName("planter_stone"), F.P(Pu, -80.f, T + 11.f), Psi, FVector(1.f), White, NAME_None, NAME_None, CMid, false, ARoof, GItem, Idx);
+				Put(FName("amphora_b"), F.P(Pu + 120.f, -80.f, T + 11.f), Psi, FVector(1.f), White, NAME_None, NAME_None, CSmall, false, ARoof, GItem, Idx);
+			}
+		}
+		else if (RU1 - RU0 > 150.f)
+		{
+			const bool bDouble = DepthCm >= 440.f;
+			const int32 R = bDouble ? FMath::Clamp(FMath::FloorToInt((DepthCm - 40.f) / 353.f), 1, 2) : 1;
+			const float Dd = FMath::Min(DepthCm, bDouble ? R * 353.f + 40.f : 240.f);
+			Box(F.P((RU0 + RU1) * 0.5f, -Dd * 0.5f + 25.f, T + 5.f), Psi, FVector(RU1 - RU0, Dd + 50.f, 12.f), RoofCap, White, CCore, false);
+			int32 N; float Sx; Modules(RU0, RU1, N, Sx);
+			const FName Rt = FName("roof_tiles"), Rb = FName("roof_tiles_b");
+			for (int32 i = 0; i < N; ++i)
+			{
+				const float U = RU0 + (i + 0.5f) * Sx * 100.f;
+				Put(FName("roof_eave"), F.P(U, 0.f, T), Psi, FVector(Sx, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, ARoof, GBand, Idx);
+				for (int32 k = 0; k < R; ++k)
+					Put(((i + k + Idx) & 1) ? Rt : Rb, F.P(U, 30.f - 176.6f * k, T + 3.f + 93.9f * k), Psi + 180.f, FVector(Sx, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, ARoof, GBand, Idx);
+				const float VR = 30.f - 176.6f * R;
+				if (bDouble)
+				{
+					for (int32 k = 0; k < R; ++k)
+						Put(((i + k + Idx) & 1) ? Rb : Rt, F.P(U, VR - 176.6f * (R - k), T + 3.f + 93.9f * k), Psi, FVector(Sx, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, ARoof, GBand, Idx);
+					Put(FName("roof_ridge"), F.P(U, VR, T + 3.f + 93.9f * R - 4.f), Psi, FVector(Sx, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, ARoof, GBand, Idx);
+				}
+				else Put(FName("roof_ridge"), F.P(U, VR, T + 3.f + 93.9f * R - 4.f), Psi, FVector(Sx, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, ARoof, GBand, Idx);
+			}
+			// gable closures: stepped plaster slabs under the tile slopes at both roof ends (no open roof ends seen from the ground)
+			{
+				const float VRr = 30.f - 176.6f * R, VEnd = bDouble ? VRr - 176.6f * R : VRr;
+				for (int32 e = 0; e < 2; ++e)
+				{
+					const float Ue = e == 0 ? RU0 + 3.f : RU1 - 3.f;
+					for (float v = 30.f; v > VEnd + 1.f; v -= 50.f)
+					{
+						const float vc = FMath::Max(v - 25.f, VEnd);
+						const float Hh = 3.f + 0.532f * ((vc >= VRr) ? (30.f - vc) : ((30.f - VRr) - (VRr - vc)));
+						if (Hh < 6.f) continue;
+						Box(F.P(Ue, vc, T + Hh * 0.5f), Psi, FVector(6.f, 50.f, Hh), Plaster, Tint, CMid, false, ARoof, GNone, -1);
+					}
+				}
+			}
+			if (bDouble && Len > 300.f && H01(Hs, 8) < 0.5f)
+			{
+				const float Pu = Uc + (H01(Hs, 10) - 0.5f) * Len * 0.4f;
+				Put(FName("chimney_a"), F.P(Pu, 30.f - 176.6f * R - 10.f, T + 3.f + 93.9f * R - 30.f), Psi, FVector(1.f), White, NAME_None, NAME_None, CMid, true, ARoof, GItem, Idx);
+			}
+		}
+
+		// ---- openings from the slots
+		const bool bGlass = !bLow && H >= 500.f && S.Area != TEXT("baza") && S.Area != TEXT("garaz");
+		int32 WinN = 0; bool bHasBalc = false;
+		for (const FKid& K : Kids) if ((*C.Slots)[K.I].Kind == TEXT("balcony") && H >= 760.f) bHasBalc = true;
+		auto NearW = [&](float U)
+		{
+			for (float d = -400.f; d <= 400.f; d += 50.f)
+			{
+				for (float V : { -50.f, 50.f, -150.f })
+				{
+					int32 X, Y; if (!C.Map->WorldToCell(F.P(U + d, V, Base + 10.f), X, Y)) continue;
+					const char Ch = C.Map->GetCell(X, Y); if (Ch == 'w' || Ch == 'k') return true;
+				}
+			}
+			return false;
+		};
+		for (const FKid& K : Kids)
+		{
+			const FOPMapSlot& Ks = (*C.Slots)[K.I];
+			const float Fl = Base;
+			if (Ks.Kind == TEXT("door") && NearW(K.U)) continue;   // the plank panel of a breakable stays one clean element
+			const int32 Link = GLink++;
+			const uint32 Hk = (uint32)K.I * 17u;
+			const FName Shut = Accent;
+			if (Ks.Kind == TEXT("window") && bGlass)
+			{
+				++WinN;
+				const bool bUpper = Ks.Tag == TEXT("upper");
+				// a balcony door replaces the upper window under a balcony
+				bool bBalc = false;
+				for (const FKid& K2 : Kids) if ((*C.Slots)[K2.I].Kind == TEXT("balcony") && FMath::Abs(K2.U - K.U) < 30.f) bBalc = true;
+				if (bBalc && bUpper) continue;
+				const float Sill = Ks.Loc.Z;
+				if (bUpper && Fl + 420.f + 170.f > T - 36.f - 10.f) continue;
+				const float Rn = H01(Hk, 1);
+				FName Win = (bUpper && Rn < 0.45f) ? FName("window_b") : ((Len > 520.f && Rn > 0.85f && !bUpper) ? FName("window_d") : FName("window_a"));
+				const float Oz = (Win == FName("window_a") || Win == FName("window_d")) ? Sill - 2.f : Sill;
+				Put(Win, F.P(K.U, 4.f, Oz), Psi, FVector(1.f, 0.6f, 1.f), White, NAME_None, NAME_None, CMid, false, AWall, GOpen, Idx, Link);
+				if (Win == FName("window_a"))
+				{
+					const float Sr = H01(Hk, 2);
+					const float Edge = FMath::Min(K.U - U0, U1 - K.U);
+					if (Edge < 62.f) {}
+					else if (Edge < 200.f || Sr < 0.40f) Put(FName("shutters_closed"), F.P(K.U, 4.f, Oz), Psi, FVector(1.f, 0.7f, 1.f), White, Shut, NAME_None, CMid, false, AWall, GOpen, Idx, Link);
+					else if (Sr < 0.85f) Put(FName("shutters_open"), F.P(K.U, 4.f, Oz), Psi, FVector(1.f, 0.7f, 1.f), White, Shut, NAME_None, CMid, false, AWall, GOpen, Idx, Link);
+				}
+			}
+			else if (Ks.Kind == TEXT("door") && Ks.Tag == TEXT("shop") && bGlass)
+			{
+				const bool bTall = H < 650.f;
+				Put(FName("door_panel"), F.P(K.U, 0.f, Fl), Psi, FVector(1.f, 0.7f, 1.f), White, FName("Stone"), Shut, CMid, false, AWall, GOpen, Idx, Link);
+				if (!bTall && !bAwn) Put(FName("wall_lamp"), F.P(K.U + 130.f, 0.f, Fl + 345.f), Psi, FVector(1.f), White, NAME_None, NAME_None, CSmall, false, AWall, GItem, Idx, Link);
+			}
+			else if (Ks.Kind == TEXT("balcony") && bGlass && H >= 760.f)
+			{
+				const float Zb = Fl + 336.f;
+				Put(FName("balcony_a"), F.P(K.U, 0.f, Zb), Psi, FVector(1.f), White, NAME_None, NAME_None, CMid, false, AWall, GOpen, Idx, Link);
+				Put(FName("window_b"), F.P(K.U, 4.f, Zb + 4.f), Psi, FVector(1.f, 0.6f, 1.f), White, NAME_None, NAME_None, CMid, false, AWall, GOpen, Idx, Link);
+			}
+			else if (Ks.Kind == TEXT("awning") && !bLow && H >= 650.f && !bHasBalc)
+			{
+				float DoorU = 1e9f;
+				for (const FKid& D : AllKids) { const FOPMapSlot& Dk = (*C.Slots)[D.I]; if (Dk.Kind == TEXT("door") && Dk.Tag == FName(TEXT("shop")) && D.U > U0 + 140.f && D.U < U1 - 140.f && FMath::Abs(D.U - K.U) < FMath::Abs(DoorU - K.U)) DoorU = D.U; }
+				if (DoorU > 1e8f) continue;   // the modelled awning only above a shop door
+				Put(FName("awning_a"), F.P(DoorU, 0.f, Fl + 326.f), Psi, FVector(1.f), White, AwningOf(AreaId), NAME_None, CMid, false, AWall, GOpen, Idx, Link);
+			}
+		}
+		(void)WinN;
+	}
+
+	void DressWallSlot(FCtx& C, int32 Idx)
+	{
+		AOPMap* M = C.Map; const FOPMapSlot& S = (*C.Slots)[Idx];
+		const FFace F = MakeFace(S);
+		const float L = S.Len * 100.f;
+		const bool bFlip = FMath::IsNearlyEqual(S.Yaw, -90.f, 1.f) || FMath::IsNearlyEqual(S.Yaw, 0.f, 1.f);
+		const int32 NC = FMath::RoundToInt(S.Len);
+		if (NC < 1) return;
+		TArray<float> Tops; TArray<int32> Depths;
+		const int32 Dx = FMath::RoundToInt(F.N.X), Dy = FMath::RoundToInt(F.N.Y);
+		for (int32 c = 0; c < NC; ++c)
+		{
+			const float U = -L * 0.5f + (c + 0.5f) * 100.f;
+			const FVector P = F.P(U, -50.f, 0.f);
+			int32 X, Y; if (!M->WorldToCell(P, X, Y)) return;
+			if (C.CutCells.Contains(Y * AOPMap::GW + X)) return;
+			const float T = WallTopAt(M, X, Y); if (T < 0.f) return;
+			Tops.Add(T);
+			int32 D = 0; while (D < 8 && M->GetCell(X - Dx * D, Y - Dy * D) == '#') ++D;
+			Depths.Add(D);
+		}
+		// slot ends -> left / right of the face frame
+		auto ParseEnd = [&](int32 E) -> FEnd
+		{
+			FEnd R; const FString Ty = Inf(S.Info, E == 0 ? TEXT("c0") : TEXT("c1")); const FString Nb = Inf(S.Info, E == 0 ? TEXT("n0") : TEXT("n1"));
+			R.Type = Ty == TEXT("outer") ? 1 : (Ty == TEXT("inner") ? 2 : 0); R.N = Nb.IsEmpty() ? -1 : FCString::Atoi(*Nb);
+			if (R.N >= C.Slots->Num()) R.N = -1;
+			return R;
+		};
+		FEnd Ends[2] = { ParseEnd(bFlip ? 1 : 0), ParseEnd(bFlip ? 0 : 1) };   // [0] at u = -L/2, [1] at u = +L/2
+		// chamfer next to this run?
+		for (int32 e = 0; e < 2; ++e)
+		{
+			const float U = (e == 0 ? -L * 0.5f - 50.f : L * 0.5f + 50.f);
+			int32 X, Y; if (M->WorldToCell(F.P(U, -50.f, 0.f), X, Y) && C.CutCells.Contains(Y * AOPMap::GW + X)) { Ends[e].Type = 3; Ends[e].N = -1; }
+			if (Ends[e].Type == 0 || Ends[e].Type == 1)
+			{
+				int32 X2, Y2; if (M->WorldToCell(F.P(U, -50.f, 0.f), X2, Y2)) Ends[e].NTop = WallTopAt(M, X2, Y2);
+			}
+		}
+		int32 C0 = 0, Unit = 0;
+		while (C0 < NC)
+		{
+			int32 C1 = C0; int32 Dm = Depths[C0];
+			while (C1 + 1 < NC && FMath::Abs(Tops[C1 + 1] - Tops[C0]) < 1.f) { ++C1; Dm = FMath::Min(Dm, Depths[C1]); }
+			FEnd EL = (C0 == 0) ? Ends[0] : FEnd(), ER = (C1 == NC - 1) ? Ends[1] : FEnd();
+			if (C0 > 0) EL.NTop = Tops[C0 - 1];
+			if (C1 < NC - 1) ER.NTop = Tops[C1 + 1];
+			if (C0 > 0) EL.N = Idx;
+			if (C1 < NC - 1) ER.N = Idx;
+			DressUnit(C, Idx, F, L, bFlip, -L * 0.5f + C0 * 100.f, -L * 0.5f + (C1 + 1) * 100.f, S.Loc.Z, Tops[C0], Dm, EL, ER, Unit++);
+			C0 = C1 + 1;
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------------ chamfers
+	void DressCut(FCtx& C, const FOPMapSlot& S, int32 Idx)
+	{
+		const FString O = Inf(S.Info, TEXT("orient"));
+		const float Sx = (O == TEXT("a") || O == TEXT("c")) ? 1.f : -1.f, Sy = (O == TEXT("a") || O == TEXT("b")) ? 1.f : -1.f;
+		const FVector2D Nv = FVector2D(Sx, Sy).GetSafeNormal();
+		const float Psi = FMath::RadiansToDegrees(FMath::Atan2(-Nv.X, Nv.Y));
+		const float Top = S.Loc.Z + FMath::Max(S.Height, 4.f) * 100.f, Base = S.Loc.Z;
+		const int32 Grp = GroupOf(S.Area.ToString());
+		const FCol Cl = HouseColour(Grp, (int32)(H01(Idx, 3) * 4.f));
+		const FVector C0(S.Loc.X, S.Loc.Y, 0.f);
+		const FVector N3(Nv.X, Nv.Y, 0.f);
+		Box(C0 + N3 * 0.f + FVector(0, 0, Base - 20.f + (Top - 1.f - Base + 20.f) * 0.5f), Psi, FVector(141.4f, 6.f, Top - 1.f - (Base - 20.f)), FName(Cl.Slot), FLinearColor(Cl.R, Cl.G, Cl.B), CCore, true);
+		Put(FName("plinth_a"), C0 + FVector(0, 0, Base), Psi, FVector(1.414f, 1.f, 1.f), FLinearColor::White, NAME_None, NAME_None, CCore, false, AWall, GBand, -1);
+		Put(FName("cornice_a"), C0 + FVector(0, 0, Top - 36.f), Psi, FVector(1.414f, 1.f, 1.f), FLinearColor::White, NAME_None, NAME_None, CCore, false, AWall, GBand, -1);
+		Box(C0 - N3 * 30.f + FVector(0, 0, Top + 5.f), Psi, FVector(150.f, 80.f, 12.f), FName("Clay"), FLinearColor::White, CCore, false);
+		(void)C;
+	}
+
+	// ------------------------------------------------------------------------------------------------ arches over chokes and lanes
+	void DressArch(FCtx& C, const FOPMapSlot& S, int32 Idx)
+	{
+		const int32 Span = FCString::Atoi(*Inf(S.Info, TEXT("span")));
+		FName P = Span == 3 ? FName("arch_300") : Span == 4 ? FName("arch_400") : Span == 5 ? FName("arch_500") : Span == 6 ? FName("arch_600") : NAME_None;
+		if (P.IsNone()) return;
+		AOPMap* M = C.Map; const float Half = Span * 50.f + 50.f;
+		auto Wall = [&](const FVector& Q) { int32 X, Y; return M->WorldToCell(Q, X, Y) && M->GetCell(X, Y) == '#'; };
+		static TArray<FVector> Placed; if (Idx == 0 || Placed.Num() > 400) Placed.Reset();
+		for (const FVector& Pq : Placed) if (FVector::DistSquared2D(Pq, S.Loc) < 600.f * 600.f) return;   // one arch per opening
+		Placed.Add(S.Loc);
+		const FVector L = S.Loc;
+		const bool bAlongY = Wall(L + FVector(0, -Half, 0)) && Wall(L + FVector(0, Half, 0));
+		const bool bAlongX = Wall(L + FVector(-Half, 0, 0)) && Wall(L + FVector(Half, 0, 0));
+		float Psi;
+		if (bAlongY && !bAlongX) Psi = 90.f; else if (bAlongX && !bAlongY) Psi = 0.f; else Psi = (S.Yaw == 0.f) ? 90.f : 0.f;
+		int32 X, Y; int32 AreaId = 0; if (M->WorldToCell(L, X, Y)) AreaId = M->AreaId(X, Y);
+		const int32 Grp = GroupOf(S.Area.ToString()); const FCol Cl = HouseColour(Grp, (int32)(H01(Idx, 11) * 4.f));
+		Put(P, FVector(L.X, L.Y, L.Z), Psi, FVector(1.f), FLinearColor(Cl.R, Cl.G, Cl.B), NAME_None, FName(Cl.Slot), CCore, true, AFree, GNone, -1);
+		(void)AreaId;
+	}
+
+	// ------------------------------------------------------------------------------------------------ props: the visible shape fills the grid cells of the cover (same volume as the collision)
+	void DressProp(FCtx& C, const FOPMapSlot& S, int32 Idx)
+	{
+		AOPMap* M = C.Map;
+		const FString Sz = Inf(S.Info, TEXT("size")); int32 W = 1, Hh = 1;
+		{ FString A, B; if (Sz.Split(TEXT("x"), &A, &B)) { W = FMath::Max(1, FCString::Atoi(*A)); Hh = FMath::Max(1, FCString::Atoi(*B)); } }
+		const FVector Ctr = S.Loc;
+		const FLinearColor White = FLinearColor::White;
+		const FString Tag = S.Tag.ToString();
+		// cover height of the footprint from the grid (c 1 m, C 2 m, F 1.2 m)
+		int32 CX0, CY0; if (!M->WorldToCell(Ctr + FVector(-(W - 1) * 50.f, -(Hh - 1) * 50.f, 0.f), CX0, CY0)) return;
+		const char Ch = M->GetCell(CX0, CY0);
+		const float Hc = Ch == 'C' ? 200.f : (Ch == 'F' ? 120.f : (Ch == 'c' ? 100.f : 0.f));
+		if (Hc <= 0.f) return;
+		const float Fz = Ctr.Z;
+		auto Cell = [&](int32 i, int32 j) { return FVector(Ctr.X + (i + 0.5f - W * 0.5f) * 100.f, Ctr.Y + (j + 0.5f - Hh * 0.5f) * 100.f, Fz); };
+		static const TCHAR* const Wd[3] = { TEXT("WoodH"), TEXT("Wood"), TEXT("WoodDark") };
+		if (Tag == TEXT("crate") || Tag == TEXT("crate2") || Tag == TEXT("cart") || Tag == TEXT("barrels"))
+		{
+			for (int32 j = 0; j < Hh; ++j) for (int32 i = 0; i < W; ++i)
+			{
+				const uint32 Hs = (uint32)(Idx * 13 + i * 5 + j * 7);
+				for (int32 k = 0; k < FMath::RoundToInt(Hc / 100.f); ++k)
+				{
+					const float R = H01(Hs, k, 1);
+					FName S0 = Tag == TEXT("cart") ? FName("WoodDark") : FName(Wd[(int32)(R * 3.f) % 3]);
+					if (R > 0.9f) S0 = FName("PaintTeal"); else if (R > 0.8f) S0 = FName("PaintCream");
+					const FLinearColor Tn(1.28f + 0.2f * H01(Hs, k, 2), 1.28f + 0.2f * H01(Hs, k, 3), 1.28f + 0.16f * H01(Hs, k, 4));
+					Box(Cell(i, j) + FVector(0, 0, k * 100.f + 50.f), 0.f, FVector(94.f, 94.f, 96.f), FName("WoodDark"), White, CCore, false);   // solid core: the slatted crate must not look see-through
+					if (R < 0.6f) Put(FName("crate_d"), Cell(i, j) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Hs, k, 5) * 4.f), FVector(1.f), Tn, S0, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
+					else Put(FName("crate_a"), Cell(i, j) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Hs, k, 5) * 4.f), FVector(100.f / 99.f, 100.f / 101.f, 100.f / 102.5f), Tn, S0, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
+				}
+			}
+		}
+		else if (Tag == TEXT("barrel"))
+		{
+			for (int32 j = 0; j < Hh; ++j) for (int32 i = 0; i < W; ++i)
+			{
+				const FVector Cc = Cell(i, j);
+				Box(Cc + FVector(0, 0, 20.f), 0.f, FVector(100.f, 100.f, 40.f), FName("WoodDark"), White, CCore, true, AGround);   // solid pallet box
+				Box(Cc + FVector(0, 0, 41.f), 0.f, FVector(104.f, 104.f, 4.f), FName("Wood"), White, CCore, true);
+				for (int32 a = 0; a < 2; ++a) for (int32 b = 0; b < 2; ++b)
+					Put(FName("barrel_a"), Cc + FVector((a - 0.5f) * 50.f, (b - 0.5f) * 50.f, 43.f), 90.f * (int32)(H01(Idx, i + a, j + b) * 4.f), FVector(0.68f, 0.68f, 0.6f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
+				Box(Cc + FVector(0, 0, 64.f), 0.f, FVector(92.f, 92.f, 42.f), FName("WoodDark"), White, CCore, false);   // hidden core: gaps between the barrels never see through
+			}
+		}
+		else if (Tag == TEXT("stall"))
+		{
+			Put(FName("stall_market"), Ctr, S.Yaw == 90.f ? 90.f : (H01(Idx, 1) < 0.5f ? 0.f : 180.f), FVector(0.5f, 0.9f, 1.f), White, NAME_None, NAME_None, CCore, true, AGround, GNone, -1);
+			// the kit stall is 111 deep with 100 of counter: fills the cell
+		}
+		else if (Tag == TEXT("planter"))
+		{
+			for (int32 j = 0; j < Hh; ++j) for (int32 i = 0; i < W; ++i)
+			{
+				const FVector Cc = Cell(i, j);
+				Box(Cc + FVector(0, 0, 24.f), 0.f, FVector(100.f, 100.f, 48.f), FName("Stone"), FLinearColor(0.62f, 0.58f, 0.52f), CCore, true, AGround);
+				Box(Cc + FVector(0, 0, 49.f), 0.f, FVector(104.f, 104.f, 6.f), FName("Trim"), FLinearColor(0.75f, 0.72f, 0.66f), CCore, true);
+				Box(Cc + FVector(0, 0, 66.f), 0.f, FVector(88.f, 88.f, 40.f), FName("WoodDark"), White, CCore, true);   // hidden core below the sack pile
+				Put(FName("sacks_a"), Cc + FVector(-18.f, 8.5f, 50.f), 0.f, FVector(0.85f, 0.85f, 0.68f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
+			}
+		}
+		else if (Tag == TEXT("tent"))
+		{
+			for (int32 j2 = 0; j2 < Hh; ++j2) for (int32 i2 = 0; i2 < W; ++i2)
+				for (int32 k = 0; k < FMath::RoundToInt(Hc / 100.f); ++k)
+					Put(FName("crate_d"), Cell(i2, j2) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Idx, i2 + k, j2) * 4.f), FVector(1.f), White, FName(Wd[(i2 + j2 + k) % 3]), NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
+			Box(Ctr + FVector(0, 0, Hc + 3.f), 0.f, FVector(W * 100.f - 6.f, Hh * 100.f - 6.f, 6.f), FName("Fabric"), White, CCore, false);
+		}
+		else if (Tag == TEXT("well"))
+		{
+			Box(Ctr + FVector(0, 0, (Hc - 8.f) * 0.5f), 0.f, FVector(W * 100.f, Hh * 100.f, Hc - 8.f), FName("Paving"), FLinearColor(0.5f, 0.5f, 0.52f), CCore, true, AGround);
+			Box(Ctr + FVector(0, 0, Hc - 4.f), 0.f, FVector(W * 100.f + 4.f, Hh * 100.f + 4.f, 8.f), FName("Trim"), White, CCore, true);
+			Put(NCyl, Ctr + FVector(0, 0, Hc + 0.6f), 0.f, FVector(1.3f, 1.3f, 0.012f), White, FName("Water"), NAME_None, CCore, false, AFree, GNone, -1);
+			for (int32 s = -1; s <= 1; s += 2) Box(Ctr + FVector(s * 70.f, 0, Hc + 110.f), 0.f, FVector(10.f, 10.f, 220.f), FName("WoodDark"), White, CMid, true);
+			Box(Ctr + FVector(0, 0, Hc + 228.f), 0.f, FVector(170.f, 12.f, 12.f), FName("WoodDark"), White, CMid, true);
+			for (int32 s = -1; s <= 1; s += 2) BoxQ(Ctr + FVector(0, s * 40.f, Hc + 262.f), FQuat(FRotator(0.f, 0.f, s * 28.f)), FVector(190.f, 90.f, 6.f), FName("Terracotta"), White, CMid, true);
+		}
+		else
+		{
+			for (int32 j = 0; j < Hh; ++j) for (int32 i = 0; i < W; ++i)
+				Box(Cell(i, j) + FVector(0, 0, Hc * 0.5f), 0.f, FVector(100.f, 100.f, Hc), FName("Wood"), White, CCore, true, AGround);
+		}
+		// hooks for the greenery kit: pots on top of stone planters (skipped silently when the pieces do not exist)
+		if (Tag == TEXT("planter"))
+		{
+			const FName Pl = Pick({ "LemonPot", "PotPlantA", "FlowerBox" });
+			if (!Pl.IsNone()) Put(Pl, Ctr + FVector(0, 0, 100.f), 90.f * (int32)(H01(Idx, 3) * 4.f), FVector(1.f), White, NAME_None, NAME_None, CMid, false, AGround, GNone, -1);
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------------ floors
+	void DressFloors(FCtx& C, USceneComponent* Root)
+	{
+		(void)Root;
+		AOPMap* M = C.Map; constexpr int32 GW = AOPMap::GW, GH = AOPMap::GH;
+		auto Key = [&](int32 X, int32 Y) -> int64
+		{
+			const char Ch = M->GetCell(X, Y);
+			if (Ch == '#' || M->IsRampCell(X, Y)) return -1;
+			return ((int64)(M->FloorZ(X, Y) + 1000.f) << 8) | (int64)M->AreaId(X, Y);
+		};
+		TArray<uint8> Used; Used.Init(0, GW * GH);
+		for (int32 y = 0; y < GH; ++y) for (int32 x = 0; x < GW; ++x)
+		{
+			const int64 K = Key(x, y); if (K < 0 || Used[y * GW + x]) continue;
+			int32 W = 1; while (x + W < GW && !Used[y * GW + x + W] && Key(x + W, y) == K) ++W;
+			int32 Hh = 1;
+			for (; y + Hh < GH; ++Hh) { bool bRow = true; for (int32 i = 0; i < W; ++i) if (Used[(y + Hh) * GW + x + i] || Key(x + i, y + Hh) != K) { bRow = false; break; } if (!bRow) break; }
+			for (int32 j = 0; j < Hh; ++j) for (int32 i = 0; i < W; ++i) Used[(y + j) * GW + x + i] = 1;
+			const int32 Ar = (int32)(K & 0xFF); const FString Ak = AOPMap::AreaKeyById(Ar).ToString();
+			const int32 Grp = GroupOf(Ak); const int32 St = FloorStyle(Ak);
+			const FVector A = M->CellCenter(x, y), B = M->CellCenter(x + W - 1, y + Hh - 1);
+			const float Z = M->FloorZ(x, y);
+			static const TCHAR* const Slots[5] = { TEXT("Paving"), TEXT("Paving"), TEXT("Paving"), TEXT("WoodH"), TEXT("Paving") };
+			FLinearColor Tn(1.f, 1.f, 1.f);
+			if (St == 0) Tn = Grp == 2 ? FLinearColor(0.30f, 0.36f, 0.45f) : (Grp == 1 ? FLinearColor(0.34f, 0.37f, 0.42f) : FLinearColor(0.36f, 0.38f, 0.44f));   // grey cobble in lanes
+			else if (St == 1) Tn = Grp == 2 ? FLinearColor(0.58f, 0.64f, 0.72f) : FLinearColor(0.62f, 0.66f, 0.74f);   // light limestone on squares
+			else if (St == 4) Tn = FLinearColor(0.33f, 0.34f, 0.37f);
+			else if (St == 2) Tn = FLinearColor(0.82f, 0.46f, 0.32f);   // terracotta tiles with joints
+			else if (St == 3) Tn = FLinearColor(0.9f, 0.85f, 0.8f);
+			Box(FVector((A.X + B.X) * 0.5f, (A.Y + B.Y) * 0.5f, Z + 0.3f), 0.f, FVector(W * 100.f, Hh * 100.f, 0.6f), FName(Slots[St]), Tn, CCore, false);
+		}
+		// ramps: thin stone skin on the sloped blocks, step edges every 40 cm, kerbs
+		for (const FOPMapBlock& Bk : M->GetBlocks())
+		{
+			if (Bk.Kind != 1) continue;
+			const FVector Up = Bk.Rot.RotateVector(FVector::UpVector), Ax = Bk.Rot.RotateVector(FVector::XAxisVector), Ay = Bk.Rot.RotateVector(FVector::YAxisVector);
+			const FVector Top = Bk.Center + Up * 50.f;
+			PutQ(NCube, Top + Up * 0.3f, Bk.Rot, FVector(Bk.Size.X, Bk.Size.Y, 0.6f) / 100.f, FLinearColor(0.55f, 0.52f, 0.47f), FName("Stone"), NAME_None, CCore, false, AFlat, GNone, -1);
+			const int32 NE = FMath::FloorToInt(Bk.Size.X / 40.f);
+			for (int32 i = 0; i < NE; ++i)
+				PutQ(NCube, Top + Ax * (-Bk.Size.X * 0.5f + 20.f + i * 40.f) + Up * 0.9f, Bk.Rot, FVector(3.f, Bk.Size.Y, 0.5f) / 100.f, FLinearColor(0.8f, 0.78f, 0.74f), FName("StoneDark"), NAME_None, CSmall, false, AFlat, GNone, -1);
+			for (int32 s = -1; s <= 1; s += 2)
+			{
+				int32 KX, KY; const FVector Out = Top + Ay * (s * (Bk.Size.Y * 0.5f + 40.f));
+				if (!M->WorldToCell(Out, KX, KY)) continue;
+				const char Kc = M->GetCell(KX, KY); if (Kc != '#' && Kc != 'c' && Kc != 'C' && Kc != 'F') continue;   // kerb only where the ramp is bounded by a wall or cover
+				PutQ(NCube, Top + Ay * (s * (Bk.Size.Y * 0.5f - 5.f)) + Up * 5.f, Bk.Rot, FVector(Bk.Size.X, 10.f, 10.f) / 100.f, FLinearColor::White, FName("StoneDark"), NAME_None, CMid, false, AFree, GNone, -1);
+			}
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------------ skirting strips, site marks, breakable thresholds, drains
+	void Letter(TCHAR Ch, const FVector& Ctr, const FVector& U, const FVector& V, const FVector& N, float Sc, float Stroke, float Ht, float Off, FName Slot, uint8 Cls)
+	{
+		TArray<FVector4> Sg;
+		auto A = [&](float a, float b, float c, float d) { Sg.Add(FVector4(a, b, c, d)); };
+		if (Ch == TEXT('A')) { A(-80, -150, 0, 150); A(80, -150, 0, 150); A(-45, -40, 45, -40); }
+		else if (Ch == TEXT('B')) { A(-70, -150, -70, 150); A(-70, 150, 30, 150); A(-70, 0, 35, 0); A(-70, -150, 35, -150); A(55, 130, 55, 20); A(60, -20, 60, -130); }
+		else if (Ch == TEXT('>')) { A(-80, 0, 80, 0); A(80, 0, 20, 60); A(80, 0, 20, -60); }
+		for (const FVector4& S : Sg)
+		{
+			const FVector a = Ctr + U * S.X * Sc + V * S.Y * Sc, b = Ctr + U * S.Z * Sc + V * S.W * Sc; const FVector D = b - a; const float Ln = D.Size(); if (Ln < 0.5f) continue;
+			const FQuat R = FRotationMatrix::MakeFromXZ(D / Ln, N).ToQuat();
+			PutQ(NCube, (a + b) * 0.5f + N * (Off + Ht * 0.5f), R, FVector(Ln + Stroke, Stroke, Ht) / 100.f, FLinearColor::White, Slot, NAME_None, Cls, false, Ht < 3.f ? AFlat : AFree, GNone, -1);
+		}
+	}
+
+	void DressFlat(FCtx& C)
+	{
+		AOPMap* M = C.Map; const TArray<FOPMapSlot>& S = *C.Slots;
+		// skirting strip (darker gutter stone) along every house wall
+		for (int32 i = 0; i < S.Num(); ++i)
+		{
+			if (S[i].Kind != TEXT("wall") || S[i].Len < 1.f) continue;
+			const FFace F = MakeFace(S[i]);
+			const int32 Grp = GroupOf(S[i].Area.ToString());
+			Put(NCube, F.P(0.f, 12.f, S[i].Loc.Z + 0.8f), F.Psi, FVector(S[i].Len, 0.2f, 0.016f), Grp == 2 ? FLinearColor(0.85f, 0.9f, 0.95f) : FLinearColor(0.9f, 0.85f, 0.8f), FName("StoneDark"), NAME_None, CSmall, false, AGround, GNone, -1);
+		}
+		// bomb sites: rings + big letter in the accent colour (radius limited to the flat part of the floor)
+		for (int32 Site = 0; Site < 2; ++Site)
+		{
+			const FVector SC = M->GetBombsiteCenter(Site);
+			const float Z = SC.Z;
+			float Rm = 7.f;
+			for (; Rm > 2.f; Rm -= 0.5f)
+			{
+				bool bOk = true;
+				for (int32 a = 0; a < 24 && bOk; ++a)
+					for (float Rr : { 0.5f, 1.f })
+					{
+						int32 X, Y; const float An = a * PI / 12.f;
+						if (!M->WorldToCell(SC + FVector(FMath::Cos(An), FMath::Sin(An), 0.f) * Rm * 100.f * Rr, X, Y) || M->GetCell(X, Y) == '#' || M->GetCell(X, Y) == 'c' || M->GetCell(X, Y) == 'C' || M->GetCell(X, Y) == 'F' || M->IsRampCell(X, Y) || FMath::Abs(M->FloorZ(X, Y) - Z) > 1.f) bOk = false;
+					}
+				if (bOk) break;
+			}
+			const float R2 = FMath::Max(Rm, 2.5f);
+			Put(NCyl, FVector(SC.X, SC.Y, Z + 1.0f), 0.f, FVector(2.f * R2, 2.f * R2, 0.02f), FLinearColor(1.f, 0.95f, 0.9f), FName("Terracotta"), NAME_None, CCore, false, AFree, GNone, -1);
+			Put(NCyl, FVector(SC.X, SC.Y, Z + 1.3f), 0.f, FVector(2.f * R2 - 0.7f, 2.f * R2 - 0.7f, 0.02f), FLinearColor(1.05f, 1.02f, 0.98f), FName("Stone"), NAME_None, CCore, false, AFree, GNone, -1);
+			Put(NCyl, FVector(SC.X, SC.Y, Z + 1.6f), 0.f, FVector(2.f * R2 * 0.72f, 2.f * R2 * 0.72f, 0.02f), FLinearColor(1.f, 0.95f, 0.9f), FName("Terracotta"), NAME_None, CCore, false, AFree, GNone, -1);
+			Put(NCyl, FVector(SC.X, SC.Y, Z + 1.9f), 0.f, FVector(2.f * R2 * 0.72f - 0.5f, 2.f * R2 * 0.72f - 0.5f, 0.02f), FLinearColor(1.05f, 1.02f, 0.98f), FName("Stone"), NAME_None, CCore, false, AFree, GNone, -1);
+			Letter(Site == 0 ? TEXT('A') : TEXT('B'), FVector(SC.X, SC.Y, Z), FVector::YAxisVector, FVector::XAxisVector, FVector::ZAxisVector, FMath::Min(2.2f, R2 * 0.3f), 50.f, 1.f, 2.9f, Site == 0 ? FName("PaintTeal") : FName("Terracotta"), CCore);
+		}
+		// breakable thresholds: a bright orange band on the floor under every w / k cell run (the same mark everywhere), and dark beams on the wall faces beside them
+		for (int32 y = 0; y < AOPMap::GH; ++y) for (int32 x = 0; x < AOPMap::GW; ++x)
+		{
+			const char Ch = M->GetCell(x, y);
+			if (Ch != 'w' && Ch != 'k') continue;
+			const FVector P = M->CellCenter(x, y);
+			Put(NCube, FVector(P.X, P.Y, P.Z + 1.4f), 0.f, FVector(1.f, 1.f, 0.012f), FLinearColor(1.2f, 1.f, 0.9f), FName("Clay"), NAME_None, CCore, false, AFree, GNone, -1);
+		}
+		// stone step edges (nosing + riser skin) wherever two walkable floors differ in height (replaces the checker sides)
+		{
+			auto Walk = [&](int32 X, int32 Y) { const char Ch = M->GetCell(X, Y); return Ch != '#' && Ch != 'c' && Ch != 'C' && Ch != 'F' && Ch != 'w' && Ch != 'k' && !M->IsRampCell(X, Y); };
+			const FName Se = Pick({ "step_edge_100" });
+			static const int32 Dx[4] = { 1, 0, -1, 0 }, Dy[4] = { 0, 1, 0, -1 };
+			for (int32 y = 1; y < AOPMap::GH - 1; ++y) for (int32 x = 1; x < AOPMap::GW - 1; ++x)
+			{
+				if (!Walk(x, y)) continue;
+				const float Zh = M->FloorZ(x, y);
+				for (int32 d = 0; d < 4; ++d)
+				{
+					const int32 nx = x + Dx[d], ny = y + Dy[d];
+					if (!Walk(nx, ny)) continue;
+					const float Dz = Zh - M->FloorZ(nx, ny); if (Dz < 4.f || Dz > 260.f) continue;   // this cell is the high one
+					const FVector C0 = M->CellCenter(x, y);
+					const FVector Edge(C0.X + Dx[d] * 50.f, C0.Y + Dy[d] * 50.f, Zh);
+					const float Th = FMath::Atan2(-(float)Dy[d], -(float)Dx[d]);   // direction into the high cell
+					const float Psi = FMath::RadiansToDegrees(Th) - 90.f;
+					if (!Se.IsNone()) Put(Se, Edge, Psi, FVector(1.f), FLinearColor(0.8f, 0.78f, 0.74f), NAME_None, NAME_None, CSmall, false, AFlat, GNone, -1);
+					Box(FVector(Edge.X + Dx[d] * 1.5f, Edge.Y + Dy[d] * 1.5f, Zh - Dz * 0.5f), FMath::RadiansToDegrees(Th), FVector(3.f, 100.f, Dz), FName("Stone"), FLinearColor(0.62f, 0.58f, 0.52f), CMid, false, AFlat);
+				}
+			}
+		}
+		// floor medallions in the middle of the big open squares (cell with the largest clear radius)
+		for (const TCHAR* An : { TEXT("rynek"), TEXT("plac"), TEXT("dziedziniec"), TEXT("studnia"), TEXT("targ") })
+		{
+			int32 BX = -1, BY = -1, BR = 0;
+			for (int32 y = 3; y < AOPMap::GH - 3; ++y) for (int32 x = 3; x < AOPMap::GW - 3; ++x)
+			{
+				if (M->AreaKeyById(M->AreaId(x, y)) != An || M->GetCell(x, y) != '.') continue;
+				const float Z0 = M->FloorZ(x, y); int32 R = 0;
+				for (; R < 6; ++R)
+				{
+					bool bOk = true;
+					for (int32 dy = -R; dy <= R && bOk; ++dy) for (int32 dx = -R; dx <= R && bOk; ++dx) { const char Ch = M->GetCell(x + dx, y + dy); if (Ch != '.' || M->IsRampCell(x + dx, y + dy) || FMath::Abs(M->FloorZ(x + dx, y + dy) - Z0) > 1.f) bOk = false; }
+					if (!bOk) break;
+				}
+				if (R > BR) { BR = R; BX = x; BY = y; }
+			}
+			if (BR >= 2 && BX >= 0) { const FVector P = M->CellCenter(BX, BY); Put(FName("floor_medallion_400"), FVector(P.X, P.Y, P.Z + 1.f), 0.f, FVector(1.f), FLinearColor(0.8f, 0.78f, 0.74f), NAME_None, NAME_None, CMid, false, AFlat, GNone, -1); }
+		}
+		// drains: iron grates on the lane centre every ~9 m (small detail)
+		for (int32 y = 3; y < AOPMap::GH - 3; y += 6) for (int32 x = 3; x < AOPMap::GW - 3; x += 9)
+		{
+			if (M->GetCell(x, y) != '.' || M->IsRampCell(x, y)) continue;
+			if (H01(x, y, 77) > 0.35f) continue;
+			const FVector P = M->CellCenter(x, y);
+			{ const FName Dc = Pick({ "drain_cover_100" }); if (!Dc.IsNone()) Put(Dc, FVector(P.X, P.Y, P.Z + 0.6f), (H01(x, y, 5) < 0.5f) ? 0.f : 90.f, FVector(1.f), FLinearColor::White, NAME_None, NAME_None, CSmall, false, AFlat, GNone, -1); else Put(NCyl, FVector(P.X, P.Y, P.Z + 1.2f), 0.f, FVector(0.4f, 0.4f, 0.012f), FLinearColor::White, FName("Iron"), NAME_None, CSmall, false, AFlat, GNone, -1); }
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------------ signs: A and B boards on rooftops at decision points
+	struct FSignSpec { const TCHAR* Area; int32 Site; };
+	const FSignSpec GSignSpecs[] = { { TEXT("pasaz_a"), 0 }, { TEXT("targ"), 0 }, { TEXT("a_long"), 0 }, { TEXT("dziedziniec"), 0 }, { TEXT("tunel_a"), 0 },
+		{ TEXT("pasaz_b"), 1 }, { TEXT("sklad"), 1 }, { TEXT("szewska"), 1 }, { TEXT("arkady"), 1 }, { TEXT("kreta"), 1 }, { TEXT("plac"), 0 }, { TEXT("plac"), 1 }, { TEXT("rynek"), 1 }, { TEXT("zaulek"), 0 } };
+	TArray<TPair<int32, int32>> GSigns;   // wall slot, site
+	void PickSigns(FCtx& C)
+	{
+		const TArray<FOPMapSlot>& S = *C.Slots; GSigns.Reset(); TSet<int32> Done;
+		for (const FSignSpec& Sp : GSignSpecs)
+		{
+			int32 Best = -1; float BestScore = -1e9f;
+			for (int32 i = 0; i < S.Num(); ++i)
+			{
+				const FOPMapSlot& W = S[i];
+				if (W.Kind != FName(TEXT("wall")) || W.Area != FName(Sp.Area) || W.Len < 4.f || W.Height < 6.f || Done.Contains(i) || InfHas(W.Info, TEXT("low"))) continue;
+				const float Score = W.Len * 10.f + (FMath::IsNearlyEqual(W.Yaw, 180.f, 1.f) ? 60.f : 0.f);
+				if (Score > BestScore) { BestScore = Score; Best = i; }
+			}
+			if (Best >= 0) { Done.Add(Best); GSigns.Add(TPair<int32, int32>(Best, Sp.Site)); }
+		}
+	}
+
+	void PlaceSigns(FCtx& C)
+	{
+		AOPMap* M = C.Map; const TArray<FOPMapSlot>& S = *C.Slots;
+		for (const TPair<int32, int32>& Sg : GSigns)
+		{
+			const int32 Best = Sg.Key; const FSignSpec Sp = { TEXT(""), Sg.Value };
+			const FOPMapSlot& W = S[Best]; const FFace F = MakeFace(W);
+			const FVector SC = M->GetBombsiteCenter(Sp.Site);
+			const float Dir = FVector::DotProduct(SC - W.Loc, F.X) >= 0.f ? 1.f : -1.f;
+			// enamel letter medallion on the wall at 3-5 m, plus a painted arrow towards the site
+			const float Fl = W.Loc.Z;
+			const FName Med = Sp.Site == 0 ? FName("wall_letter_A_200") : FName("wall_letter_B_200");
+			Put(Med, F.P(-Dir * 120.f, 0.f, Fl + 300.f), F.Psi, FVector(1.f), FLinearColor::White, NAME_None, NAME_None, CCore, false, AWall, GNone, -1);
+			Letter(TEXT('>'), F.P(Dir * 60.f, 0.f, Fl + 400.f), F.X * Dir, FVector::UpVector, F.N, 0.7f, 30.f, 3.f, 0.f, Sp.Site == 0 ? FName("PaintTeal") : FName("Terracotta"), CCore);
+
+		}
+		(void)C;
+	}
+
+	// ------------------------------------------------------------------------------------------------ greenery hooks: placed by name, unknown names are skipped silently
+	void DressHooks(FCtx& C)
+	{
+		const TArray<FOPMapSlot>& S = *C.Slots;
+		for (int32 i = 0; i < S.Num(); ++i)
+		{
+			const FOPMapSlot& K = S[i];
+			if (K.Kind == TEXT("rope"))
+			{
+				const int32 Span = FCString::Atoi(*Inf(K.Info, TEXT("span")));
+				const FName Nm = (i & 1) ? (Span <= 3 ? FName("Laundry_3") : (Span <= 5 ? FName("Laundry_45") : FName("Laundry_6"))) : (Span <= 3 ? FName("Bunting_3") : (Span <= 5 ? FName("Bunting_45") : FName("Bunting_6")));
+				// origin = left anchor, +Y to the right; the rope axis is Y for axis=x slots (they cross the lane along Y)
+				Put(Nm, FVector(K.Loc.X, K.Loc.Y - Span * 50.f, K.Loc.Z - 35.f), 0.f, FVector(1.f), FLinearColor::White, NAME_None, NAME_None, CMid, false, AFree, GNone, -1);
+			}
+			else if (K.Kind == TEXT("tree"))
+			{
+				const FName Nm = (i & 1) ? FName("Olive") : FName("Cypress");
+				Put(Nm, FVector(K.Loc.X, K.Loc.Y, K.Loc.Z), 0.f, FVector(1.f), FLinearColor::White, NAME_None, NAME_None, CMid, true, AGround, GNone, -1);
+			}
+		}
+		(void)C;
+	}
+
+	// ------------------------------------------------------------------------------------------------ -OPDressCheck
+	void RunCheck(AOPMap* M)
+	{
+		int32 NIntr = 0, NFloat = 0, NHit = 0, NCheck = 0; TArray<FString> Lines; int32 KindCount[4] = { 0, 0, 0, 0 };
+		auto Blocked = [&](int32 X, int32 Y) { const char Ch = M->GetCell(X, Y); return Ch == '#' || Ch == 'c' || Ch == 'C' || Ch == 'F'; };
+		auto Fail = [&](const TCHAR* Kind, const FPlaced& P, const FString& More)
+		{
+			if (Lines.Num() < 200 && (KindCount[FCString::Strlen(Kind) - 8]++ < 25)) Lines.Add(FString::Printf(TEXT("OPDRESS FAIL %s %s at (%.0f,%.0f,%.0f) face %d %s"), Kind, *P.Piece.ToString(), P.T.GetLocation().X, P.T.GetLocation().Y, P.T.GetLocation().Z, P.Face, *More));
+		};
+		for (const FPlaced& P : GPlaced)
+		{
+			FVector Mn, Mx; if (!LocalBounds(P.Piece, Mn, Mx)) continue;
+			const FString Nm = P.Piece.ToString();
+			if (Nm.StartsWith(TEXT("arch_"))) continue;   // ring and jambs: the opening itself is the lane
+			const FVector Sc = P.T.GetScale3D(); const FQuat Q = P.T.GetRotation(); const FVector Loc = P.T.GetLocation();
+			float Z0 = 1e9f, Z1 = -1e9f;
+			for (int32 k = 0; k < 8; ++k)
+			{
+				const FVector Lc((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z);
+				const FVector W = P.T.TransformPosition(Lc); Z0 = FMath::Min(Z0, W.Z); Z1 = FMath::Max(Z1, W.Z);
+			}
+			int32 CX, CY; if (!M->WorldToCell(Loc, CX, CY)) continue;
+			const float Fl = M->FloorZ(CX, CY);
+			if (P.Anchor == AWall && !Nm.StartsWith(TEXT("quoin")))
+			{
+				const FVector Back = Loc + Q.RotateVector(FVector(0.f, -8.f, 0.f));
+				int32 BX, BY;
+				if (!M->WorldToCell(Back, BX, BY) || M->GetCell(BX, BY) != '#') { ++NFloat; Fail(TEXT("floating"), P, TEXT("no wall behind")); }
+				else { const float Tp = WallTopAt(M, BX, BY); if (Tp > 0.f && Z1 > Tp + 6.f && !Nm.StartsWith(TEXT("pilaster")) && !Nm.StartsWith(TEXT("roof")) && !Nm.StartsWith(TEXT("cornice"))) { ++NFloat; Fail(TEXT("floating"), P, FString::Printf(TEXT("above wall top %.0f > %.0f"), Z1, Tp)); } }
+			}
+			else if (P.Anchor == AGround && Z0 > Fl + 3.f && !M->IsRampCell(CX, CY)) { ++NFloat; Fail(TEXT("floating"), P, FString::Printf(TEXT("z %.1f floor %.1f"), Z0, Fl)); }
+			if (Z1 - Fl <= 4.f && Z0 >= Fl - 30.f) continue;   // flat floor coverings
+			if (P.Anchor == ARoof || P.Anchor == AFlat) continue;
+			++NCheck;
+			const FVector Ext = (Mx - Mn) * 0.5f * Sc, Ctr = P.T.TransformPosition((Mx + Mn) * 0.5f);
+			const float Step = 5.f; float Worst = 0.f; FVector WorstAt = FVector::ZeroVector;
+			const int32 NX = FMath::Max(1, FMath::CeilToInt(Ext.X * 2.f / Step)), NY = FMath::Max(1, FMath::CeilToInt(Ext.Y * 2.f / Step));
+			if (NX * NY > 40000) continue;
+			for (int32 ix = 0; ix <= NX; ++ix) for (int32 iy = 0; iy <= NY; ++iy)
+			{
+				const FVector Lc(-Ext.X + ix * (Ext.X * 2.f / NX), -Ext.Y + iy * (Ext.Y * 2.f / NY), 0.f);
+				const FVector W = Ctr + Q.RotateVector(Lc);
+				int32 X, Y; if (!M->WorldToCell(W, X, Y) || Blocked(X, Y)) continue;
+				const float F2 = M->FloorZ(X, Y); if (Z0 > F2 + 220.f || Z1 < F2 + 2.f) continue;
+				float D = 1e9f;
+				for (int32 dy = -1; dy <= 1; ++dy) for (int32 dx = -1; dx <= 1; ++dx)
+				{
+					if (!Blocked(X + dx, Y + dy)) continue;
+					const float MinX = (X + dx - AOPMap::GW / 2) * 100.f, MinY = (Y + dy - AOPMap::GH / 2) * 100.f;
+					const float DX = FMath::Max(MinX - W.X, FMath::Max(0.f, W.X - (MinX + 100.f))), DY = FMath::Max(MinY - W.Y, FMath::Max(0.f, W.Y - (MinY + 100.f)));
+					D = FMath::Min(D, FMath::Sqrt(DX * DX + DY * DY));
+				}
+				if (D < 1e8f && D > Worst) { Worst = D; WorstAt = W; }
+			}
+			if (Worst > 15.5f) { ++NIntr; Fail(TEXT("intrusion"), P, FString::Printf(TEXT("%.1f cm deep at (%.0f,%.0f) z %.0f..%.0f scale %s anchor %d"), Worst, WorstAt.X, WorstAt.Y, Z0, Z1, *Sc.ToString(), (int32)P.Anchor)); }
+		}
+		TMap<int32, TArray<int32>> ByFace;
+		for (int32 i = 0; i < GPlaced.Num(); ++i) if (GPlaced[i].Face >= 0 && GPlaced[i].Group != GNone) ByFace.FindOrAdd(GPlaced[i].Face).Add(i);
+		auto Obb = [&](const FPlaced& P, FVector& C, FVector& E, FQuat& Q)
+		{
+			FVector Mn, Mx; LocalBounds(P.Piece, Mn, Mx); if (P.Piece == FName("awning_a")) { Mn.Y = 0.f; Mx.Y = 40.f; Mn.Z = -12.f; Mx.Z = 2.f; } C = P.T.TransformPosition((Mx + Mn) * 0.5f); E = (Mx - Mn) * 0.5f * P.T.GetScale3D(); Q = P.T.GetRotation();
+		};
+		for (auto& KV : ByFace)
+		{
+			const TArray<int32>& L = KV.Value;
+			for (int32 a = 0; a < L.Num(); ++a)
+			{
+				const FPlaced& A = GPlaced[L[a]]; if (A.Group != GOpen) continue;
+				FVector Ca, Ea; FQuat Qa; Obb(A, Ca, Ea, Qa); Ea -= FVector(2.f);
+				for (int32 b = 0; b < L.Num(); ++b)
+				{
+					const FPlaced& B = GPlaced[L[b]]; if (&A == &B || (A.Link >= 0 && A.Link == B.Link) || (B.Group == GOpen && b < a)) continue;
+					FVector Cb, Eb; FQuat Qb; Obb(B, Cb, Eb, Qb); Eb -= FVector(2.f);
+					if (FMath::Abs(Ca.Z - Cb.Z) >= Ea.Z + Eb.Z) continue;
+					const FVector Ax[4] = { Qa.RotateVector(FVector::XAxisVector), Qa.RotateVector(FVector::YAxisVector), Qb.RotateVector(FVector::XAxisVector), Qb.RotateVector(FVector::YAxisVector) };
+					bool bSep = false; const FVector D = Cb - Ca;
+					for (int32 k = 0; k < 4 && !bSep; ++k)
+					{
+						const FVector2D N(Ax[k].X, Ax[k].Y);
+						auto Rad = [&](const FVector& E, const FQuat& Qr) { const FVector X = Qr.RotateVector(FVector::XAxisVector), Y = Qr.RotateVector(FVector::YAxisVector); return FMath::Abs(FVector2D::DotProduct(N, FVector2D(X.X, X.Y))) * E.X + FMath::Abs(FVector2D::DotProduct(N, FVector2D(Y.X, Y.Y))) * E.Y; };
+						if (FMath::Abs(FVector2D::DotProduct(N, FVector2D(D.X, D.Y))) > Rad(Ea, Qa) + Rad(Eb, Qb)) bSep = true;
+					}
+					if (!bSep) { ++NHit; Fail(TEXT("intersects"), A, FString::Printf(TEXT("with %s at (%.0f,%.0f,%.0f) scale %.2f"), *B.Piece.ToString(), B.T.GetLocation().X, B.T.GetLocation().Y, B.T.GetLocation().Z, B.T.GetScale3D().X)); }
+				}
+			}
+		}
+		for (const FString& Ln : Lines) UE_LOG(LogTemp, Display, TEXT("%s"), *Ln);
+		UE_LOG(LogTemp, Display, TEXT("OPDRESS check: %d pieces tested, intrusion >15cm: %d, floating: %d, intersecting openings: %d => %s"), NCheck, NIntr, NFloat, NHit, (NIntr + NFloat + NHit) == 0 ? TEXT("PASS") : TEXT("FAIL"));
+	}
+}
+
+// ==================================================================================================== public
+namespace OPDress
+{
+	bool AreaAlbedo(FName Area, FLinearColor& Wall, FLinearColor& Floor)
+	{
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPNoDress"))) return false;
+		const FString A = Area.ToString(); const int32 G = OPDr::GroupOf(A), St = OPDr::FloorStyle(A);
+		static const FLinearColor W[4] = { FLinearColor(0.72f, 0.62f, 0.46f), FLinearColor(0.74f, 0.58f, 0.46f), FLinearColor(0.70f, 0.68f, 0.62f), FLinearColor(0.72f, 0.68f, 0.60f) };
+		Wall = W[FMath::Clamp(G, 0, 3)];
+		switch (St) { case 1: Floor = G == 2 ? FLinearColor(0.42f, 0.44f, 0.46f) : FLinearColor(0.46f, 0.44f, 0.40f); break; case 2: Floor = FLinearColor(0.50f, 0.28f, 0.20f); break; case 3: Floor = FLinearColor(0.40f, 0.30f, 0.20f); break; case 4: Floor = FLinearColor(0.20f, 0.20f, 0.22f); break; default: Floor = FLinearColor(0.26f, 0.28f, 0.32f); }
+		return true;
+	}
+}
+namespace OPDress
+{
+	bool Build(AActor* Owner, USceneComponent* Root, AOPMap* Map)
+	{
+		using namespace OPDr;
+		if (!Owner || !Root || !Map || FParse::Param(FCommandLine::Get(), TEXT("OPNoDress"))) return false;
+		const double T0 = FPlatformTime::Seconds();
+		GPlaced.Reset(); for (auto& A : GComps) A.Reset(); GLink = 0;
+		FCtx C; C.Map = Map; const TArray<FOPMapSlot>& S = Map->GetSlots(); C.Slots = &S;
+		for (const FOPMapSlot& K : S) if (K.Kind == TEXT("cut")) { int32 X, Y; if (Map->WorldToCell(K.Loc, X, Y)) C.CutCells.Add(Y * AOPMap::GW + X); }
+		// children (windows, shop doors, awnings, balconies) belong to the wall slot whose face they stand on
+		C.Kids.SetNum(S.Num());
+		TArray<int32> Walls;
+		for (int32 i = 0; i < S.Num(); ++i) if (S[i].Kind == TEXT("wall")) Walls.Add(i);
+		for (int32 k = 0; k < S.Num(); ++k)
+		{
+			const FOPMapSlot& K = S[k];
+			if (!(K.Kind == TEXT("window") || K.Kind == TEXT("door") || K.Kind == TEXT("awning") || K.Kind == TEXT("balcony"))) continue;
+			for (int32 w : Walls)
+			{
+				const FOPMapSlot& W = S[w];
+				if (W.Area != K.Area || !FMath::IsNearlyEqual(W.Yaw, K.Yaw, 1.f)) continue;
+				const FFace F = MakeFace(W); const FVector D = K.Loc - W.Loc;
+				if (FMath::Abs(FVector::DotProduct(D, F.N)) > 8.f || FMath::Abs(FVector::DotProduct(D, F.X)) > W.Len * 50.f + 2.f) continue;
+				C.Kids[w].Add(k); break;
+			}
+		}
+		// house colours: neighbours differ
+		C.HouseK.Init(-1, S.Num());
+		for (int32 w : Walls)
+		{
+			const FOPMapSlot& W = S[w]; const FString N0 = Inf(W.Info, TEXT("n0")), N1 = Inf(W.Info, TEXT("n1"));
+			const int32 A = N0.IsEmpty() ? -1 : FCString::Atoi(*N0), B = N1.IsEmpty() ? -1 : FCString::Atoi(*N1);
+			const int32 K0 = (int32)(H01(w, 7) * 4.f);
+			for (int32 t = 0; t < 4; ++t)
+			{
+				const int32 K = (K0 + t) & 3;
+				if ((A >= 0 && A < S.Num() && C.HouseK[A] == K) || (B >= 0 && B < S.Num() && C.HouseK[B] == K)) continue;
+				C.HouseK[w] = K; break;
+			}
+			if (C.HouseK[w] < 0) C.HouseK[w] = K0;
+		}
+		PickSigns(C);
+		for (int32 w : Walls) DressWallSlot(C, w);
+		for (int32 i = 0; i < S.Num(); ++i)
+		{
+			if (S[i].Kind == TEXT("cut")) DressCut(C, S[i], i);
+			else if (S[i].Kind == TEXT("arch")) DressArch(C, S[i], i);
+			else if (S[i].Kind == TEXT("prop")) DressProp(C, S[i], i);
+		}
+		PlaceSigns(C);
+		DressFloors(C, Root);
+		DressFlat(C);
+		DressHooks(C);
+		const double T1 = FPlatformTime::Seconds();
+		const FFlushStats St = Flush(Owner, Root);
+		OPDressNature::Build(Owner, Root, Map);   // greenery, hanging life and skyline (OPDressNature.cpp)
+		const double T2 = FPlatformTime::Seconds();
+		UE_LOG(LogTemp, Display, TEXT("OPDRESS built: %d pieces -> %d instances in %d components; compose %.0f ms, components %.0f ms"), GPlaced.Num(), St.Inst, St.Comps, (T1 - T0) * 1000.0, (T2 - T1) * 1000.0);
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPDressCheck")))
+		{
+			RunCheck(Map);
+			FPlatformMisc::RequestExit(false);
+		}
+		else GPlaced.Empty();
+		return true;
+	}
+
+	void SetDetailLevel(int32 Level)
+	{
+		using namespace OPDr;
+		for (int32 c = 1; c <= 2; ++c)
+		{
+			const bool bShow = (c == 2) ? Level >= 2 : Level >= 1;
+			for (auto& W : GComps[c]) if (UInstancedStaticMeshComponent* I = W.Get()) I->SetVisibility(bShow);
+		}
+	}
+
+	void AppendTourViews(AOPMap* Map, TArray<FOPMapCam>& Views)
+	{
+		if (!Map) return;
+		struct FV { const TCHAR* Name; float X, Y, Yaw, Pitch; };
+		static const FV V[] = {
+			{ TEXT("v_spawn_att"), 9.5f, 50.f, 0.f, -2.f }, { TEXT("v_zjazd"), 26.f, 50.f, 0.f, -2.f }, { TEXT("v_rynek_w"), 30.f, 57.f, 0.f, -2.f }, { TEXT("v_rynek_e"), 62.f, 55.f, 180.f, -2.f },
+			{ TEXT("v_zaulek"), 36.f, 43.f, 0.f, -1.f }, { TEXT("v_along_w"), 30.f, 21.5f, 0.f, -1.f }, { TEXT("v_along_e"), 58.f, 21.f, 180.f, -1.f }, { TEXT("v_dziedz"), 52.f, 17.f, 20.f, -2.f },
+			{ TEXT("v_siteA_att"), 70.f, 16.f, 0.f, -3.f }, { TEXT("v_siteA_def"), 90.f, 17.f, 190.f, -3.f }, { TEXT("v_siteA_heaven"), 90.f, 14.f, 180.f, -4.f },
+			{ TEXT("v_arkady"), 56.f, 71.5f, 0.f, -2.f }, { TEXT("v_siteB_att"), 71.f, 71.5f, 20.f, -3.f }, { TEXT("v_siteB_def"), 85.f, 82.f, 215.f, -4.f }, { TEXT("v_studnia"), 76.f, 80.f, 40.f, -8.f },
+			{ TEXT("v_kreta"), 40.f, 88.5f, 0.f, -1.f }, { TEXT("v_szewska"), 30.f, 75.5f, 0.f, -2.f }, { TEXT("v_sklad_b"), 12.f, 74.f, 0.f, -2.f }, { TEXT("v_pasaz_a"), 9.f, 28.f, 90.f, -2.f },
+			{ TEXT("v_plac"), 64.f, 52.f, 90.f, -2.f }, { TEXT("v_garaz"), 106.f, 49.5f, 180.f, -2.f }, { TEXT("v_przejazd"), 80.f, 46.f, 180.f, -2.f } };
+		for (const FV& E : V)
+		{
+			int32 X = (int32)E.X, Y = (int32)E.Y;
+			auto Free = [&](int32 A, int32 B) { const char Ch = Map->GetCell(A, B); return Ch == '.' || Ch == 'A' || Ch == 'B' || Ch == 'T' || Ch == 'D'; };
+			for (int32 R = 0; R < 8 && !Free(X, Y); ++R) for (int32 dy = -R; dy <= R; ++dy) for (int32 dx = -R; dx <= R; ++dx) if (!Free(X, Y) && Free((int32)E.X + dx, (int32)E.Y + dy)) { X = (int32)E.X + dx; Y = (int32)E.Y + dy; }
+			FOPMapCam C; C.Name = E.Name; const float Fz = Map->FloorZ(X, Y);
+			C.Loc = FVector((X + 0.5f - AOPMap::GW * 0.5f) * 100.f, (Y + 0.5f - AOPMap::GH * 0.5f) * 100.f, Fz + 165.f); C.Rot = FRotator(E.Pitch, E.Yaw, 0.f);
+			Views.Add(C);
+		}
+		// close view of a wall at 1 m: the longest house run in the shoemakers' lane
+		const TArray<FOPMapSlot>& S = Map->GetSlots(); int32 Best = -1; float BL = 0.f;
+		for (int32 i = 0; i < S.Num(); ++i) if (S[i].Kind == TEXT("wall") && S[i].Area == TEXT("szewska") && S[i].Len > BL && !S[i].Info.Contains(TEXT("low"))) { BL = S[i].Len; Best = i; }
+		if (Best >= 0)
+		{
+			const OPDr::FFace F = OPDr::MakeFace(S[Best]); FOPMapCam C; C.Name = TEXT("v_wall_1m");
+			const FVector P = F.P(0.f, 100.f, S[Best].Loc.Z + 165.f); C.Loc = P; C.Rot = FRotator(5.f, S[Best].Yaw + 180.f, 0.f); Views.Add(C);
+			FOPMapCam D; D.Name = TEXT("v_wall_5m"); D.Loc = F.P(-100.f, 500.f, S[Best].Loc.Z + 165.f); D.Rot = FRotator(8.f, S[Best].Yaw + 180.f - 12.f, 0.f); Views.Add(D);
+		}
+	}
+}

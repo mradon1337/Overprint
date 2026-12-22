@@ -20,7 +20,7 @@ namespace OPFxImpl
 
 	struct FPool { TWeakObjectPtr<UInstancedStaticMeshComponent> C; int32 N = 0, Cur = 0; };
 	struct FShake { FVector Pos; double T0; float Str, Rad; };
-	struct FState
+	struct FOPFxState
 	{
 		TWeakObjectPtr<AActor> Actor;
 		TWeakObjectPtr<const UWorld> World;
@@ -29,7 +29,7 @@ namespace OPFxImpl
 		uint32 Spawned = 0;
 		TArray<FShake> Shakes;
 	};
-	FState GSt;
+	FOPFxState GSt;
 	constexpr int32 kSprites = 512, kMarks = 200, kTracers = 64;
 	constexpr int32 kFloats = 16;
 
@@ -61,12 +61,12 @@ namespace OPFxImpl
 		return LoadObject<UMaterialInterface>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
 	}
 
-	FState* Get(const UWorld* W, bool bCreate = true)
+	FOPFxState* Get(const UWorld* W, bool bCreate = true)
 	{
 		if (!W || !W->IsGameWorld() || W->GetNetMode() == NM_DedicatedServer) return nullptr;
 		if (GSt.Actor.IsValid() && GSt.World.Get() == W && GSt.Sprites.C.IsValid()) return &GSt;
 		if (!bCreate) return nullptr;
-		GSt = FState();
+		GSt = FOPFxState();
 		UWorld* MW = const_cast<UWorld*>(W);
 		FActorSpawnParameters SP; SP.ObjectFlags |= RF_Transient;
 		AActor* A = MW->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, SP);
@@ -94,7 +94,7 @@ namespace OPFxImpl
 	int32 Cnt(float N) { return FMath::FloorToInt(N * Cosm() + FMath::FRand()); }
 
 	/** One effect instance. Extent = half size of the bounds used for culling (cm). */
-	int32 Emit(FState& S, FPool& P, const UWorld* W, float Kind, float Life, const FVector& O, const FVector& V, float Size, float Par, const FLinearColor& Col, float Alpha, float Extent = -1.f, const FVector* BoundsCenter = nullptr)
+	int32 Emit(FOPFxState& S, FPool& P, const UWorld* W, float Kind, float Life, const FVector& O, const FVector& V, float Size, float Par, const FLinearColor& Col, float Alpha, float Extent = -1.f, const FVector* BoundsCenter = nullptr)
 	{
 		UInstancedStaticMeshComponent* C = P.C.Get();
 		if (!C) return -1;
@@ -109,7 +109,7 @@ namespace OPFxImpl
 		++S.Spawned;
 		return I;
 	}
-	int32 Spr(FState& S, const UWorld* W, float Kind, float Life, const FVector& O, const FVector& V, float Size, float Par, const FLinearColor& Col, float Alpha, float Extent = -1.f)
+	int32 Spr(FOPFxState& S, const UWorld* W, float Kind, float Life, const FVector& O, const FVector& V, float Size, float Par, const FLinearColor& Col, float Alpha, float Extent = -1.f)
 	{ return Emit(S, S.Sprites, W, Kind, Life, O, V, Size, Par, Col, Alpha, Extent); }
 
 	FVector RandDir() { return FMath::VRand(); }
@@ -167,7 +167,7 @@ namespace OPFx
 
 	void Tracer(const UWorld* W, const FVector& Start, const FVector& End, bool bOwn, EOPWeaponId Weapon)
 	{
-		FState* S = Get(W); if (!S) return;
+		FOPFxState* S = Get(W); if (!S) return;
 		const FVector D = End - Start; const float Len = D.Size();
 		if (Len < 30.f) return;
 		const float Spd = Weapon == EOPWeaponId::Sniper ? 22000.f : 15000.f;
@@ -180,7 +180,7 @@ namespace OPFx
 
 	void Impact(const UWorld* W, const FVector& P, const FVector& N, EOPSurface Su, EOPWeaponId Weapon)
 	{
-		FState* S = Get(W); if (!S) return;
+		FOPFxState* S = Get(W); if (!S) return;
 		const FSurf& F = Surf(Su);
 		const float Dist = FVector::Dist(CamPos(W), P);
 		const float Sc = WeaponScale(Weapon) * FMath::Clamp(1.f + Dist / 1000.f, 1.f, 3.5f);   // far impacts stay readable
@@ -208,7 +208,7 @@ namespace OPFx
 
 	void BodyHit(const UWorld* W, const FVector& P, const FVector& Dir, bool bHead)
 	{
-		FState* S = Get(W); if (!S) return;
+		FOPFxState* S = Get(W); if (!S) return;
 		const FLinearColor Hot = bHead ? FLinearColor(0.55f, 1.f, 0.92f) : FLinearColor(1.f, 0.85f, 0.42f);
 		const float Sz = bHead ? 20.f : 13.f;
 		Spr(*S, W, Star, 0.13f, P, FVector::ZeroVector, Sz, 0.f, Hot, 1.f);
@@ -221,13 +221,13 @@ namespace OPFx
 
 	void Shell(const UWorld* W, const FVector& C, const FVector& R, const FVector& U, const FVector& F)
 	{
-		FState* S = Get(W); if (!S) return;
+		FOPFxState* S = Get(W); if (!S) return;
 		Spr(*S, W, Chip, 0.55f, C + F * 26.f + R * 13.f - U * 8.f, R * FMath::FRandRange(110.f, 170.f) + U * FMath::FRandRange(70.f, 130.f) - F * 20.f, 0.5f, 980.f, FLinearColor(0.96f, 0.76f, 0.3f), 1.f);
 	}
 
 	void FlashPop(const UWorld* W, const FVector& P)
 	{
-		FState* S = Get(W); if (!S) return;
+		FOPFxState* S = Get(W); if (!S) return;
 		Spr(*S, W, Glow, 0.20f, P, FVector::ZeroVector, 420.f, 0.f, FLinearColor(1.f, 1.f, 0.97f), 1.f);
 		Spr(*S, W, Star, 0.26f, P, FVector::ZeroVector, 520.f, 0.f, FLinearColor(1.f, 0.97f, 0.8f), 1.f);
 		Spr(*S, W, Ring, 0.34f, P, FVector(0, 0, 1), 520.f, 0.14f, FLinearColor(1.f, 1.f, 0.95f), 0.9f);
@@ -237,7 +237,7 @@ namespace OPFx
 
 	void SmokePop(const UWorld* W, const FVector& P)
 	{
-		FState* S = Get(W); if (!S) return;
+		FOPFxState* S = Get(W); if (!S) return;
 		Spr(*S, W, Glow, 0.12f, P + FVector(0, 0, 40), FVector::ZeroVector, 90.f, 0.f, FLinearColor(1.f, 0.97f, 0.88f), 0.8f);
 		const int32 N = Cnt(8.f) + 3;
 		for (int32 i = 0; i < N; ++i)
@@ -249,7 +249,7 @@ namespace OPFx
 
 	void BombBlast(const UWorld* W, const FVector& P)
 	{
-		FState* S = Get(W); if (!S) return;
+		FOPFxState* S = Get(W); if (!S) return;
 		const FVector G = P + FVector(0, 0, 8);
 		Spr(*S, W, Glow, 0.35f, P + FVector(0, 0, 120), FVector::ZeroVector, 1000.f, 0.f, FLinearColor(1.f, 0.96f, 0.75f), 1.f);
 		Spr(*S, W, Star, 0.38f, P + FVector(0, 0, 130), FVector::ZeroVector, 800.f, 0.f, FLinearColor(1.f, 0.78f, 0.3f), 1.f);
@@ -282,7 +282,7 @@ namespace OPFx
 
 	void ChargeBlast(const UWorld* W, const FVector& P, const FVector& N)
 	{
-		FState* S = Get(W); if (!S) return;
+		FOPFxState* S = Get(W); if (!S) return;
 		Spr(*S, W, Glow, 0.22f, P + N * 20.f, FVector::ZeroVector, 260.f, 0.f, FLinearColor(1.f, 0.95f, 0.7f), 1.f);
 		Spr(*S, W, Star, 0.25f, P + N * 25.f, FVector::ZeroVector, 260.f, 0.f, FLinearColor(1.f, 0.75f, 0.3f), 1.f);
 		Spr(*S, W, Ring, 0.40f, P + N * 4.f, N, 380.f, 0.14f, FLinearColor(1.f, 0.9f, 0.6f), 0.9f);
@@ -296,7 +296,7 @@ namespace OPFx
 
 	void WallBreak(const UWorld* W, const FVector& Center, const FVector& Ext, const FVector& From, EOPSurface Su, int32 Count)
 	{
-		FState* S = Get(W); if (!S) return;
+		FOPFxState* S = Get(W); if (!S) return;
 		const FSurf& F = Surf(Su);
 		const FVector Away = (Center - From).GetSafeNormal();
 		const int32 ND = Cnt(FMath::Min(Count, 10) * 1.0f) + 1;
@@ -316,7 +316,7 @@ namespace OPFx
 
 	void RemoveMarksIn(const UWorld* W, const FBox& Box)
 	{
-		FState* S = Get(W, false); if (!S) return;
+		FOPFxState* S = Get(W, false); if (!S) return;
 		UInstancedStaticMeshComponent* C = S->Marks.C.Get();
 		if (!C) return;
 		bool bAny = false;
@@ -332,7 +332,7 @@ namespace OPFx
 
 	void BombPulse(const UWorld* W, const FVector& P, float Urgency)
 	{
-		FState* S = Get(W); if (!S) return;
+		FOPFxState* S = Get(W); if (!S) return;
 		const FLinearColor C = FMath::Lerp(FLinearColor(1.f, 0.72f, 0.22f), FLinearColor(1.f, 0.97f, 0.8f), Urgency);
 		Spr(*S, W, Glow, 0.28f, P + FVector(0, 0, 16), FVector::ZeroVector, 34.f + 22.f * Urgency, 0.f, C, 0.85f);
 		Spr(*S, W, Ring, 0.55f, P + FVector(0, 0, 3), FVector(0, 0, 1), 110.f + 80.f * Urgency, 0.2f, C, 0.4f);
@@ -369,7 +369,7 @@ namespace OPFx
 
 	void WarmUp(const UWorld* W, const FVector& Where)
 	{
-		FState* S = Get(W); if (!S) return;
+		FOPFxState* S = Get(W); if (!S) return;
 		// one instance of every kind with a long life, so the first frame they are drawn builds the (single) pipeline
 		for (int32 k = 0; k <= 9; ++k)
 			Spr(*S, W, (float)k, 0.6f, Where + FVector(0, (k - 5) * 14.f, 0), k == 5 ? FVector(1, 0, 0) : (k == 3 ? FVector(0, 1, 0) : FVector(0, 0, 1)), 6.f, k == 3 ? 40.f : 0.1f, FLinearColor(1, 1, 1), 0.01f);
