@@ -50,12 +50,12 @@ public:
 	static FOPTeamBrain& Get(EOPTeam T);
 	static void ResetAll();
 
-	struct FRole { int32 Id = 0; int32 Site = 0, Lane = 0, Rank = 0; int32 Kind = 0; /*0 normal 1 lurker 2 mid 3 breacher*/ int32 SpotCell = -1, SpotTarget = -1; };
-	struct FIntel { FVector Pos = FVector::ZeroVector; double Seen = -100, Avail = 0; bool bSound = false; int32 Site = -1; int32 Who = 0; };
+	struct FRole { int32 Id = 0; int32 Site = 0, Lane = 0, Rank = 0; int32 Kind = 0; /*0 normal 1 lurker 2 mid 3 breacher*/ int32 SpotCell = -1, SpotTarget = -1; double MovedAt = -100; /* last rotation */ };
+	struct FIntel { FVector Pos = FVector::ZeroVector; double Seen = -100, Avail = 0; bool bSound = false; int32 Site = -1; int32 Who = 0; bool bCarrier = false; };
 
 	void Update(UWorld* W, AOPGameState* GS, double Now);        // once per frame
 	FOPOrder Think(AOPBotController* Bot, AOPCharacter* Me, double Now);
-	void AddIntel(const FVector& Pos, double Now, double Delay, bool bSound, int32 Who);
+	void AddIntel(const FVector& Pos, double Now, double Delay, bool bSound, int32 Who, bool bCarrier = false);
 	/** Newest team report not older than MaxAge within Radius of Pos. */
 	bool ContactNear(const FVector& Pos, double Now, float Radius, double MaxAge) const;
 	const FRole* RoleOf(int32 Id) const { for (const FRole& R : Roles) if (R.Id == Id) return &R; return nullptr; }
@@ -68,7 +68,7 @@ public:
 	EOPBuy BuyType = EOPBuy::Pistol; int32 SniperTaken = 0, SmokesBought = 0, ChargesBought = 0;
 	bool bLaneSmoked[2][4] = {}; bool bFlashed[2][4] = {}; int32 BreachCell = -1; int32 BreachFrom = -1; double BreachDeadline = 0; int32 BreachSite = 0;
 	int32 Alive = 0;
-	double LastRot = -100;                  // last defender rotation (world time, so reset every round)
+	double NextRot = 0;                     // defenders: next time a rotation may happen (world time, reset every round)
 	int32 LastPlanSite = -1, SiteRepeat = 0; // attack: not the same site more than three times in a row
 	// retake
 	bool bRetakeGo = false; double RetakeSince = 0; int32 RetakeSite = -1; int32 Defuser = -1;
@@ -81,7 +81,7 @@ private:
 	void PlanRound(UWorld* W, AOPGameState* GS, double Now);
 	void PlanBuy(UWorld* W, AOPGameState* GS);
 	void PickDefuser(double Left);
-	void Rotate(double Now);
+	void Rotate(AOPGameState* GS, double Now);
 	FOPOrder ThinkAttack(AOPBotController* Bot, AOPCharacter* Me, const FRole& R, double Now);
 	FOPOrder ThinkDefend(AOPBotController* Bot, AOPCharacter* Me, const FRole& R, double Now);
 };
