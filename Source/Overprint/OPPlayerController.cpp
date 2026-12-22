@@ -295,11 +295,13 @@ void AOPPlayerController::TickDevTest(float DeltaTime)
 		if (bProbe && HasAuthority() && GS && GS->Phase == EOPRoundPhase::Live)
 		{
 			if (Live0 == 0) Live0 = T;
-			static const float At[] = { 6.f, 14.f, 22.f };
+			static const float At[] = { 6.f, 14.f, 20.f };
 			if (Step < 3 && T - Live0 > At[Step])
 			{
+				AOPCharacter* Victim = nullptr; AOPCharacter* Killer = nullptr;
 				for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It)
-					if (*It != Me && It->IsAlive()) { UE_LOG(LogTemp, Display, TEXT("OPPROBE kill %d (%s)"), Step, Step == 1 ? TEXT("head") : TEXT("body")); It->ServerDamage(1000.f, nullptr, Step == 1 ? EOPWeaponId::Sniper : EOPWeaponId::HeavyRifle, Step == 1); break; }
+					if (*It != Me && It->IsAlive()) { if (!Victim) Victim = *It; else if (!Killer && It->GetTeam() != Victim->GetTeam()) Killer = *It; }
+				if (Victim) { UE_LOG(LogTemp, Display, TEXT("OPPROBE kill %d (%s) killer %d"), Step, Step == 1 ? TEXT("head") : TEXT("body"), Killer ? 1 : 0); Victim->ServerDamage(1000.f, Killer ? Killer->GetController() : nullptr, Step == 1 ? EOPWeaponId::Sniper : EOPWeaponId::HeavyRifle, Step == 1); }
 				++Step;
 			}
 		}
