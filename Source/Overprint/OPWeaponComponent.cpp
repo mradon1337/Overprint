@@ -21,6 +21,7 @@
 #include "Misc/CommandLine.h"
 #include "GameFramework/GameStateBase.h"
 #include "Components/CapsuleComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 
 #if !UE_BUILD_SHIPPING
 // Net test flags: -OPNoSpread zeroes spread and recoil on this machine; -OPNetLog / -OPAuto / -OPNoSpread enable OPNET shot logs.
@@ -733,6 +734,9 @@ void UOPWeaponComponent::FireOne(double Now)
 			*WorldName, RenderT, UOPLagCompComponent::DebugOffset(W), W->GetGameState() ? W->GetGameState()->GetServerWorldTimeSeconds() : 0.0, Now, Origin.X, Origin.Y, Origin.Z, Aim.Pitch, Aim.Yaw, *VPose);
 	}
 #endif
+	// the move that stopped or turned us may still wait for its send slot: send it first, or the server works out the spread from the
+	// speed we had before it (measured after a counter-strafe: median 21 cm/s, up to 57)
+	if (!C->HasAuthority()) C->GetCharacterMovement()->FlushServerMoves();
 	ServerFire(RenderT, FVector_NetQuantize100(Origin), Aim, ShotCounter);
 }
 
@@ -746,7 +750,7 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 	SvAmmo.Acked = Counter;
 	const double Now = W->GetTimeSeconds();
 #if !UE_BUILD_SHIPPING
-	const bool bLogShot = OPNetLogOn() && !C->IsLocallyControlled();
+	const bool bLogShot = OPNetLogOn() && C->IsPlayerControlled();
 	const double RewindMs = FMath::IsFinite(Time) ? (Now - Time) * 1000.0 : -1.0;
 #define OPREJECT(Why) do { if (bLogShot) UE_LOG(LogTemp, Display, TEXT("OPNET server n=%u hit=0 reject=%s rewindMs=%.1f"), (uint32)Counter, TEXT(Why), RewindMs); } while (0)
 #else
