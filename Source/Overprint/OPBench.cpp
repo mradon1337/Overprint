@@ -13,6 +13,7 @@
 #include "GameFramework/WorldSettings.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "OPVisuals.h"
+#include "EngineUtils.h"
 #include "Engine/StaticMesh.h"
 #include "StaticMeshResources.h"
 #include "Engine/World.h"
