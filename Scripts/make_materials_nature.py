@@ -2,7 +2,10 @@
 # Run: bash Scripts/kitrun_py.sh Scripts/make_materials_nature.py   (headless editor commandlet, this copy)
 # Creates /Game/Materials/Kit: MF_OPAmbient (shared ambient function, REPLACE THIS ONE when the lighting agent delivers its own),
 # M_Leaf, M_Cloth, M_Far, M_Mote, M_Bird and all instances MI_* used by Scripts/make_kit_nature.py.
-import unreal, os, math
+import unreal, os, math, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mat_light
+mat_light.ensure_assets()
 
 PATH = "/Game/Materials/Kit"
 lib = unreal.MaterialEditingLibrary
@@ -407,9 +410,9 @@ def make_leaf(fn_amb):
     lib.connect_material_property(sub, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     # ambient (shared function) into emissive
     vn = lib.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -700, 600)
-    amb = ambient_call(mat, fn_amb, base, "", vn, "", -300, 650)
+    amb = mat_light.lit_color(mat, base, vn, wp, x=-3000, y=1500)
     ambg = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 650)
-    link(amb, "Ambient", ambg, "A"); link(N.sp("AmbGain", 1.7), "", ambg, "B")
+    link(amb, "", ambg, "A"); link(N.sp("AmbGain", 1.7), "", ambg, "B")
     lib.connect_material_property(ambg, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     r = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -150, 500); r.set_editor_property("r", 0.62)
     lib.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
@@ -528,13 +531,12 @@ def make_cloth(fn_amb):
     link(c, "", sub, "A"); link(N.sp("TransAmt", 0.9), "", sub, "B")
     lib.connect_material_property(sub, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     vn = lib.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -700, 600)
-    amb = ambient_call(mat, fn_amb, c, "", vn, "", -300, 650)
-    lib.connect_material_property(amb, "Ambient", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    amb = mat_light.lit_color(mat, c, vn, wp, x=-3000, y=1500)
     # lit glow for string-light bulbs etc.: Emis * C1
     em = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -150, 450)
     link(c, "", em, "A"); link(N.sp("Emis", 0.0), "", em, "B")
     add = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, 100, 650)
-    link(amb, "Ambient", add, "A"); link(em, "", add, "B")
+    link(amb, "", add, "A"); link(em, "", add, "B")
     lib.connect_material_property(add, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     r = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -150, 500); r.set_editor_property("r", 0.9)
     lib.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
