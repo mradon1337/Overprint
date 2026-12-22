@@ -173,7 +173,7 @@ void AOPHUD::DrawStatus(AOPCharacter* Ch, AOPPlayerState* PS)
 		TextBox(OPWeapon(Cur).Name, Rx + Pad, Y + 10.f * S, Rw - 2.f * Pad, 26.f * S, 20, OPUi::Muted);
 		const FString Big = FString::Printf(TEXT("%d"), Ammo);
 		Text(Big, Rx + Pad, Y + 30.f * S, 56, Ac);
-		Text(FString::Printf(TEXT("/ %d"), Wp->GetReserve()), Rx + Pad + TextW(Big, 62) + 14.f * S, Y + 58.f * S, 30, OPUi::Muted);
+		Text(FString::Printf(TEXT("/ %d"), Wp->GetReserve()), Rx + Pad + TextW(Big, 56) + 14.f * S, Y + 58.f * S, 30, OPUi::Muted);
 		const float Tw = Rw - 2.f * Pad, Ty = Y + Ph - 24.f * S;
 		Rect(Rx + Pad, Ty, Tw, 8.f * S, OPUi::Track);
 		Rect(Rx + Pad, Ty, Tw * FMath::Clamp((float)Ammo / Mag, 0.f, 1.f), 8.f * S, Ammo == 0 ? OPUi::Danger : (Ammo * 4 <= Mag ? OPUi::Warn : OPUi::Accent));
@@ -560,6 +560,19 @@ void AOPHUD::DrawHUD()
 	DrawTop(PS);
 	DrawKillFeed(PS);
 	if (OPS().bShowStats) DrawNet(PS);
+	// callout of the place where the viewed player stands
+	if (const AOPCharacter* At = bAlive ? Own : View)
+		if (const AOPMap* Map = AOPMap::Get(GetWorld()))
+		{
+			const FName Area = Map->AreaName(At->GetActorLocation());
+			if (!Area.IsNone())
+			{
+				const FString T = Area.ToString();
+				const float Tw = TextW(T, 24) + 36.f * S, Ay = 52.f * S;
+				PanelBox(12.f * S, Ay, Tw, 40.f * S, OPUi::HudChip, nullptr);
+				TextBox(T, 12.f * S, Ay, Tw, 40.f * S, 24, OPUi::Text, 1);
+			}
+		}
 	DrawNames(PS);
 	if (View) { DrawCrosshair(View); }
 	if (bAlive) { DrawStatus(Own, PS); DrawHints(Own, PS); }
