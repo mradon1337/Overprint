@@ -35,6 +35,9 @@ namespace OPDr
 	FCol HouseColour(int32 Grp, int32 K);
 	FFace MakeFace(const FOPMapSlot& S);
 	float WallTopAt(const AOPMap* M, int32 X, int32 Y);
+	bool PieceBounds(FName P, FVector& Mn, FVector& Mx);
+	int32 RemovePlaced(const FString& Prefix, float X, float Y, float R, float Z0, float Z1);
+	bool HitsProtected(const FBox& B, FString& Hit, bool bAllowOpenings = false);
 	FName Pick(std::initializer_list<const ANSICHAR*> Names);
 	void PutQ(FName Piece, const FVector& Pos, const FQuat& Q, const FVector& Sc, const FLinearColor& Tint, FName S0, FName S1, uint8 Cls, bool bShadow, uint8 Anchor, uint8 Group, int32 Face, int32 Link = -1);
 	void Put(FName Piece, const FVector& Pos, float Yaw, const FVector& Sc, const FLinearColor& Tint, FName S0, FName S1, uint8 Cls, bool bShadow, uint8 Anchor, uint8 Group, int32 Face, int32 Link = -1);

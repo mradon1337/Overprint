@@ -55,6 +55,36 @@ namespace OPDr
 		if (const FOPKitPiece* K = FOPKit::Find(P)) { Mn = K->BMin; Mx = K->BMax; return true; }
 		return false;
 	}
+
+	// ---- helpers for the hand-placed scenes (OPDressScenes.inc, OPDressDetail.cpp)
+	bool PieceBounds(FName P, FVector& Mn, FVector& Mx) { return LocalBounds(P, Mn, Mx); }
+	int32 RemovePlaced(const FString& Prefix, float X, float Y, float R, float Z0, float Z1)
+	{
+		return GPlaced.RemoveAll([&](const FPlaced& P)
+		{
+			if (!P.Piece.ToString().StartsWith(Prefix)) return false;
+			const FVector L = P.T.GetLocation();
+			return FVector2D::Distance(FVector2D(L.X, L.Y), FVector2D(X, Y)) <= R && L.Z >= Z0 && L.Z <= Z1;
+		});
+	}
+	/** a piece of the base dressing that must never be covered (windows, doors, signs, letters, niches, landmarks) */
+	bool HitsProtected(const FBox& B0, FString& Hit, bool bAllowOpenings)
+	{
+		const FBox B = B0.ExpandBy(FVector(-2.f));
+		static const TCHAR* const Pr[] = { TEXT("window"), TEXT("door_"), TEXT("shutters"), TEXT("sign_"), TEXT("wall_letter"), TEXT("wall_niche"), TEXT("balcony"), TEXT("awning_a"), TEXT("arch_"), TEXT("shopfront"), TEXT("tower_"), TEXT("bridge_") };
+		for (const FPlaced& P : GPlaced)
+		{
+			if (P.Face == -77) continue;   // the scene's own pieces
+			const FString N = P.Piece.ToString(); bool bPr = false;
+			for (const TCHAR* Q : Pr) if (N.StartsWith(Q)) { bPr = true; break; }
+			if (bAllowOpenings && (N.StartsWith(TEXT("window")) || N.StartsWith(TEXT("door_")) || N.StartsWith(TEXT("shutters")))) bPr = false;
+			if (!bPr) continue;
+			FVector Mn, Mx; if (!LocalBounds(P.Piece, Mn, Mx)) continue;
+			FBox W(ForceInit); for (int32 k = 0; k < 8; ++k) W += P.T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
+			if (W.Intersect(B)) { Hit = N; return true; }
+		}
+		return false;
+	}
 	/** First name of the list that exists in the kit table (the other agent adds better pieces under new names; the old ones stay the fallback). */
 	FName Pick(std::initializer_list<const ANSICHAR*> Names)
 	{
@@ -70,8 +100,8 @@ namespace OPDr
 	}
 	static bool DroppedDetail(FName P)   // draw-call budget: detail types that cost more than they show (see Docs/stan/detale.md)
 	{
-		static const TSet<FName> D = { FName("tile_pic_a"), FName("tile_pic_b"), FName("tile_pic_c"), FName("plaque_a"), FName("cable_run_a"), FName("bracket_pot_a"), FName("tie_rod_a"), FName("flue_base"), FName("flue_mid"), FName("flue_top"), FName("skirt_stones_a"), FName("skirt_stones_b"), FName("rubble_a"), FName("bucket_a"), FName("crate_e"), FName("crate_f"), FName("tarp_a"), FName("pipe_h_a"), FName("drain_stone_a"), FName("gutter_a") };
-		return D.Contains(P);
+		static const TSet<FName> D = { FName("tile_pic_a"), FName("tile_pic_b"), FName("tile_pic_c"), FName("plaque_a"), FName("cable_run_a"), FName("bracket_pot_a"), FName("tie_rod_a"), FName("flue_base"), FName("flue_mid"), FName("flue_top"), FName("skirt_stones_a"), FName("skirt_stones_b"), FName("rubble_a"), FName("bucket_a"), FName("pipe_h_a"), FName("drain_stone_a"), FName("gutter_a") };
+		return D.Contains(P);   // round 2 removed pieces the base dressing uses (crate_e/f, tarp_a): those are no longer in the list
 	}
 	void Put(FName Piece, const FVector& Pos, float Yaw, const FVector& Sc, const FLinearColor& Tint, FName S0, FName S1, uint8 Cls, bool bShadow, uint8 Anchor, uint8 Group, int32 Face, int32 Link)
 	{
@@ -1177,7 +1207,7 @@ namespace OPDress
 			{
 				Prep();
 				for (int32 gx = FMath::FloorToInt(B.Min.X / 500.f); gx <= FMath::FloorToInt(B.Max.X / 500.f); ++gx) for (int32 gy = FMath::FloorToInt(B.Min.Y / 500.f); gy <= FMath::FloorToInt(B.Max.Y / 500.f); ++gy)
-					if (const TArray<int32>* L = Cache.Grid.Find(((int64)gx << 32) ^ (int64)(uint32)gy)) for (int32 Id : *L) if (Cache.Boxes[Id].Intersect(B)) { if (FParse::Param(FCommandLine::Get(), TEXT("OPMarksDbg")) && B.Min.X < -5300.f && B.Max.Z > 380.f) UE_LOG(LogTemp, Display, TEXT("OPMARKS blocked by %s box %s query %s"), *Cache.Names[Id].ToString(), *Cache.Boxes[Id].ToString(), *B.ToString()); return true; }
+					if (const TArray<int32>* L = Cache.Grid.Find(((int64)gx << 32) ^ (int64)(uint32)gy)) for (int32 Id : *L) if (Cache.Boxes[Id].Intersect(B)) { if (FParse::Param(FCommandLine::Get(), TEXT("OPMarksDbg")) && B.Min.X > 5270.f && B.Min.X < 5290.f) UE_LOG(LogTemp, Display, TEXT("OPMARKS blocked by %s box %s query %s"), *Cache.Names[Id].ToString(), *Cache.Boxes[Id].ToString(), *B.ToString()); return true; }
 				return false;
 			};
 			Sk.SurfaceZ = [Prep](const FBox2D& Foot) -> float
@@ -1186,8 +1216,11 @@ namespace OPDress
 				for (const FBox& R : Cache.Roofs) if (R.Max.X > Foot.Min.X && R.Min.X < Foot.Max.X && R.Max.Y > Foot.Min.Y && R.Min.Y < Foot.Max.Y) Z = FMath::Max(Z, R.Max.Z);
 				return Z;
 			};
+			// the gates at both ends of the map (cells 2 and 109): no wall-rhythm piece may stand in the gate opening (the check sees the same boxes)
+			for (const float Gx : { -5400.f, 5300.f }) for (const TCHAR* Pf : { TEXT("buttress"), TEXT("pilaster"), TEXT("flue_"), TEXT("skirt_stones") }) RemovePlaced(Pf, Gx, 0.f, 420.f, -1e6f, 1e6f);
 			OPMarks::Build(Map, Sk);
 		}
+		OPDressDetail::Scenes(C);   // hand-placed scenes (after the signs and landmarks, which keep their places)
 		const double T1 = FPlatformTime::Seconds();
 		const FFlushStats St = Flush(Owner, Root);
 		OPDressNature::Build(Owner, Root, Map);   // greenery, hanging life and skyline (OPDressNature.cpp)
@@ -1196,6 +1229,7 @@ namespace OPDress
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPDressCheck")))
 		{
 			RunCheck(Map);
+			{ const int32 NS = OPDressDetail::SceneCheck(Map); UE_LOG(LogTemp, Display, TEXT("OPDRESS scene check: %d violations => %s"), NS, NS ? TEXT("FAIL") : TEXT("PASS")); }
 			OPMarks::RunCheck(Map);
 			FPlatformMisc::RequestExit(false);
 		}
@@ -1223,7 +1257,10 @@ namespace OPDress
 			{ TEXT("v_siteA_att"), 70.f, 16.f, 0.f, -3.f }, { TEXT("v_siteA_def"), 90.f, 17.f, 190.f, -3.f }, { TEXT("v_siteA_heaven"), 90.f, 14.f, 180.f, -4.f },
 			{ TEXT("v_arkady"), 56.f, 71.5f, 0.f, -2.f }, { TEXT("v_siteB_att"), 71.f, 71.5f, 20.f, -3.f }, { TEXT("v_siteB_def"), 85.f, 82.f, 215.f, -4.f }, { TEXT("v_studnia"), 76.f, 80.f, 40.f, -8.f },
 			{ TEXT("v_kreta"), 40.f, 88.5f, 0.f, -1.f }, { TEXT("v_szewska"), 30.f, 75.5f, 0.f, -2.f }, { TEXT("v_sklad_b"), 12.f, 74.f, 0.f, -2.f }, { TEXT("v_pasaz_a"), 9.f, 28.f, 90.f, -2.f },
-			{ TEXT("v_plac"), 64.f, 52.f, 90.f, -2.f }, { TEXT("v_garaz"), 106.f, 49.5f, 180.f, -2.f }, { TEXT("v_przejazd"), 80.f, 46.f, 180.f, -2.f } };
+			{ TEXT("v_plac"), 64.f, 52.f, 90.f, -2.f }, { TEXT("v_garaz"), 106.f, 49.5f, 180.f, -2.f }, { TEXT("v_przejazd"), 80.f, 46.f, 180.f, -2.f },
+			// scene views (hand-placed scenes, OPDressScenes.inc)
+			{ TEXT("s1_b"), 53.5f, 15.3f, 63.f, -2.f }, { TEXT("s1_c"), 61.f, 14.f, 112.f, -2.f }, { TEXT("s1_d"), 53.f, 23.f, -22.f, -2.f }, { TEXT("s1_e"), 58.f, 22.f, 170.f, -2.f }, { TEXT("s1_f"), 62.f, 17.f, 150.f, -2.f }, { TEXT("s1_g"), 55.5f, 22.3f, 5.f, -2.f }, { TEXT("s1_h"), 57.f, 14.f, 40.f, -2.f },
+			{ TEXT("s2_a"), 33.f, 57.f, 0.f, -2.f }, { TEXT("s2_b"), 31.5f, 56.5f, -12.f, -2.f }, { TEXT("s2_c"), 36.f, 57.5f, 15.f, -2.f }, { TEXT("s2_d"), 42.f, 57.f, 180.f, -2.f }, { TEXT("s2_e"), 45.f, 57.f, 200.f, -2.f }, { TEXT("s2_f"), 44.5f, 56.5f, 0.f, -2.f }, { TEXT("s2_g"), 44.5f, 53.5f, 15.f, -2.f }, { TEXT("s2_h"), 51.f, 56.5f, 0.f, -2.f }, { TEXT("s2_i"), 52.f, 54.5f, 330.f, -2.f }, { TEXT("s2_j"), 56.f, 56.5f, 200.f, -2.f } };
 		for (const FV& E : V)
 		{
 			int32 X = (int32)E.X, Y = (int32)E.Y;

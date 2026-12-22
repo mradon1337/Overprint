@@ -13,6 +13,8 @@
 | stain_b | 91×1×57 | 182 | Plaster | damp blotch 80 x 46, 0.8 cm proud (under cornice, corners), tint darker |
 | bay_oriel_a | 242×68×375 | 1584 | Trim,Stone,Glass,PaintCream,Terracotta | projecting oriel bay 220 wide, 62 deep, z -70..300: corbel cone, three windows, cornice and clay hood; only above 3 m |
 | arcade_blind_a | 296×4×168 | 1026 | Trim | three blind arches, 300 x 190, relief outline 3.2 cm proud; place at z >= 2.4 m |
+| arcade2_a | 450×4×298 | 822 | Trim | two tall blind arches 190 wide x 290 high (centres +-110), relief outline 3.2 cm proud, keystones, imposts; ground level |
+| poster_b | 60×2×90 | 360 | PaintCream,PaintTeal,PaintGreen | paper poster 60 x 90, 1.2 cm proud, abstract (no text): cream paper, teal band, green picture block; origin bottom centre |
 | gallery_a | 310×110×327 | 5426 | Stone,WoodDark,Iron,Clay | timber-roofed gallery 300 x 100 on corbels with four stone columns and iron rail, z 0..300; underside at >= 3.3 m |
 | buttress_a | 66×27×331 | 648 | Stone | tapering stone buttress 64 wide, 24 deep at the foot to 9 at the top, 330 high, stepped weathering |
 | flue_base | 50×42×230 | 414 | Stone,Terracotta | chimney flue on the facade: three corbel steps and 200 cm of shaft, 42 deep; from z >= 2.6 m |

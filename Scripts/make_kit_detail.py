@@ -177,6 +177,31 @@ def p_arcade():
         for sx in (-1, 1): m.box((cx + sx * (r + 3.5), 1.8, spring), (11, 3.8, 7), r=0.8, mat=0, faces="YZzxX", var=0.3)   # impost
     return m
 
+# ================================================================== blind arcade of two tall arches (ground level, doors and posters go inside)
+@dpiece("arcade2_a", "detail", ["wall", "trim", "arch"], ["Trim"], note="two tall blind arches 190 wide x 290 high (centres +-110), relief outline 3.2 cm proud, keystones, imposts; ground level")
+def p_arcade2():
+    m = Mesh(); r = 95.0; spring = 190.0
+    for k in (-1, 1):
+        cx = k * 110.0
+        inner = [(cx - r, 0.0)] + archpts(cx, spring, r, 14) + [(cx + r, 0.0)]
+        outer = [(cx - r - 9, 0.0)] + archpts(cx, spring, r + 9, 14) + [(cx + r + 9, 0.0)]
+        inner = [(inner[0][0], 0.0)] + inner[1:-1] + [(inner[-1][0], 0.0)]
+        band(m, outer, inner, 3.2, 0.0, 0, closed=False, var=hash01(k, 9))
+        m.box((cx, 1.8, spring + r + 5.0), (18, 3.8, 15), r=1.2, mat=0, faces="YZxXz", var=0.7)    # keystone
+        for sx in (-1, 1): m.box((cx + sx * (r + 4.5), 2.0, spring), (14, 4.0, 9), r=0.9, mat=0, faces="YZzxX", var=0.3)   # impost
+    m.box((0, 1.6, 4.0), (450, 3.2, 8), r=1.0, mat=0, faces="xXYZz", var=0.4)   # plinth strip
+    return m
+
+# ================================================================== paper poster, 60 x 90, glued to a wall (abstract: cream paper, teal title band, green picture block)
+@dpiece("poster_b", "detail", ["wall", "trim"], ["PaintCream", "PaintTeal", "PaintGreen"], note="paper poster 60 x 90, 1.2 cm proud, abstract (no text): cream paper, teal band, green picture block; origin bottom centre")
+def p_poster():
+    m = Mesh()
+    m.box((0, 0.6, 45), (60, 1.2, 90), r=0.3, mat=0, faces="xXYZz", var=0.3)
+    m.box((0, 1.4, 78), (50, 0.6, 14), r=0.1, mat=1, faces="xXYZz", var=0.2)
+    m.box((0, 1.4, 42), (50, 0.6, 44), r=0.1, mat=2, faces="xXYZz", var=0.5)
+    m.box((0, 1.4, 12), (36, 0.6, 5), r=0.1, mat=1, faces="xXYZz", var=0.4)
+    return m
+
 # ================================================================== gallery (loggia) on columns above head height
 @dpiece("gallery_a", "detail", ["wall", "balcony", "column"], ["Stone", "WoodDark", "Iron", "Clay"],
         note="timber-roofed gallery 300 x 100 on corbels with four stone columns and iron rail, z 0..300; underside at >= 3.3 m")

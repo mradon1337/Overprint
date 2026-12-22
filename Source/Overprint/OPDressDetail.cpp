@@ -4,9 +4,12 @@
 #include "OPDressDetail.h"
 #include "OPKit.h"
 #include "Misc/CommandLine.h"
+#include "OPDressInternal.h"
+#include "OPMap.h"
 
 namespace
 {
+	constexpr bool kRandomScenes = false;   // the random compositions, heaps, lane overhead and dormers of round 1 (coordinator: off, scenes are hand-placed)
 	struct FOPDetailRect { float U0, U1, Z0, Z1; bool bUp = false; };
 	const FLinearColor OPDetailWhite(1.f, 1.f, 1.f);
 
@@ -43,7 +46,9 @@ namespace
 	}
 }
 
+#include "OPDressScenes.inc"
 TMap<FName, int32> OPDetStat;
+TArray<OPDressDetail::FSceneNat> OPDressDetail::GSceneNat;
 namespace OPDressDetail
 {
 	using namespace OPDr;
@@ -166,7 +171,7 @@ namespace OPDressDetail
 		static const FLinearColor AwT[4] = { FLinearColor(0.10f, 0.42f, 0.46f), FLinearColor(0.07f, 0.14f, 0.36f), FLinearColor(0.10f, 0.36f, 0.20f), FLinearColor(0.95f, 0.90f, 0.76f) };
 		const FLinearColor AwC = AwT[(int32)(H01(Hs, 310, 0) * 3.99f)];
 		bool bPlacedAny = false;
-		for (int32 Pass = 0; Pass < 2 && !bSignWall && Len >= 250.f && !bLow && (Pass == 0 || (Len >= 650.f && bPlacedAny)); ++Pass)
+		for (int32 Pass = 0; kRandomScenes && Pass < 2 && !bSignWall && Len >= 250.f && !bLow && (Pass == 0 || (Len >= 650.f && bPlacedAny)); ++Pass)
 		{
 			const uint32 HsC = Hs + (uint32)Pass * 131u;
 			OPDetStat.FindOrAdd(FName(*FString::Printf(TEXT("_elig%d"), Pass)))++;
@@ -376,7 +381,7 @@ namespace OPDressDetail
 
 	void Roof(FCtx& C, int32 Idx, const FFace& F, float RU0, float RU1, float T, int32 R, uint32 Hs)
 	{
-		if (!Enabled()) return;
+		if (!Enabled() || !kRandomScenes) return;
 		const FOPMapSlot& S = (*C.Slots)[Idx]; const FString Ar = S.Area.ToString(); const int32 Grp = GroupOf(Ar);
 		const float Len = RU1 - RU0; if (Len < 320.f) return;
 		static const float Pd[4] = { 0.55f, 0.40f, 0.35f, 0.10f };
@@ -468,7 +473,7 @@ namespace OPDressDetail
 	void Floor(FCtx& C)
 	{
 		if (!Enabled()) return;
-		OPDetailLaneAndHeaps(C);
+		if (kRandomScenes) OPDetailLaneAndHeaps(C);
 		{ FString L; for (auto& P : OPDetStat) L += FString::Printf(TEXT("%s=%d "), *P.Key.ToString(), P.Value); UE_LOG(LogTemp, Display, TEXT("OPDETSTAT %s"), *L); }
 		AOPMap* M = C.Map; const TArray<FOPMapSlot>& S = *C.Slots;
 		FVector Sites[2] = { M->GetBombsiteCenter(0), M->GetBombsiteCenter(1) };
@@ -542,5 +547,113 @@ namespace OPDressDetail
 			for (int32 k = 0; k < 3; ++k)
 				Put(NCyl, FVector(K.Loc.X + 10.f * k, K.Loc.Y - 8.f * k, K.Loc.Z + 0.7f + 0.12f * k), 0.f, FVector(Rd[k] * 2.f, Rd[k] * 1.7f, 0.004f), FLinearColor(B0.R * Kd[k], B0.G * Kd[k], B0.B * Kd[k] * 0.98f), FName("Paving"), NAME_None, CSmall, false, AFlat, GNone, -1, -1);
 		}
+	}
+
+	// ------------------------------------------------------------------------------------------------ hand-placed scenes
+	namespace
+	{
+		struct FSceneRec { FName Piece; FTransform T; FString Note; int32 Line; };
+		TArray<FSceneRec> GSceneRecs;
+		FLinearColor SceneTint(const FString& N)
+		{
+			if (N == TEXT("teal")) return FLinearColor(0.10f, 0.42f, 0.46f);
+			if (N == TEXT("navy")) return FLinearColor(0.07f, 0.14f, 0.36f);
+			if (N == TEXT("green")) return FLinearColor(0.10f, 0.36f, 0.20f);
+			if (N == TEXT("cream")) return FLinearColor(0.95f, 0.90f, 0.76f);
+			return FLinearColor::White;
+		}
+	}
+	void Scenes(FCtx& C)
+	{
+		GSceneRecs.Reset(); GSceneNat.Reset();
+		if (!Enabled() || FParse::Param(FCommandLine::Get(), TEXT("OPNoScenes"))) return;
+		AOPMap* M = C.Map; constexpr int32 GW = AOPMap::GW, GH = AOPMap::GH;
+		int32 NPut = 0, NSkip = 0, NRem = 0;
+		for (int32 li = 0; li < UE_ARRAY_COUNT(GSceneLines); ++li)
+		{
+			const FSceneLine& L = GSceneLines[li]; const FString Op = L.Op;
+			const FVector W((L.X - GW * 0.5f) * 100.f, (L.Y - GH * 0.5f) * 100.f, 0.f);
+			const float Th = FMath::DegreesToRadians(L.Face);
+			const FVector Nrm(FMath::Cos(Th), FMath::Sin(Th), 0.f);
+			const bool bWall = (Op == TEXT("K") || Op == TEXT("N") || Op == TEXT("R"));
+			int32 CX, CY; M->WorldToCell(bWall ? W + Nrm * 30.f : W, CX, CY);
+			const float Fz = M->FloorZ(CX, CY);
+			if (Op == TEXT("R")) { NRem += RemovePlaced(L.Piece, W.X, W.Y, L.Sx, Fz + L.Z, Fz + L.Yaw); continue; }
+			const FVector Pos(W.X, W.Y, Fz + L.Z);
+			if (Op == TEXT("K") || Op == TEXT("KF"))
+			{
+				const float Yaw = (Op == TEXT("K") ? L.Face - 90.f : L.Face) + L.Yaw;
+				const FTransform T(FRotator(0.f, Yaw, 0.f), Pos, FVector(L.Sx, L.Sy, L.Sz));
+				FVector Mn, Mx; if (!PieceBounds(FName(L.Piece), Mn, Mx)) { UE_LOG(LogTemp, Warning, TEXT("OPSCENE line %d: unknown piece %s"), li, L.Piece); continue; }
+				FBox B(ForceInit); for (int32 k = 0; k < 8; ++k) B += T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
+				FString Hit; if (HitsProtected(B, Hit, FString(L.Note).Contains(TEXT("over")))) { ++NSkip; UE_LOG(LogTemp, Display, TEXT("OPSCENE line %d (%s): SKIPPED, overlaps %s"), li, L.Piece, *Hit); continue; }
+				PutQ(FName(L.Piece), Pos, T.GetRotation(), T.GetScale3D(), SceneTint(L.Tint), NAME_None, NAME_None, (uint8)L.Cls, false, ARoof, GNone, -77, -1);
+				GSceneRecs.Add({ FName(L.Piece), T, L.Note, li }); ++NPut;
+			}
+			else if (Op == TEXT("RP"))
+			{
+				const FVector W1((L.Sx - GW * 0.5f) * 100.f, (L.Sy - GH * 0.5f) * 100.f, 0.f);
+				const FString Nm = L.Piece; const FVector D = W1 - W; const float Len = D.Size2D(); if (Len < 100.f) continue;
+				const float Base = Nm.EndsWith(TEXT("_3")) ? 304.f : (Nm.EndsWith(TEXT("_45")) ? 454.f : 604.f);
+				const float AnchorZ = 0.f;   // the origin of the rope pieces is at the anchors
+				const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(-D.X / Len, D.Y / Len));
+				GSceneNat.Add({ L.Piece, FVector(W.X, W.Y, Fz + L.Z - AnchorZ), Yaw, FVector(1.f, Len / Base, 1.f), 0, (uint8)L.Cls, 2 }); ++NPut;
+			}
+			else if (Op == TEXT("FB"))
+			{
+				const FName Pc(L.Piece); FVector Mn, Mx; if (!PieceBounds(Pc, Mn, Mx)) continue;
+				for (int32 side = -1; side <= 1; side += 2)
+				{
+					for (float u = -L.Sx + 50.f; u < L.Sx; u += 100.f) PutQ(Pc, FVector(W.X + u, W.Y + side * L.Sy, Fz + L.Z), FQuat(FRotator(0.f, 0.f, 0.f)), FVector(1.f), FLinearColor::White, NAME_None, NAME_None, (uint8)L.Cls, false, ARoof, GNone, -77, -1);
+					for (float v = -L.Sy + 50.f + 100.f; v < L.Sy - 50.f; v += 100.f) PutQ(Pc, FVector(W.X + side * L.Sx, W.Y + v, Fz + L.Z), FQuat(FRotator(0.f, 90.f, 0.f)), FVector(1.f), FLinearColor::White, NAME_None, NAME_None, (uint8)L.Cls, false, ARoof, GNone, -77, -1);
+				}
+				++NPut;
+			}
+			else if (Op == TEXT("N") || Op == TEXT("NF"))
+			{
+				const float Yaw = (Op == TEXT("N") ? L.Face : L.Face) + L.Yaw;
+				GSceneNat.Add({ L.Piece, Pos, Yaw, FVector(L.Sx, L.Sy, L.Sz), 0, (uint8)L.Cls, (uint8)(Op == TEXT("N") ? 0 : 1) }); ++NPut;
+			}
+		}
+		UE_LOG(LogTemp, Display, TEXT("OPSCENE placed %d lines, skipped %d (protected pieces), removed %d base pieces"), NPut, NSkip, NRem);
+	}
+	int32 SceneCheck(AOPMap* M)
+	{
+		int32 NBad = 0;
+		auto Blocked = [&](int32 X, int32 Y) { const char Ch = M->GetCell(X, Y); return Ch == '#' || Ch == 'c' || Ch == 'C' || Ch == 'F' || Ch == 'w' || Ch == 'k'; };
+		for (const FSceneRec& R : GSceneRecs)
+		{
+			FVector Mn, Mx; if (!PieceBounds(R.Piece, Mn, Mx)) continue;
+			const bool bCorner = R.Note.Contains(TEXT("corner"));
+			float Z0 = 1e9f, Z1 = -1e9f;
+			for (int32 k = 0; k < 8; ++k) { const FVector W = R.T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z)); Z0 = FMath::Min(Z0, W.Z); Z1 = FMath::Max(Z1, W.Z); }
+			const int32 CX0 = 0; (void)CX0;
+			int32 CX, CY; M->WorldToCell(R.T.GetLocation(), CX, CY); const float Fl = M->FloorZ(CX, CY);
+			const float Lo = Z0 - Fl, Hi = Z1 - Fl;
+			if (Hi < 8.f) continue;   // floor coverings
+			float Limit = Lo >= 260.f ? 150.f : (bCorner ? 60.f : 15.5f);
+			if (bCorner && Hi > 70.f) { ++NBad; UE_LOG(LogTemp, Display, TEXT("OPDRESS FAIL scene line %d %s: corner heap %.0f cm high (max 70)"), R.Line, *R.Piece.ToString(), Hi); continue; }
+			float Worst = 0.f; FVector WorstAt = FVector::ZeroVector;
+			const FVector Ext = (Mx - Mn) * 0.5f, Ctr = (Mx + Mn) * 0.5f;
+			const int32 NX = FMath::Max(1, FMath::CeilToInt(Ext.X * 2.f * FMath::Abs(R.T.GetScale3D().X) / 8.f)), NY = FMath::Max(1, FMath::CeilToInt(Ext.Y * 2.f * FMath::Abs(R.T.GetScale3D().Y) / 8.f));
+			if (NX * NY > 40000) continue;
+			for (int32 ix = 0; ix <= NX; ++ix) for (int32 iy = 0; iy <= NY; ++iy)
+			{
+				const FVector Lc(Ctr.X - Ext.X + ix * (Ext.X * 2.f / NX), Ctr.Y - Ext.Y + iy * (Ext.Y * 2.f / NY), 0.f);
+				const FVector W = R.T.TransformPosition(FVector(Lc.X, Lc.Y, Ctr.Z));
+				int32 X, Y; if (!M->WorldToCell(W, X, Y) || Blocked(X, Y)) continue;
+				float D = 1e9f;
+				for (int32 dy = -1; dy <= 1; ++dy) for (int32 dx = -1; dx <= 1; ++dx)
+				{
+					if (!Blocked(X + dx, Y + dy)) continue;
+					const float MinX = (X + dx - AOPMap::GW / 2) * 100.f, MinY = (Y + dy - AOPMap::GH / 2) * 100.f;
+					const float DX = FMath::Max(MinX - W.X, FMath::Max(0.f, W.X - (MinX + 100.f))), DY = FMath::Max(MinY - W.Y, FMath::Max(0.f, W.Y - (MinY + 100.f)));
+					D = FMath::Min(D, FMath::Sqrt(DX * DX + DY * DY));
+				}
+				if (D < 1e8f && D > Worst) { Worst = D; WorstAt = W; }
+			}
+			if (Worst > Limit) { ++NBad; UE_LOG(LogTemp, Display, TEXT("OPDRESS FAIL scene line %d %s: %.1f cm out of the wall at (%.0f,%.0f), z %.0f..%.0f (limit %.0f)"), R.Line, *R.Piece.ToString(), Worst, WorstAt.X, WorstAt.Y, Lo, Hi, Limit); }
+		}
+		return NBad;
 	}
 }

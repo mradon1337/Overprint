@@ -1,30 +1,29 @@
-# Detale (gałąź `detale`) – etap 2: duże kształty
+# Detale (gałąź `detale`) – etap 3: sceny ustawiane ręcznie
 
-Stan: raport pośredni, rynek (`v_rynek_w`) i dziedziniec A. Reszta mapy korzysta z tego samego kodu, ale NIE była jeszcze oglądana po zdjęciach.
+Losowe kompozycje (etap 2) są WYŁĄCZONE (`kRandomScenes = false` w OPDressDetail.cpp: kompozycje A0, dachy `Roof()`, sznury i kupki `OPDetailLaneAndHeaps`) oraz lista `DroppedDetail` (zwraca `false`). Okna, znaki A/B, skrzynie i rośliny z `scalanie` zostają, chyba że linia tabeli mówi inaczej.
 
-## Podział pracy
-Zużycie ścian i podłóg (łaty, zacieki, ścieżki, strefy przy cokole) robi materiał (gałąź `sciany`). Tu usunięto meshe `patch*`, `stain*`, `wall_anchor_a`, pasy mchu, łatane płyty, wydeptane pasy.
-Moja część: duże bryły czytelne z 20–40 m.
+## Jak to działa
+Tabela `Source/Overprint/OPDressScenes.inc` (edytowana ręcznie): jedna linia = jeden element: operacja, nazwa, komórka X/Y (ułamki dozwolone), wysokość nad podłogą, obrót, skala, kolor.
+- `K` element kitu na ścianie (Face = yaw normalnej ściany na zewnątrz: 0=+X, 90=+Y, 180=−X, −90=−Y; Z = cm nad podłogą komórki przed ścianą), `KF` element kitu na podłodze,
+- `N` / `NF` element z kitu przyrody (kwiaty, rośliny, plakat, bluszcz), `RP` lina między dwoma punktami (pranie / światełka; kotwice na końcach), `FB` obwódka z `floor_border_100` wokół punktu,
+- `R` usuń elementy bazowe po prefiksie nazwy w promieniu (Sx cm), Z w świecie (Z..Yaw).
+- Uwaga „over”: linia może zachodzić na okna/drzwi/okiennice bazy; uwaga „corner”: kupka w narożniku (≤ 60 cm od ściany, ≤ 70 cm wysokości).
+Kolejność w `OPDress::Build`: ściany → podłogi → `OPMarks` (znaki, landmarki, namioty) → **`OPDressDetail::Scenes`** → Flush → `OPDressNature` (zieleń, pranie, skrzynki pod oknami; sceny z `N/NF/RP` idą tą drogą).
+Zasady głębokości: > 2,6 m do 1,5 m (balkony, markizy, galerie); < 2,6 m do 15 cm na drogach; w narożnikach, gdzie nikt nie chodzi, do 60 cm i 70 cm wysokości.
+Test: `-OPDressCheck` liczy też `SceneCheck` (głębokość względem najbliższej zablokowanej komórki) i chroni okna, drzwi, znaki, litery, nisze, balkony i markizy bazy (`HitsProtected`: linia, która by je zasłoniła, jest pomijana i logowana jako `OPSCENE ... SKIPPED`).
 
-## Kompozycje fasad (OPDressDetail.cpp, sekcja A0)
-Na jednostkę ściany (Len ≥ 250, nie niska, nie ściana ze znakiem A/B) wybierana jest JEDNA kompozycja (druga tylko przy Len ≥ 650), kolejność losowana wagami grupy:
-0 wykusz + markiza, 1 galeria + sznur z praniem przez uliczkę, 2 ślepe arkady, 3 pilastry + okna lancetowe, 4 witryna sklepu (markiza + tabliczka), 5 drzwi klatki z daszkiem i lampą, 6 kratownica pod pnącza, 7 fryz malowany + okno okrągłe.
-Kompozycja może wyrzucić okna ze swojego odcinka (`FPlan.Blocked`, każde piętro). Losowe `window_e/f` usunięto. Nic na `w`, `k`, znakach A/B.
+## Sceny
+1. **Dziedziniec A (`v_dziedz`)**: witryna `shopfront_300` z głęboką markizą `awning_b` i szyldem chleba, dwa balkony z pelargoniami i praniem, drzwi z progiem, doniczki, kinkiet, gzyms na całej długości; ściana z literą A (litera wolna): wysoka bugenwilla przy szwie z zielonym domem, pilastry na obu końcach, kupka w narożniku (beczka + worki), okrągłe okno ze skrzynką; zielony dom: balkon z roślinami, drzwi z daszkiem, lampa; nad głową pranie (4,6 m) i światełka (5,6 m); podłoga: `floor_medallion_400`, obwódka `floor_border`, liście w narożnikach.
+2. **Uliczka do rynku (`s2_*`, `Rynek`, `v_rynek_w`)**: lewa ściana z dwoma ślepymi łukami (`arcade2_a`, jedne drzwi z desek, drugi plakat `poster_b`), dwa okna z okiennicami i skrzynkami, dwa kinkiety, gzyms; krótka ściana na wejściu w uliczkę ma to samo w węższej wersji; prawa strona: rośliny na balkonie, drugi balkon dalej, pranie 5 m z przodu i światełka 5,6 m dalej, kierunkowskaz A/B zostaje; bluszcz przy łuku; za łukiem dwa dodatkowe namioty z towarem tylko nad istniejącymi osłonami.
+Nowe meshe (Scripts/make_kit_detail.py): `arcade2_a`, `poster_b`, `awning_b`, `laundry_a`, `sail_a`, `trellis_a`, `lamp_span_a`, `dormer_a`, `aerial_a`, `cluster_a/b`.
 
-## Nad uliczkami (Floor → OPDetailLaneAndHeaps)
-Sznury z praniem, kable z latarniami, żagle: wszystko > 3 m, rozpięte między ścianami o wysokości ≥ 4,8 m, 2,5–6,5 m szerokości, nie przy site'ach, bez kolizji.
-Kupki (`cluster_a/b`, jeden mesh, ≤ 66 cm wysokości, bez kolizji) w ślepych zaułkach i ciasnych narożnikach, nie przy site'ach.
+## Poprawki znalezione przy okazji
+- Komin na dachu przy wieży (`v_dziedz`, góra) wisiał ok. 1,5 m nad dachem: `SurfaceZ` to szczyt bryły dachu, a dach jest pochyły. Komin z Marks jest teraz zatopiony (−150 cm, skala Z 1,5), siedzi na dachu.
+- Bramy na wschodzie i zachodzie mapy: elementy rytmu ściany (`buttress`, `pilaster`, `flue_`, `skirt_stones`) wystawały w otwór bramy; usuwane przed Marks.
+- Brak `/Game/Materials/M_Paint` w tej kopii (log „M_Paint was not available”): skrzynki na kwiaty i część drewna renderują się na czarno. To nie jest błąd detalu, tylko kopii; w głównym repo materiał jest.
 
-## Dachy
-`OPDressDetail::Roof`: lukarny (`dormer_a`) i anteny (`aerial_a`) na dachach dwuspadowych.
-
-## Budżet draw calli
-Usunięte z detalu typy o złym stosunku kosztu do efektu (lista `DroppedDetail` w OPDress.cpp): tile_pic_*, plaque_a, cable_run_a, bracket_pot_a, tie_rod_a, flue_*, skirt_stones_*, rubble_a, bucket_a, crate_e/f, tarp_a, pipe_h_a, gutter/drain_stone. (`wall_lamp` zostaje: należy do bazowego dressingu.)
-Pomiar (`-OPPerf`, bez/z `-OPNoDetail`, draw calls mediana): `v_rynek_w` 1449 → 1593 (+144), `v_along_e` 932 → 1032 (+100), `v_siteA_att` bez przyrostu (637 vs 650, szum widoku). GPU jest zaszumiony (inne agenty na karcie), draw calls stabilne.
-
-## Testy
-`-OPDressCheck` PASS (6497 sztuk, 0 naruszeń) wraz z nowym testem pokrycia: żaden element detalu na ścianie nie dotyka `w` ani `k` (przy ścianie). `-OPMapCheck` PASS.
-Statystyki kompozycji: log `OPDETSTAT`.
+## Budżet i testy
+`-OPDressCheck` PASS, `SceneCheck` PASS (0 naruszeń), `-OPMapCheck` PASS. Pomiar draw calls w raporcie (`-OPPerf`, z i bez `-OPNoDetail`).
 
 ## Zdjęcia (tylko Saved/Keep)
-`Saved/Keep/detale_s2_przed_*` (bez detalu) i `detale_s2_po_*`.
+`Saved/Keep/detale_s1_*`, `detale_s2_*` (sceny 1 i 2), stare `detale_s2_przed_*`/`po_*` dotyczą etapu 2.
