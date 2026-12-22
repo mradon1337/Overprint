@@ -16,10 +16,10 @@
 const FOPLevel& OPLevel(int32 L)
 {
 	static const FOPLevel T[3] = {
-		//  react          turn  ease  base  /dist   /spd   decay min  comp  head  burst pre  call  hear util  perc  strafe
-		{ 0.45f, 0.75f, 220.f, 12.f, 4.5f, 0.0014f, 0.006f, 0.6f, 1.2f, 0.20f, 0.08f, 1.4f, 0.15f, 1.6f, 0.50f, 0.35f, 0.20f, 0.15f },
-		{ 0.25f, 0.45f, 420.f, 22.f, 3.0f, 0.0009f, 0.004f, 1.1f, 0.6f, 0.55f, 0.20f, 1.0f, 0.50f, 1.0f, 0.75f, 0.70f, 0.13f, 0.35f },
-		{ 0.16f, 0.30f, 720.f, 40.f, 1.8f, 0.0005f, 0.0025f, 1.8f, 0.3f, 0.85f, 0.35f, 0.85f, 0.85f, 0.6f, 0.95f, 0.95f, 0.10f, 0.50f },
+		//  react          turn  ease  base  /dist   /spd   decay min  comp  head  burst pre  call  hear util  perc  strafe slop
+		{ 0.55f, 0.90f, 220.f, 12.f, 4.5f, 0.0014f, 0.006f, 0.6f, 1.2f, 0.20f, 0.08f, 1.4f, 0.15f, 1.6f, 0.50f, 0.35f, 0.20f, 0.15f, 2.5f },
+		{ 0.25f, 0.45f, 420.f, 22.f, 3.0f, 0.0009f, 0.004f, 1.1f, 0.6f, 0.55f, 0.20f, 1.0f, 0.50f, 1.0f, 0.75f, 0.70f, 0.13f, 0.35f, 1.f },
+		{ 0.16f, 0.30f, 720.f, 40.f, 1.8f, 0.0005f, 0.0025f, 1.8f, 0.3f, 0.85f, 0.35f, 0.85f, 0.85f, 0.6f, 0.95f, 0.95f, 0.10f, 0.50f, 1.f },
 	};
 	return T[FMath::Clamp(L, 0, 2)];
 }
@@ -46,16 +46,16 @@ static int32 SiteOfCell(const FOPNav& Nav, int32 C, float MaxCells = 34.f)
 	return a <= b ? 0 : 1;
 }
 
-void FOPTeamBrain::AddIntel(const FVector& Pos, double Now, double Delay, bool bSound, int32 Who)
+void FOPTeamBrain::AddIntel(const FVector& Pos, double Now, double Delay, bool bSound, int32 Who, bool bCarrier)
 {
 	FOPNav& Nav = FOPNav::Get();
 	for (FIntel& I : Intel)
 		if (I.Who == Who && Now - I.Seen < 2.5 && FVector::DistSquared2D(I.Pos, Pos) < 900.f * 900.f)
-		{ I.Pos = Pos; I.Seen = Now; I.Site = SiteOfCell(Nav, Nav.CellOf(Pos)); if (!bSound) I.bSound = false; return; }
-	FIntel I; I.Pos = Pos; I.Seen = Now; I.Avail = Now + Delay; I.bSound = bSound; I.Who = Who;
+		{ I.Pos = Pos; I.Seen = Now; I.Site = SiteOfCell(Nav, Nav.CellOf(Pos)); if (!bSound) I.bSound = false; I.bCarrier |= bCarrier; return; }
+	FIntel I; I.Pos = Pos; I.Seen = Now; I.Avail = Now + Delay; I.bSound = bSound; I.Who = Who; I.bCarrier = bCarrier;
 	I.Site = SiteOfCell(Nav, Nav.CellOf(Pos));
 	Intel.Add(I);
-	if (Intel.Num() > 14) Intel.RemoveAt(0);
+	if (Intel.Num() > 24) Intel.RemoveAt(0);
 	// this team learns where danger is
 	if (!bSound) Nav.AddDanger((int32)Team, Nav.CellOf(Pos), 4, 140);
 }
@@ -88,7 +88,7 @@ void FOPTeamBrain::PlanRound(UWorld* W, AOPGameState* GS, double Now)
 {
 	FOPNav& Nav = FOPNav::Get();
 	AOPMap* Map = AOPMap::Get(W);
-	Roles.Reset(); Intel.Reset(); bGo = false; PushAt = 0; CommitSite = -1; bRetakeGo = false; RetakeSince = 0; Defuser = -1; BreachCell = -1; LastRot = -100; DistBomb.Reset();
+	Roles.Reset(); Intel.Reset(); bGo = false; PushAt = 0; CommitSite = -1; bRetakeGo = false; RetakeSince = 0; Defuser = -1; BreachCell = -1; NextRot = 0; DistBomb.Reset();
 	FMemory::Memzero(bLaneSmoked); FMemory::Memzero(bFlashed);
 	PlanBuy(W, GS);
 	// members sorted by player id
@@ -252,7 +252,7 @@ void FOPTeamBrain::Update(UWorld* W, AOPGameState* GS, double Now)
 		}
 		if (bRetakeGo) PickDefuser(Left);
 	}
-	if (Team == EOPTeam::Defend && !bPlanted && Nav.bValid) Rotate(Now);
+	if (Team == EOPTeam::Defend && !bPlanted && Nav.bValid && GS->Phase == EOPRoundPhase::Live) Rotate(GS, Now);
 }
 
 // one defuser: the shortest way to the bomb, kept while he lives and gets there
@@ -274,39 +274,87 @@ void FOPTeamBrain::PickDefuser(double Left)
 	if (bLost && BestId >= 0) Defuser = BestId;
 }
 
-// defenders rotate on information
-void FOPTeamBrain::Rotate(double Now)
+// defenders rotate on information, the way players call it:
+//   one noise or one man seen = only the mid player goes (fakes work);
+//   two seen, or the bomb seen = mid and then one from the other site, whose last man stays as anchor;
+//   the anchor leaves only when (nearly) all living attackers are known to be here, or three of them with the bomb.
+// A moved player stays at least 12 s and only goes again on news that is younger than his move.
+void FOPTeamBrain::Rotate(AOPGameState* GS, double Now)
 {
+	if (Now < NextRot) return;
+	NextRot = Now + 0.5;
 	FOPNav& Nav = FOPNav::Get();
-	if (Now - LastRot > 8.0)
+	// who is alive is on the screen of every player; a human team mate standing on a site counts there
+	TSet<int32> Atk; int32 Humans[2] = { 0, 0 };
+	for (APlayerState* P : GS->PlayerArray)
 	{
-		int32 Sight[2] = { 0, 0 }, Sound[2] = { 0, 0 };
-		for (const FIntel& I : Intel) if (I.Avail <= Now && Now - I.Seen < 6.0 && I.Site >= 0) { if (I.bSound) Sound[I.Site]++; else Sight[I.Site]++; }
-		int32 Hot = -1; for (int32 s = 0; s < 2; ++s) if (Sight[s] >= 1 || Sound[s] >= 2) Hot = Hot < 0 || Sight[s] + Sound[s] > Sight[Hot] + Sound[Hot] ? s : Hot;
-		if (Hot >= 0)
+		AOPPlayerState* OP = Cast<AOPPlayerState>(P); if (!OP) continue;
+		AOPCharacter* C = Cast<AOPCharacter>(OP->GetPawn()); if (!C || !C->IsAlive()) continue;
+		if (OP->Team == EOPTeam::Attack) Atk.Add(C->GetUniqueID());
+		else if (!Cast<AOPBotController>(C->GetController()))
 		{
-			int32 AtSite = 0; for (const FRole& R : Roles) if (R.Site == Hot && R.Kind != 2) ++AtSite;
-			if (AtSite < 2)
-			{
-				// best candidate: mid first, else from a site with at least two
-				FRole* Pick = nullptr; float Bd = 1e9f;
-				for (FRole& R : Roles)
-				{
-					if (R.Site == Hot && R.Kind != 2) continue;
-					int32 Mates = 0; for (const FRole& O : Roles) if (O.Site == R.Site && O.Kind != 2) ++Mates;
-					if (R.Kind != 2 && Mates < 2) continue;
-					AOPBotController* B = nullptr; for (int32 i = 0; i < NumBots; ++i) if (Bots[i].IsValid() && Bots[i]->GetUniqueID() == R.Id) B = Bots[i].Get();
-					AOPCharacter* C = B ? Cast<AOPCharacter>(B->GetPawn()) : nullptr; if (!C || !C->IsAlive()) continue;
-					const int32 c = Nav.CellOf(C->GetActorLocation()); const float d = c >= 0 ? Nav.DistSite[Hot][c] : 1e8f;
-					if (d < Bd) { Bd = d; Pick = &R; }
-				}
-				if (Pick && Bd < 60.f)
-				{
-					TArray<int32> Free; const TArray<FOPSpot>& Sp = Nav.Sites[Hot].DefSpots;
-					for (int32 k = 0; k < Sp.Num(); ++k) { bool bTaken = false; for (const FRole& O : Roles) if (O.Site == Hot && O.SpotCell == Sp[k].Cell) bTaken = true; if (!bTaken) Free.Add(k); }
-					if (Free.Num()) { const FOPSpot& S2 = Sp[Free[0]]; Pick->Site = Hot; Pick->Kind = 0; Pick->SpotCell = S2.Cell; Pick->SpotTarget = S2.Target; LastRot = Now; if (FOPBotStats::bOn) FOPBotStats::RotateEvents++; }
-				}
-			}
+			const int32 c = Nav.CellOf(C->GetActorLocation());
+			for (int32 s = 0; s < 2; ++s) if (c >= 0 && Nav.DistSite[s][c] < 30.f) { ++Humans[s]; break; }
+		}
+	}
+	// the newest report about each living attacker
+	TMap<int32, const FIntel*> Newest;
+	for (const FIntel& I : Intel)
+	{
+		if (I.Avail > Now || !Atk.Contains(I.Who) || Now - I.Seen > (I.bSound ? 5.0 : 8.0)) continue;
+		const FIntel** Old = Newest.Find(I.Who);
+		if (!Old || (*Old)->Seen < I.Seen) Newest.Add(I.Who, &I);
+	}
+	int32 Seen[2] = { 0, 0 }, Heard[2] = { 0, 0 }; bool bBomb[2] = { false, false }; double News[2] = { -100, -100 };
+	for (const auto& KV : Newest)
+	{
+		const FIntel& I = *KV.Value; if (I.Site < 0) continue;
+		if (I.bSound) ++Heard[I.Site]; else ++Seen[I.Site];
+		if (I.bCarrier) bBomb[I.Site] = true;
+		News[I.Site] = FMath::Max(News[I.Site], I.Seen);
+	}
+	const int32 First = 2 * Seen[0] + Heard[0] + (bBomb[0] ? 3 : 0) >= 2 * Seen[1] + Heard[1] + (bBomb[1] ? 3 : 0) ? 0 : 1;
+	for (int32 k = 0; k < 2; ++k)
+	{
+		const int32 s = k ? 1 - First : First, o = 1 - s;
+		const bool bStrong = bBomb[s] || Seen[s] >= 2;
+		if (!bStrong && Seen[s] < 1 && Heard[s] < 2) continue;
+		const int32 Known = Seen[s] + Heard[s];
+		const bool bAllIn = (bBomb[s] && Seen[s] >= 3) || (bStrong && Known >= FMath::Max(2, Atk.Num())); // nobody left to be anywhere else
+		// as many as the attackers known here (the bomb counts for one more); weak news only fills up to two
+		const int32 Want = bAllIn ? 4 : (bStrong ? FMath::Clamp(Known + (bBomb[s] ? 1 : 0), 1, 3) : 2);
+
+		// living bots by the site they are assigned to
+		int32 Have = Humans[s], AtOther = Humans[o];
+		FRole* Mid = nullptr; FRole* Side = nullptr; float SideD = 1e9f;
+		for (FRole& R : Roles)
+		{
+			AOPBotController* B = nullptr; for (int32 i = 0; i < NumBots; ++i) if (Bots[i].IsValid() && Bots[i]->GetUniqueID() == R.Id) B = Bots[i].Get();
+			AOPCharacter* C = B ? Cast<AOPCharacter>(B->GetPawn()) : nullptr; if (!C || !C->IsAlive()) continue;
+			const bool bFree = Now - R.MovedAt > 12.0 && News[s] > R.MovedAt && !B->IsFighting();
+			if (R.Kind == 2) { if (bFree) Mid = &R; continue; }
+			if (R.Site == s) { ++Have; continue; }
+			++AtOther;
+			const int32 c = Nav.CellOf(C->GetActorLocation()); const float d = c >= 0 ? Nav.DistSite[s][c] : 1e8f;
+			if (bFree && d < SideD) { SideD = d; Side = &R; }
+		}
+		if (Have >= Want) continue;
+		// never pull from a site that has its own visitors
+		const bool bOtherBusy = Seen[o] >= Seen[s] && Seen[o] > 0;
+		FRole* Pick = Mid;
+		if (!Pick && bStrong && (bBomb[s] || Seen[s] >= 2) && !bOtherBusy && (AtOther >= 2 || bAllIn)) Pick = Side;
+		if (!Pick) continue;
+
+		const TArray<FOPSpot>& Sp = Nav.Sites[s].DefSpots;
+		for (const FOPSpot& S2 : Sp)
+		{
+			bool bTaken = false; for (const FRole& R : Roles) if (&R != Pick && R.Site == s && R.Kind != 2 && R.SpotCell == S2.Cell) bTaken = true;
+			if (bTaken) continue;
+			UE_LOG(LogTemp, Display, TEXT("OPBOT rotate %s -> site %d (seen=%d heard=%d bomb=%d want=%d have=%d other=%d)"), Pick->Kind == 2 ? TEXT("mid") : TEXT("site"), s, Seen[s], Heard[s], bBomb[s] ? 1 : 0, Want, Have, AtOther);
+			Pick->Site = s; Pick->Kind = 0; Pick->SpotCell = S2.Cell; Pick->SpotTarget = S2.Target; Pick->MovedAt = Now;
+			NextRot = Now + 1.5; // one at a time
+			if (FOPBotStats::bOn) FOPBotStats::RotateEvents++;
+			return;
 		}
 	}
 }
@@ -495,6 +543,7 @@ FOPOrder FOPTeamBrain::ThinkDefend(AOPBotController* Bot, AOPCharacter* Me, cons
 	if (R.SpotCell >= 0)
 	{
 		O.Kind = EOPOrderKind::Hold; O.Pos = Nav.CellPos(R.SpotCell); O.Look = LookPoint(Nav, R.SpotTarget); O.Radius = 60.f; O.bClear = true; O.bQuiet = true; O.Tag = 1200 + R.SpotCell;
+		if (R.MovedAt > 0 && FVector::Dist2D(My, O.Pos) > 900.f) { O.bClear = false; O.bQuiet = false; } // on a rotation: run
 		return O;
 	}
 	O.Kind = EOPOrderKind::Hold; O.Pos = Nav.Sites[R.Site].Center; O.Radius = 400.f; O.Tag = 1300;

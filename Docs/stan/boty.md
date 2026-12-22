@@ -27,6 +27,12 @@ Bez postępu (90 cm) przez: 0,8 s skok i krok w bok; 1,5 s droga od nowa bez buf
 ## Zawieszony bot (dawna przyczyna)
 Zob. raport: stary `WalkTo` przy nieudanym A\* dodawał prostą linię do celu, a `RandomNear` wybierał cele tylko po `IsWalkable`, więc bot szedł w ścianę. Dodatkowo cel w zamkniętej kieszeni był nieosiągalny. Teraz: nieosiągalny cel = bot uznaje rozkaz za wykonany i loguje `OPBOT unreachable`; brak postępu 0,8 s skok i krok w bok, 1,5 s koszt komórki przed nosem i nowa ścieżka, 2,4 s log `OPBOT stuck` plus nauczenie się zablokowanej komórki (siatka mówiła „przejście”, kolizja nie), strzał w zniszczalną ścianę przed nosem, albo ustąpienie koledze. Trzymanie pozycji celowo nie liczy się jako zawieszenie.
 
+## Rotacje obrońców
+Liczy się żywych obrońców przy site'cie przeciw napastnikom znanym tam z meldunków (widok do 8 s, dźwięk do 5 s, tylko żywi). Jeden widziany albo same dźwięki (od dwóch): idzie tylko gracz ze środka, więc zmyłka działa. Dwóch widzianych albo widziana bomba i obrońców jest mniej niż znanych napastników: środek, potem jeden z drugiego site'u; ostatni zostaje jako kotwica, chyba że wszyscy żywi napastnicy są namierzeni tutaj albo widziano trzech z bombą. Przeniesiony zostaje min. 12 s i wraca tylko na nowszy meldunek. Na tej mapie nie ma pozycji na środku (mid = 0), więc po jednym widzianym nikt się nie rusza. Ok. 1 rotacja na rundę.
+
+## Poziom przeciw poziomowi
+`-OPBotLevelAtk=0|1|2 -OPBotLevelDef=0|1|2` (tylko do pomiarów, razem z `-OPBotStats=`). Po 40 rund na każdą stronę: normalny wygrał z łatwym 77:3, trudny z normalnym 79:1 (23.12.2026). Łatwy otwiera ogień, zanim dobrze wyceluje (`FireSlop` 2,5), więc pudłuje (celność 14–19 %).
+
 ## Celowanie
 Obrót pełną prędkością poziomu daleko od celu, przy celu zwalnia: `AimEase` (1/s) razy pozostały kąt. Łatwy 12, normalny 22, trudny 40.
 
@@ -44,9 +50,10 @@ Obrót pełną prędkością poziomu daleko od celu, przy celu zwalnia: `AimEase
 | Klatka bez obrazu (czas rzeczywisty) | 0,66 ms | 0,69 ms |
 
 „Przed” to stan po v0.3.0 (z dołożonymi tylko pomiarami).
+Po dodaniu rotacji (poziom normal, dwie serie po 60 rund): atak/obrona 29/31 i 23/37, podłożenia 38 i 36, rozbrojenia 14 i 21, rotacje 67 i 69, zacięcia 0 (pomiar 23.12.2026, po naprawie `return` wciągniętego do komentarza w `ThinkDefend`; wcześniejsze liczby były nieważne).
+
 ## Otwarte
 - Boty nigdy nie odpuszczają rundy (brak ratowania broni), przy szybkim retake'u bomba prawie nie wybucha.
-- Rotacja obrońców praktycznie się nie uruchamia (0 w 60 rundach przed i po).
 - Mid = 0 punktów na nowej mapie (rozwidlenie nie daje kandydatów).
 - Skrót przez zniszczalną ścianę (breach) nie występuje w meczach (0 w testach); ucieczkę od ładunku sprawdzono tylko wymuszonym testem.
-- Poziomy: porównanie siły łatwy/trudny wymaga meczu poziom przeciw poziomowi; brak wyboru w menu.
+- Brak wyboru poziomu w menu.

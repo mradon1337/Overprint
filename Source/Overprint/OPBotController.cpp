@@ -18,6 +18,7 @@
 
 int32 AOPBotController::DefaultLevel = 1;
 bool AOPBotController::bStatsMode = false;
+static int32 GSideLevel[2] = { -1, -1 }; // dev: -OPBotLevelAtk= / -OPBotLevelDef=, a level per side (difficulty measurements)
 static TArray<TWeakObjectPtr<AOPBotController>> GBots;
 
 namespace
@@ -35,6 +36,9 @@ void AOPBotController::InitFlags(const FString& Options)
 	if (UGameplayStatics::HasOption(Options, TEXT("BotLevel"))) L = UGameplayStatics::GetIntOption(Options, TEXT("BotLevel"), 1);
 	FParse::Value(FCommandLine::Get(), TEXT("OPBotLevel="), L);
 	DefaultLevel = FMath::Clamp(L, 0, 2);
+	GSideLevel[0] = GSideLevel[1] = -1;
+	FParse::Value(FCommandLine::Get(), TEXT("OPBotLevelAtk="), GSideLevel[0]);
+	FParse::Value(FCommandLine::Get(), TEXT("OPBotLevelDef="), GSideLevel[1]);
 	int32 Rounds = 0;
 	if (FParse::Value(FCommandLine::Get(), TEXT("OPBotStats="), Rounds) && Rounds > 0) { FOPBotStats::bOn = true; FOPBotStats::TargetRounds = Rounds; bStatsMode = true; }
 	GStuckLogged = GUnreachableLogged = GThrowLogged = 0;
@@ -254,7 +258,7 @@ void AOPBotController::Perceive(AOPCharacter* Me, AOPGameState* GS, double Now)
 		}
 		Target = Best; bTargetVisible = true; bHeadVisible = BestHead;
 		LastSeenPos = Best->GetActorLocation(); LastSeenTime = Now; LastEnemySeen = Now;
-		FOPTeamBrain::Get(MyTeam).AddIntel(LastSeenPos, Now, L.CallDelay, false, Best->GetUniqueID());
+		FOPTeamBrain::Get(MyTeam).AddIntel(LastSeenPos, Now, L.CallDelay, false, Best->GetUniqueID(), Best->bHasBomb);
 		for (auto& AW : Allies)
 			if (AOPCharacter* A = AW.Get())
 				if (AOPBotController* B = Cast<AOPBotController>(A->GetController()))
@@ -361,7 +365,7 @@ void AOPBotController::Fight(AOPCharacter* Me, float Dt, double Now)
 
 	const FVector Vel = Me->GetVelocity(); const float V2 = Vel.Size2D();
 	const float StillNeeded = Dist < 450.f ? 200.f : (Level == 2 ? 45.f : (Level == 1 ? 65.f : 110.f));
-	bool bCanFire = bVis && Now >= ReactUntil && ErrDeg < Tol && !W->IsReloading() && Ammo > 0 && !Me->IsBlind() && V2 < StillNeeded;
+	bool bCanFire = bVis && Now >= ReactUntil && ErrDeg < Tol * L.FireSlop && !W->IsReloading() && Ammo > 0 && !Me->IsBlind() && V2 < StillNeeded;
 	if (S.bScope)
 	{
 		if (bVis && !W->IsScoped()) W->SetScope(true);
@@ -885,6 +889,7 @@ void AOPBotController::Tick(float DeltaSeconds)
 	if (StatFrame != GFrameCounter) { StatFrame = GFrameCounter; FOPBotStats::Tick(World, GS, Now); }
 	if (!Me->IsAlive()) { if (Me->Weapon && bTriggerDown) { Me->Weapon->SetTrigger(false); bTriggerDown = false; } AbortThrow(); return; }
 	const EOPRoundPhase Ph = GS->Phase;
+	if (PS->Team != EOPTeam::None) { const int32 Side = GSideLevel[PS->Team == EOPTeam::Attack ? 0 : 1]; if (Side >= 0) Level = FMath::Min(Side, 2); }
 	FOPTeamBrain::Get(PS->Team).Update(World, GS, Now);
 	Nav.PumpOncePerFrame(0.0002);
 
