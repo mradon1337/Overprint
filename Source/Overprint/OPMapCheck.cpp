@@ -106,6 +106,27 @@ void AOPMap::RunMapCheck(bool bQuitAfter)
 	Row(TEXT("rotation A<->B via defence"), 13, 17, At(DA, P(TEXT("PlantB"))), nullptr, nullptr);
 	Row(TEXT("rotation A<->B via mid"), 10, 13, At(DM, P(TEXT("PlantB"))), nullptr, nullptr);
 
+	// defence spawn slots to both sites: near site 5-7 s, far site 5-7.5 s (north row = world Y < 0)
+	{
+		TArray<float> DPA, DPB; Dist(P(TEXT("PlantA")), 0u, DPA); Dist(P(TEXT("PlantB")), 0u, DPB);
+		float Mn[4] = { FLT_MAX, FLT_MAX, FLT_MAX, FLT_MAX }, Mx[4] = { 0, 0, 0, 0 };
+		for (const FTransform& S : SpawnSlots[1])
+		{
+			const bool bNorth = S.GetLocation().Y < 0.f;
+			const float TA = At(DPA, S.GetLocation()), TB = At(DPB, S.GetLocation());
+			const float V[4] = { bNorth ? TA : TB, bNorth ? TB : TA, 0, 0 };   // near, far of this slot
+			const int32 K = bNorth ? 0 : 2;
+			for (int32 i = 0; i < 2; ++i) { const float T = Secs(V[i]); Mn[K + i] = FMath::Min(Mn[K + i], T); Mx[K + i] = FMath::Max(Mx[K + i], T); }
+		}
+		static const TCHAR* Nm[4] = { TEXT("north row -> A (near)"), TEXT("north row -> B (far)"), TEXT("south row -> B (near)"), TEXT("south row -> A (far)") };
+		static const float Hi[4] = { 7.f, 7.5f, 7.f, 7.5f };
+		for (int32 i = 0; i < 4; ++i)
+		{
+			const bool bOk = Mn[i] >= 5.f - 0.01f && Mx[i] <= Hi[i] + 0.01f; if (!bOk) ++Fails;
+			Say(FString::Printf(TEXT("defence spawn slots %-22s target 5.0-%.1f s  measured %.1f..%.1f s  %s"), Nm[i], Hi[i], Mn[i], Mx[i], bOk ? TEXT("ok") : TEXT("MISS")));
+		}
+	}
+
 	// ---- 3. choke widths
 	for (const FOPMapChoke& C : Chokes)
 	{
@@ -141,15 +162,23 @@ void AOPMap::RunMapCheck(bool bQuitAfter)
 		bool bNear = false;
 		for (const FLine& Q : Places) if (FMath::Abs(Q.X - L.X) < 14 && FMath::Abs(Q.Y - L.Y) < 14) { bNear = true; break; }
 		if (!bNear) Places.Add(L);
-		if (Places.Num() >= 6) break;
+		if (Places.Num() >= 8) break;
 	}
-	int32 Over = 0;
+	int32 Over = 0, Misplaced = 0;
+	static const TCHAR* LongOk[] = { TEXT("rynek"), TEXT("plac"), TEXT("zjazd"), TEXT("a_long"), TEXT("targ"), TEXT("dziedziniec") };  // mid market lane and A long
 	for (const FLine& L : Places)
 	{
+		const float Rad = FMath::DegreesToRadians(L.A);
+		const int32 EX = FMath::Clamp(FMath::FloorToInt(L.X + 0.5f + FMath::Cos(Rad) * L.R), 0, GW - 1), EY = FMath::Clamp(FMath::FloorToInt(L.Y + 0.5f + FMath::Sin(Rad) * L.R), 0, GH - 1);
+		const FName KS = AreaKeyById(AreaId(L.X, L.Y)), KE = AreaKeyById(AreaId(EX, EY));
+		bool bOkArea = false; for (const TCHAR* K : LongOk) if (KS == FName(K) || KE == FName(K)) bOkArea = true;
+		const bool bLong = L.R >= 38.f;
 		if (L.R > 45.5f) ++Over;
-		Say(FString::Printf(TEXT("sight line %.0f m from cell (%d,%d) heading %.0f deg"), L.R, L.X, L.Y, L.A));
+		if (bLong && !bOkArea) ++Misplaced;
+		Say(FString::Printf(TEXT("sight line %.0f m from cell (%d,%d) heading %.0f deg, %s -> %s%s"), L.R, L.X, L.Y, L.A, *KS.ToString(), *KE.ToString(), (bLong && !bOkArea) ? TEXT("  <<< long line outside mid / A long") : TEXT("")));
 	}
 	if (Over > 0) { Fails += Over; Say(FString::Printf(TEXT("FAIL %d places with a sight line above 45 m"), Over)); }
+	if (Misplaced > 0) { Fails += Misplaced; Say(FString::Printf(TEXT("FAIL %d long lines (>= 38 m) outside mid and A long"), Misplaced)); }
 
 	// ---- 5. spawn exposure: no line from a spawn room to any choke or gate, none from spawn to spawn
 	int32 Expo = 0;
@@ -180,6 +209,40 @@ void AOPMap::RunMapCheck(bool bQuitAfter)
 		Expo += S2S + TraceHits;
 		Say(FString::Printf(TEXT("spawn exposure: grid spawn<->spawn pairs %d, trace hits %d of %d traces (spawn slot -> other spawn / any choke cell) %s"), S2S, TraceHits, Traces, Expo == 0 ? TEXT("ok") : TEXT("FAIL")));
 		if (Expo) ++Fails;
+	}
+
+	// ---- 5b. symmetry of the B half against the mirrored A half (cells open in either half; open/height/cover must be equal) and spawn view
+	{
+		int32 EqAll = 0, TotAll = 0, EqOpen = 0, TotOpen = 0;
+		auto Sig = [this](int32 X, int32 Y) { const char Ch = GetCell(X, Y); const bool bOpen = Ch != '#'; const bool bCov = Ch == 'c' || Ch == 'C' || Ch == 'F' || Ch == 'w' || Ch == 'k'; return (int64)(bOpen ? 1 : 0) | ((int64)(bCov ? 1 : 0) << 1) | ((int64)(bOpen ? FMath::RoundToInt(FloorZ(X, Y)) : 0) << 2); };
+		for (int32 y = GH / 2; y < GH; ++y) for (int32 x = 0; x < GW; ++x)
+		{
+			const int64 A = Sig(x, GH - 1 - y), B = Sig(x, y);
+			++TotAll; if (A == B) ++EqAll;
+			if ((A & 1) || (B & 1)) { ++TotOpen; if (A == B) ++EqOpen; }
+		}
+		const float Strict = 100.f * EqOpen / FMath::Max(1, TotOpen);
+		const bool bOk = Strict < 60.f; if (!bOk) ++Fails;
+		Say(FString::Printf(TEXT("symmetry: B half equals mirrored A half in %.1f %% of all cells, %.1f %% of cells open in either half (target < 60 %%) %s"), 100.f * EqAll / FMath::Max(1, TotAll), Strict, bOk ? TEXT("ok") : TEXT("MISS")));
+
+		int32 ViewBad = 0; float MinFree = FLT_MAX;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(OPMapView), true);
+		for (int32 T = 0; T < 2; ++T) for (const FTransform& S : SpawnSlots[T])
+		{
+			const FVector Eye = S.GetLocation() + FVector(0, 0, 170.f), Dir = S.GetRotation().GetForwardVector();
+			FHitResult H; const bool bHit = World->LineTraceSingleByChannel(H, Eye, Eye + Dir * 1500.f, ECC_Visibility, Q);
+			const float Free = bHit ? H.Distance : 1500.f; MinFree = FMath::Min(MinFree, Free);
+			if (Free < 700.f) { if (ViewBad < 4) Say(FString::Printf(TEXT("spawn view detail team %d slot at %s yaw %.0f hit %s at %.1f m"), T, *S.GetLocation().ToString(), S.GetRotation().Rotator().Yaw, *GetNameSafe(H.GetComponent()), Free / 100.f)); ++ViewBad; }
+		}
+		if (ViewBad) ++Fails;
+		Say(FString::Printf(TEXT("spawn view: %d slots look into a wall closer than 7 m, shortest free view %.1f m %s"), ViewBad, MinFree / 100.f, ViewBad ? TEXT("MISS") : TEXT("ok")));
+
+		TArray<int32> Cnt; Cnt.Init(0, AreaCount() + 1);
+		for (int32 i = 0; i < GW * GH; ++i) Cnt[AreaGrid[i]]++;
+		int32 Named = 0; for (int32 i = 1; i < AreaCount(); ++i) if (Cnt[i] >= 4) ++Named;
+		const bool bAreas = Named >= 14; if (!bAreas) ++Fails;
+		Say(FString::Printf(TEXT("callouts: %d areas with cells (target >= 14); plant A = %s, plant B = %s, defence spawn = %s, mid = %s %s"), Named, *AreaName(P(TEXT("PlantA"))).ToString(), *AreaName(P(TEXT("PlantB"))).ToString(), *AreaName(P(TEXT("D"))).ToString(), *AreaName(P(TEXT("gateM"))).ToString(), bAreas ? TEXT("ok") : TEXT("MISS")));
+		Say(FString::Printf(TEXT("dressing slots: %d"), GetSlots().Num()));
 	}
 
 	// ---- 6. capsule sweeps: every cell A* may stand on and every step it may take
