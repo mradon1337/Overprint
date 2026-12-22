@@ -610,13 +610,15 @@ void AOPCharacter::RefreshColors()
 		// the enemy / ally colour is the viewer's: big painted plates plus a thin rim
 		const FLinearColor Team = bEnemy ? OPColor::Enemy : OPColor::Ally;
 		const FLinearColor Rim = bEnemy ? FLinearColor(1.f, 0.2f, 0.35f) : FLinearColor(0.35f, 0.75f, 1.f);
+		// the armour plates (helmet, shoulders, chest) carry the viewer's team colour, so a character reads from far away even in shade
+		if (BodyMats.IsValidIndex(1) && BodyMats[1]) BodyMats[1]->SetVectorParameterValue(TEXT("C1"), OPLinear(Team) * 0.85f);
 		for (TArray<TObjectPtr<UMaterialInstanceDynamic>>* Arr : { &BodyMats, &ArmsMats })
 			for (UMaterialInstanceDynamic* Mat : *Arr)
 			{
 				if (!Mat) continue;
 				Mat->SetVectorParameterValue(TEXT("TeamColor"), OPLinear(Team));
 				Mat->SetVectorParameterValue(TEXT("RimColor"), OPLinear(Rim));
-				Mat->SetScalarParameterValue(TEXT("RimStrength"), bEnemy ? 0.8f : 0.25f);
+				Mat->SetScalarParameterValue(TEXT("RimStrength"), bEnemy ? 1.3f : 0.45f);
 			}
 	}
 	// a team mate (no collision between mates) closer than 60 cm to the camera must not show the inside of its mesh
