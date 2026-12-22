@@ -1,0 +1,49 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Components/SceneComponent.h"
+#include "OPTypes.h"
+#include "OPView.generated.h"
+class UStaticMesh; class UStaticMeshComponent; class UMaterialInstanceDynamic; class UMaterialInterface;
+
+/** What is held in the hand. The first values match EOPWeaponId. */
+UENUM() enum class EOPModel : uint8 { None, Pistol, HeavyPistol, SMG, QuietRifle, HeavyRifle, Sniper, Smoke, Flash, Charge, Num };
+
+OVERPRINT_API EOPModel OPModelFor(EOPWeaponId Id);
+OVERPRINT_API bool OPLeftGrip(EOPModel M, FVector& Out);
+
+/** Weapon model made of the Epic rifle / pistol mesh plus engine shapes. Same code for first person and third person. */
+UCLASS(ClassGroup = (Overprint))
+class OVERPRINT_API UOPWeaponModel : public USceneComponent
+{
+	GENERATED_BODY()
+public:
+	UOPWeaponModel();
+	/** Build the parts (no-op when unchanged). */
+	void SetModel(EOPModel M, bool bFirstPerson);
+	EOPModel GetModel() const { return Cur; }
+	/** World position of the muzzle (or the model origin for utility items). */
+	FVector GetMuzzleWorld() const;
+	void FlashMuzzle();
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+private:
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> FlashParts;
+	TArray<FVector> FlashScales;
+	EOPModel Cur = EOPModel::None;
+	bool bFP = false;
+	FVector MuzzleLocal = FVector::ZeroVector;
+	double FlashEnd = 0;
+	UStaticMeshComponent* AddPart(UStaticMesh* Mesh, const FVector& Loc, const FRotator& Rot, const FVector& Scale, const FLinearColor& Col, float Metal, float Rough, float Emissive, bool bFlash = false);
+	void ClearParts();
+};
+
+/** Shared material helper: /Game/Materials/M_Prop instance with Color, Metallic, Roughness, Emissive. */
+OVERPRINT_API UMaterialInstanceDynamic* OPPropMaterial(UObject* Outer, const FLinearColor& SRGBColor, float Metal, float Rough, float Emissive);
+
+#if !UE_BUILD_SHIPPING
+/** -OPModelShots: scripted series of pictures (weapons in first person, a dummy from three sides). */
+OVERPRINT_API bool OPStudioActive();
+OVERPRINT_API void OPStudioTick(class AOPCharacter* Local);
+/** -OPTestLight: temporary sun + sky so lit materials can be judged in a map that has no lights yet. */
+#endif
