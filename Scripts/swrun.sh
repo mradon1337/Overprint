@@ -4,7 +4,7 @@
 R=$(cd "$(dirname "$0")/.." && pwd -W)
 T=$1; L=$2; PAT=$3; shift 3
 rm -f "$R/Saved/Logs/$L.log"
-"/d/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe" "$R/Overprint.uproject" -game -RenderOffscreen -windowed -ResX=1920 -ResY=1080 -unattended -nosplash -nosound -abslog="$R/Saved/Logs/$L.log" "$@" >/dev/null 2>&1 &
+"/d/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe" "$R/Overprint.uproject" -game -RenderOffscreen -windowed -ResX=${RESX:-1920} -ResY=${RESY:-1080} -unattended -nosplash -nosound -abslog="$R/Saved/Logs/$L.log" "$@" >/dev/null 2>&1 &
 S=$(date +%s)
 while true; do
   sleep 2

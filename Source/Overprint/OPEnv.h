@@ -42,6 +42,7 @@ private:
 #if !UE_BUILD_SHIPPING
 	void TickPerf(float Dt);
 	void TickTour(float Dt);
+	bool bBreakTested = false;
 	double PerfStart = 0; TArray<float> Dts, Gpus; bool bPerfDone = false;
 	int32 TourStep = 0, TourWait = 0; bool bTourInit = false;
 #endif

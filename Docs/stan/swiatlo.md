@@ -10,32 +10,34 @@ a nie niebo → czarny cubemap. Poprawka: `Sky->SkyDistanceThreshold = 20000` (`
 `S_g0cube_2.png` (cubemap silnika działał), `S_g0fix_2.png` (po poprawce). Sam SkyLight daje płaską, jasną poświatę bez okluzji (cienie giną), więc
 nie wystarcza; w wariancie A jest wyłączony (nie tworzony; `-OPSkyOn` / `-OPSky=cube|boost` do testów).
 
-## 2. Wariant A — jak działa
+## 2. Wariant A, wersja 2 (22.12.2026, duża mapa) — jak działa
 `OPLight.h/.cpp` (`UOPLightSubsystem`, podsystem świata, nie na dedykowanym serwerze).
-- Scena: voxele 25 cm (to samo co klocki zniszczalnych), 4 m wysokości, ściany `#` 4 m, skrzynie 1/2 m, zniszczalne `w`/`k` jak w `AOPMap::SpawnBreakables`.
-  Podłoga to płaszczyzna Z=0. Albedo per komórka z callbacka (`AOPEnv::BuildLighting` używa `LookOf`).
-- Sondy co 50 cm (120x96x8 dla małej mapy), 256 promieni Fibonacciego (losowy obrót na sondę), ścieżka do 3 odbić, słońce z NEE + cień,
-  niebo gradientem. Wynik: SH L1 na kanał koloru (`a0 + 2*mean(L w)·n`), 3 tekstury wolumenowe RGBA16F (`LightVolR/G/B`).
-- Ochrona przed przeciekiem: sonda w całkowicie litych voxelach jest nieważna i wypełniana sąsiadami (dylatacja 6 przejść);
-  sonda przy ścianie startuje ze środka wolnych voxeli; materiał próbkuje w `P + N*20 cm`; lekkie wygładzanie tylko ważnych sąsiadów.
-  Poza wolumenem (skyline) materiał wraca do starej półkuli, więc nic nie jest czarne.
-- Materiał: `light_volume_ambient()` w `Scripts/make_materials.py` (jeden węzeł: UVW + 3 odczyty + SH → `base * E`).
-  `M_Paint` już ją woła. **M_Suit / M_Prop**: dodać wywołanie `light_volume_ambient(mat, base_rgb_expr, normal_expr, world_pos_expr)` w miejsce własnej półkuli
-  (w C++ `OPLightBind` jest już wywołane przy tworzeniu MID postaci, broni w ręku i `OPPaint`; inne miejsca tworzące MID z tych materiałów muszą je wołać).
-  Parametr `LightGain` (skalar) = siła; `-OPLightGain=0..` do testów.
-- Cache: `Saved/OPLight/light_<hash>.bin` (hash voxeli+parametrów+albedo). Na paczce pierwszy start liczy (1,5 s), kolejne czytają plik (3 ms).
-- Zniszczalne: `AOPMap::OnBreakableChanged` → `NotifyBreakable`; w `Tick` (gdy brak zadania) aktualizowane voxele tej ściany, potem
-  re-bake sond w promieniu 6 m (wątek roboczy, `Async`), po skończeniu upload 3 tekstur (ok. 2–3 ms w wątku gry, co najwyżej co 0,1 s, scalane).
-  Zmierzone: 320–520 ms w tle na ruszone ściany; wygląda dobrze po przebiciu (zrzut `B2_7.png`).
+- Scena: voxele 25 cm z wysokościami z `AOPMap` (podłoga `FloorZ` na komórkę, ściany do `FloorZ` najwyższego otwartego sąsiada + `BuildingHeightM`, skrzynie, zniszczalne 4 m / 1 m). 448x400x40 voxeli, 6,8 MB.
+- Sondy co 50 cm w X/Y, **8 warstw po 50 cm, które podążają za podłogą kolumny** (warstwa 0 = podłoga). SH L1 na kanał koloru w 3 teksturach RGBA16F + tekstura wysokości podłogi `F` (X x Y x 1).
+  224 x 200 x 8 = 358 400 sond, z tego 133 912 z wolną przestrzenią (reszta w litych murach jest dopełniana sąsiadami). GPU: 8,54 MB (3 x 2,73 + 0,36). CPU: dane float 17 MB (do lokalnych re-bake'ów) + voxele 6,8 MB.
+- Ton: niebo wyraźnie niebieskie (zenit 0,30/0,46/0,90) tworzy cień; odbicie od oświetlonych powierzchni ma ciepły kolor, ale: albedo użyte do odbić jest odbarwione (nasycenie 0,45) i obcięte do 0,55, światło słońca przekazane dalej x0,5, 2 odbicia + wypełnienie końca ścieżki 0,30, wzmocnienie 1,2. Parametry: `FOPLightParams` w `OPLight.h`, do testów `-OPLSunBounce= -OPLSat= -OPLAlbMax= -OPLEndFill= -OPLRays= -OPLBounces= -OPLightGain= -OPLightMin=`.
+- Bake: wątek roboczy (`Async`), 96 promieni, 2 odbicia: 2,2 s na cichym komputerze (7–8 s, gdy jednocześnie kompilują się shadery / inni agenci obciążają CPU). Ekran ładowania (`OPLoading`) czeka na `OPLightBusy()`. Cache `Saved/OPLight/light_<hash>.bin` (hash voxeli, wysokości, albedo i parametrów, więc zmiana układu mapy unieważnia plik; wczytanie ok. 0,1–0,4 s). Paczka liczy przy pierwszym starcie i potem czyta plik. Plik dostarczany z grą nie został zrobiony (wystarczy 2 s w tle).
+- Wysyłka na GPU: po bake'u jedna tekstura na klatkę (4 klatki, ok. 0,5 ms każda), dane podmieniane w trwałych assetach.
+- Re-bake po zniszczeniu: sondy w promieniu 6 m, wątek roboczy, na GPU tylko ten prostokąt (`RHICmdList.UpdateTexture3D`), wątek gry: kopiowanie ok. 40 KB na teksturę.
+- **Materiały nie wymagają bindowania**: `Scripts/mat_light.py` (patrz niżej). Tekstury to assety `/Game/Light/T_LightVol{R,G,B,F}` (zastępcze 1x1x1 powstają ze skryptu; w edytorze trzeba wołać `UTexture::UpdateResourceWithParams` bez ponownego cache źródła, inaczej wraca pusta zastępcza), liczby (początek, rozmiar, flaga gotowości, wzmocnienie, minimum, tryb debug) w `/Game/Light/MPC_OPLight`.
+- Poza wolumenem i przed bake'iem funkcja daje starą półkulę; minimum światła (chłodne 0,045) → brak zgniecionej czerni.
 
-### Jak przebudować
-Nic ręcznie: bake przy starcie (albo cache). Wymuszenie: `-OPLightRebake`. Materiały: `bash Scripts/materials.sh` (tworzy też `M_Cloud`, `M_PaintHemi` do A/B).
-Parametry (kolory nieba, gain, promienie, odbicia): `FOPLightParams` w `OPLight.h`. Duża mapa: `Build()` zakłada `GW/GH` z `AOPMap` i podłogę Z=0 / ściany 4 m;
-przy wysokościach 0–3 m trzeba w `UOPLightSubsystem::Build` (stempel sceny) wstawić wysokości podłogi/ścian z nowej siatki i podnieść `VZ` (teraz 16 voxeli = 4 m, `PZ` = VZ/2).
+### Funkcja dla wszystkich materiałów (`Scripts/mat_light.py`)
+```python
+import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # w skrypcie z Scripts/
+import mat_light
+mat_light.ensure_assets()                                   # raz na uruchomienie (tworzy /Game/Light/*)
+amb = mat_light.lit_color(mat, base_expr, normal_expr, wpos_expr, base_out="", x=-1400, y=1500)   # = Base * E, dodaj do EMISSIVE
+E   = mat_light.irradiance(mat, wpos_expr, normal_expr, x, y)                                     # sama irradiancja/pi, float3
+```
+`wpos_expr` = WorldPosition, `normal_expr` = VertexNormalWS albo PixelNormalWS. Nic więcej: ani wywołania w C++, ani parametrów MID. M_Kit, M_Leaf, M_Cloth, M_Far: dopisać to wywołanie i ewentualnie `max(E, ...)` jako minimum dla postaci.
+Widoki diagnostyczne: `-OPLightDbg=1` (współrzędne wolumenu), `2` (a0 x4), `3` (normalna), `4` (waga półkuli). `-OPHemi` = stara półkula (M_PaintHemi + flaga gotowości 0).
 
-### Skalowanie (wartości oczekiwane, nie zmierzone na dużej mapie)
-Mała: 92k sond, 1,55 s bake (wielowątkowo, ten komputer), 2,1 MB GPU, voxele 0,74 MB, pamięć CPU tymczasowa 4,4 MB.
-Duża 112x100 m: ok. 4x → ok. 6–8 s bake, ok. 8,5 MB GPU, voxele ok. 3 MB. Dla słabszych CPU zalecany bake offline i cache wysyłany z grą (`Content/Baked`, trzeba dodać do staged non-UFS).
+### Postacie i broń
+M_Suit i M_Prop czytają wolumen w pozycji piksela (płynnie przy przejściu słońce → cień). Minimum ambientu postaci 0,16–0,21 (chłodne), do tego `Lift` i rim; broń w ręku: `Base * max(E, 0.2) * 1.2 + Base * Lift`. Czarna sylweta pistoletu w cieniu: naprawiona (zrzut w `Saved/Cmp/w_sheet.png`).
+
+### Efekty obrazu (ustawienie `PostFx`, menu Grafika)
+0 niskie: czysty obraz; 1 średnie: bloom 0,22, krzywa filmowa, ciepłe światła/chłodne cienie, winieta; 2 wysokie: + cienie chmur (funkcja światła, ściemnienie max 16%) i promienie słońca (BloomScale 0,035). Presety: niskie 0, średnie 1, wysokie i ultra 2. `-OPLook=N` nadpisuje. AO ekranowe usunięte (w forward nic nie dawało); kontakt z podłożem z wolumenu (50 cm) i statycznych map AO w materiałach. Mgła rzadsza (gęstość 0,0025, max 0,5).
 
 ## 3. Wariant B — GPU Lightmass
 Próba: `Scripts/gplm_test.py` (edytor offscreen, mały dziedziniec z 7 StaticMeshActorów + słońce/niebo stationary).
@@ -53,22 +55,23 @@ Nie wdrażano dalej: A daje ten sam efekt bez tych kosztów i obsługuje niszcze
   promienie słońca (LightShaftBloom 0,07), mgła z kierunkowym rozpraszaniem (ciepła, przy słońcu).
 - Kontakt na małej skali nadal robią statyczne mapy AO w materiałach (podłoga `AOTex`, przyciemnienie przy ziemi). Sonda 50 cm nie daje AO na 10 cm.
 
-## 5. Pomiary
-Zrzuty (przed → po), 8 widoków `-OPTour`: `Saved/Cmp/A0_N.png` (stan wyjściowy) → `B2_N.png` (wolumen + poziom 2); pośrednie: `B0` (półkula, look 0), `B1` (wolumen, look 0).
-GPU (ms, `-OPPerf`, 1920x1080, 10 s; **komputer współdzielony z innymi budowami/grami agentów → szum 2–3x**):
-| konfiguracja | GPU śr. (najlepszy bieg) | mediana najlepsza |
+## 5. Pomiary (22.12.2026, duża mapa)
+Zrzuty, 14 widoków `-OPTour`, układ trójstronny: `Saved/Cmp/H_N.png` (stara półkula, `-OPHemi -OPLook=0`), `V_N.png` (pierwszy wolumen, płaska scena 4 m), `N3_N.png` (nowy). Zestawienia: `Saved/Cmp/final3.png` (widoki 2, 4, 6), `s5.png` (0, 5, 8, 11). Skrypt zestawień: `Scripts/cmp3.ps1`, próbki pikseli: `Scripts/px.ps1`.
+Stosunek słońce : cień (jasność liniowa piksela → wyświetlana, widok 4): podłoga 0,727 / 0,042 (liniowo 17 : 1, po gammie 3,7 : 1), ściana 0,515 / 0,064 (8 : 1 liniowo, 2,5 : 1 po gammie). Stara półkula: podłoga 13 : 1, pierwszy wolumen 21 : 1.
+GPU (ms, `-OPPerf`, mediana z 4 par A-B-A-B, `Scripts/perfab.sh`, komputer współdzielony z innymi agentami → szum 2–3x, odczyty min. dużo niższe od mediany):
+| konfiguracja 1080p | mediana GPU (4 biegi, ms) | najlepszy bieg |
 |---|---|---|
-| start (stara półkula) | 1,80–2,15 | — |
-| półkula, look 0 | 2,51 | 2,56 |
-| wolumen, look 0 | 3,16 | 3,04 |
-| wolumen, look 1 | 4,39 | 4,45 (zakłócone) |
-| wolumen, look 2 | 2,95 | 2,91 |
-Wnioski: koszt wolumenu (3 odczyty + ok. 20 instrukcji) i poziomów 1–2 jest w granicy szumu; nie udało się go rzetelnie rozdzielić. Do powtórzenia na pustym komputerze (pętla `Scripts/swrun.sh ... -OPPerf`).
-Bake 1,55 s, wczytanie cache 3 ms, tekstury 2,11 MB, re-bake zniszczalnej 320–520 ms w tle.
+| półkula, look 2 (stare) | 3,46 (3 biegi, 1 pusty) | 3,00 |
+| wolumen, look 0 | 2,99 | 2,44 |
+| wolumen, look 1 | 3,49 | 1,19 (zakłócony) |
+| wolumen, look 2 | 2,99 | 2,47 |
+| półkula, look 0 | 3,08 | 1,36 |
+4K (3 pary, `RESX=3840 RESY=2160 Scripts/perf4k.sh`): półkula look 2 mediany 12,6 / 13,2 / 6,9 ms, wolumen look 2: 14,0 / 11,5 (+1 bieg zakłócony 3,1). Wniosek: różnica mieści się w szumie; celu "+0,6 ms przy 1080p" nie da się potwierdzić ani obalić na współdzielonym GPU, ale mediany wolumenu nie są gorsze od półkuli. Do powtórzenia na pustym komputerze.
+Bake: 96 promieni, 2 odbicia: 2,2 s na cichym komputerze, 7–8 s przy obciążonym CPU; wczytanie cache 0,1–0,5 s; 133 912 aktywnych sond z 358 400; GPU 8,54 MB. Re-bake po zniszczeniu (6 ścian, `-OPBreakTest`): 217 ms i 61 ms w tle, wątek gry 0,03 ms (kopia) + polecenie renderowania.
 
 ## Ryzyka / niesprawdzone
 - Koszt GPU na nieobciążonym komputerze; paczka (`Overprint.exe`) uruchomiona tylko jako cel budowania.
-- M_Suit/M_Prop dalej na starej półkuli (postacie nie dostają odbić) do czasu podpięcia funkcji.
-- Skyline poza wolumenem używa półkuli; wolumen nie obejmuje powyżej 4 m (górne piętra dużej mapy).
-- Duża mapa: wysokości, gradienty 0–3 m, schody — scena sond zakłada płaską podłogę.
+- M_Kit, M_Leaf, M_Cloth, M_Far (inne gałęzie) trzeba przełączyć na `mat_light` (do tego czasu mają własną półkulę).
+- Skyline poza wolumenem używa półkuli; wolumen sięga 4 m nad podłogę kolumny (wyższe fragmenty ścian dostają warstwę 7).
+- Widoczność postaci 5/15/35 m w każdej strefie: nie sprawdzono systematycznie (tylko zrzuty -OPWatch).
 - Klienci liczą wolumen sami (deterministycznie, ten sam hash); klient dołączający w trakcie rundy dostaje zmiany z `OnBreakableChanged`.

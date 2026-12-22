@@ -15,10 +15,10 @@ struct FOPLightParams
 	FLinearColor SunRadiometry = FLinearColor(9.f, 7.5f, 5.4f);  // sun colour * lux (same numbers as the dynamic light)
 	FLinearColor SkyZenith = FLinearColor(0.30f, 0.46f, 0.90f);  // sky radiance seen from the ground: clearly blue, this is what the shade is made of
 	FLinearColor SkyHorizon = FLinearColor(0.46f, 0.52f, 0.66f);
-	int32 Rays = 160;       // per probe
-	int32 Bounces = 3;
-	float Gain = 1.0f;       // overall multiplier of the stored irradiance
-	float SunBounce = 0.30f; // how much of the sun light that hits a surface is passed on as bounce (keeps the warm fill near sunlit walls only)
+	int32 Rays = 96;        // per probe
+	int32 Bounces = 2;
+	float Gain = 1.2f;       // overall multiplier of the stored irradiance
+	float SunBounce = 0.50f; // how much of the sun light that hits a surface is passed on as bounce (keeps the warm fill near sunlit walls only)
 	float AlbedoSat = 0.45f; // saturation of the albedo used for bounces (1 = as painted)
 	float AlbedoMax = 0.55f; // clamp of the bounce albedo (per channel)
 	float EndFill = 0.30f;   // sky share added where a path ends (unresolved ambient)

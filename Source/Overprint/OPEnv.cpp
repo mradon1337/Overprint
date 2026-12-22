@@ -202,7 +202,7 @@ void AOPEnv::BuildLighting()
 		LP.ToSun = -SunRot.Vector();
 		LP.SunRadiometry = FLinearColor(1.0f, 0.88f, 0.68f) * SunLux;
 		FParse::Value(FCommandLine::Get(), TEXT("-OPLSunBounce="), LP.SunBounce); FParse::Value(FCommandLine::Get(), TEXT("-OPLSat="), LP.AlbedoSat); FParse::Value(FCommandLine::Get(), TEXT("-OPLAlbMax="), LP.AlbedoMax);
-		FParse::Value(FCommandLine::Get(), TEXT("-OPLEndFill="), LP.EndFill); FParse::Value(FCommandLine::Get(), TEXT("-OPLRays="), LP.Rays);
+		FParse::Value(FCommandLine::Get(), TEXT("-OPLEndFill="), LP.EndFill); FParse::Value(FCommandLine::Get(), TEXT("-OPLRays="), LP.Rays); FParse::Value(FCommandLine::Get(), TEXT("-OPLBounces="), LP.Bounces);
 		AOPMap* M = Map;
 		LS->Build(M, LP, [this, M](int32 X, int32 Y, EOPSurf K) -> FLinearColor
 		{
@@ -465,6 +465,12 @@ void AOPEnv::Tick(float DeltaSeconds)
 #if !UE_BUILD_SHIPPING
 	if (FParse::Param(FCommandLine::Get(), TEXT("OPPerf"))) TickPerf(DeltaSeconds);
 	if (FParse::Param(FCommandLine::Get(), TEXT("OPTour"))) TickTour(DeltaSeconds);
+	if (Map && FParse::Param(FCommandLine::Get(), TEXT("OPBreakTest")) && GetWorld() && GetWorld()->GetTimeSeconds() > 12.f && !bBreakTested)
+	{
+		bBreakTested = true;   // dev: blast a few breakable walls to time the local light re-bake
+		int32 N = 0;
+		for (AOPBreakable* B : Map->GetBreakables()) { if (B && N < 6 && N++ % 2 == 0) B->ServerBreak(B->GetActorLocation(), 160.f); }
+	}
 #endif
 }
 
