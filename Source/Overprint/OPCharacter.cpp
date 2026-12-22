@@ -227,8 +227,7 @@ void AOPCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 
 bool AOPCharacter::CanJumpInternal_Implementation() const
 {
-	if (const AOPGameState* GS = GetWorld() ? GetWorld()->GetGameState<AOPGameState>() : nullptr)
-		if (!GS->CanMove()) return false;
+	if (const UOPMovementComponent* M = Cast<UOPMovementComponent>(GetCharacterMovement())) if (!M->MayMove()) return false;
 	return Super::CanJumpInternal_Implementation();
 }
 
