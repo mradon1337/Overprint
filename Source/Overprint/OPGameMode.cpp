@@ -513,6 +513,7 @@ void AOPGameMode::EndRound(EOPTeam Winner)
 	const double Now = G->GetServerWorldTimeSeconds();
 	const EOPTeam Loser = Winner == EOPTeam::Attack ? EOPTeam::Defend : EOPTeam::Attack;
 	CancelUse();
+	if (Bomb && IsValid(Bomb)) Bomb->bPlanted = false; // defused or the round is over: no more beeping and blinking
 	G->LastWinner = Winner;
 	if (Winner == EOPTeam::Attack) G->ScoreAttack++; else G->ScoreDefend++;
 	const int32 LossBonus = FMath::Min(3100, 1900 + 400 * LossStreak[(int32)Loser]);
