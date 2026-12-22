@@ -599,7 +599,7 @@ void FOPMenu::TabGraphics()
 	Note(TEXT("Antyaliasing – wygładzanie krawędzi (MSAA albo FXAA)."));
 	Note(TEXT("Cienie – rozdzielczość, zasięg i kaskady cienia słońca."));
 	Note(TEXT("Szczegóły otoczenia – drobne dodatki na fasadach i ulicach oraz panorama za murami. Osłony i orientacja zostają zawsze."));
-	Note(TEXT("Efekty – ilość dymu, iskier i odłamków. Smoke i ślady trafień wyglądają zawsze tak samo."));
+	Note(TEXT("Efekty – ilość dymu, iskier i odłamków. Smoke zasłania zawsze tak samo."));
 	Note(TEXT("Efekty obrazu – niskie: czysty obraz; średnie: bloom, krzywa filmowa, ciepłe światła i chłodne cienie; wysokie: dodatkowo cienie chmur i promienie słońca."));
 	Cy += 14.f * S;
 	Section(TEXT("Uczciwa gra"));

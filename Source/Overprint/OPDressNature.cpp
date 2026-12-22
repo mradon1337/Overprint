@@ -292,7 +292,8 @@ namespace OPDressNature
 		// ------------------------------------------------------------------ very sparse air life: drifting leaves near trees, a few dust motes and birds
 		{
 			int32 Cnt = 0;
-			for (const FRec& R : GRec)
+			const TArray<FRec> Trees = GRec;   // Put() appends to GRec
+			for (const FRec& R : Trees)
 			{
 				if (R.Kind != 3 || !R.P->Name || FCString::Strcmp(R.P->Name, TEXT("Olive")) != 0) continue;
 				if ((Cnt++ & 1) == 0) { Put(TEXT("LeafDrift"), R.T.GetLocation() + FVector(120.f, 0.f, 440.f), 0.f, FVector(1.f), CMid, 2); ++NMisc; }
