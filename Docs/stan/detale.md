@@ -27,3 +27,10 @@ Warstwa `Source/Overprint/OPDressDetail.cpp` (wywoływana z `OPDress::Build` i `
   więcej wykuszy wymagałoby usuwania okien na etapie generowania slotów (`OPMap`).
 - Brak: lukarna dachowa, zadaszone schody, wnęka sklepowa.
 - `-OPDressCheck` nie ma jeszcze osobnego testu pokrycia ścian `w` przez nowe elementy (unika ich przez `NearBr`).
+
+## Pomiary (RTX 4070 Ti, 1080p, `-OPPerf -OPPerfCam=v_rynek_w`, A-B-A-B z `-OPNoDetail`)
+- Wywołania rysowania: 1327–1333 → 1765–1772 (**+440**, budżet był +350, przekroczony; cull i większe kawałki nie zmniejszają liczby komponentów, dalsze cięcie = mniej typów elementów w widoku).
+- GPU: pomiary bardzo zaszumione (inni agenci dzielą kartę, mediany 1,9–10 ms w obu wariantach); najlepsze serie: z detalami 1,90 ms, bez 1,85 ms (baza z zadania 1,86 ms).
+- Wątek gry: 1,2–1,7 ms z detalami, 1,1–1,4 ms bez (szum duży).
+- Start: 14 764 elementy zamiast 13 191, komponentów 811 zamiast 599, budowa 13–26 ms + komponenty 180–350 ms (bez pogorszenia względem bazy).
+- Kontrole: `-OPDressCheck` PASS (7457 elementów, 0 naruszeń), `-OPMapCheck` PASS, runda botów `-OPWatch` bez błędów.

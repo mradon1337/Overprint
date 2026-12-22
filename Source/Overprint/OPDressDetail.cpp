@@ -392,7 +392,7 @@ namespace OPDressDetail
 				else if (R2 < 0.215f && !bSite) Put(FName("rope_coil_a"), F.P(U, 1.0f, Base), H01(Hs, 208, m) * 360.f, FVector(1.f), OPDetailWhite, NAME_None, NAME_None, CSmall, false, AGround, GNone, Idx, -1);
 				else if (R2 < 0.235f && !bSite) Put(FName("tiles_stack_a"), F.P(U, 0.f, Base), Psi, FVector(1.f), OPDetailWhite, NAME_None, NAME_None, CSmall, false, AWall, GNone, Idx, -1);
 				if (H01(Hs, 209, m) < 0.08f)   // moss streak on the foot of the plinth
-					Box(F.P(U, 12.f, Base + 0.5f), Psi, FVector(60.f + 30.f * H01(Hs, 210, m), 14.f, 0.5f), FName("Soil"), FLinearColor(1.1f, 2.4f, 0.7f), CSmall, false, AGround, GNone, Idx);
+					Box(F.P(U, 12.f, Base + 0.5f), Psi, FVector(60.f + 30.f * H01(Hs, 210, m), 14.f, 0.5f), FName("Soil"), FLinearColor(0.30f, 0.85f, 0.28f), CSmall, false, AGround, GNone, Idx);
 			}
 		}
 		(void)Depth; (void)Uc;
@@ -433,7 +433,7 @@ namespace OPDressDetail
 					if (!bB && H01(i, m, 3) < 0.16f) { bB = true; LeftB = 3 + (int32)(H01(i, m, 4) * 5.f); }
 					if (bB) { Put(FName("floor_border_100"), F.P(U, 36.f, Z), F.Psi, FVector(1.f), FLinearColor(0.85f, 0.83f, 0.8f), NAME_None, NAME_None, CSmall, false, AFlat, GNone, -1, -1); if (--LeftB <= 0) bB = false; }
 				}
-				if (H01(i, m, 5) < 0.06f) Box(F.P(U + (H01(i, m, 6) - 0.5f) * 40.f, 24.f + H01(i, m, 7) * 20.f, Z + 0.2f), F.Psi + (H01(i, m, 8) - 0.5f) * 40.f, FVector(30.f + 40.f * H01(i, m, 9), 10.f + 8.f * H01(i, m, 10), 0.5f), FName("Soil"), FLinearColor(1.1f, 2.4f, 0.7f), CSmall, false, AFlat);
+				if (H01(i, m, 5) < 0.06f) Box(F.P(U + (H01(i, m, 6) - 0.5f) * 40.f, 24.f + H01(i, m, 7) * 20.f, Z + 0.2f), F.Psi + (H01(i, m, 8) - 0.5f) * 40.f, FVector(30.f + 40.f * H01(i, m, 9), 10.f + 8.f * H01(i, m, 10), 0.5f), FName("Soil"), FLinearColor(0.30f, 0.85f, 0.28f), CSmall, false, AFlat);
 			}
 			// sand and leaves in inner corners
 			for (int32 e = 0; e < 2; ++e)
