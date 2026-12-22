@@ -61,6 +61,7 @@ void AOPGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 {
 	Super::InitGame(MapName, Options, ErrorMessage);
 	bUseSeamlessTravel = false;
+	AOPBotController::InitFlags(Options);
 	bUseBots = true;
 	if (UGameplayStatics::HasOption(Options, TEXT("Bots")))
 	{
@@ -217,6 +218,13 @@ void AOPGameMode::PostLogin(APlayerController* NewPlayer)
 	P->Team = (A <= D) ? EOPTeam::Attack : EOPTeam::Defend;
 	P->Money = MoneyStart;
 	P->bAlive = false;
+	if (AOPBotController::bStatsMode)
+	{
+		P->Team = EOPTeam::None;
+		if (!bWarmupArmed) { bWarmupArmed = true; G->PhaseEnd = G->GetServerWorldTimeSeconds() + 1.0; }
+		FillBots(false);
+		return;
+	}
 
 	const double Now = G->GetServerWorldTimeSeconds();
 	if (G->Phase == EOPRoundPhase::Warmup)
@@ -315,6 +323,7 @@ void AOPGameMode::DropBomb(AOPCharacter* Carrier)
 void AOPGameMode::OnKilled(AOPCharacter* Victim, AController* Killer, EOPWeaponId WeaponId, bool bHead)
 {
 	if (!Victim) return;
+	FOPBotStats::OnKill(Victim, Killer, WeaponId, bHead);
 	AController* VC = Victim->GetController();
 	AOPPlayerState* VP = PS(VC);
 	if (Victim->bHasBomb) DropBomb(Victim);

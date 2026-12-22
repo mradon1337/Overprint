@@ -1,0 +1,98 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "OPTypes.h"
+class AOPBotController; class AOPCharacter; class AOPGameState; class AOPMap; class UWorld;
+
+/** Skill levels 0 easy, 1 normal, 2 hard. */
+struct FOPLevel
+{
+	float ReactMin, ReactMax;   // s from first sight to first shot
+	float TurnSpeed;            // deg/s, aim and look
+	float BaseErr, ErrPerDist, ErrPerSpeed, ErrDecay, MinErr; // aim error (deg) and how fast it shrinks while on target
+	float RecoilComp;           // 0..1 share of the recoil pattern that is pulled back
+	float HeadChance;           // how often the head is tried
+	float BurstScale;           // multiplies burst length
+	float PreAim;               // chance to pre-aim likely angles
+	float CallDelay;            // s until a team call arrives
+	float HearChance;           // 0..1
+	float UtilChance;
+	float PerceiveEvery;
+	float StrafeChance;
+};
+const FOPLevel& OPLevel(int32 L);
+
+enum class EOPOrderKind : uint8 { None, Move, Hold, Plant, Defuse, Pick, Breach };
+struct FOPOrder
+{
+	EOPOrderKind Kind = EOPOrderKind::None;
+	FVector Pos = FVector::ZeroVector;   // where to stand (floor)
+	FVector Look = FVector::ZeroVector;  // point to face / pre-aim (floor), zero = along the path
+	float Radius = 90.f;
+	bool bRun = true, bCrowd = false, bGate = false, bClear = false; // gate: wait for the group; clear: slow down at corners
+	int32 GateCell = -1;                 // progress reference (distance map index) for group cohesion
+	uint8 ThrowItem = 0;                 // 0 none, 1 smoke, 2 flash
+	FVector ThrowAim = FVector::ZeroVector;
+	int32 ThrowLane = -1;
+	int32 Tag = 0;
+};
+
+enum class EOPBuy : uint8 { Pistol, Eco, Half, Full };
+
+/** Team level brain: plan, roles, shared information, economy. One per team, filled by the first bot of the frame. */
+class FOPTeamBrain
+{
+public:
+	static FOPTeamBrain& Get(EOPTeam T);
+	static void ResetAll();
+
+	struct FRole { int32 Id = 0; int32 Site = 0, Lane = 0, Rank = 0; int32 Kind = 0; /*0 normal 1 lurker 2 mid 3 breacher*/ int32 SpotCell = -1, SpotTarget = -1; bool bSpotValid = false; };
+	struct FIntel { FVector Pos = FVector::ZeroVector; double Seen = -100, Avail = 0; bool bSound = false; int32 Site = -1; int32 Who = 0; };
+
+	void Update(UWorld* W, AOPGameState* GS, double Now);        // once per frame
+	FOPOrder Think(AOPBotController* Bot, AOPCharacter* Me, double Now);
+	void AddIntel(const FVector& Pos, double Now, double Delay, bool bSound, int32 Who);
+	bool BestIntel(double Now, double MaxAge, FVector& OutPos, bool& bSound) const;
+	const FRole* RoleOf(int32 Id) const { for (const FRole& R : Roles) if (R.Id == Id) return &R; return nullptr; }
+
+	EOPTeam Team = EOPTeam::None;
+	int32 Round = -1; double LiveT = 0; bool bRoundPlanned = false;
+	int32 Plan = 0; /*0 default, 1 A, 2 B, 2 split=3*/ int32 PlanSite = 0; double GoAt = 0; bool bGo = false; double PushAt = 0;
+	int32 CommitSite = -1;                                          // site chosen at execute time
+	TArray<FRole> Roles; TArray<FIntel> Intel;
+	EOPBuy BuyType = EOPBuy::Pistol; int32 SniperTaken = 0, SmokesBought = 0, ChargesBought = 0;
+	bool bLaneSmoked[2][4] = {}; bool bFlashed[2][4] = {}; int32 BreachCell = -1; int32 BreachFrom = -1; double BreachDeadline = 0; int32 BreachSite = 0;
+	int32 Alive = 0, AliveHumans = 0;
+	// retake
+	bool bRetakeGo = false; double RetakeSince = 0; int32 RetakeSite = -1; int32 Defuser = -1;
+	TWeakObjectPtr<AOPBotController> Bots[5]; int32 NumBots = 0;
+	FRandomStream Rnd;
+
+private:
+	uint64 LastFrame = ~0ull;
+	void PlanRound(UWorld* W, AOPGameState* GS, double Now);
+	void PlanBuy(UWorld* W, AOPGameState* GS);
+	FOPOrder ThinkAttack(AOPBotController* Bot, AOPCharacter* Me, const FRole& R, double Now);
+	FOPOrder ThinkDefend(AOPBotController* Bot, AOPCharacter* Me, const FRole& R, double Now);
+};
+
+/** Statistics run: -OPBotStats=<rounds>. */
+struct FOPBotStats
+{
+	static bool bOn; static int32 TargetRounds;
+	static int32 Rounds, WinsAtk, WinsDef, Plants, Defuses, Explosions, Elims, TimeOuts;
+	static double SumRoundLen; static int32 PlantedRounds;
+	static int32 Kills[(int32)EOPWeaponId::MAX], Heads;
+	static int32 Stuck, StuckOver3; static double StuckMax;
+	static int64 Shots[3], Hits[3]; static int32 KillsByLevel[3];
+	static double SumReact; static int32 NReact;
+	static double BotMsSum; static int64 BotFrames; static double BotMsMax;
+	static int32 BuyCount[4]; static int32 SmokesThrown, FlashesThrown, Breaches, Retakes, RotateEvents;
+	static int32 LastPhase, LastRound; static double RoundStart; static bool bPlantedThis;
+	static double FrameAcc; static uint64 AccFrame;
+	static void AddBotMs(double Ms);
+	static void Tick(UWorld* W, AOPGameState* GS, double Now);
+	static void Report(UWorld* W);
+	static void OnKill(AOPCharacter* Victim, AController* Killer, EOPWeaponId Id, bool bHead);
+	static void OnShot(AOPCharacter* Shooter);
+	static void OnHit(AController* From, float Dmg);
+};
