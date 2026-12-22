@@ -191,6 +191,7 @@ col *= 1.0 + edgeLight * (st == 0 ? 0.4 : 0.0);
 col *= lerp(1.0, VC.g, 0.9);
 col *= 1.0 + EdgeAmt * 0.0;
 col = max(col, 0.0);
+if (st != 6) { float lumc = dot(col, float3(0.30, 0.59, 0.11)); float cap = (st == 11) ? 0.72 : 0.60; col *= min(1.0, cap / max(lumc, 1e-4)); }
 if (!all(isfinite(col))) col = C1;
 return float4(col, clamp(rough, 0.05, 1.0));
 """
@@ -249,23 +250,14 @@ def custom(mat, code, names, out_type, x, y):
     c.set_editor_property("inputs", ins)
     return c
 
-def add_ambient_kit(mat, base_rgb, vn_node, vc_node):
-    """Cheap hemisphere ambient (ground..sky by normal.z) times baked AO -> returns the emissive node. Replace by the shared lighting function."""
-    nz = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -1200, 100)
-    nz.set_editor_property("r", False); nz.set_editor_property("g", False); nz.set_editor_property("b", True); nz.set_editor_property("a", False)
-    lib.connect_material_expressions(vn_node, "", nz, "")
-    half = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -1200, 160); half.set_editor_property("r", 0.5)
-    m1 = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -1100, 120)
-    lib.connect_material_expressions(nz, "", m1, "A"); lib.connect_material_expressions(half, "", m1, "B")
-    a1 = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -1000, 120)
-    lib.connect_material_expressions(m1, "", a1, "A"); lib.connect_material_expressions(half, "", a1, "B")
-    gcol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 200); gcol.set_editor_property("constant", unreal.LinearColor(0.20, 0.16, 0.13, 0))
-    scol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 260); scol.set_editor_property("constant", unreal.LinearColor(0.26, 0.36, 0.56, 0))
-    lp2 = lib.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -850, 200)
-    lib.connect_material_expressions(gcol, "", lp2, "A"); lib.connect_material_expressions(scol, "", lp2, "B"); lib.connect_material_expressions(a1, "", lp2, "Alpha")
-    amb = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -700, 220)
-    lib.connect_material_expressions(base_rgb, "", amb, "A"); lib.connect_material_expressions(lp2, "", amb, "B")
-    return amb
+def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr):
+    """Shared lighting function (Scripts/mat_light.py, branch swiatlo): Base * irradiance from the baked volume, hemisphere fallback outside it.
+    normal_expr is the detail normal (bump output), so relief stays visible in shade. Returns the emissive node."""
+    import sys, os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import mat_light
+    mat_light.ensure_assets()
+    return mat_light.lit_color(mat, base_rgb, normal_expr, wpos_expr, "", -1200, 1500)
 
 def make_master():
     name = "M_Kit"; full = PATH + "/" + name
@@ -328,7 +320,7 @@ def make_master():
     lib.connect_material_property(mrgb, "", unreal.MaterialProperty.MP_BASE_COLOR)
     lib.connect_material_property(ma, "", unreal.MaterialProperty.MP_ROUGHNESS)
     lib.connect_material_property(bump, "", unreal.MaterialProperty.MP_NORMAL)
-    amb = add_ambient_kit(mat, mrgb, vn, vc)
+    amb = add_ambient_kit(mat, mrgb, bump, wpos)
     em = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 600)
     lib.connect_material_expressions(mrgb, "", em, "A"); lib.connect_material_expressions(names["Emis"], "", em, "B")
     tot = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -500, 600)
@@ -339,7 +331,7 @@ def make_master():
     lib.recompile_material(mat)
     unreal.EditorAssetLibrary.save_asset(full)
     try:
-        lib.get_statistics(mat); print("OK: " + full + " compiled")
+        st = lib.get_statistics(mat); print("OK: " + full + " compiled; instr ps=%d vs=%d samplers=%d" % (st.num_pixel_shader_instructions, st.num_vertex_shader_instructions, st.num_samplers))
     except Exception as ex:
         print("ERROR: M_Kit shader: " + " | ".join(l.strip()[:200] for l in str(ex).split("\n") if "error" in l.lower())[:1500])
     return mat

@@ -23,6 +23,7 @@ namespace
 {
 	const FVector OA(-14000.f, 0.f, 0.f), OB(-14000.f, 6000.f, 0.f), OC(-14000.f, 12000.f, 0.f);
 	FVector V(float X, float Y, float Z) { return FVector(X, Y, Z); }
+	const FVector OD(-2750.f, -1350.f, 0.f); // 8 x 8 m open floor inside the real map (and inside the light volume), for -OPKitInMap
 }
 
 AOPKitShow::AOPKitShow()
@@ -181,6 +182,13 @@ void AOPKitShow::BeginPlay()
 		Put(TEXT("tower_clock_1200"), OC, 0, 4200, 1500, 0); Put(TEXT("tower_dome_1200"), OC, 0, -600, 1500, 0);
 		Put(TEXT("bridge_arch_400"), OC, 0, 3600, -300, 0);
 	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPKitInMap")))
+	{
+		Block(OD + V(0, 330, 200), V(700, 60, 400), TEXT("Plaster"));
+		Put(TEXT("wall_letter_A_200"), OD + V(0, 300, 0), 180, 0, 0, 120);
+		Put(TEXT("fountain_round"), OD, 0, 0, 0, 0);
+		Put(TEXT("bench_a"), OD, 0, -230, 250, 0); Put(TEXT("crate_a"), OD, 12, 300, -230, 0); Put(TEXT("crate_b"), OD, 5, 330, -110, 0); Put(TEXT("barrel_a"), OD, 0, -300, -200, 0);
+	}
 	K.Flush();
 	UE_LOG(LogTemp, Display, TEXT("OPKIT show built: %d instances in %d components"), K.NumInstances(), K.NumComponents());
 }
@@ -210,6 +218,8 @@ void AOPKitShow::Tick(float Dt)
 		{ OC + V(1300, -500, 230), 70.f, -3.f, 80.f, TEXT("C_props_5m") },
 		{ OC + V(1650, -1500, 380), 90.f, 6.f, 95.f, TEXT("C_towers_20m") },
 		{ OC + V(3500, -2200, 200), 90.f, 2.f, 70.f, TEXT("C_bridge_clock_20m") },
+		{ OD + V(-370, -370, 165), 45.f, -4.f, 95.f, TEXT("D_inmap_a") },
+		{ OD + V(370, -370, 165), 135.f, -4.f, 95.f, TEXT("D_inmap_b") },
 	};
 	constexpr int32 N = UE_ARRAY_COUNT(Views);
 	const bool bPerf = FParse::Param(FCommandLine::Get(), TEXT("OPKitPerf"));
