@@ -1,4 +1,5 @@
 #include "OPLoading.h"
+#include "OPLight.h"
 #include "OPMap.h"
 #include "OPView.h"
 #include "OPVisuals.h"
@@ -171,7 +172,7 @@ namespace OPLoading
 		if (GShaderCompilingManager) Shaders = GShaderCompilingManager->GetNumRemainingJobs() + (GShaderCompilingManager->IsCompiling() ? 1 : 0);
 #endif
 		const int32 Pending = (int32)FMath::Max(Cache, Prec) + Tasks + Shaders;
-		const bool bQuiet = Pending == 0 && Created == GState.LastCreated;
+		const bool bQuiet = Pending == 0 && Created == GState.LastCreated && !OPLightBusy(W);   // the light volume bakes in the background behind this screen
 		GState.LastCreated = Created;
 
 		const AOPGameState* Gs = W->GetGameState<AOPGameState>();

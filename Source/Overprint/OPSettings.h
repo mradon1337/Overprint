@@ -20,7 +20,7 @@ struct FOPSettings
 	float Gamma = 2.2f;            // 1.6..2.8
 	int32 MenuFps = 120;           // limit in the menu and when the window is in the background (0 = none)
 	bool bShowStats = true;        // FPS / ping counter
-	bool bLowLatency = false;      // NVIDIA Reflex
+	bool bLowLatency = true;       // NVIDIA Reflex; other cards: game thread waits for the renderer (one frame less in the queue)
 
 	// ---- graphics
 	EOPGfxPreset Preset = EOPGfxPreset::High;
@@ -29,6 +29,7 @@ struct FOPSettings
 	int32 Shadows = 3;             // 0 off, 1 low, 2 medium, 3 high
 	int32 Decor = 2;               // 0 off, 1 reduced, 2 full
 	int32 Effects = 2;             // 0 low, 1 medium, 2 full (debris amount)
+	int32 PostFx = 2;              // "Efekty obrazu": 0 low (plain), 1 medium (grading, bloom), 2 high (+ cloud shadows, sun shafts)
 
 	// ---- mouse
 	float Sens = 1.f;              // CS scale, 0.022 deg per count

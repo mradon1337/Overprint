@@ -4,6 +4,7 @@
 #include "OPBreakable.h"
 #include "OPVisuals.h"
 #include "OPKit.h"
+#include "OPLight.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -11,6 +12,7 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/Texture2D.h"
+#include "Engine/TextureCube.h"
 #include "TimerManager.h"
 #include "ShaderCompiler.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -142,6 +144,7 @@ void AOPEnv::BuildLighting()
 	Sun->CascadeTransitionFraction = 0.12f;
 	Sun->ShadowDistanceFadeoutFraction = 0.2f;
 	Sun->LightSourceAngle = 1.2f;
+	SunComp = Sun;
 	Sun->RegisterComponent();
 	Keep.Add(Sun);
 
@@ -165,7 +168,10 @@ void AOPEnv::BuildLighting()
 	Dome->RegisterComponent();
 	Keep.Add(Dome);
 
-	// ambient: cool sky light captured from the dome
+	// ambient: with the baked volume the SkyLight stays off (it has no occlusion and would double the ambient). -OPSkyOn / -OPSky=cube|boost: dev tests.
+	FString SkyMode; FParse::Value(FCommandLine::Get(), TEXT("-OPSky="), SkyMode); // dev: "cube" = engine cubemap, "boost" = captured x10
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPSkyOn")) || !SkyMode.IsEmpty())
+	{
 	USkyLightComponent* Sky = NewObject<USkyLightComponent>(this, TEXT("SkyLight"));
 	Sky->SetMobility(EComponentMobility::Movable);
 	Sky->SetupAttachment(Root);
@@ -176,6 +182,11 @@ void AOPEnv::BuildLighting()
 	Sky->SetIntensity(SkyLux);
 	Sky->SetLightColor(FLinearColor(0.78f, 0.88f, 1.0f));
 	Sky->SetCastShadows(false);
+	if (!FParse::Param(FCommandLine::Get(), TEXT("OPSkyOldThreshold"))) Sky->SkyDistanceThreshold = 20000.f; // the dome is 600 m away: nearer than the default 1.5 km it counted as geometry, not sky -> black capture
+	{
+		if (SkyMode == TEXT("cube")) { Sky->SourceType = SLS_SpecifiedCubemap; Sky->Cubemap = LoadObject<UTextureCube>(nullptr, TEXT("/Engine/MapTemplates/Sky/DaylightAmbientCubemap.DaylightAmbientCubemap")); }
+		if (SkyMode == TEXT("boost")) Sky->SetIntensity(SkyLux * 10.f);
+	}
 	Sky->RegisterComponent();
 	Sky->RecaptureSky();
 	Keep.Add(Sky);
@@ -186,22 +197,69 @@ void AOPEnv::BuildLighting()
 		if (++SkyCaptures >= 4) GetWorldTimerManager().ClearTimer(SkyTimer);
 	}), 1.5f, true);
 
+	}
+
+	// baked irradiance volume (own bounce light); the sun above stays dynamic
+	if (UOPLightSubsystem* LS = UOPLightSubsystem::Get(GetWorld()))
+	{
+		FOPLightParams LP;
+		LP.ToSun = -SunRot.Vector();
+		LP.SunRadiometry = FLinearColor(1.0f, 0.88f, 0.68f) * SunLux;
+		FParse::Value(FCommandLine::Get(), TEXT("-OPLSunBounce="), LP.SunBounce); FParse::Value(FCommandLine::Get(), TEXT("-OPLSat="), LP.AlbedoSat); FParse::Value(FCommandLine::Get(), TEXT("-OPLAlbMax="), LP.AlbedoMax);
+		FParse::Value(FCommandLine::Get(), TEXT("-OPLEndFill="), LP.EndFill); FParse::Value(FCommandLine::Get(), TEXT("-OPLRays="), LP.Rays); FParse::Value(FCommandLine::Get(), TEXT("-OPLBounces="), LP.Bounces);
+		AOPMap* M = Map;
+		LS->Build(M, LP, [this, M](int32 X, int32 Y, EOPSurf K) -> FLinearColor
+		{
+			const FLook& Lk = LookOf(AreaOf(X, Y));
+			switch (K)
+			{
+			case EOPSurf::Floor: return (Lk.FloorA + Lk.FloorB) * 0.5f;
+			case EOPSurf::Crate: return FLinearColor(0.74f, 0.52f, 0.30f);
+			case EOPSurf::Breakable: return OPColor::Breakable;
+			default:
+			{
+				FLinearColor Acc(0, 0, 0, 0); int32 N = 0;
+				static const int32 D[4][2] = { {1,0},{-1,0},{0,1},{0,-1} };
+				for (auto& d : D) { if (M->GetCell(X + d[0], Y + d[1]) != '#') { Acc += LookOf(AreaOf(X + d[0], Y + d[1])).Wall; ++N; } }
+				return N ? Acc * (1.f / N) : Lk.Wall;
+			}
+			}
+		});
+	}
+
 	// light distance haze
 	UExponentialHeightFogComponent* Fog = NewObject<UExponentialHeightFogComponent>(this, TEXT("Fog"));
 	Fog->SetupAttachment(Root);
-	Fog->SetFogDensity(0.004f);
+	Fog->SetFogDensity(0.0025f);
 	Fog->SetFogHeightFalloff(0.08f);
 	Fog->SetFogInscatteringColor(FLinearColor(0.66f, 0.78f, 0.95f));
 	Fog->SetStartDistance(1800.f);
-	Fog->SetFogMaxOpacity(0.75f);
+	Fog->SetFogMaxOpacity(0.5f);
 	Fog->SetFogCutoffDistance(30000.f);
 	Fog->SetVolumetricFog(false);
+	Fog->SetDirectionalInscatteringColor(FLinearColor(1.0f, 0.78f, 0.5f)); Fog->SetDirectionalInscatteringExponent(10.f); Fog->SetDirectionalInscatteringStartDistance(1500.f);
 	Fog->RegisterComponent();
 	Keep.Add(Fog);
 
 	// same look for every camera (menu, spectator, tour)
 	APostProcessVolume* PPV = GetWorld()->SpawnActor<APostProcessVolume>(FVector::ZeroVector, FRotator::ZeroRotator);
-	if (PPV) { PPV->bUnbound = true; PPV->BlendWeight = 1.f; OPApplyLook(PPV->Settings); }
+	if (PPV) { PPV->bUnbound = true; PPV->BlendWeight = 1.f; PPVol = PPV; }
+	RefreshLook();
+}
+
+void AOPEnv::RefreshLook()
+{
+	const int32 Lv = OPLookLevel();
+	if (PPVol) OPApplyLook(PPVol->Settings);
+	if (SunComp)
+	{
+		// level 2: slowly moving soft cloud shadows (light function) and cheap, faint sun shafts
+		UMaterialInterface* Cl = Lv >= 2 ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Cloud.M_Cloud"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+		SunComp->SetLightFunctionMaterial(Cl);
+		SunComp->SetEnableLightShaftBloom(Lv >= 2);
+		SunComp->BloomScale = 0.035f; SunComp->BloomThreshold = 0.f; SunComp->BloomTint = FColor(255, 228, 185);
+		SunComp->MarkRenderStateDirty();
+	}
 }
 
 void AOPEnv::Decorate()
@@ -411,6 +469,12 @@ void AOPEnv::Tick(float DeltaSeconds)
 #if !UE_BUILD_SHIPPING
 	if (FParse::Param(FCommandLine::Get(), TEXT("OPPerf"))) TickPerf(DeltaSeconds);
 	if (FParse::Param(FCommandLine::Get(), TEXT("OPTour"))) TickTour(DeltaSeconds);
+	if (Map && FParse::Param(FCommandLine::Get(), TEXT("OPBreakTest")) && GetWorld() && GetWorld()->GetTimeSeconds() > 12.f && !bBreakTested)
+	{
+		bBreakTested = true;   // dev: blast a few breakable walls to time the local light re-bake
+		int32 N = 0;
+		for (AOPBreakable* B : Map->GetBreakables()) { if (B && N < 6 && N++ % 2 == 0) B->ServerBreak(B->GetActorLocation(), 160.f); }
+	}
 #endif
 }
 
@@ -427,12 +491,13 @@ void AOPEnv::TickPerf(float Dt)
 	if (Now - PerfStart > 25.0)
 	{
 		bPerfDone = true;
-		auto Stat = [](TArray<float>& A, float& Avg, float& Min, float& P95)
+		float GMedian = 0, Med1 = 0;
+		auto Stat = [&GMedian](TArray<float>& A, float& Avg, float& Min, float& P95)
 		{
-			A.Sort(); Avg = 0; for (float V : A) Avg += V; Avg /= FMath::Max(1, A.Num()); Min = A.Num() ? A[0] : 0; P95 = A.Num() ? A[(int32)(A.Num() * 0.95f)] : 0;
+			A.Sort(); GMedian = A.Num() ? A[A.Num() / 2] : 0.f; Avg = 0; for (float V : A) Avg += V; Avg /= FMath::Max(1, A.Num()); Min = A.Num() ? A[0] : 0; P95 = A.Num() ? A[(int32)(A.Num() * 0.95f)] : 0;
 		};
-		float A1, M1, P1, A2, M2, P2; Stat(Dts, A1, M1, P1); Stat(Gpus, A2, M2, P2);
-		UE_LOG(LogTemp, Display, TEXT("OPPERF frames %d  frame dt ms avg %.2f min %.2f p95 %.2f | gpu ms avg %.2f min %.2f p95 %.2f"), Dts.Num(), A1, M1, P1, A2, M2, P2);
+		float A1, M1, P1, A2, M2, P2; Stat(Dts, A1, M1, P1); Med1 = GMedian; Stat(Gpus, A2, M2, P2);
+		UE_LOG(LogTemp, Display, TEXT("OPPERF frames %d  frame dt ms avg %.2f med %.2f min %.2f p95 %.2f | gpu ms avg %.2f med %.2f min %.2f p95 %.2f"), Dts.Num(), A1, Med1, M1, P1, A2, GMedian, M2, P2);
 	}
 }
 

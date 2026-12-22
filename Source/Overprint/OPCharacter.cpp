@@ -1,4 +1,5 @@
 #include "OPCharacter.h"
+#include "OPLight.h"
 #include "OPSettings.h"
 #include "OPBotController.h"
 #include "OPMovementComponent.h"
@@ -179,6 +180,7 @@ void AOPCharacter::BeginPlay()
 	{
 		SuitMat = UMaterialInstanceDynamic::Create(SuitBase, this);
 		ArmsMat = UMaterialInstanceDynamic::Create(SuitBase, this);
+		OPLightBind(GetWorld(), SuitMat); OPLightBind(GetWorld(), ArmsMat);
 		for (int32 i = 0; i < Body->GetNumMaterials(); ++i) Body->SetMaterial(i, SuitMat);
 		for (int32 i = 0; i < FPArms->GetNumMaterials(); ++i) FPArms->SetMaterial(i, ArmsMat);
 	}
@@ -227,8 +229,7 @@ void AOPCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 
 bool AOPCharacter::CanJumpInternal_Implementation() const
 {
-	if (const AOPGameState* GS = GetWorld() ? GetWorld()->GetGameState<AOPGameState>() : nullptr)
-		if (!GS->CanMove()) return false;
+	if (const UOPMovementComponent* M = Cast<UOPMovementComponent>(GetCharacterMovement())) if (!M->MayMove()) return false;
 	return Super::CanJumpInternal_Implementation();
 }
 
