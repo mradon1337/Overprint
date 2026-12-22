@@ -17,7 +17,7 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
 - Materiał `M_Flat` powstaje ze skryptu: `bash Scripts/materials.sh`. Kolory palety są w `OPVisuals.h`.
 - Paczka do grania: `bash Scripts/package.sh` buduje ostatni commit w osobnej kopii (`Saved/PackSrc`) do `Dist/Windows`.
 - Git, commit po każdym działającym etapie. Każdą wersję wgraną do `Dist` wysyłać na GitHub (prośba użytkownika, 22.12.2026):
-  `git push github main` i tag wersji (`v0.1.0`, `v0.2.0`...). Repozytorium: https://github.com/mradon1337/Overprint. Gałęzie robocze zostają lokalnie.
+  `bash Scripts/publish.sh v0.2.0 "opis"`. Repozytorium jest publiczne (decyzja użytkownika): https://github.com/mradon1337/Overprint. Nigdy nie wysyłać zwykłym `git push`: skrypt wycina pliki Epica z całej historii.
 - Główna sesja dyryguje i sprawdza, większe zadania piszą Sonnety na medium.
 
 ## Decyzje użytkownika
