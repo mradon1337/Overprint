@@ -11,6 +11,8 @@ namespace OPDress
 	bool Build(AActor* Owner, USceneComponent* Root, AOPMap* Map);
 	/** Environment detail level: 2 all, 1 without the smallest parts, 0 only the parts that carry orientation (never cover). */
 	void SetDetailLevel(int32 Level);
+	/** Average painted wall / floor colour of an area for the bounce light (false when the dressing is off). */
+	bool AreaAlbedo(FName Area, FLinearColor& Wall, FLinearColor& Floor);
 	/** Fixed eye-height views of the big map for comparable before/after pictures (appended to the layout cameras by -OPTour). */
 	void AppendTourViews(AOPMap* Map, TArray<FOPMapCam>& Views);
 }

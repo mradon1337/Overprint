@@ -213,6 +213,7 @@ void AOPEnv::BuildLighting()
 		LS->Build(M, LP, [this, M](int32 X, int32 Y, EOPSurf K) -> FLinearColor
 		{
 			const FLook& Lk = LookOf(AreaOf(X, Y));
+			{ FLinearColor DW, DF; if ((K == EOPSurf::Floor || K == EOPSurf::Wall) && OPDress::AreaAlbedo(M->AreaKeyById(M->AreaId(X, Y)), DW, DF) && K == EOPSurf::Floor) return DF; }
 			switch (K)
 			{
 			case EOPSurf::Floor: return (Lk.FloorA + Lk.FloorB) * 0.5f;
@@ -223,6 +224,7 @@ void AOPEnv::BuildLighting()
 				FLinearColor Acc(0, 0, 0, 0); int32 N = 0;
 				static const int32 D[4][2] = { {1,0},{-1,0},{0,1},{0,-1} };
 				for (auto& d : D) { if (M->GetCell(X + d[0], Y + d[1]) != '#') { Acc += LookOf(AreaOf(X + d[0], Y + d[1])).Wall; ++N; } }
+				{ FLinearColor DW, DF; for (auto& d : D) if (M->GetCell(X + d[0], Y + d[1]) != '#' && OPDress::AreaAlbedo(M->AreaKeyById(M->AreaId(X + d[0], Y + d[1])), DW, DF)) return DW; }
 				return N ? Acc * (1.f / N) : Lk.Wall;
 			}
 			}

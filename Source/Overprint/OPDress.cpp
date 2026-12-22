@@ -427,6 +427,21 @@ namespace OPDr
 				}
 				else Put(FName("roof_ridge"), F.P(U, VR, T + 3.f + 93.9f * R - 4.f), Psi, FVector(Sx, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, ARoof, GBand, Idx);
 			}
+			// gable closures: stepped plaster slabs under the tile slopes at both roof ends (no open roof ends seen from the ground)
+			{
+				const float VRr = 30.f - 176.6f * R, VEnd = bDouble ? VRr - 176.6f * R : VRr;
+				for (int32 e = 0; e < 2; ++e)
+				{
+					const float Ue = e == 0 ? RU0 + 3.f : RU1 - 3.f;
+					for (float v = 30.f; v > VEnd + 1.f; v -= 50.f)
+					{
+						const float vc = FMath::Max(v - 25.f, VEnd);
+						const float Hh = 3.f + 0.532f * ((vc >= VRr) ? (30.f - vc) : ((30.f - VRr) - (VRr - vc)));
+						if (Hh < 6.f) continue;
+						Box(F.P(Ue, vc, T + Hh * 0.5f), Psi, FVector(6.f, 50.f, Hh), Plaster, Tint, CMid, false, ARoof, GNone, -1);
+					}
+				}
+			}
 			if (bDouble && Len > 300.f && H01(Hs, 8) < 0.5f)
 			{
 				const float Pu = Uc + (H01(Hs, 10) - 0.5f) * Len * 0.4f;
@@ -440,10 +455,13 @@ namespace OPDr
 		for (const FKid& K : Kids) if ((*C.Slots)[K.I].Kind == TEXT("balcony") && H >= 760.f) bHasBalc = true;
 		auto NearW = [&](float U)
 		{
-			for (float d = -260.f; d <= 260.f; d += 50.f)
+			for (float d = -400.f; d <= 400.f; d += 50.f)
 			{
-				int32 X, Y; if (!C.Map->WorldToCell(F.P(U + d, -50.f, Base + 10.f), X, Y)) continue;
-				const char Ch = C.Map->GetCell(X, Y); if (Ch == 'w' || Ch == 'k') return true;
+				for (float V : { -50.f, 50.f, -150.f })
+				{
+					int32 X, Y; if (!C.Map->WorldToCell(F.P(U + d, V, Base + 10.f), X, Y)) continue;
+					const char Ch = C.Map->GetCell(X, Y); if (Ch == 'w' || Ch == 'k') return true;
+				}
 			}
 			return false;
 		};
@@ -481,7 +499,7 @@ namespace OPDr
 			else if (Ks.Kind == TEXT("door") && Ks.Tag == TEXT("shop") && bGlass)
 			{
 				const bool bTall = H < 650.f;
-				Put(bTall ? FName("door_arch") : FName("door_panel"), F.P(K.U, 0.f, Fl), Psi, FVector(1.f, bTall ? 0.85f : 0.7f, 1.f), White, bTall ? FName("Stone") : FName("Stone"), bTall ? FName("Wood") : Shut, CMid, false, AWall, GOpen, Idx, Link);
+				Put(FName("door_panel"), F.P(K.U, 0.f, Fl), Psi, FVector(1.f, 0.7f, 1.f), White, FName("Stone"), Shut, CMid, false, AWall, GOpen, Idx, Link);
 				if (!bTall && !bAwn) Put(FName("wall_lamp"), F.P(K.U + 130.f, 0.f, Fl + 345.f), Psi, FVector(1.f), White, NAME_None, NAME_None, CSmall, false, AWall, GItem, Idx, Link);
 			}
 			else if (Ks.Kind == TEXT("balcony") && bGlass && H >= 760.f)
@@ -1006,6 +1024,18 @@ namespace OPDr
 }
 
 // ==================================================================================================== public
+namespace OPDress
+{
+	bool AreaAlbedo(FName Area, FLinearColor& Wall, FLinearColor& Floor)
+	{
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPNoDress"))) return false;
+		const FString A = Area.ToString(); const int32 G = OPDr::GroupOf(A), St = OPDr::FloorStyle(A);
+		static const FLinearColor W[4] = { FLinearColor(0.72f, 0.62f, 0.46f), FLinearColor(0.74f, 0.58f, 0.46f), FLinearColor(0.70f, 0.68f, 0.62f), FLinearColor(0.72f, 0.68f, 0.60f) };
+		Wall = W[FMath::Clamp(G, 0, 3)];
+		switch (St) { case 1: Floor = G == 2 ? FLinearColor(0.42f, 0.44f, 0.46f) : FLinearColor(0.46f, 0.44f, 0.40f); break; case 2: Floor = FLinearColor(0.50f, 0.28f, 0.20f); break; case 3: Floor = FLinearColor(0.40f, 0.30f, 0.20f); break; case 4: Floor = FLinearColor(0.20f, 0.20f, 0.22f); break; default: Floor = FLinearColor(0.26f, 0.28f, 0.32f); }
+		return true;
+	}
+}
 namespace OPDress
 {
 	bool Build(AActor* Owner, USceneComponent* Root, AOPMap* Map)
