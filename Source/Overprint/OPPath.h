@@ -60,6 +60,8 @@ public:
 	bool IsWalk(int32 I) const { return I >= 0 && I < N && (Walk[I] & 1); }
 
 	// ---- pathing
+	/** A straight walk from A to B is free on the grid, with room for the capsule on both sides. */
+	bool LineClear(const FVector2D& A, const FVector2D& B) const;
 	bool FindSync(const FVector& From, const FVector& To, int32 Team, uint32 Flags, FOPPathResult& Out);
 	uint32 Submit(const FVector& From, const FVector& To, int32 Team, uint32 Flags);
 	bool Poll(uint32 Ticket, FOPPathResult& Out);   // true when done (check bOk); the result is consumed
@@ -118,7 +120,6 @@ private:
 	void BeginSearch(const FReq& R);
 	int32 StepSearch(int32 MaxExp);  // 0 running, 1 found, 2 failed
 	void Finish(bool bFound, FOPPathResult& Out);
-	bool LineClear(const FVector2D& A, const FVector2D& B) const;
 	void Pull(const TArray<int32>& Raw, const FVector& From, const FVector& To, uint32 Flags, FOPPathResult& Out) const;
 	void Dijkstra(const TArray<int32>& Seeds, TArray<float>& Out) const;
 	void PickSpots(TArray<FOPSpot>& Cands, int32 Max, int32 MinSpace, TArray<FOPSpot>& Out) const;

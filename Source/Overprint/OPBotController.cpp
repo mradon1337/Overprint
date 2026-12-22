@@ -546,7 +546,13 @@ bool AOPBotController::Follow(AOPCharacter* Me, const FOPOrder& O, float Dt, dou
 		return false; // waiting for the first answer
 	}
 	const FVector F(Loc.X, Loc.Y, 0.f);
-	while (PathIdx < Path.Num() - 1 && FVector::DistSquared2D(F, Path[PathIdx]) < 75.f * 75.f) PathIdx++;
+	// a waypoint is done when reached, or nearly reached with a free line to the next one (turning early there cuts the corner into a wall)
+	while (PathIdx < Path.Num() - 1)
+	{
+		const float D2 = FVector::DistSquared2D(F, Path[PathIdx]);
+		if (D2 >= 75.f * 75.f || (D2 >= 30.f * 30.f && !Nav.LineClear(FVector2D(F), FVector2D(Path[PathIdx + 1])))) break;
+		PathIdx++;
+	}
 	FVector Dir = (Path[PathIdx] - F); Dir.Z = 0; Dir = Dir.GetSafeNormal();
 	if (Dir.IsNearlyZero()) Dir = (Dest - Loc).GetSafeNormal2D();
 	FVector Sep = FVector::ZeroVector;
