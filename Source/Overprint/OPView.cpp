@@ -400,6 +400,85 @@ namespace
 		}
 	}
 
+	TWeakObjectPtr<AOPCharacter> Dummy2; TWeakObjectPtr<AActor> StudioWall;
+	AOPCharacter* SpawnDummy(UWorld* W, bool bEnemy, bool bDefend)
+	{
+		const FTransform T(FRotator::ZeroRotator, DummyPos);
+		AOPCharacter* D = W->SpawnActorDeferred<AOPCharacter>(AOPCharacter::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (D) { D->AutoPossessAI = EAutoPossessAI::Disabled; D->bUseControllerRotationYaw = false; D->Dbg.bOn = true; D->Dbg.bEnemy = bEnemy; D->Dbg.bDefend = bDefend; D->Dbg.W = EOPWeaponId::HeavyRifle; D->FinishSpawning(T); }
+		return D;
+	}
+	void PlaceWall(UWorld* W, FVector Centre, FVector Size, float Yaw, FLinearColor Col)
+	{
+		if (StudioWall.IsValid()) StudioWall->Destroy();
+		AStaticMeshActor* A = W->SpawnActor<AStaticMeshActor>(Centre, FRotator(0, Yaw, 0));
+		A->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+		A->GetStaticMeshComponent()->SetStaticMesh(OPCube());
+		A->SetActorScale3D(Size / 100.f);
+		A->GetStaticMeshComponent()->SetMaterial(0, OPPropMaterial(A, Col, 0.f, 0.8f, 0.f));
+		StudioWall = A;
+	}
+	void CamAt(UWorld* W, const FVector& P, const FVector& Target, float Fov)
+	{
+		if (!CamActor.IsValid()) CamActor = W->SpawnActor<ACameraActor>(FVector::ZeroVector, FRotator::ZeroRotator);
+		CamActor->SetActorLocation(P); CamActor->SetActorRotation((Target - P).Rotation());
+		CamActor->GetCameraComponent()->SetFieldOfView(Fov);
+		if (APlayerController* PC = W->GetFirstPlayerController()) PC->SetViewTarget(CamActor.Get());
+	}
+	/** -OPStudioCorpse: the 6 death variants from 3 m, on flat ground and 50 cm from a wall. */
+	void BuildCorpse()
+	{
+		for (int32 Wall = 0; Wall < 2; ++Wall)
+			for (int32 V = 0; V < 6; ++V)
+			{
+				Steps.Add({ TEXT("revive"), [Wall](AOPCharacter* L)
+				{
+					L->SetActorHiddenInGame(true); AOPCharacter* D = GetDummy(L); if (!D) return;
+					D->Dbg.bOn = true; D->Dbg.bDead = false; D->Dbg.Speed = 0; D->Dbg.bEnemy = false; D->Dbg.W = EOPWeaponId::HeavyRifle;
+					UWorld* W = L->GetWorld();
+					if (Wall) { FVector C = DummyPos + FRotator(0, DummyYaw, 0).RotateVector(FVector(0, 60.f, 0)); C.Z = DummyPos.Z - 90.f + 150.f; PlaceWall(W, C, FVector(900, 20, 300), DummyYaw, FLinearColor(0.85f, 0.80f, 0.70f)); }
+					else if (StudioWall.IsValid()) { StudioWall->Destroy(); StudioWall = nullptr; }
+				}, 0.8f, false });
+				Steps.Add({ FString::Printf(TEXT("CORPSE v%d %s"), V, Wall ? TEXT("wall") : TEXT("flat")), [V](AOPCharacter* L)
+				{
+					AOPCharacter* D = GetDummy(L); if (!D) return;
+					D->Dbg.bDead = true; D->Dbg.Variant = V;
+					const FRotator R(0, DummyYaw + 50.f, 0);
+					CamAt(L->GetWorld(), DummyPos + R.Vector() * 300.f + FVector(0, 0, 10.f), DummyPos + FVector(0, 0, -75.f), 60.f);
+				}, 3.2f });
+				Steps.Add({ TEXT("pause"), [](AOPCharacter*) {}, 0.4f, false });   // the screenshot is taken after the next Do: keep that one empty
+			}
+	}
+	/** -OPStudioVis: enemy (defence body, red) and teammate (attack body) side by side at 5 / 15 / 35 m, three wall colours, diagonal of the platform. */
+	void BuildVis()
+	{
+		struct FWallCol { const TCHAR* N; FLinearColor C; };
+		const FWallCol Walls[3] = { { TEXT("cream"), FLinearColor(0.85f, 0.78f, 0.62f) }, { TEXT("lightblue"), FLinearColor(0.55f, 0.68f, 0.82f) }, { TEXT("sage"), FLinearColor(0.50f, 0.62f, 0.45f) } };
+		for (const FWallCol& Wc : Walls)
+			for (int32 Dist : { 5, 15, 35 })
+			{
+				const FLinearColor Col = Wc.C;
+				Steps.Add({ FString::Printf(TEXT("VIS %s %dm"), Wc.N, Dist), [Dist, Col](AOPCharacter* L)
+				{
+					L->SetActorHiddenInGame(true); UWorld* W = L->GetWorld();
+					AOPCharacter* A = GetDummy(L); if (!A) return;
+					if (!Dummy2.IsValid()) Dummy2 = SpawnDummy(W, true, true);
+					AOPCharacter* B = Dummy2.Get(); if (!B) return;
+					A->Dbg.bOn = true; A->Dbg.bEnemy = false; A->Dbg.bDefend = false; A->Dbg.bDead = false; A->Dbg.Speed = 0; A->Dbg.W = EOPWeaponId::HeavyRifle;
+					B->Dbg.bOn = true; B->Dbg.bEnemy = true; B->Dbg.bDefend = true; B->Dbg.bDead = false; B->Dbg.Speed = 0; B->Dbg.W = EOPWeaponId::HeavyRifle;
+					const float Z0 = DummyPos.Z - 90.f;
+					const FVector Dir = FVector(-1, -1, 0).GetSafeNormal(), Side = FVector(-Dir.Y, Dir.X, 0);
+					const FVector CamP = FVector(1700, 1700, Z0 + 160.f);
+					const FVector Mid = FVector(CamP.X, CamP.Y, Z0 + 90.f) + Dir * (Dist * 100.f);
+					const float Yaw = (-Dir).Rotation().Yaw + 25.f;   // facing the camera, turned a little
+					A->SetActorLocationAndRotation(Mid - Side * 70.f, FRotator(0, Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
+					B->SetActorLocationAndRotation(Mid + Side * 70.f, FRotator(0, Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
+					PlaceWall(W, Mid + Dir * 180.f + FVector(0, 0, 210.f), FVector(1800, 20, 600), Dir.Rotation().Yaw + 90.f, Col);
+					CamAt(W, CamP, FVector(Mid.X, Mid.Y, Z0 + 120.f), 100.f);
+				}, 1.5f });
+				Steps.Add({ TEXT("pause"), [](AOPCharacter*) {}, 0.4f, false });
+			}
+	}
 	void BuildHeadTable()
 	{
 		// every set x (idle, 8 walk, 8 jog directions, air): settle, then 14 samples over about one cycle
@@ -427,6 +506,8 @@ namespace
 	void Build()
 	{
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPHeadTable"))) { BuildHeadTable(); return; }
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioCorpse"))) { BuildCorpse(); return; }
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioVis"))) { BuildVis(); return; }
 		if (PerfN() >= 0) { Steps.Add({ TEXT("perf"), [](AOPCharacter* L) { FPView(L); L->Dbg.bOn = true; L->Dbg.bDefend = FParse::Param(FCommandLine::Get(), TEXT("OPStudioDefend")); L->Dbg.W = EOPWeaponId::HeavyRifle; if (PerfN() > 0) SpawnCrowd(L, PerfN()); }, 100000.f, false }); return; }
 		const bool bFPOnly = FParse::Param(FCommandLine::Get(), TEXT("OPStudioFP"));
 		const EOPWeaponId Ws[6] = { EOPWeaponId::Pistol, EOPWeaponId::HeavyPistol, EOPWeaponId::SMG, EOPWeaponId::QuietRifle, EOPWeaponId::HeavyRifle, EOPWeaponId::Sniper };

@@ -250,7 +250,8 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 			{
 				FCompactPose& P = Out.Pose;
 				const int32 V = FMath::Clamp(In.DeathVariant, 0, 5);
-				const FVector Fd = V <= 2 ? FVector(0, -1, 0) : (V == 3 ? FVector(0, 1, 0) : (V == 4 ? FVector(-1, 0, 0) : FVector(1, 0, 0)));
+				// the front clips start with the arms raised and the weight forward: tipping forward leaves the body propped on its arms, so every front/back variant falls onto its back
+				const FVector Fd = V <= 3 ? FVector(0, 1, 0) : (V == 4 ? FVector(-1, 0, 0) : FVector(1, 0, 0));
 				const FVector Axis = FVector::CrossProduct(FVector(0, 0, 1), Fd).GetSafeNormal();
 				const FQuat Q(Axis, HALF_PI * W);
 				float MinZ = 1e9f;
