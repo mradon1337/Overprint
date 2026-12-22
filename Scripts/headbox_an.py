@@ -26,7 +26,7 @@ for tag in sys.argv[1:]:
         i = l.find('OPHC ')
         if i < 0: continue
         w = l[i+5:].split()
-        if len(w) not in (15, 17): continue
+        if len(w) not in (15, 17, 20): continue
         c = [float(x) for x in w[1:]]; c.append(w[0])   # the name goes last
         if c[13] > 34: continue   # frame slower than 30 fps: measures the busy machine, not the game
         best = None
@@ -66,3 +66,12 @@ print(f"{'group':26s}{'n':>7s}{'med':>7s}{'p95':>7s}{'max':>7s}{'>10cm':>8s} | m
 for k, a in sorted(cat.items()):
     q = lambda i, p: pct([x[i] for x in a], p)
     print(f"{k:26s}{len(a):7d}{q(0,50):7.1f}{q(0,95):7.1f}{q(0,100):7.1f}{100*sum(x[0] > 10 for x in a)/len(a):7.1f}% | {q(1,50):5.1f}{q(2,50):6.1f}{q(3,50):6.1f} | {q(1,5):5.1f}..{q(1,95):.1f}, {q(3,5):.1f}..{q(3,95):.1f} | {q(4,50):5.1f}{q(4,95):6.1f}")
+import os
+if os.environ.get('DUMP'):
+    n = 0
+    for c, off, s_, dS, dH, dP in raw:
+        air = s_[11] > 0
+        if s_[7] < 80 and s_[6] < 20 and not air and dS < 40 and dH < 1 and dP < 6:
+            d = sub(add(c[1:4], rot(c[4:8], C0)), s_[8:11])
+            print(f"vis={c[16:19]} t={c[0]:.2f} drawn head z={c[3]:.1f} root z={c[10]:.1f} | server loc z={s_[3]:.1f} HH={s_[7]} box z={s_[10]:.1f} | dev z={d[2]:.1f}"); n += 1
+            if n >= 8: break

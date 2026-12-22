@@ -1,4 +1,5 @@
 #include "OPLagCompComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "OPCharacter.h"
 #include "OPHeadModel.h"
 #include "Net/UnrealNetwork.h"
@@ -220,8 +221,8 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		{
 			LastHeadLog = Now;   // the bones are evaluated and the root has just been moved: this is what the frame draws
 			const FTransform HT = C->GetMesh()->GetSocketTransform(TEXT("head")); const FVector HP = HT.GetLocation(), RL = C->VisualRoot->GetComponentLocation(); const FQuat HQ = HT.GetRotation();
-			UE_LOG(LogTemp, Display, TEXT("OPHC %s %.4f %.1f %.1f %.1f %.4f %.4f %.4f %.4f %.1f %.1f %.1f %.1f %.1f %.1f %d %d"), *C->GetName(), GetRenderTime(W), HP.X, HP.Y, HP.Z, HQ.X, HQ.Y, HQ.Z, HQ.W, RL.X, RL.Y, RL.Z,
-				C->VisualRoot->GetComponentRotation().Yaw, FRotator::NormalizeAxis(C->GetBaseAimRotation().Pitch), DeltaTime * 1000.f, C->GetCharacterMovement() && C->GetCharacterMovement()->IsFalling() ? 1 : 0, C->bVisAir ? 1 : 0);
+			UE_LOG(LogTemp, Display, TEXT("OPHC %s %.4f %.1f %.1f %.1f %.4f %.4f %.4f %.4f %.1f %.1f %.1f %.1f %.1f %.1f %d %d %.1f %d %.1f"), *C->GetName(), GetRenderTime(W), HP.X, HP.Y, HP.Z, HQ.X, HQ.Y, HQ.Z, HQ.W, RL.X, RL.Y, RL.Z,
+				C->VisualRoot->GetComponentRotation().Yaw, FRotator::NormalizeAxis(C->GetBaseAimRotation().Pitch), DeltaTime * 1000.f, C->GetCharacterMovement() && C->GetCharacterMovement()->IsFalling() ? 1 : 0, C->bVisAir ? 1 : 0, C->VisHalfHeight, C->bVisState ? 1 : 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
 		}
 #endif
 	}

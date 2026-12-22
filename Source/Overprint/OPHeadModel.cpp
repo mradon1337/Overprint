@@ -19,7 +19,9 @@ FVector OPHead::Centre(const FOPHitPose& P)
 		const float Move = 1.f - W.WI;
 		H = Idle * W.WI + (Walk * (1.f - W.WJ) + Jog * W.WJ) * Move;
 	}
-	// crouching: the mesh hangs at a fixed offset below the capsule centre, so the head only goes down with the smoothed pelvis drop (fitted: 1.005, forward -0.045 per cm, Scripts/headbox_pfit.py)
+	// crouching: ACharacter::OnStartCrouch lifts the mesh by the capsule shrink, so the feet stay on the floor (the capsule centre goes down by 90 - HH). The head then only goes
+	// down with the smoothed pelvis drop (fitted: 1.005, forward -0.045 per cm, Scripts/headbox_pfit.py). Measured with the real input path (ACharacter::Crouch), hb10..hb13.
+	H.Z += 90.f - P.HalfHeight;
 	H.Z -= 1.005f * P.Drop;
 	H.X -= 0.045f * P.Drop;
 	// aim pitch: the upper body leans with it
