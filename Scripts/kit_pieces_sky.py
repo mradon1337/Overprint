@@ -189,7 +189,7 @@ def build_town():
     count = 0
     pitch_r = 1080.0
     k = 0
-    r = 7700.0
+    r = 5200.0
     while r < 26800.0:
         n = int(2 * math.pi * r / 1010.0)
         pitch = 2 * math.pi * r / n
@@ -198,6 +198,7 @@ def build_town():
             R2 = r + rng.uniform(-60, 60)
             x, y = math.cos(th) * R2, math.sin(th) * R2
             if math.hypot(x - CHURCH[0], y - CHURCH[1]) < 3300: continue
+            if abs(x) < 6200.0 and abs(y) < 5600.0: continue          # inside the playable map + its walls (map 112 x 100 m)
             if H(x, y) < 120.0 and r > 9000.0: continue
             if rng.random() < 0.07:                                         # garden: the land adds trees here
                 GARDENS.append((x, y)); continue

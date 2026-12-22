@@ -126,7 +126,7 @@ def build_bunting(S, lod):
             m.tri(slot, a, t, c)
     return m
 
-BUNTING_MATS = {"rope": "MI_Rope", "f0": "MI_FlagOchre", "f1": "MI_FlagTeal", "f2": "MI_FlagCream", "f3": "MI_FlagOrange", "f4": "MI_FlagGreen", "f5": "MI_FlagLilac"}
+BUNTING_MATS = {"rope": "MI_Rope", "f0": "MI_FlagOchre", "f1": "MI_FlagTeal", "f2": "MI_FlagCream", "f3": "MI_FlagOrange", "f4": "MI_FlagGreen", "f5": "MI_FlagSand"}
 for _S, _nm in ((300.0, "3"), (450.0, "45"), (600.0, "6")):
     def _mk(S=_S, nm=_nm):
         @piece("Bunting_" + nm, "Life", ["life", "span"], dict(BUNTING_MATS), span=(S, S), anchor_z=375.0, screen=(1.0, 0.12, 0.04), notes="Bunting %.1f m; lowest point %.0f cm below the anchors." % (S / 100, 0.05 * S + 30))
@@ -238,7 +238,7 @@ def build_pennant(lod):
         for c in range(cols):
             m.quad("cloth", ids[r][c], ids[r][c + 1], ids[r + 1][c + 1], ids[r + 1][c])
     return m
-@piece("PennantPole", "Life", ["life", "wall"], {"wood": "MI_WoodDark", "cloth": "MI_FlagTeal"}, variants="1:MI_FlagTeal|MI_FlagOchre|MI_FlagGreen|MI_FlagLilac", anchor_z=345.0, screen=(1.0, 0.15, 0.05),
+@piece("PennantPole", "Life", ["life", "wall"], {"wood": "MI_WoodDark", "cloth": "MI_FlagTeal"}, variants="1:MI_FlagTeal|MI_FlagOchre|MI_FlagGreen|MI_FlagSand", anchor_z=345.0, screen=(1.0, 0.15, 0.05),
        notes="Pole 1.15 m out of the wall with a hanging banner (75 cm); origin at the pole root -> banner bottom 63 cm below the origin (place at >= 3.4 m).")
 def pennant(): return [build_pennant(i) for i in range(3)]
 

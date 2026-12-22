@@ -36,3 +36,13 @@ Uczciwość: nic wiszącego nie sięga niżej niż 2,7 m; kolizje (kapsuła) tyl
 ## Koszt (1920x1080, -OPPerf, GPU ms; maszyna zajęta innymi zadaniami, pomiary bardzo zaszumione)
 Minimum: same ściany 0,84 / 0,85; z nami całość 1,23, sama aleja 1,40-1,51, sam skyline 0,65 -> różnica ~ +0,4 ms (min). Mediany (3,1-4,2 vs 3,5-7,1) nie nadają się do wniosków. Powtórzyć na wolnej maszynie.
 CPU: ~230 instancji ISM (kilkanaście kubełków), brak Ticka poza animacją sceny pokazowej.
+
+
+## Prawdziwa mapa (22.12.2026, runda 3)
+- `OPDressNature.h/.cpp` (jedyny punkt styku: jedno wywołanie `OPDressNature::Build` w `OPDress::Build`, plus `SetDetailLevel` w `AOPEnv::SetDecorLevel`). Bez ubrania mapy (`-OPNoDress`) woła je `AOPEnv::Decorate`.
+- Flagi: `-OPNoNature` (zieleń), `-OPNoSky` (skyline), `-OPDressCheck` (dodatkowo wiersze `OPNATCHECK`).
+- Skyline domyślnie włączony; stare domki tła i stożkowe wieże z `OPEnv` usunięte. Miasto zaczyna się tuż za murami (prostokąt mapy 112 x 100 m + margines), gęste domy do 270 m, haze zaczyna się dopiero za 60 m.
+- Zasady: pnącza (bluszcz/bugenwilla, głębokość <= 25 cm) na ścianach domów między otworami (okno +-0,8 m, drzwi +-1,1 m), nie na ścianach zniszczalnych; skrzynki pod oknami (23 cm); donice 2-3 przy drzwiach (kolana); drzewa tylko na planterach/komórkach osłon (pień w komórce, korona >= 2,7 m); cyprysy stoją na szczycie murów (nad głową); pranie/flagi nad zaułkami 3-6 m, >= 2,6 m nad podłogą; liście i pyłki bardzo rzadko. Gęsto: ogrody, dziedzińce, targ; rzadko: linie strzału; zero na site'ach.
+- Klasy detalu: 0 rdzeń, 1 średnie (pnącza, drzewa, liny; ukryte na `niskim`), 2 drobne (skrzynki, donice, kwiaty; ukryte na `niskim` i `średnim`, cull 40 m, bez cieni). Chunki 28 m, cull 90 m / 40 m. Wiatr w materiale tylko do ok. 30 m od kamery.
+- Kolory: bez magenta/fioletu/różu/czerwieni (bugenwilla pomarańczowa/żółta/biała, kwiaty biało-żółto-pomarańczowo-kremowe).
+- Nie zrobione: drzewa w otwartych komórkach slotów `tree` (potrzebny pierścień-komórka kamienna w layoucie), łuki z roślinami, drzewa na dachach.

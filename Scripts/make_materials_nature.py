@@ -128,7 +128,7 @@ float w1 = VC.r * VC.r;
 float3 off = float3(dir * s1 * SwayAmp * w1, -abs(s1) * SwayAmp * 0.18 * w1 + s2 * SwayAmp * 0.1 * w1);
 float f = sin(t * 3.4 + ph * 3.0) * 0.6 + sin(t * 2.3 + ph * 5.0) * 0.4;
 off += float3(f * 0.6, f * 0.45, f * 0.7) * FlutterAmp * VC.g * VC.r * gust;
-return off;
+return off * saturate((3200.0 - distance(WP, Cam)) / 700.0);   // wind only within ~30 m
 """
 
 LEAF = r"""
@@ -353,6 +353,8 @@ m = lerp(m, FarFill * fillShape, farF);
 if (!front) col = lerp(col, CBack * shade, saturate(BackAmt));
 else col = col * shade;
 col = lerp(col, CTop * 0.8 + CTop2 * 0.2, farF * 0.6);
+if (mode != 2) col = lerp(dot(col, float3(0.3, 0.59, 0.11)).xxx, col, 0.88);                          // a little less saturated
+col *= lerp(float3(0.92, 0.98, 1.06), float3(1.07, 1.02, 0.90), saturate(shade * 1.1 - 0.4));   // cool in the dark parts, warm in the light ones
 float ao = pow(saturate(VC.a), 1.15);
 col *= lerp(0.38, 1.05, ao);
 return float4(max(col, 0.0), m);
@@ -374,9 +376,9 @@ def make_leaf(fn_amb):
     tm = N.node(unreal.MaterialExpressionTime)
     wp = N.node(unreal.MaterialExpressionWorldPosition)
     # wind (vertex stage)
-    wnames = ("Time", "WP", "VC", "IR", "WindSpeed", "SwayAmp", "FlutterAmp")
+    wnames = ("Time", "WP", "VC", "IR", "WindSpeed", "SwayAmp", "FlutterAmp", "Cam")
     w = custom(mat, WIND, wnames, unreal.CustomMaterialOutputType.CMOT_FLOAT3, -500, -400, "wind")
-    link(tm, "", w, "Time"); link(wp, "", w, "WP"); link(vc, "", w, "VC"); link(ir, "", w, "IR")
+    link(tm, "", w, "Time"); link(wp, "", w, "WP"); link(vc, "", w, "VC"); link(ir, "", w, "IR"); link(N.node(unreal.MaterialExpressionCameraPositionWS), "", w, "Cam")
     link(N.sp("WindSpeed", 1.0), "", w, "WindSpeed"); link(N.sp("SwayAmp", 3.5), "", w, "SwayAmp"); link(N.sp("FlutterAmp", 0.9), "", w, "FlutterAmp")
     lib.connect_material_property(w, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     # shape + colour (pixel stage)
@@ -434,7 +436,7 @@ float swing = sin(t * 0.9 + ph) * gust;
 float ripple = sin(t * 2.1 + ph * 2.0 + VC.g * 9.0) * 0.5 + sin(t * 3.3 + VC.g * 14.0 + IR * 9.0) * 0.25;
 float3 off = float3(dir * (swing * Sway * w * w + ripple * Flut * w), 0.0);
 off.z = -abs(swing) * Sway * 0.15 * w * w + ripple * Flut * 0.5 * w;
-return off;
+return off * saturate((3200.0 - distance(WP, Cam)) / 700.0);
 """
 CLOTH = r"""
 #define H1(x) frac(sin((x) * 12.9898 + 4.1414) * 43758.5453)
@@ -518,8 +520,8 @@ def make_cloth(fn_amb):
     ir = N.node(unreal.MaterialExpressionPerInstanceRandom)
     tm = N.node(unreal.MaterialExpressionTime)
     wp = N.node(unreal.MaterialExpressionWorldPosition)
-    w = custom(mat, CLOTH_WIND, ("Time", "WP", "VC", "IR", "WindSpeed", "Sway", "Flut"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -500, -400, "clothwind")
-    link(tm, "", w, "Time"); link(wp, "", w, "WP"); link(vc, "", w, "VC"); link(ir, "", w, "IR")
+    w = custom(mat, CLOTH_WIND, ("Time", "WP", "VC", "IR", "WindSpeed", "Sway", "Flut", "Cam"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -500, -400, "clothwind")
+    link(tm, "", w, "Time"); link(wp, "", w, "WP"); link(vc, "", w, "VC"); link(ir, "", w, "IR"); link(N.node(unreal.MaterialExpressionCameraPositionWS), "", w, "Cam")
     link(N.sp("WindSpeed", 1.0), "", w, "WindSpeed"); link(N.sp("Sway", 9.0), "", w, "Sway"); link(N.sp("Flut", 2.2), "", w, "Flut")
     lib.connect_material_property(w, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     c = custom(mat, CLOTH, ("UV", "VC", "IR", "Style", "Weave", "Stripes", "Bands", "C1", "C2"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -500, 0, "cloth")
@@ -673,7 +675,7 @@ float3 shadeCol = float3(0.60, 0.70, 0.90);
 float3 sunCol = float3(1.05, 0.95, 0.80);
 col *= lerp(shadeCol, sunCol, litf) * (st == 3 ? 1.0 : 1.0);
 // aerial perspective: distance haze toward the horizon colour (fog in the scene adds on top, kept light)
-float h = 1.0 - exp(-dist * HazeDens);
+float h = 1.0 - exp(-max(dist - 6000.0, 0.0) * HazeDens * 1.7);   // the nearest row (<60 m) stays crisp
 h = saturate(h * (0.6 + 0.8 * saturate(1.0 - WP.z / 24000.0)));
 col = lerp(col, HazeCol, h * HazeAmt);
 return max(col, 0.0);
@@ -871,15 +873,15 @@ def make_instances():
        dict(CTop=(0.14, 0.34, 0.15), CTop2=(0.30, 0.52, 0.20), CBack=(0.30, 0.52, 0.24), CTrans=(0.6, 0.8, 0.15)))
     mi("MI_OleanderClump", L, dict(Mode=3, Aspect=1.0, TransAmt=1.8),
        dict(CTop=(0.16, 0.34, 0.18), CTop2=(0.30, 0.48, 0.24), CBack=(0.34, 0.5, 0.28), CTrans=(0.5, 0.75, 0.2)))
-    mi("MI_Lemon", L, dict(Mode=5, Aspect=1.0, Nb=7, Ll=1.3, Ww=0.42, Ang=70, Sp=0.22, Skew=0.7, StemW=0.0, TransAmt=2.0, FarFill=0.8),
+    mi("MI_Lemon", L, dict(Mode=5, Aspect=1.0, Nb=13, Ll=1.15, Ww=0.40, Ang=80, Sp=0.22, Skew=0.7, StemW=0.0, TransAmt=2.0, FarFill=0.8),
        dict(CTop=(0.18, 0.43, 0.18), CTop2=(0.32, 0.58, 0.20), CBack=(0.40, 0.62, 0.28), CStem=(0.28, 0.22, 0.12), CTrans=(0.6, 0.8, 0.15)))
-    mi("MI_Oleander", L, dict(Mode=5, Aspect=1.0, Nb=9, Ll=1.6, Ww=0.20, Ang=60, Sp=0.25, Skew=0.8, AccAmt=0.12, StemW=0.0, TransAmt=1.8, FarFill=0.8),
+    mi("MI_Oleander", L, dict(Mode=5, Aspect=1.0, Nb=13, Ll=1.25, Ww=0.24, Ang=80, Sp=0.25, Skew=0.8, AccAmt=0.12, StemW=0.0, TransAmt=1.8, FarFill=0.8),
        dict(CTop=(0.20, 0.42, 0.22), CTop2=(0.30, 0.52, 0.26), CBack=(0.42, 0.62, 0.38), CStem=(0.28, 0.24, 0.16), CAccent=(0.98, 0.86, 0.80), CTrans=(0.5, 0.75, 0.2)))
     mi("MI_Cypress", L, dict(Mode=4, Aspect=4.8, Ww=0.92, Nb=16, TransAmt=1.0, FarFill=0.85, SwayAmp=1.6, FlutterAmp=0.3, KeepBent=1.0),
        dict(CTop=(0.07, 0.20, 0.14), CTop2=(0.17, 0.36, 0.22), CBack=(0.12, 0.28, 0.19), CTrans=(0.25, 0.45, 0.2)))
     mi("MI_Ivy", L, dict(Mode=5, Aspect=1.0, Nb=5, Ll=1.15, Ww=0.52, Ang=95, Sp=0.18, Skew=0.55, StemW=0.012, TransAmt=1.8, FarFill=0.8, BackAmt=0.0),
        dict(CTop=(0.14, 0.38, 0.17), CTop2=(0.26, 0.52, 0.22), CBack=(0.34, 0.54, 0.30), CStem=(0.30, 0.22, 0.14), CTrans=(0.5, 0.8, 0.2)))
-    for nm, acc in (("Orange", (0.97, 0.52, 0.20)), ("Violet", (0.62, 0.32, 0.74)), ("White", (0.98, 0.95, 0.88))):
+    for nm, acc in (("Orange", (0.97, 0.52, 0.20)), ("Yellow", (0.98, 0.80, 0.24)), ("White", (0.98, 0.95, 0.88))):
         mi("MI_Bougain" + nm, L, dict(Mode=5, Aspect=1.0, Nb=9, Ll=1.0, Ww=0.40, Ang=85, Sp=0.22, Skew=0.7, AccAmt=0.95, StemW=0.010, TransAmt=1.6, FarFill=0.8, BackAmt=0.0),
            dict(CTop=(0.20, 0.45, 0.20), CTop2=(0.34, 0.58, 0.22), CBack=(0.36, 0.58, 0.28), CStem=(0.34, 0.24, 0.14), CAccent=acc, CTrans=(0.6, 0.8, 0.2)))
     mi("MI_Agave", L, dict(Mode=1, Aspect=0.42, Nb=1, Ww=0.27, AccAmt=1.0, TransAmt=1.0, FarFill=0.9),
@@ -888,7 +890,7 @@ def make_instances():
        dict(CTop=(0.42, 0.60, 0.24), CTop2=(0.60, 0.68, 0.28), CBack=(0.52, 0.64, 0.28), CTrans=(0.7, 0.85, 0.2)))
     mi("MI_GrassDry", L, dict(Mode=1, Aspect=1.0, Nb=5, Spread=0.5, Ww=0.045, AccAmt=0.0, TransAmt=1.8, FarFill=0.6),
        dict(CTop=(0.72, 0.64, 0.34), CTop2=(0.60, 0.52, 0.26), CBack=(0.66, 0.58, 0.30), CTrans=(0.9, 0.8, 0.3)))
-    for nm, petal, cen in (("White", (0.97, 0.96, 0.92), (0.98, 0.78, 0.2)), ("Yellow", (0.98, 0.82, 0.22), (0.7, 0.4, 0.1)), ("Orange", (0.96, 0.58, 0.22), (0.5, 0.25, 0.08)), ("Lavender", (0.66, 0.56, 0.86), (0.98, 0.9, 0.5))):
+    for nm, petal, cen in (("White", (0.97, 0.96, 0.92), (0.98, 0.78, 0.2)), ("Yellow", (0.98, 0.82, 0.22), (0.7, 0.4, 0.1)), ("Orange", (0.96, 0.58, 0.22), (0.5, 0.25, 0.08)), ("Cream", (0.96, 0.92, 0.78), (0.98, 0.8, 0.3))):
         mi("MI_Flower" + nm, L, dict(Mode=2, Aspect=1.0, Nb=7, TransAmt=1.4, FarFill=0.9),
            dict(CTop=petal, CTop2=tuple(min(1, v * 0.9) for v in petal), CBack=tuple(v * 0.85 for v in petal), CAccent=cen, CTrans=petal))
     mi("MI_DryLeaf", L, dict(Mode=0, Aspect=1.0, Sp=0.6, Ll=0.8, Ww=0.20, Ang=3, Skew=0.8, StemW=0.012, TransAmt=1.2, SwayAmp=0.0, FlutterAmp=0.0),
@@ -911,7 +913,7 @@ def make_instances():
     cloth("MI_StripeOchre", 1, (0.95, 0.92, 0.84), (0.90, 0.62, 0.22), Stripes=10)
     cloth("MI_StripeGreen", 1, (0.95, 0.92, 0.84), (0.40, 0.62, 0.36), Stripes=8)
     cloth("MI_StripeOrange", 1, (0.97, 0.94, 0.86), (0.93, 0.50, 0.20), Stripes=8)
-    for nm, col in (("Ochre", (0.92, 0.70, 0.24)), ("Teal", (0.20, 0.58, 0.58)), ("Cream", (0.96, 0.92, 0.82)), ("Orange", (0.94, 0.52, 0.22)), ("Green", (0.42, 0.66, 0.36)), ("Lilac", (0.62, 0.52, 0.80))):
+    for nm, col in (("Ochre", (0.92, 0.70, 0.24)), ("Teal", (0.20, 0.58, 0.58)), ("Cream", (0.96, 0.92, 0.82)), ("Orange", (0.94, 0.52, 0.22)), ("Green", (0.42, 0.66, 0.36)), ("Sand", (0.86, 0.78, 0.58))):
         cloth("MI_Flag" + nm, 2, col, (1.0, 1.0, 1.0), Weave=40)
     for i, (a, b) in enumerate((((0.20, 0.55, 0.55), (0.96, 0.92, 0.82)), ((0.92, 0.66, 0.22), (0.99, 0.95, 0.84)), ((0.40, 0.58, 0.82), (0.97, 0.94, 0.86)), ((0.30, 0.55, 0.35), (0.98, 0.95, 0.84)))):
         cloth("MI_Poster%d" % i, 3, a, b, Weave=30)

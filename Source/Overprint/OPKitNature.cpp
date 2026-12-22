@@ -18,27 +18,27 @@
 #include "HAL/PlatformMisc.h"
 
 // ------------------------------------------------------------------------------------------------ table
-const TArray<FOPKitPiece>& OPKitNaturePieces()
+const TArray<FOPNatPiece>& OPKitNaturePieces()
 {
-	static const TArray<FOPKitPiece> Table = {
+	static const TArray<FOPNatPiece> Table = {
 #include "OPKitNaturePieces.inc"
 	};
 	return Table;
 }
 
-const FOPKitPiece* OPKitFind(const TCHAR* Name)
+const FOPNatPiece* OPKitFind(const TCHAR* Name)
 {
-	for (const FOPKitPiece& P : OPKitNaturePieces()) if (FCString::Strcmp(P.Name, Name) == 0) return &P;
+	for (const FOPNatPiece& P : OPKitNaturePieces()) if (FCString::Strcmp(P.Name, Name) == 0) return &P;
 	return nullptr;
 }
 
-UStaticMesh* OPKitLoadMesh(const FOPKitPiece& P)
+UStaticMesh* OPKitLoadMesh(const FOPNatPiece& P)
 {
 	const FString Path(P.MeshPath);
 	return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("%s.%s"), *Path, *FPaths::GetBaseFilename(Path)), nullptr, LOAD_NoWarn | LOAD_Quiet);
 }
 
-static void ParseVariants(const FOPKitPiece& P, int32& Slot, TArray<FString>& Names)
+static void ParseVariants(const FOPNatPiece& P, int32& Slot, TArray<FString>& Names)
 {
 	Slot = 0; Names.Reset();
 	const FString V(P.Variants);
@@ -48,13 +48,13 @@ static void ParseVariants(const FOPKitPiece& P, int32& Slot, TArray<FString>& Na
 	R.ParseIntoArray(Names, TEXT("|"));
 }
 
-int32 OPKitVariantCount(const FOPKitPiece& P)
+int32 OPKitVariantCount(const FOPNatPiece& P)
 {
 	int32 Slot; TArray<FString> N; ParseVariants(P, Slot, N);
 	return FMath::Max(1, N.Num());
 }
 
-UMaterialInterface* OPKitVariantMaterial(const FOPKitPiece& P, int32 Variant, int32& OutSlot)
+UMaterialInterface* OPKitVariantMaterial(const FOPNatPiece& P, int32 Variant, int32& OutSlot)
 {
 	TArray<FString> N; ParseVariants(P, OutSlot, N);
 	if (N.Num() == 0) return nullptr;
@@ -71,23 +71,27 @@ FOPKitScatter::FBucket& FOPKitScatter::Find(const FKey& K)
 	return N;
 }
 
-bool FOPKitScatter::Add(const TCHAR* PieceName, const FTransform& T, int32 Variant)
+bool FOPKitScatter::Add(const TCHAR* PieceName, const FTransform& T, int32 Variant, uint8 Cls)
 {
-	const FOPKitPiece* P = OPKitFind(PieceName);
+	const FOPNatPiece* P = OPKitFind(PieceName);
 	if (!P) return false;
 	UStaticMesh* M = OPKitLoadMesh(*P);
 	if (!M) return false;
 	int32 Slot = 0;
 	UMaterialInterface* Over = OPKitVariantMaterial(*P, Variant, Slot);
-	const float Cull = P->Has(OPKit_Far) ? 0.f : (P->Size.GetMax() < 60.f ? 4500.f : 0.f); // tiny ground cover fades at 45 m
-	Find({ M, Over, Over ? Slot : 0, P->CastShadow != 0 && !P->Has(OPKit_Far), Cull }).T.Add(T);
+	float Cull = P->Has(OPKit_Far) ? 0.f : (P->Size.GetMax() < 60.f ? 4500.f : 0.f); // tiny ground cover fades at 45 m
+	if (Cls == 1) Cull = 9000.f; else if (Cls == 2) Cull = 4000.f;
+	int32 CX = 0, CY = 0;
+	if (ChunkCm > 0.f) { CX = FMath::FloorToInt(T.GetLocation().X / ChunkCm); CY = FMath::FloorToInt(T.GetLocation().Y / ChunkCm); }
+	const bool bSh = P->CastShadow != 0 && !P->Has(OPKit_Far) && Cls != 2;
+	Find({ M, Over, Over ? Slot : 0, bSh, Cull, CX, CY, Cls }).T.Add(T);
 	++NumInstances;
 	return true;
 }
 
 void FOPKitScatter::AddMesh(UStaticMesh* Mesh, UMaterialInterface* Mat, const FTransform& T, bool bShadow)
 {
-	Find({ Mesh, Mat, 0, bShadow, 0.f }).T.Add(T);
+	Find({ Mesh, Mat, 0, bShadow, 0.f, 0, 0, 0 }).T.Add(T);
 	++NumInstances;
 }
 
@@ -109,13 +113,14 @@ void FOPKitScatter::Flush()
 		I->SetupAttachment(Root);
 		I->RegisterComponent();
 		I->AddInstances(B.T, false, true, false);
+		Created[FMath::Min<int32>(B.Key.Cls, 2)].Add(I);
 	}
 	Buckets.Reset();
 }
 
 void OPKitBuildSkyline(FOPKitScatter& S, const FVector& Centre, float Scale, float Yaw)
 {
-	for (const FOPKitPiece& P : OPKitNaturePieces())
+	for (const FOPNatPiece& P : OPKitNaturePieces())
 		if (P.Has(OPKit_Skyline) && !P.Has(OPKit_Life))
 			S.Add(P.Name, FTransform(FRotator(0.f, Yaw, 0.f), Centre, FVector(Scale)));
 }

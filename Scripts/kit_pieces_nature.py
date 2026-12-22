@@ -221,7 +221,7 @@ def build_bougain_wall(lod):
     wall_cards(m, "leaf", rng, w, h, n, size, 1.0, 5.0, 22.0, mask, rows=2 if lod == 0 else 1)
     return m
 
-@piece("BougainWall", "Nature", ["nature", "wall"], {"wood": "MI_Bark", "leaf": "MI_BougainOrange"}, shadow=False, variants="1:MI_BougainOrange|MI_BougainViolet|MI_BougainWhite", screen=(1.0, 0.2, 0.06),
+@piece("BougainWall", "Nature", ["nature", "wall"], {"wood": "MI_Bark", "leaf": "MI_BougainOrange"}, shadow=False, variants="1:MI_BougainOrange|MI_BougainYellow|MI_BougainWhite", screen=(1.0, 0.2, 0.06),
        notes="Bougainvillea on a wall 2.1 x 1.6 m, <= 26 cm deep. Origin bottom centre on the wall. Pink/violet kept pale; orange default.")
 def bougain_wall():
     return [build_bougain_wall(i) for i in range(3)]
@@ -251,7 +251,7 @@ def build_bougain_hang(lod):
             card(m, "leaf", p, up, side, size * 0.9, size * 0.8, droop=0.1, rows=1, n_bent=lambda q: (0.8, 0, 0.1), bent_amt=0.8, phase=rng.random(), wind=(0.45, 1.0), ao_fn=lambda q: 0.7 + 0.3 * clamp(-q[2] / 100.0))
     return m
 
-@piece("BougainHang", "Nature", ["nature", "wall"], {"wood": "MI_Bark", "leaf": "MI_BougainOrange"}, variants="1:MI_BougainOrange|MI_BougainViolet|MI_BougainWhite", screen=(1.0, 0.2, 0.06),
+@piece("BougainHang", "Nature", ["nature", "wall"], {"wood": "MI_Bark", "leaf": "MI_BougainOrange"}, variants="1:MI_BougainOrange|MI_BougainYellow|MI_BougainWhite", screen=(1.0, 0.2, 0.06),
        notes="Bougainvillea clump over a wall top with strands hanging <= 1.1 m (lowest point 2.9 m when the wall is 4 m). Origin = wall top, centre.")
 def bougain_hang():
     return [build_bougain_hang(i) for i in range(3)]
@@ -291,7 +291,7 @@ def build_bougain_arch(R, lod):
 
 for _R, _nm in ((150.0, "3"), (225.0, "45")):
     def _mk(R=_R, nm=_nm):
-        @piece("BougainArch_" + nm, "Nature", ["nature", "span"], {"wood": "MI_Bark", "leaf": "MI_BougainOrange"}, variants="1:MI_BougainOrange|MI_BougainViolet|MI_BougainWhite", span=(R * 2 - 1, R * 2 + 1), screen=(1.0, 0.2, 0.06),
+        @piece("BougainArch_" + nm, "Nature", ["nature", "span"], {"wood": "MI_Bark", "leaf": "MI_BougainOrange"}, variants="1:MI_BougainOrange|MI_BougainYellow|MI_BougainWhite", span=(R * 2 - 1, R * 2 + 1), screen=(1.0, 0.2, 0.06),
                notes="Garland over a round arch of span %.1f m: origin = arch centre at the springline, arch in the YZ plane (walk along X), band 40 cm thick, 25-30 cm wide pillars tails. Lowest point 0.9 m below the springline." % (R * 2 / 100))
         def f(): return [build_bougain_arch(R, i) for i in range(3)]
     _mk()
@@ -431,7 +431,7 @@ def build_wallflowers(lod):
         d = rand_perp(rng, (0, 0, 1))
         card(m, "grass", (rng.uniform(-4, 4), rng.uniform(-4, 4), 0), (d[0] * 0.2, d[1] * 0.2, 1), d, 14, 14, rows=1, n_bent=lambda p: (0, 0, 1), bent_amt=0.6, phase=rng.random(), wind=(0.1, 1.0), ao_fn=lambda p: 0.7)
     return m
-@piece("WallFlowers", "Nature", ["nature", "floor"], {"stem": "MI_StemGreen", "flw": "MI_FlowerWhite", "grass": "MI_Grass"}, variants="1:MI_FlowerWhite|MI_FlowerYellow|MI_FlowerOrange|MI_FlowerLavender", screen=(1.0, 0.15, 0.04),
+@piece("WallFlowers", "Nature", ["nature", "floor"], {"stem": "MI_StemGreen", "flw": "MI_FlowerWhite", "grass": "MI_Grass"}, variants="1:MI_FlowerWhite|MI_FlowerYellow|MI_FlowerOrange|MI_FlowerCream", screen=(1.0, 0.15, 0.04),
        notes="Small flowers at wall bases, 25 cm.")
 def wallflowers(): return [build_wallflowers(i) for i in range(3)]
 

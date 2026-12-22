@@ -6,7 +6,7 @@
 class UStaticMesh; class UMaterialInterface; class UInstancedStaticMeshComponent; class ACameraActor;
 
 /** Tags of a kit piece (bit mask). */
-enum EOPKitTag : uint32
+enum EOPNatTag : uint32
 {
 	OPKit_Nature = 1, OPKit_Life = 2, OPKit_Skyline = 4, OPKit_Landmark = 8,
 	OPKit_Wall = 16,     // hangs on a wall: origin on the wall surface, bottom centre, +X leaves the wall, Y runs along it
@@ -19,7 +19,7 @@ enum EOPKitTag : uint32
 enum class EOPKitCollision : uint8 { None = 0, Cylinder = 1, Box = 2 };
 
 /** One row of the kit table (generated into OPKitNaturePieces.inc by Scripts/make_kit_nature.py). Sizes in cm. */
-struct FOPKitPiece
+struct FOPNatPiece
 {
 	const TCHAR* Name;
 	const TCHAR* MeshPath;       // /Game/Kit/<Folder>/SM_<Name>
@@ -39,12 +39,12 @@ struct FOPKitPiece
 };
 
 /** The whole table. */
-OVERPRINT_API const TArray<FOPKitPiece>& OPKitNaturePieces();
-OVERPRINT_API const FOPKitPiece* OPKitFind(const TCHAR* Name);
-OVERPRINT_API UStaticMesh* OPKitLoadMesh(const FOPKitPiece& Piece);
+OVERPRINT_API const TArray<FOPNatPiece>& OPKitNaturePieces();
+OVERPRINT_API const FOPNatPiece* OPKitFind(const TCHAR* Name);
+OVERPRINT_API UStaticMesh* OPKitLoadMesh(const FOPNatPiece& Piece);
 /** Number of variants of a piece (>= 1) and the material override of variant V for its slot (null for V = 0 or no variants). */
-OVERPRINT_API int32 OPKitVariantCount(const FOPKitPiece& Piece);
-OVERPRINT_API UMaterialInterface* OPKitVariantMaterial(const FOPKitPiece& Piece, int32 Variant, int32& OutSlot);
+OVERPRINT_API int32 OPKitVariantCount(const FOPNatPiece& Piece);
+OVERPRINT_API UMaterialInterface* OPKitVariantMaterial(const FOPNatPiece& Piece, int32 Variant, int32& OutSlot);
 
 /** Draws pieces by instancing: one instanced component per (mesh, variant). No tick, no collision, no navigation. */
 class OVERPRINT_API FOPKitScatter
@@ -52,14 +52,18 @@ class OVERPRINT_API FOPKitScatter
 public:
 	explicit FOPKitScatter(AActor* InOwner, USceneComponent* InRoot) : Owner(InOwner), Root(InRoot) {}
 	/** Adds one instance. Returns false when the piece or its mesh does not exist (nothing is drawn then). */
-	bool Add(const TCHAR* PieceName, const FTransform& T, int32 Variant = 0);
+	bool Add(const TCHAR* PieceName, const FTransform& T, int32 Variant = 0, uint8 Cls = 0);
 	/** Adds a mesh with an explicit material (plain walls, floors). */
 	void AddMesh(UStaticMesh* Mesh, UMaterialInterface* Mat, const FTransform& T, bool bShadow);
 	/** Creates the components. Call once. */
 	void Flush();
 	int32 NumInstances = 0;
+	/** > 0: instances are grouped into chunks of this size (cm) so that each chunk is culled as one. Detail classes (Add's Cls): 0 core (never hidden), 1 mid (cull 90 m, hidden at detail 0), 2 small (cull 40 m, no shadow, hidden at detail 0 and 1). */
+	float ChunkCm = 0.f;
+	/** Components created by Flush, per detail class. */
+	TArray<UInstancedStaticMeshComponent*> Created[3];
 private:
-	struct FKey { UStaticMesh* Mesh; UMaterialInterface* Mat; int32 Slot; bool bShadow; float CullEnd; bool operator==(const FKey& O) const { return Mesh == O.Mesh && Mat == O.Mat && Slot == O.Slot && bShadow == O.bShadow && CullEnd == O.CullEnd; } };
+	struct FKey { UStaticMesh* Mesh; UMaterialInterface* Mat; int32 Slot; bool bShadow; float CullEnd; int32 CX = 0, CY = 0; uint8 Cls = 0; bool operator==(const FKey& O) const { return Mesh == O.Mesh && Mat == O.Mat && Slot == O.Slot && bShadow == O.bShadow && CullEnd == O.CullEnd && CX == O.CX && CY == O.CY && Cls == O.Cls; } };
 	struct FBucket { FKey Key; TArray<FTransform> T; };
 	TArray<FBucket> Buckets;
 	FBucket& Find(const FKey& K);
