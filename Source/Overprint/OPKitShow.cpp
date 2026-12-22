@@ -1,3 +1,4 @@
+#include "OPKitShow.h"
 #include "OPKit.h"
 #include "OPVisuals.h"
 #include "OPEnv.h"
@@ -42,7 +43,7 @@ void AOPKitShow::Block(const FVector& Center, const FVector& Size, const TCHAR* 
 void AOPKitShow::BeginPlay()
 {
 	Super::BeginPlay();
-	const bool bBare = FParse::Param(FCommandLine::Get(), TEXT("OPKitBare")), bNoPieces = FParse::Param(FCommandLine::Get(), TEXT("OPKitEmpty"));
+	const bool bBare = FParse::Param(FCommandLine::Get(), TEXT("OPKitBare")), bNoPieces = FParse::Param(FCommandLine::Get(), TEXT("OPKitEmpty")) || bBare;
 	FOPKitPlacer K(this, Root);
 	auto Put = [&](const TCHAR* Name, const FVector& O, float Yaw, float LX, float LY, float Z, const FLinearColor& Tint = FLinearColor::White, float Scale = 1.f, float ExtraYaw = 0.f, FName Slot1 = NAME_None)
 	{
