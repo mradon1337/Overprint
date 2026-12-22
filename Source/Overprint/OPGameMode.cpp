@@ -271,6 +271,9 @@ void AOPGameMode::PostLogin(APlayerController* NewPlayer)
 void AOPGameMode::OnPawnLeaving(AOPCharacter* Ch)
 {
 	if (!Ch || !GetWorld() || GetWorld()->bIsTearingDown) return;
+#if !UE_BUILD_SHIPPING
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPBombToHuman"))) Ch->bHasBomb = Ch->IsAlive(); // test: whoever leaves counts as the carrier
+#endif
 	if (Ch->bHasBomb) { UE_LOG(LogTemp, Display, TEXT("OPBOMB carrier left the game, bomb dropped")); DropBomb(Ch); }
 	if (UseChar.Get() == Ch) CancelUse();
 }
@@ -315,17 +318,6 @@ void AOPGameMode::AssignBomb()
 		if (Ch->IsAlive() && Ch->GetTeam() == EOPTeam::Attack) Atk.Add(Ch);
 	}
 	if (Atk.Num() > 0) Atk[FMath::RandRange(0, Atk.Num() - 1)]->bHasBomb = true;
-#if !UE_BUILD_SHIPPING
-	// -OPBombToHuman: a remote human gets it whatever his team (test of leaving the game with the bomb)
-	if (FParse::Param(FCommandLine::Get(), TEXT("OPBombToHuman")))
-		for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It)
-			if (It->IsAlive() && It->GetRemoteRole() == ROLE_AutonomousProxy)
-			{
-				for (TActorIterator<AOPCharacter> Old(GetWorld()); Old; ++Old) Old->bHasBomb = false;
-				It->bHasBomb = true;
-				break;
-			}
-#endif
 }
 
 void AOPGameMode::DropBomb(AOPCharacter* Carrier)
