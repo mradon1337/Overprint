@@ -375,6 +375,12 @@ namespace
 						Aim(C, Ey + F * 230.f + It->GetActorRightVector() * 60.f, Ey + F * 40.f);
 						break;
 					}
+				if (!GTpChar.IsValid()) if (AOPCharacter* Me = Cast<AOPCharacter>(PC->GetPawn()))
+				{
+					GTpChar = Me;
+					const FVector Ey = Me->GetActorLocation() + FVector(0, 0, 50.f), F = Me->GetActorForwardVector();
+					Aim(C, Ey + F * 230.f + Me->GetActorRightVector() * 60.f, Ey + F * 40.f);
+				}
 			};
 			S.Trigger = [](UWorld*, AOPMap*, APlayerController*) { FMath::RandInit(21); if (GTpChar.IsValid()) GTpChar->OnShotVisual(); };
 			Add(S);
