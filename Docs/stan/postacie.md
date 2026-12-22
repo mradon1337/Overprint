@@ -84,3 +84,12 @@ Ambient w materialach (M_Suit, M_Prop): DONE; M_Flash addytywny nie wymaga. Zdje
 - Wyniki sieci z biegow r1-r7 (-PktLag=30 po obu stronach) nie dowodza niczego o grze: biegi r3-r5 byly przy obciazonej maszynie, r1/r6/r7 wybrane po fakcie. Prawdziwy pomiar jest nadal do zrobienia: widoczna kosc glowy/klatki ofiary na kliencie vs ksztalty serwera z `GetPoseAt(Time)` dla tego samego strzalu.
 - Podejrzenie do sprawdzenia: na kliencie pitch i predkosc zdalnego gracza to ostatnie zreplikowane wartosci, a pozycja/yaw z migawki w RenderT; serwer cofa pitch i speed do RenderT. Jesli to widac w liczbach: dodac pitch i speed do bufora migawek i uzywac ich i do animacji, i do logu.
 - Korekcje 158-175 cm (r3, r6): nie wyjasnione, brak analizy po czasach z logu.
+
+## Glowa: wspolny model (22.12, noc), commit 4bac61f
+Przyczyny z pomiaru koordynatora: (a) kierunek ruchu, (b) wygladzanie animacji vs skok pola na serwerze, (c) crouch/pitch klienta = najnowszy stan, serwer cofa je do czasu renderu.
+- `OPHeadModel.h/.cpp`: stale i funkcje wygladzania wspolne dla `OPAnim.cpp` i serwera (`OPHead::StepSpeed/StepAngle/StepDrop/StepPitch`), `OPHead::FSmoother` = lancuch filtrow rysowania liczony co tik serwera, `OPHead::Centre(pose)` = srodek glowy z tabeli `OPHeadTable.inc` (srednia po cyklu klipu, osobno zestaw Unarmed/Rifle/Pistol, 8 kierunkow marsz/trucht, powietrze), wagi z jednej funkcji `OPComputeLoco` (OPAnim.cpp).
+- Tabela powstaje z klipow: `bash Scripts/run.sh 170 100 -OPModelShots -OPHeadTable`, potem `python Scripts/headtable.py`.
+- Migawka `FOPLagSnap`: + `Pitch` (uint8) + `Flags` (bit 0 = w powietrzu). Klient interpoluje HH, pitch i flage w `UpdateVisual` i uzywa ich w `FillAnimInput` TYLKO dla SimulatedProxy (gracz lokalny bez zmian: zadnego opoznienia ani wygladzania kamery/myszy/ruchu).
+- Wazna lekcja z `-OPHeadOld`: STARA gra rysowala kucajacych graczy jako stojacych na cudzych klientach (pole glowy 28-34 cm nizej niz rysunek), bo animacja brala wysokosc z kapsuly, ktora na proxy sie nie zmniejsza. Teraz kucanie bierze sie z migawki.
+- Narzedzia: `-OPHeadLog`, `-OPHeadDrill` (skrypt zamiast AI: kucanie, pitch gora/dol, skok, stop-start, 8 kierunkow), `-OPHeadOld` (poprzedni model do porownania), `Scripts/headbox_an.py|headbox_out.py|headbox_dir.py|headbox_pfit.py`.
+- Nie osiagniete: cele p95 dla ruchu (patrz raport). Ogony wynikaja z przyspieszania/zatrzymywania i kucania w ruchu.
