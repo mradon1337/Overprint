@@ -604,6 +604,7 @@ void UOPWeaponComponent::FireOne(double Now)
 			float T; bool bH;
 			if (UOPLagCompComponent::TestPose(Pose, Origin, End, T, bH) && T * 10000.f < Best) { Best = T * 10000.f; Who = V->GetName(); bHd = bH; VPose = FString::Printf(TEXT("%.0f,%.0f,%.0f,y%.0f,h%.0f"), Pose.Location.X, Pose.Location.Y, Pose.Location.Z, Pose.Yaw, Pose.HalfHeight); }
 		}
+		UE_LOG(LogTemp, Display, TEXT("OPNET cspd n=%u spd=%.1f crouch=%d"), (uint32)ShotCounter, C->GetVelocity().Size2D(), C->bIsCrouched ? 1 : 0);
 		UE_LOG(LogTemp, Display, TEXT("OPNET shot n=%u clientHit=%d head=%d victim=%s dist=%.0f block=%s renderT=%.3f offset=%.3f gsServerT=%.3f now=%.3f org=%.1f,%.1f,%.1f aim=%.2f,%.2f vpose=%s"), (uint32)ShotCounter, Who != TEXT("-") ? 1 : 0, bHd ? 1 : 0, *Who, Best,
 			*WorldName, RenderT, UOPLagCompComponent::DebugOffset(W), W->GetGameState() ? W->GetGameState()->GetServerWorldTimeSeconds() : 0.0, Now, Origin.X, Origin.Y, Origin.Z, Aim.Pitch, Aim.Yaw, *VPose);
 	}
@@ -727,6 +728,7 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 			{ SvPoses += FString::Printf(TEXT(" %s=SKIP(alive%d,team%d/%d,hp%d@%.0f,%.0f,%.0f)"), *V2->GetName(), V2->IsAlive() ? 1 : 0, (int32)V2->GetTeam(), (int32)MyTeam, V2->Health, V2->GetActorLocation().X, V2->GetActorLocation().Y, V2->GetActorLocation().Z); continue; }
 			SvPoses += FString::Printf(TEXT(" %s=%.0f,%.0f,%.0f,y%.0f,h%.0f"), *V2->GetName(), P2.Location.X, P2.Location.Y, P2.Location.Z, P2.Yaw, P2.HalfHeight);
 		}
+	if (bLogShot) UE_LOG(LogTemp, Display, TEXT("OPNET sspd n=%u spd=%.1f crouch=%d spread=%.2f dir=%.2f,%.2f"), (uint32)Counter, C->GetVelocity().Size2D(), C->bIsCrouched ? 1 : 0, Spread, Dir.Rotation().Pitch, Dir.Rotation().Yaw);
 	if (bLogShot)
 		UE_LOG(LogTemp, Display, TEXT("OPNET server n=%u hit=%d head=%d kind=%d victim=%s rewindMs=%.1f dist=%.0f block=%s time=%.3f now=%.3f org=%.1f,%.1f,%.1f aim=%.2f,%.2f poses=%s"), (uint32)Counter, Kind == EKind::Player ? 1 : 0, bHead ? 1 : 0, (int32)Kind, Victim ? *Victim->GetName() : TEXT("-"), RewindMs, Best, *SvBlock, Time, Now, Start.X, Start.Y, Start.Z, Aim.Pitch, Aim.Yaw, *SvPoses);
 #endif

@@ -453,6 +453,36 @@ void AOPPlayerController::TickAuto(float DeltaTime)
 }
 #endif
 
+#if !UE_BUILD_SHIPPING
+// -OPNetLog / -OPAuto on the listen host: fps and how evenly remote human players move on this screen (frames without movement while they run).
+static void TickHostStats(UWorld* W, float DeltaTime)
+{
+	static const bool bOn = FParse::Param(FCommandLine::Get(), TEXT("OPNetLog")) || FParse::Param(FCommandLine::Get(), TEXT("OPAuto"));
+	if (!bOn || !W || W->GetNetMode() != NM_ListenServer) return;
+	static TMap<TWeakObjectPtr<AOPCharacter>, FVector> Prev;
+	static double Next = 0, T = 0; static int32 Frames = 0, Moving = 0, Still = 0; static float MaxStep = 0.f;
+	++Frames; T += DeltaTime;
+	for (TActorIterator<AOPCharacter> It(W); It; ++It)
+	{
+		AOPCharacter* C = *It;
+		if (C->IsLocallyControlled() || C->GetRemoteRole() != ROLE_AutonomousProxy || !C->IsAlive() || !C->VisualRoot) continue;
+		const FVector P = C->VisualRoot->GetComponentLocation();
+		if (const FVector* Old = Prev.Find(C))
+		{
+			const float Speed = (float)C->GetVelocity().Size2D(), D = (float)FVector::Dist2D(P, *Old);
+			if (Speed > 300.f && D < 150.f) { ++Moving; if (D < 0.01f) ++Still; MaxStep = FMath::Max(MaxStep, D / FMath::Max(1.f, Speed * DeltaTime)); }
+		}
+		Prev.Add(C, P);
+	}
+	if (W->GetTimeSeconds() >= Next)
+	{
+		Next = W->GetTimeSeconds() + 1.0;
+		UE_LOG(LogTemp, Display, TEXT("OPNET host fps=%.0f remoteMovingFrames=%d still=%d maxStepRatio=%.1f"), T > 0 ? Frames / T : 0.0, Moving, Still, MaxStep);
+		T = 0; Frames = Moving = Still = 0; MaxStep = 0.f;
+	}
+}
+#endif
+
 void AOPPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
@@ -463,6 +493,7 @@ void AOPPlayerController::PlayerTick(float DeltaTime)
 #if !UE_BUILD_SHIPPING
 	TickDevTest(DeltaTime);
 	TickAuto(DeltaTime);
+	TickHostStats(GetWorld(), DeltaTime);
 	OPBenchTick(this, DeltaTime);
 #endif
 
