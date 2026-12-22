@@ -21,7 +21,7 @@
 
 namespace
 {
-	const FVector OA(-14000.f, 0.f, 0.f), OB(-14000.f, 6000.f, 0.f);
+	const FVector OA(-14000.f, 0.f, 0.f), OB(-14000.f, 6000.f, 0.f), OC(-14000.f, 12000.f, 0.f);
 	FVector V(float X, float Y, float Z) { return FVector(X, Y, Z); }
 }
 
@@ -154,6 +154,33 @@ void AOPKitShow::BeginPlay()
 		Put(TEXT("planks_stack"), OB, 90, 1900, 640, 0);
 		for (int32 i = 0; i < 3; ++i) Put(TEXT("lowwall_100"), OB, 90, 1860, 1100 + i * 100 - 0, 0);
 	}
+
+	// ===================================================== C: gallery of the second batch: floor trims, signs, letters, props, landmarks, bridge (one row of wall at y 2000, face -Y)
+	{
+		Block(OC + V(1500, 1000, -10), V(5400, 2800, 20), TEXT("Paving"));
+		if (!bBare)
+		{
+			Block(OC + V(350, 2050, 200), V(700, 100, 400), TEXT("WallBrick"));
+			Block(OC + V(1050, 2050, 200), V(700, 100, 400), TEXT("WallPlank"));
+			Block(OC + V(2250, 2050, 200), V(1700, 100, 400), TEXT("Plaster"));
+		}
+		const FVector W0 = OC + V(1500, 2000, 0);                         // wall pieces: yaw 180, world x = 1500 - LX
+		Put(TEXT("wall_letter_B_200"), W0, 180, 1150, 0, 100); Put(TEXT("wall_letter_A_200"), W0, 180, 450, 0, 100);
+		Put(TEXT("sign_bread"), W0, 180, 0, 0, 300); Put(TEXT("sign_fish"), W0, 180, -150, 0, 300); Put(TEXT("sign_key"), W0, 180, -300, 0, 300); Put(TEXT("sign_scissors"), W0, 180, -450, 0, 300);
+		Put(TEXT("frieze_tile_a"), W0, 180, -50, 0, 340); Put(TEXT("frieze_wave_b"), W0, 180, -150, 0, 340); Put(TEXT("frieze_check_c"), W0, 180, -250, 0, 340);
+		Put(TEXT("wall_niche_a"), W0, 180, -650, 0, 80); Put(TEXT("vent_grille_a"), W0, 180, -800, 0, 40); Put(TEXT("electric_box_a"), W0, 180, -1350, 0, 140);
+		Put(TEXT("shopfront_300"), W0, 180, -1050, 0, 0);
+		for (int32 i = 0; i < 4; ++i) Put(TEXT("kerb_stone_100"), OC, 0, 150 + i * 100, 300, 0);
+		for (int32 i = 0; i < 3; ++i) Put(TEXT("step_edge_100"), OC, 0, 650 + i * 100, 300, 0);
+		Put(TEXT("doorstep_120"), OC, 0, 1100, 300, 0); Put(TEXT("drain_cover_100"), OC, 0, 1300, 330, 0); Put(TEXT("canal_cover_100"), OC, 0, 1420, 330, 0);
+		for (int32 i = 0; i < 3; ++i) Put(TEXT("floor_border_100"), OC, 0, 1600 + i * 100, 330, 0);
+		Put(TEXT("floor_medallion_400"), OC, 0, 2300, 900, 0);
+		for (int32 i = 0; i < 4; ++i) Put(TEXT("bollard_a"), OC, 0, 2750 + i * 80, 400, 0);
+		Put(TEXT("crate_a"), OC, 10, 150, 650, 0); Put(TEXT("crate_b"), OC, 0, 330, 650, 0); Put(TEXT("crate_c"), OC, 0, 500, 650, 0); Put(TEXT("crate_d"), OC, -8, 150, 760, 0);
+		Put(TEXT("well_a"), OC, 0, 750, 1250, 0); Put(TEXT("statue_pedestal"), OC, 0, 1350, 1250, 0); Put(TEXT("market_tent_300"), OC, 0, 3100, 1150, 0);
+		Put(TEXT("tower_clock_1200"), OC, 0, 4200, 1500, 0); Put(TEXT("tower_dome_1200"), OC, 0, -600, 1500, 0);
+		Put(TEXT("bridge_arch_400"), OC, 0, 3600, -300, 0);
+	}
 	K.Flush();
 	UE_LOG(LogTemp, Display, TEXT("OPKIT show built: %d instances in %d components"), K.NumInstances(), K.NumComponents());
 }
@@ -175,6 +202,13 @@ void AOPKitShow::Tick(float Dt)
 		{ OB + V(1000, 300, 140), 90.f, 12.f, 80.f, TEXT("B_stall_cart") },
 		{ OB + V(200, 1000, 160), 0.f, 4.f, 88.f, TEXT("B_east") },
 		{ OB + V(1000, 1700, 120), 270.f, 0.f, 60.f, TEXT("B_fountain_30cm") },
+		{ OC + V(1100, 1780, 175), 90.f, 3.f, 72.f, TEXT("C_wall_letters_5m") },
+		{ OC + V(1750, 1500, 170), 90.f, 6.f, 60.f, TEXT("C_signs_1m") },
+		{ OC + V(2500, 1200, 175), 90.f, 4.f, 70.f, TEXT("C_shop_5m") },
+		{ OC + V(600, 60, 170), 80.f, -22.f, 62.f, TEXT("C_floor_1m") },
+		{ OC + V(1300, -500, 230), 70.f, -3.f, 80.f, TEXT("C_props_5m") },
+		{ OC + V(1650, -1500, 380), 90.f, 6.f, 95.f, TEXT("C_towers_20m") },
+		{ OC + V(3500, -2200, 200), 90.f, 2.f, 70.f, TEXT("C_bridge_clock_20m") },
 	};
 	constexpr int32 N = UE_ARRAY_COUNT(Views);
 	const bool bPerf = FParse::Param(FCommandLine::Get(), TEXT("OPKitPerf"));

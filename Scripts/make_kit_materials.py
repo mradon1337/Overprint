@@ -61,7 +61,7 @@ else if (st == 1) {
   float scr = lerp(0.5, VN(float2(q.x / 1.8, q.y / 0.18) + sd), saturate(1.0 - aa / 0.4));
   col *= 0.94 + 0.12 * scr;
   float pits = smoothstep(0.80, 0.86, lerp(0.5, VN(q / 1.3 + sd * 3.0), saturate(1.0 - aa / 0.7)));
-  col *= 1.0 - 0.10 * pits * saturate(1.0 - aa / 1.0);
+  col *= 1.0 - 0.06 * pits * saturate(1.0 - aa / 0.5);
   col = lerp(col, C3, low * 0.4 * smoothstep(0.4, 0.8, mot) * Wear);
   col += edgeLight * 0.7;
   rough = 0.88 - 0.20 * wearM;
@@ -69,8 +69,9 @@ else if (st == 1) {
 else if (st == 2) {
   // glazed clay / terracotta: mottled firing, soft glaze streaks, light on arrises
   float mot = FB3(q / 18.0 + sd, aa / 18.0);
-  float blk = frac(sin(vr * 53.1 + sd) * 123.7);
-  col = lerp(C1, C2, blk * 0.8) * Tint * (0.86 + 0.28 * mot);
+  float blk = (Cube > 1.5) ? frac(sin(vr * 53.1 + sd) * 123.7) : vr;
+  col = lerp(C1, C2, blk * 0.9) * Tint * (0.90 + 0.20 * mot);
+  col = lerp(col, float3(0.30, 0.42, 0.16) * (0.8 + 0.4 * mot), saturate((1.0 - VA) * 1.4 * smoothstep(0.25, 0.6, FB3(q / 5.0 + sd, aa / 5.0) + (1.0 - VA) * 0.3)));
   float streak = lerp(0.5, VN(float2(q.x / 6.0, q.y / 38.0) + sd), saturate(1.0 - aa / 5.0));
   col *= 0.94 + 0.12 * streak;
   col = lerp(col, C3, low * 0.45 * Wear * smoothstep(0.45, 0.8, mot));
@@ -124,6 +125,35 @@ else if (st == 5) {
   col *= 1.0 - 0.10 * (1.0 - smoothstep(0.0, 1.2 + aa, edgeS)) * saturate(1.0 - aa / 4.0);
   rough = 0.95; spec = 0.12;
 }
+else if (st == 9) {
+  // brick wall fitting 25 cm blocks: 25 x 12.5 bricks in running bond, mortar joints, per-brick tone, soot at the foot
+  float2 bq = float2(q.x / 25.0, q.y / 12.5);
+  float row = floor(bq.y); float offs = fmod(abs(row), 2.0) * 0.5;
+  float2 bid = float2(floor(bq.x + offs), row); float2 bf = float2(frac(bq.x + offs), frac(bq.y));
+  float bd = min(min(bf.x, 1.0 - bf.x) * 25.0, min(bf.y, 1.0 - bf.y) * 12.5);
+  float mortar = 1.0 - smoothstep(0.45, 0.45 + aa + 0.45, bd);
+  float3 brick = lerp(C1, C2, H2(bid + sd) * 0.85) * Tint * (0.90 + 0.20 * H2(bid * 1.7 + 3.0));
+  brick *= 0.93 + 0.14 * lerp(0.5, FB3(q / 5.0 + bid * 0.3, aa / 5.0), saturate(1.0 - aa / 1.5));
+  col = lerp(brick, C3 * (0.95 + 0.1 * tone), mortar * saturate(1.0 - aa / 7.0 + 0.45));
+  col *= 1.0 + (1.0 - smoothstep(0.0, 2.2 + aa, bd)) * 0.07 * saturate(1.0 - aa / 3.0) * (1.0 - mortar);
+  col *= lerp(0.84, 1.0, smoothstep(0.0, 120.0, lz));
+  rough = 0.92;
+}
+else if (st == 10) {
+  // plank wall fitting 25 cm blocks: vertical planks 12.5 wide, seams, grain, nail heads on a 25 cm grid
+  float pid = floor(q.x / 12.5);
+  float pf = frac(q.x / 12.5); float pdist = min(pf, 1.0 - pf) * 12.5;
+  float ptn = H2(float2(pid, sd));
+  float pgr = FB3(float2(q.x * 1.3 + pid * 9.0, q.y / 26.0) + sd, aa / 1.2) * 0.6 + lerp(0.5, VN(float2(q.x * 2.6 + pid * 3.0, q.y / 5.0)), saturate(1.0 - aa / 0.5)) * 0.4;
+  float3 wd = lerp(C1, C2, ptn * 0.8) * Tint * (0.82 + 0.34 * pgr);
+  float sm = 1.0 - smoothstep(0.2, 0.2 + aa * 0.7 + 0.3, pdist);
+  float2 nc = float2((pid + 0.5) * 12.5, floor(q.y / 25.0) * 25.0 + 12.5);
+  float nd = length(float2(q.x - nc.x, q.y - nc.y)); float nail = (1.0 - smoothstep(0.35, 0.35 + aa + 0.2, nd)) * step(0.5, H2(float2(pid, floor(q.y / 25.0))));
+  wd *= 1.0 - 0.5 * sm * saturate(1.0 - aa / 6.0);
+  col = lerp(wd, C3, nail * 0.9);
+  col *= lerp(0.84, 1.0, smoothstep(0.0, 120.0, lz));
+  rough = 0.78;
+}
 else if (st == 8) {
   // paving: checker of slabs, grout, chamfer light, dirt
   float ts = 50.0 * Scale;
@@ -168,7 +198,7 @@ if (st == 0) {
 }
 else if (st == 1) {
   h = 0.8 * FB3(q / 3.0 + sd, aa / 3.0) + 0.3 * lerp(0.5, VN(float2(q.x / 1.8, q.y / 0.18) + sd), saturate(1.0 - aa / 0.4))
-    - 0.9 * smoothstep(0.80, 0.86, lerp(0.5, VN(q / 1.3 + sd * 3.0), saturate(1.0 - aa / 0.7)));
+    - 0.25 * smoothstep(0.80, 0.86, lerp(0.5, VN(q / 1.3 + sd * 3.0), saturate(1.0 - aa / 0.7)));
 }
 else if (st == 2) { h = 0.5 * FB3(q / 5.0 + sd, aa / 5.0); }
 else if (st == 3 || st == 7) {
@@ -260,7 +290,7 @@ def make_master():
     names = {}
     for nm, dv, y in (("Style", 0.0, 900), ("Seed", 0.0, 950), ("Wear", 1.0, 1000), ("Scale", 1.0, 1050), ("Alt", 0.0, 1100), ("EdgeAmt", 0.0, 1150), ("Emis", 0.0, 1200), ("BumpAmt", 1.0, 1250), ("Cube", 0.0, 1300)):
         names[nm] = sparam(mat, nm, dv, -1400, y)
-    ins = ["P", "N", "LP", "VC", "Tint", "C1", "C2", "C3", "Style", "Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Cube", "SZ"]
+    ins = ["P", "N", "LP", "VC", "Tint", "C1", "C2", "C3", "Style", "Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Cube", "SZ", "VA"]
     col = custom(mat, PRELUDE + COLOR, ins, unreal.CustomMaterialOutputType.CMOT_FLOAT4, -300, 300)
     srcs = {"P": wpos, "N": vn, "LP": lp, "VC": vc, "Tint": tint, "C1": c1, "C2": c2, "C3": c3}
     szk = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1600, 1400)
@@ -274,7 +304,9 @@ def make_master():
     szr = lib.create_material_expression(mat, unreal.MaterialExpressionSquareRoot, -1150, 1400)
     lib.connect_material_expressions(szd, "", szr, "")
     srcs.update({k: names[k] for k in ("Style", "Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Cube")}); srcs["SZ"] = szr
-    for k in ins: lib.connect_material_expressions(srcs[k], "", col, k)
+    for k in ins:
+        if k == "VA": lib.connect_material_expressions(vc, "A", col, "VA")
+        else: lib.connect_material_expressions(srcs[k], "", col, k)
     bump = custom(mat, PRELUDE + HEIGHT, ["P", "N", "LP", "VC", "Style", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 800)
     srcs["BumpAmt"] = names["BumpAmt"]
     for k in ("P", "N", "LP", "VC", "Style", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ"): lib.connect_material_expressions(srcs[k], "", bump, k)
@@ -329,6 +361,8 @@ SLOTS = {
     "Lemon":      (2, (0.98, 0.84, 0.18), (0.90, 0.70, 0.10), (0.6, 0.5, 0.2), 22.0, 0, 0.3, 1),
     "Soil":       (1, (0.30, 0.22, 0.16), (0.24, 0.17, 0.12), (0.2, 0.2, 0.15), 23.0, 0, 0.3, 1),
     "Water":      (7, (0.16, 0.58, 0.66), (0.50, 0.86, 0.90), (0.5, 0.5, 0.5), 24.0, 0, 1.0, 1),
+    "WallBrick":  (9, (0.80, 0.56, 0.38), (0.66, 0.46, 0.33), (0.86, 0.82, 0.72), 28.0, 0, 1.0, 1),
+    "WallPlank":  (10, (0.62, 0.45, 0.28), (0.50, 0.36, 0.23), (0.20, 0.18, 0.16), 29.0, 0, 1.0, 1),
     "Paving":     (8, (0.72, 0.62, 0.46), (0.64, 0.60, 0.50), (0.5, 0.5, 0.5), 25.0, 0, 1.0, 1),
     "Glass":      (6, (0.12, 0.22, 0.34), (0.40, 0.62, 0.80), (0.5, 0.5, 0.5), 20.0, 0, 1.0, 1),
     "Lamp":       (6, (1.0, 0.86, 0.55), (1.0, 0.92, 0.70), (0.5, 0.5, 0.5), 21.0, 0, 1.0, 1),
@@ -349,7 +383,7 @@ def make_instances(parent):
             l = lin(v); lib.set_material_instance_vector_parameter_value(mi, pn, unreal.LinearColor(l[0], l[1], l[2], 1))
         for pn, v in (("Style", style), ("Seed", seed), ("Alt", alt), ("Wear", wear), ("Scale", scale), ("Emis", 0.35 if nm == "Lamp" else 0.0)):
             lib.set_material_instance_scalar_parameter_value(mi, pn, float(v))
-        lib.set_material_instance_scalar_parameter_value(mi, "Cube", 1.0 if nm.startswith("Plaster") else 0.0)
+        lib.set_material_instance_scalar_parameter_value(mi, "Cube", 1.0 if nm.startswith(("Plaster", "Wall")) else 0.0)
         unreal.EditorAssetLibrary.save_asset(full)
     print("OK: kit instances " + str(len(SLOTS)))
 

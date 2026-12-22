@@ -17,6 +17,7 @@ def piece(name, group, tags, slots, coll=None, lods=(1.0, 0.4, 0.15), note=""):
         PIECES.append(dict(name=name, group=group, tags=tags, slots=slots, coll=coll or [], fn=fn, lods=lods, note=note)); return fn
     return deco
 
+def _nc(*a, **k): return None
 def S(x): return x * x * (3 - 2 * x)
 def gao(lo=0.5, top=80.0):
     return lambda p: lerp(lo, 1.0, S(clamp(p[2] / top)))
@@ -44,11 +45,10 @@ def cornice_mesh(L, kind):
     m = Mesh()
     m.extrude(fillet(CORNICE, [0, 0.8, 0.8, 2, 3, 3, 2, 0.8, 0.8, 1.2, 0.8, 0.8, 1.2, 1.5, 0], seg=2), -L / 2, L / 2, mat=0, crease=40, wear=0.9)
     if kind == "dentil":
-        n = int(L / 11)
+        n = int(round(L / 6.25))
         for i in range(n):
             x = -L / 2 + (i + 0.5) * L / n
-            m.box((x, 17.0, -3.5), (5.4, 6.6, 7), r=0.7, seg=1, mat=1, var=hash01(i, 3), faces="YzxXZ")
-        m.box((0, 14.2, -0.6), (L, 2.6, 1.4), r=0.5, mat=1, faces="YzZ")
+            m.box((x, 15.6, 7.0), (3.8, 7.6, 8.0), r=0.6, seg=1, mat=1, var=hash01(i, 3), faces="YzxXZ")
     if kind == "bracket":
         n = max(1, int(L / 50))
         for i in range(n):
@@ -91,7 +91,8 @@ def quoin_mesh(h=400, seed=3):
         sh = min(sh, h - z)
         la, lb = (60, 34) if i % 2 == 0 else (36, 58)
         var = hash01(seed, i)
-        m.box((-la / 2 + 4.5, -lb / 2 + 4.5 + 0, z + sh / 2), (la - 0.9, lb - 0.9, sh - 0.9), r=1.8, seg=1, mat=0, var=var, jit=0.6, seed=seed * 7 + i,
+        pr = 10.0 if z < 64 else 4.5
+        m.box((-la / 2 + pr, -lb / 2 + pr + 0, z + sh / 2), (la - 0.9, lb - 0.9, sh - 0.9), r=1.8, seg=1, mat=0, var=var, jit=0.6, seed=seed * 7 + i,
               faces="xXyYZz" if True else "", ao=gao(0.5, 90), cuts=gcuts(z, sh))
         z += sh; i += 1
     return m
@@ -322,15 +323,15 @@ def door_mesh(kind):
             x = -Wd / 2 + pw * (i + 0.5)
             top = spring + math.sqrt(max(0.0, (Wd / 2) ** 2 - x * x)) * 0.98 if abs(x) < Wd / 2 else spring
             hh = top - 4
-            m.box((x, 6.0 + (hash01(i, 1) - 0.5) * 0.8, 2 + hh / 2), (pw - 0.9, 4.0, hh), r=0.9, seg=1, mat=1, var=hash01(i, 5), faces="YZxXz", ao=ao, cuts=gcuts(2, hh, (20, 60, 120)))
+            m.box((x, 11.0 + (hash01(i, 1) - 0.5) * 0.6, 0 + hh / 2 + 2), (pw - 0.3, 4.4, hh + 0), r=0.9, seg=1, mat=1, var=hash01(i, 5), faces="YZxXz", ao=ao, cuts=gcuts(2, hh, (20, 60, 120)))
         for zz in (38, 118, 170):
             hw = Wd - 8 - (14 if zz > 150 else 0)
-            m.box((0, 8.6, zz), (hw, 2.0, 11), r=0.7, mat=2, faces="YZzxX", var=0.5)
+            m.box((0, 13.8, zz), (hw, 2.0, 11), r=0.7, mat=2, faces="YZzxX", var=0.5)
             for k in range(-int(hw / 20), int(hw / 20) + 1):
-                m.box((k * 20.0, 9.9, zz + 0), (3.4, 1.4, 3.4), r=0.5, mat=2, faces="YZ", var=0.5)
+                m.box((k * 20.0, 15.0, zz + 0), (3.4, 1.4, 3.4), r=0.5, mat=2, faces="YZ", var=0.5)
         # ring handle
         rg = Mesh(); rg.sweep([(c[0] * 0.9, c[1] * 0.9) for c in circle(1.0, 6)], [(math.cos(t) * 5.5, 0, math.sin(t) * 5.5) for t in [2 * math.pi * k / 14 for k in range(14)]], up=(0, 1, 0), closed_path=True, mat=2, crease=60)
-        m.add(rg, t=(Wd * 0.28, 11.5, 108)); m.box((Wd * 0.28, 10.4, 114), (7, 2, 7), r=1.0, mat=2, faces="YZzxX")
+        m.add(rg, t=(Wd * 0.28, 16.5, 108)); m.box((Wd * 0.28, 15.4, 114), (7, 2, 7), r=1.0, mat=2, faces="YZzxX")
         m.box((0, 5, 2), (Wd + 4, 10, 4), r=1.0, mat=0, faces="YZxX", var=0.5) if False else None
     elif kind == "panel":
         Wd = 110; Hd = 220
@@ -338,17 +339,17 @@ def door_mesh(kind):
         for sx in (-1, 1): m.box((sx * (Wd / 2 + 11), 5.5, Hd / 2 + 4), (18, 11, Hd + 8), r=2.0, seg=1, mat=0, faces="YZxXz", var=0.3 + 0.2 * sx, ao=ao, cuts=gcuts(0, Hd + 8, (30, 80, 140)))
         m.box((0, 6.0, Hd + 12), (Wd + 52, 12, 20), r=2.0, mat=0, faces="YZxXz", var=0.5)
         m.box((0, 10, Hd + 26), (Wd + 70, 20, 8), r=1.6, mat=0, faces="YZxXz", var=0.6)
-        m.box((0, 3.4, Hd / 2), (Wd, 4.2, Hd), r=1.0, mat=1, faces="YZxXz", ao=ao, cuts=gcuts(0, Hd, (30, 80, 140)))     # painted slab
+        m.box((0, 9.2, Hd / 2), (Wd, 5.0, Hd), r=1.0, mat=1, faces="YZxXz", ao=ao, cuts=gcuts(0, Hd, (30, 80, 140)))     # painted slab
         # raised panels: 2 columns x 3 rows, top row glazed small
         pw = (Wd - 30) / 2; z = 12
         rows = [(70, 0), (70, 0), (56, 1)]
         for rh, gl in rows:
             for cx in (-1, 1):
-                m.box((cx * (pw / 2 + 4), 6.2, z + rh / 2 + 6), (pw - 2, 2.6, rh - 4), r=1.4, seg=1, mat=1, faces="YZzxX", var=0.5 + 0.1 * cx)
-                m.box((cx * (pw / 2 + 4), 7.3, z + rh / 2 + 6), (pw - 16, 1.0, rh - 18), r=0.8, mat=1, faces="YZzxX", var=0.6)
+                m.box((cx * (pw / 2 + 4), 12.4, z + rh / 2 + 6), (pw - 2, 2.6, rh - 4), r=1.4, seg=1, mat=1, faces="YZzxX", var=0.5 + 0.1 * cx)
+                m.box((cx * (pw / 2 + 4), 13.6, z + rh / 2 + 6), (pw - 16, 1.0, rh - 18), r=0.8, mat=1, faces="YZzxX", var=0.6)
             z += rh + 4
         for k in range(2): m.box((0, 7.5, 118 + k * 3), (Wd - 4, 1.8, 4), r=0.6, mat=1, faces="YZzxX") if False else None
-        m.cyl((Wd / 2 - 12, 7.2, 108), 3.0, 4.0, 10, r=0.6, mat=2); m.box((Wd / 2 - 12, 9.4, 108), (4, 4, 14), r=1.2, mat=2, faces="YZzxX")
+        m.cyl((Wd / 2 - 12, 14.0, 108), 3.0, 4.0, 10, r=0.6, mat=2); m.box((Wd / 2 - 12, 16.4, 108), (4, 4, 14), r=1.2, mat=2, faces="YZzxX")
     else:  # gate
         Wd = 200; Hd = 220
         for sx in (-1, 1): m.box((sx * (Wd / 2 + 10), 5.5, Hd / 2), (20, 11, Hd), r=2.0, seg=1, mat=0, faces="YZxXz", ao=ao, cuts=gcuts(0, Hd, (30, 80, 140)), var=0.4 + sx * 0.1)
@@ -356,13 +357,13 @@ def door_mesh(kind):
         n = 20
         for i in range(n):
             x = -Wd / 2 + (i + 0.5) * Wd / n
-            m.box((x, 3.0, Hd / 2 - 4), (2.2, 2.2, Hd - 10), r=0.5, seg=1, mat=1, faces="YxXZ", var=0.5)
+            m.box((x, 10.0, Hd / 2 - 4), (2.2, 2.2, Hd - 10), r=0.5, seg=1, mat=1, faces="YxXZ", var=0.5)
             sp = Mesh(); sp.revolve([(0, 0), (1.9, 0), (1.9, 1), (0.2, 9), (0, 10)], seg=5, closed=True, mat=1, crease=70)
-            m.add(sp, t=(x, 3.0, Hd - 9))
-        for zz in (10, 70, 140, Hd - 18): m.box((0, 3.0, zz), (Wd, 2.6, 4.0), r=0.7, mat=1, faces="YZzxX", var=0.5)
+            m.add(sp, t=(x, 10.0, Hd - 9))
+        for zz in (10, 70, 140, Hd - 18): m.box((0, 10.0, zz), (Wd, 2.6, 4.0), r=0.7, mat=1, faces="YZzxX", var=0.5)
         # scroll in the middle
         pth = [(math.cos(t) * 14 * (1 - t / 9.0), 0, 118 + math.sin(t) * 14 * (1 - t / 9.0)) for t in [k * 0.45 for k in range(20)]]
-        sc = Mesh(); sc.sweep(circle(1.3, 6), pth, up=(0, 1, 0), mat=1, crease=60); m.add(sc, t=(-20, 4.8, 0)); m.add(sc, t=(20, 4.8, 0), mirror_x=True)
+        sc = Mesh(); sc.sweep(circle(1.3, 6), pth, up=(0, 1, 0), mat=1, crease=60); m.add(sc, t=(-20, 11.8, 0)); m.add(sc, t=(20, 11.8, 0), mirror_x=True)
     return m
 
 @piece("door_arch", "arch", ["wall", "door"], ["Stone", "Wood", "Iron"], note="arched plank door 120 wide in stone ring with iron straps")
@@ -396,12 +397,11 @@ def p_balcony():
         seg.box((L / 2, 0, rh - 2), (L, 4.5, 4.0), r=1.2, mat=1, faces="XxYyZz", var=0.5)
         seg.box((L / 2, 0, 8.5), (L, 3.0, 3.0), r=0.7, mat=1, faces="XxYyZz", var=0.5)
         seg.box((L / 2, 0, 40), (L, 2.2, 2.2), r=0.5, mat=1, faces="XxYyZz", var=0.5) if False else None
-        nb = int(L / 11)
+        nb = max(2, int(L / 15))
         for i in range(nb + 1):
             x = i * L / nb
-            bal = Mesh()
-            bal.revolve([(0, 0), (1.3, 0), (1.3, 3), (2.2, 5), (1.3, 7), (1.3, 40), (2.4, 44), (1.3, 48), (1.3, 82), (1.1, 85), (0, 85)], seg=8, closed=True, mat=1, crease=60)
-            seg.add(bal, t=(x, 0, 9.5))
+            seg.box((x, 0, 9.5 + 38), (2.4, 2.4, 76), r=0, mat=1, faces="XxYy", var=0.5)
+            seg.box((x, 0, 9.5 + 40), (4.6, 4.6, 5), r=0, mat=1, faces="XxYyZz", var=0.5)
         if (x0, y0) == (-ox, 2.5) and (x1, y1) == (ox, 2.5): pass
         m.add(seg, R=rot_z(ang), t=(x0, y0, 6))
     for (x, y) in path[:-1]: m.box((x, y, 56), (5.0, 5.0, 104), r=1.4, mat=1, faces="XxYyZ", var=0.5)
@@ -512,6 +512,10 @@ def roof_plane(Wd, Ls, pitch, seed):
             x = -Wd / 2 + pitch_x * (c + 0.5)
             k = hash01(seed, r_, c)
             tl = tile_mesh(40.0, 15.2, r_ * 19 + c)
+            rr = hash01(seed * 977 + r_ * 131 + c * 7, 2); r2 = hash01(seed * 31 + c * 977 + r_ * 5, 4)
+            vtile = 0.0 if rr < 0.09 else (1.0 if rr < 0.19 else 0.22 + 0.40 * r2)          # few lighter / darker tiles, the rest a soft spread
+            moss = (0.35 + 0.65 * hash01(r_, c, seed, 8)) if (r_ == 0 and hash01(c, seed, 3) < 0.55) else (0.25 * hash01(r_, c, seed, 9) if (r_ == 1 and hash01(c, seed, 5) < 0.25) else 0.0)
+            tl.C = [(cc[0], cc[1], vtile, 1.0 - moss) for cc in tl.C]
             yaw = (hash01(seed, r_, c, 3) - 0.5) * 3.0
             layer.add(tl, R=rot(0, 0, yaw), t=(x + (hash01(seed, r_, c, 5) - 0.5) * 0.8, y0 + (k - 0.5) * 1.2, 0.8 + 0.9 * (r_ % 2) * 0 + (hash01(seed, c, r_, 9) - 0.5) * 0.5))
     layer.add(sl, t=(0, Ls / 2, -1.2))
@@ -620,64 +624,82 @@ def p_ramp(): return ramp_mesh(300, 100, 300)
 def plank_box(m, c, size, seed, mat_board=0, mat_post=1, slats=True, gap=0.8, orient="z"):
     pass
 
-def crate_mesh(kind):
+def rope_loop(m, x, yc, zc, w=9.0, h=8.0, out=1.0, mat=3, r=0.9, n=7):
+    """rope handle on an X face: half-ellipse loop in the YZ plane standing off the face by `out` cm"""
+    path = [(x + out * math.sin(math.pi * k / (n - 1)), yc + w * math.cos(math.pi * k / (n - 1)), zc - h * 0.5 + h * math.sin(math.pi * k / (n - 1))) for k in range(n)]
+    rp = Mesh(); rp.sweep(circle(r, 4), path, up=(1, 0, 0), mat=mat, crease=70)
+    m.add(rp)
+
+def arrow_mark(m, x, y, z, face_dir, mat):
+    """stencil arrow (no text) on a Y face; face_dir +1 front / -1 back"""
+    a = Mesh()
+    a.box((0, 0, 0), (4.2, 0.9, 24), r=0, mat=mat, faces="Yy", var=0.5)
+    for sx in (-1, 1):
+        b = Mesh(); b.box((0, 0, 0), (3.6, 0.9, 13), r=0, mat=mat, faces="Yy", var=0.5); b.xform(R=rot_y(sx * 45)); a.add(b, t=(sx * 5.3, 0, 8.5))
+    if face_dir < 0: a.xform(R=rot_z(180))
+    m.add(a, t=(x, y, z))
+
+def crate_cube(style):
+    """100 cm cube; everything stays inside +-50 so the collision box is exact. mats: 0 body, 1 frame, 2 iron, 3 rope/paint"""
     m = Mesh(); ao = gao(0.55, 70)
-    if kind == "a":  # 100 cube: horizontal boards, corner posts, lid frame
-        W = 100
-        n = 7; bh = (W - 12) / n
+    m.box((0, 0, 50), (92, 92, 90), r=2.0, seg=1, mat=0, var=0.45, faces="xXyYZz", ao=ao, cuts=_nc(0, 100, (22, 50, 78)))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            m.box((sx * 43.5, sy * 43.5, 50), (13, 13, 100), r=2.2, seg=1, mat=1, var=hash01(sx, sy, 3), faces="xXyYZz", ao=ao)
+    for sy in (-1, 1): m.box((0, sy * 44, 4), (100, 12, 8), r=1.8, mat=1, faces="XxYyZz", var=0.6)
+    m.box((0, 0, 95.5), (88, 88, 9), r=2.0, mat=1, var=0.7, faces="Zz")
+    if style == "a":
         for sx in (-1, 1):
             for sy in (-1, 1):
-                m.box((sx * 45, sy * 45, 50), (9, 9, 100), r=1.4, seg=1, mat=1, var=hash01(sx, sy, 3), faces="xXyYZz", ao=ao, cuts=gcuts(0, 100, (18, 45, 80)))
-        for face in range(4):
-            R_ = rot_z(face * 90)
-            side = Mesh()
-            for i in range(n):
-                z = 4 + bh * (i + 0.5)
-                side.box((0, 46.5 + (hash01(face, i) - 0.5) * 0.5, z), (82, 4.6, bh - 0.9), r=0.9, seg=1, mat=0, var=hash01(face, i, 4), jit=0.25, seed=face * 11 + i, faces="YZzxX", ao=ao, cuts=gcuts(z - bh / 2, bh - 0.9, (18, 45, 80)) if False else None)
-            m.add(side, R=R_)
-        m.box((0, 0, 97), (96, 96, 6), r=1.4, mat=1, var=0.5, faces="Zz")
-        m.box((0, 0, 50), (88, 88, 96), r=0, mat=1, faces="", var=0.4)
-        # lid battens
-        for sx in (-1, 0, 1): m.box((sx * 32, 0, 101), (14, 100, 3), r=1.0, mat=1, faces="XxYyZ", var=0.6)
-        for sy in (-1, 1): m.box((0, sy * 46, 4), (96, 9, 8), r=1.2, mat=1, faces="XxYyz", var=0.5)
-    elif kind == "b":  # long low crate 120x60x60, vertical slats with gaps
-        L, Wd, H = 120, 60, 60
-        for (cx, cy, cs) in ((-1, -1, 0), (1, -1, 0), (-1, 1, 0), (1, 1, 0)):
-            m.box((cx * (L / 2 - 4), cy * (Wd / 2 - 4), H / 2), (8, 8, H), r=1.2, mat=1, var=0.5, faces="xXyYZz", ao=ao, cuts=gcuts(0, H, (18, 40)))
-        n = 9
-        for side, ln, off, rz in (("f", L - 16, Wd / 2 - 1.5, 0), ("b", L - 16, Wd / 2 - 1.5, 180), ("l", Wd - 16, L / 2 - 1.5, 90), ("r", Wd - 16, L / 2 - 1.5, 270)):
-            sd = Mesh(); k = int(ln / 11)
-            for i in range(k):
-                x = -ln / 2 + (i + 0.5) * ln / k
-                sd.box((x, off, H / 2 - 1), (ln / k - 2.0, 3.0, H - 10), r=0.9, mat=0, var=hash01(i, ord(side[0]), 2), jit=0.2, seed=i, faces="YZzxX", ao=ao, cuts=gcuts(0, H - 10, (18, 40)))
-            m.add(sd, R=rot_z(rz))
-        for zz in (6, H - 6): m.box((0, 0, zz), (L, Wd, 6), r=1.2, mat=1, var=0.5, faces="XxYyZz") if False else None
-        m.box((0, 0, H - 2), (L - 4, Wd - 4, 5), r=1.2, mat=1, faces="Zz", var=0.5)
-        for sx in (-1, 0, 1): m.box((sx * 36, 0, H + 1.5), (10, Wd + 2, 3), r=1.0, mat=1, faces="XxYyZ", var=0.6)
-    else:  # c: open fruit crate 100x100x70 with sloped slats, filled with lemons (spheres) in the tray
-        W = 100; H = 62
-        for sx in (-1, 1):
-            for sy in (-1, 1): m.box((sx * 46, sy * 46, H / 2), (8, 8, H), r=1.2, mat=1, var=0.5, faces="xXyYZz", ao=ao, cuts=gcuts(0, H, (18, 40)))
-        for face in range(4):
-            side = Mesh()
-            for i, z in enumerate((9, 28, 47)):
-                side.box((0, 46.5, z), (84, 3.2, 14), r=0.9, mat=0, var=hash01(face, i, 7), jit=0.25, seed=face * 5 + i, faces="YZzxX", ao=ao)
-            m.add(side, R=rot_z(face * 90))
-        m.box((0, 0, 5), (92, 92, 4), r=0.8, mat=1, faces="Zz", var=0.5)
-        for i in range(34):
-            a = hash01(i, 1) * 6.283; rr = (hash01(i, 2) ** 0.5) * 42
-            x, y = math.cos(a) * rr * 0.95, math.sin(a) * rr * 0.95
-            fr = Mesh(); fr.revolve([(0, -4.5), (2.5, -4.0), (4.0, -2.0), (4.5, 0), (4.0, 2.0), (2.5, 4.0), (0, 4.6)], seg=7, closed=True, mat=2, crease=80)
-            fr.xform(R=rot(hash01(i, 5) * 40, hash01(i, 6) * 40, hash01(i, 7) * 360))
-            m.add(fr, t=(x, y, 40 + 6 * (1 - rr / 42.0) + 4.0 * hash01(i, 9)))
+                m.box((sx * 41, sy * 41, 98.2), (17, 17, 3.2), r=0, mat=2, faces="xXyYZ", var=0.5)
+        for sy in (-1, 1):
+            for x in (-20, 20): m.box((x, sy * 46.4, 50), (6.5, 1.2, 80), r=0.4, mat=2, faces="Yy", var=0.5)
+        arrow_mark(m, 0, 46.6, 50, 1, 3); arrow_mark(m, 0, -46.6, 50, -1, 3)
+        for sx in (-1, 1): rope_loop(m, sx * 46.0, 0, 66, 10, 9, 3.0 * sx if False else 3.0, mat=3)
+    else:
+        for sy in (-1, 1):
+            for sg in (-1, 1):
+                br = Mesh(); br.box((0, 0, 0), (118, 1.4, 9), r=0, mat=1, faces="YyZzXx", var=0.6); br.xform(R=rot_y(sg * 38.5))
+                m.add(br, t=(0, sy * 46.6, 48))
+        for sx in (-1, 1): rope_loop(m, sx * 46.0, 0, 60, 11, 10, 3.0, mat=3)
+        for sx in (-1, 1): m.box((sx * 24, 0, 99.2), (4, 100, 1.6), r=0.4, mat=2, faces="Zz", var=0.5) if False else None
     return m
 
-@piece("crate_a", "arch", ["cover", "prop"], ["WoodH", "Wood", "Lemon"], coll=[(0, 0, 50, 50, 50, 50)], note="100 cm shipping crate: boards, corner posts, lid battens")
+def crate_mesh(kind):
+    if kind in ("a", "d"): return crate_cube(kind)
+    m = Mesh(); ao = gao(0.55, 70)
+    if kind == "b":  # long low crate 120x60x66 (z 0..66), slatted
+        L, Wd, H = 120, 60, 66
+        m.box((0, 0, H / 2 - 1), (112, 52, H - 6), r=0, mat=1, var=0.2, faces="xXyYz")
+        for cx in (-1, 1):
+            for cy in (-1, 1): m.box((cx * (L / 2 - 5), cy * (Wd / 2 - 5), H / 2), (10, 10, H), r=0, mat=1, var=0.5, faces="xXyYZz", ao=ao)
+        for z in (17, 45):
+            for sy in (-1, 1): m.box((0, sy * (Wd / 2 - 2.5), z), (L - 20, 5, 22), r=1.3, mat=0, var=hash01(z, sy, 2), faces="YyZzXx", ao=ao)
+            for sx in (-1, 1): m.box((sx * (L / 2 - 2.5), 0, z), (5, Wd - 20, 22), r=1.3, mat=0, var=hash01(z, sx, 6), faces="XxZzYy", ao=ao)
+        m.box((0, 0, H - 1.5), (L - 4, Wd - 4, 3), r=0, mat=1, faces="Zz", var=0.5)
+        for sx in (-1, 1): m.box((sx * 40, 0, 65.0), (8, Wd - 2, 2), r=0, mat=2, faces="XxZ", var=0.5)
+    else:  # c: open fruit crate 100x100x62 (z 0..62) with lemons; mats 0 wood 1 frame 2 lemon 3 iron
+        H = 62
+        for sx in (-1, 1):
+            for sy in (-1, 1): m.box((sx * 45, sy * 45, H / 2), (10, 10, H), r=0, mat=1, var=0.5, faces="xXyYZz", ao=ao)
+        for sy in (-1, 1): m.box((0, sy * 47.5, 30), (80, 5, 56), r=1.3, mat=0, var=hash01(sy, 9), faces="YyZzXx", ao=ao)
+        for sx in (-1, 1): m.box((sx * 47.5, 0, 30), (5, 80, 56), r=1.3, mat=0, var=hash01(sx, 8), faces="XxZzYy", ao=ao)
+        m.box((0, 0, 5), (90, 90, 6), r=0, mat=1, faces="Zz", var=0.5)
+        m.box((0, 0, 28), (84, 84, 52), r=3.0, seg=2, mat=2, var=0.6, faces="Z")
+        for i in range(14):
+            a = hash01(i, 1) * 6.283; rr = (hash01(i, 2) ** 0.5) * 34
+            fr = Mesh(); fr.revolve([(0, -5.0), (3.6, -2.5), (4.8, 0), (3.6, 2.5), (0, 5.2)], seg=6, closed=True, mat=2, crease=80)
+            fr.xform(R=rot(hash01(i, 5) * 40, hash01(i, 6) * 40, hash01(i, 7) * 360)); m.add(fr, t=(math.cos(a) * rr, math.sin(a) * rr, 56 + 2.0 * hash01(i, 9)))
+    return m
+
+@piece("crate_a", "arch", ["cover", "prop"], ["Wood", "WoodH", "Iron", "Trim"], coll=[(0, 0, 50, 50, 50, 50)], note="100 cm shipping crate: boards, corner posts, lid battens")
 def p_crate_a(): return crate_mesh("a")
-@piece("crate_b", "arch", ["cover", "prop"], ["Wood", "WoodDark", "Lemon"], coll=[(0, 0, 33, 60, 30, 33)], note="low slatted crate 120x60x66")
+@piece("crate_b", "arch", ["cover", "prop"], ["Wood", "WoodDark", "Iron"], coll=[(0, 0, 33, 60, 30, 33)], note="low slatted crate 120x60x66")
 def p_crate_b(): return crate_mesh("b")
-@piece("crate_c", "arch", ["cover", "prop"], ["Wood", "WoodDark", "Lemon"], coll=[(0, 0, 31, 50, 50, 31)], note="open fruit crate 100x100x62 with lemons (ready-made decoration, no cover above 62)")
+@piece("crate_c", "arch", ["cover", "prop"], ["Wood", "WoodDark", "Lemon", "Iron"], coll=[(0, 0, 31, 50, 50, 31)], note="open fruit crate 100x100x62 with lemons (ready-made decoration, no cover above 62)")
 def p_crate_c(): return crate_mesh("c")
+@piece("crate_d", "arch", ["cover", "prop"], ["WoodDark", "Wood", "Iron", "FabricSand"], coll=[(0, 0, 50, 50, 50, 50)], note="100 cm crate with X braces and rope handles (variant of crate_a, same collision box)")
+def p_crate_d(): return crate_mesh("d")
 
 def barrel_mesh(lying=False, h=95, R_=34, hoops=(18, 36, 59, 77)):
     m = Mesh(); ao = gao(0.55, 80)
@@ -790,11 +812,28 @@ def p_planter():
 def p_fountain():
     m = Mesh(); ao = gao(0.55, 70)
     basin = [(0, 0), (150, 0), (150, 62), (154, 68), (158, 74), (158, 82), (138, 82), (138, 76), (132, 70), (132, 40), (0, 40)]
-    m.revolve(fillet(basin, [0, 1.5, 1.5, 3, 2, 1.5, 1.2, 1.2, 2, 1.5, 0], 2, closed=True), seg=40, closed=True, mat=0, crease=50, ao=ao, wear=1.0)
+    m.revolve(fillet(basin, [0, 1.5, 1.5, 3, 2, 1.5, 1.2, 1.2, 2, 1.5, 0], 2, closed=True), seg=30, closed=True, mat=0, crease=50, ao=ao, wear=1.0)
     # moulded ring bands
     for z0, rr, hh in ((20, 148, 4), (44, 150, 4)):
-        b = Mesh(); b.revolve(fillet(rect(rr - 0.3, 0, rr + 3.5, hh), 0.8, 1), seg=40, closed=True, mat=0, crease=55); m.add(b, t=(0, 0, z0))
-    water = Mesh(); water.revolve([(0, 0), (133, 0), (133, 1.2), (0, 1.2)], seg=40, closed=True, mat=2); m.add(water, t=(0, 0, 66))
+        b = Mesh(); b.revolve(fillet(rect(rr - 0.3, 0, rr + 3.5, hh), 0.8, 1), seg=30, closed=True, mat=0, crease=55); m.add(b, t=(0, 0, z0))
+    # water: bright stylised disc, flat upward normals, vertex colour R carries ripple rings (light crests), light rim at the edge
+    seg = 30; rad = [0, 28, 29.5, 56, 57.5, 84, 85.5, 112, 113.5, 126, 133]
+    crest = {2: 0.0, 4: 0.0, 6: 0.0, 8: 0.0}
+    ring_idx = []
+    for ri, rr in enumerate(rad):
+        zz = 66.0 + (0.5 if ri in (2, 4, 6, 8) else 0.0)
+        row = []
+        for k in range(seg):
+            a_ = 2 * math.pi * k / seg
+            lightness = 0.0 if ri in (1, 3, 5, 7) else (0.55 if ri in (2, 4, 6, 8) else 1.0)
+            if ri == len(rad) - 1: lightness = 0.1
+            row.append(m.v((math.cos(a_) * rr, math.sin(a_) * rr, zz), (0, 0, 1), (math.cos(a_) * rr / 60.0, math.sin(a_) * rr / 60.0), (lightness, 1.0, 0.5, 1.0)))
+        ring_idx.append(row)
+    for ri in range(len(rad) - 1):
+        for k in range(seg):
+            k2 = (k + 1) % seg
+            a0, b0, a1, b1 = ring_idx[ri][k], ring_idx[ri][k2], ring_idx[ri + 1][k], ring_idx[ri + 1][k2]
+            m.tri(a0, a1, b1, 2); m.tri(a0, b1, b0, 2) if ri > 0 else None
     col = [(0, 0), (30, 0), (30, 6), (22, 12), (18, 20), (13, 28), (11, 60), (14, 70), (18, 74), (46, 76), (60, 84), (62, 92), (62, 96), (48, 96), (40, 92), (16, 92), (14, 100), (10, 110), (8, 150), (14, 156), (24, 162), (28, 172), (22, 178), (6, 184), (4, 196), (8, 204), (0, 212)]
     c = Mesh(); c.revolve(fillet(col, [0] + [1.8] * (len(col) - 2) + [0], 2, closed=True), seg=24, closed=True, mat=0, crease=55, wear=0.9)
     m.add(c, t=(0, 0, 60))
@@ -834,11 +873,11 @@ def p_stall():
     for sx in (-1, 1):
         for sy in (-1, 1):
             h = 250 if sy < 0 else 225
-            m.box((sx * 92, sy * 46, h / 2), (7, 7, h), r=1.2, seg=1, mat=1, var=hash01(sx, sy, 2), faces="xXyYZ", ao=ao, cuts=gcuts(0, h, (30, 80)))
+            m.box((sx * 92, sy * 46, h / 2), (7, 7, h), r=1.2, seg=1, mat=1, var=hash01(sx, sy, 2), faces="xXyYZ", ao=ao, cuts=_nc(0, h, (30, 80)))
     for z in (6,):
         for sx in (-1, 1): m.box((sx * 92, 0, 20), (6, 90, 6), r=1.0, mat=1, faces="XxYyZz", var=0.5) if False else None
     # counter: frame + planks
-    m.box((0, 36, 48), (186, 22, 96), r=1.5, mat=1, var=0.5, faces="XxYyZ", ao=ao, cuts=gcuts(0, 96, (18, 45, 80)))
+    m.box((0, 36, 48), (186, 22, 96), r=1.5, mat=1, var=0.5, faces="XxYyZ", ao=ao, cuts=_nc(0, 96, (18, 45, 80)))
     for i in range(6): m.box((0, 47.5, 8 + i * 14.4), (184, 2.0, 13.0), r=0.8, mat=0, var=hash01(i, 5), jit=0.2, seed=i, faces="YZzxX", ao=ao)
     m.box((0, 36, 99), (200, 30, 6), r=1.8, seg=1, mat=0, var=0.7, faces="XxYyZz")
     # back shelf
@@ -859,17 +898,24 @@ def p_stall():
     # fruit crates and lemons on the counter
     for k, x in enumerate((-60, 10, 74)):
         cr = Mesh(); cr.add(crate_mesh("c"), sc=0.5); m.add(cr, R=rot_z(k * 17 - 10), t=(x, 36, 102)) if False else None
-    cc = crate_mesh("c"); mm = {0: 0, 1: 1, 2: 3}
-    m.add(cc, sc=0.42, R=rot_z(8), t=(-62, 36, 102), matmap=mm); m.add(cc, sc=0.42, R=rot_z(-6), t=(-14, 38, 102), matmap=mm); m.add(cc, sc=0.42, R=rot_z(3), t=(34, 36, 102), matmap=mm)
+    for k, (x, rz) in enumerate(((-62, 8), (-14, -6), (34, 3))):
+        tr = Mesh()
+        tr.box((0, 0, 8), (42, 36, 16), r=1.4, mat=0, var=hash01(k, 3), faces="xXyYzZ")
+        tr.box((0, 0, 15.5), (36, 30, 4), r=2.0, seg=1, mat=3, var=0.6, faces="Z")
+        for i in range(6):
+            a_ = hash01(k, i, 1) * 6.283; rr = (hash01(k, i, 2) ** 0.5) * 12
+            fr = Mesh(); fr.revolve([(0, -3.2), (2.4, -1.6), (3.2, 0), (2.4, 1.6), (0, 3.4)], seg=5, closed=True, mat=3, crease=80)
+            fr.xform(R=rot(hash01(i, 5) * 40, hash01(i, 6) * 40, hash01(i, 7) * 360)); tr.add(fr, t=(math.cos(a_) * rr * 1.1, math.sin(a_) * rr * 0.9, 18.5))
+        m.add(tr, R=rot_z(rz), t=(x, 36 + (2 if k == 1 else 0), 102))
     return m
 
-def wheel_mesh(R_, th=5.0, spokes=8):
+def wheel_mesh(R_, th=5.0, spokes=6):
     m = Mesh()
-    rim = Mesh(); rim.revolve(fillet(rect(R_ - 5, -th / 2, R_, th / 2), 0.8, 1), seg=28, closed=True, mat=0, crease=50)
-    tyre = Mesh(); tyre.revolve(fillet(rect(R_, -th / 2 - 0.4, R_ + 1.4, th / 2 + 0.4), 0.4, 1), seg=28, closed=True, mat=1, crease=50)
-    hub = Mesh(); hub.revolve(fillet([(0, -5), (6, -5), (6, 5), (0, 5)], 1.2, 1), seg=14, closed=True, mat=0, crease=50)
+    rim = Mesh(); rim.revolve(fillet(rect(R_ - 5, -th / 2, R_, th / 2), 0.8, 1), seg=18, closed=True, mat=0, crease=50)
+    tyre = Mesh(); tyre.revolve(fillet(rect(R_, -th / 2 - 0.4, R_ + 1.4, th / 2 + 0.4), 0.4, 1), seg=18, closed=True, mat=1, crease=50)
+    hub = Mesh(); hub.revolve(fillet([(0, -5), (6, -5), (6, 5), (0, 5)], 1.2, 1), seg=10, closed=True, mat=0, crease=50)
     for k in range(spokes):
-        sp = Mesh(); sp.box((R_ / 2 - 1, 0, 0), (R_ - 6, 2.8, 2.8), r=0.6, mat=0, faces="XxYyZz", var=hash01(k, 4)); m.add(sp, R=rot_x(360.0 * k / spokes))
+        sp = Mesh(); sp.box((R_ / 2 - 1, 0, 0), (R_ - 6, 3.0, 3.0), r=0, mat=0, faces="XxYyZz", var=hash01(k, 4)); m.add(sp, R=rot_x(360.0 * k / spokes))
     m.add(rim); m.add(tyre); m.add(hub)
     return m
 @piece("cart_hand", "arch", ["prop", "cover"], ["WoodH", "Wood", "Iron", "Sack"], coll=[(-10, 0, 52, 80, 40, 30), (-10, 0, 90, 80, 40, 10)], note="two-wheel hand cart 220x110x110 with bed, side rails, shafts and wheels")
@@ -890,9 +936,16 @@ def p_cart():
     for sy in (-1, 1):
         w = wheel_mesh(36); w.xform(R=rot_z(90)); m.add(w, t=(-10, sy * 62, 36), matmap={1: 2})
     # sacks on the bed
-    m.add(sacks_mesh(4), sc=0.55, t=(-50, -10, 54), matmap={0: 3})
+    for k, (x, y, rz) in enumerate(((-58, -18, 10), (-30, 16, -25))):
+        sk = Mesh(); sk.revolve([(0, 0), (15, 0), (19, 9), (20, 20), (15, 31), (8, 36), (0, 37)], seg=8, closed=True, mat=3, crease=70)
+        sk.xform(R=rot_z(rz)); m.add(sk, t=(x, y, 52))
+    # iron corner brackets on the bed rails and a stencil mark on the side rail
+    for sy in (-1, 1):
+        for sx in (-1, 1): m.box((-10 + sx * 77, sy * 44, 62), (7, 7, 22), r=0, mat=2, faces="XxYyZz", var=0.5)
+    arrow_mark(m, -30, 46.8, 62, 1, 1)
     return m
 
+exec(compile(open(os.path.join(HERE, 'make_kit_more.py'), encoding='utf-8').read(), 'make_kit_more.py', 'exec'), globals())
 # ----- registry of mesh/table emission is in kit_run.py logic below
 def run(pieces=None):
     mats = {}

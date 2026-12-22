@@ -21,3 +21,10 @@ Wszystko generowane skryptem, ≈ºadnych gotowych paczek. Pe≈Çna tabela element√≥w
 
 ## Do poprawy
 Zob. raport: najs≈Çabsze elementy to stall_market/cart_hand (za du≈ºo tr√≥jkƒÖt√≥w, p≈Çaskie kszta≈Çty), skrzynie crate_* (ciƒô≈ºkie, ma≈Ço charakteru), fontanna (woda bez ≈ºycia, brak ruchu); planks_stack w scenie A lewituje (pozycja w OPKitShow).
+
+## Druga runda (22.12.2026)
+- Poprawione: drzwi/brama z w≥asnym liúciem 11-13 cm od úciany (zakrywajπ cokÛ≥ 8 cm), nogi kwoinÛw dolne 64 cm wystajπ 10 cm, zÍby gzymsu cornice_b ciπg≥e na ca≥e 100 cm, dachÛwki losowe z kilkoma jaúniejszymi/ciemniejszymi i mchem przy okapie (kolor wierzcho≥kÛw A = brak mchu), skrzynie a/b/c/d <= 1,1k tri z dok≥adnie tym samym obrysem kolizji, balkon 2,2k, stragan 2,65k, wÛzek 3,6k, woda fontanny jasna z pierúcieniami fal.
+- Nowe elementy (nazwy w modele_tabela.md): kerb_stone_100, step_edge_100, doorstep_120, drain_cover_100, canal_cover_100, floor_medallion_400, floor_border_100, bollard_a, well_a, statue_pedestal, market_tent_300, sign_bread/fish/key/scissors, wall_letter_A_200/B_200, wall_niche_a, vent_grille_a, electric_box_a, frieze_tile_a/wave_b/check_c, shopfront_300, bridge_arch_300/400/500/600, tower_clock_1200, tower_dome_1200, crate_d. Kod: Scripts/make_kit_more.py (wykonywany w przestrzeni nazw make_kit.py).
+- Materia≥y dla niszczalnych úcian 25 cm: MI_Kit_WallBrick (ceg≥a 25x12,5) i MI_Kit_WallPlank (deski 12,5, gwoüdzie co 25 cm), dzia≥ajπ na szeúcianach jak MI_Kit_Plaster* (Cube=1).
+- Scena pokazowa C (galeria) w OPKitShow, ujÍcia C_* (1 m, 5 m, 20 m).
+- åwiat≥o: zostaje punkt wymiany add_ambient_kit(); mat_light.py wymaga assetÛw /Game/Light i podsystemu z ga≥Ízi swiatlo, nie ma go tu.
