@@ -75,6 +75,8 @@ def make_flat():
 PAINT = r"""
 #define H2(p) frac(sin(dot((p), float2(127.1, 311.7))) * 43758.5453)
 #define VN(p) lerp(lerp(H2(floor((p))), H2(floor((p)) + float2(1,0)), smoothstep(0,1,frac((p)).x)), lerp(H2(floor((p)) + float2(0,1)), H2(floor((p)) + float2(1,1)), smoothstep(0,1,frac((p)).x)), smoothstep(0,1,frac((p)).y))
+float nl = dot(N, N);
+N = (nl > 1e-6) ? N * rsqrt(nl) : float3(0.0, 0.0, 1.0);
 float3 A = abs(N);
 bool bTop = A.z > 0.7;
 float2 q = bTop ? P.xy : ((A.x > A.y) ? float2(P.y, P.z) : float2(P.x, P.z));
@@ -99,7 +101,7 @@ if (st == 0) {
   col = C1 * (0.88 + 0.24 * n1) * (0.95 + 0.07 * n2) * (0.97 + 0.05 * n3);
   float low = vert * (1.0 - smoothstep(30.0, 150.0, zz));
   float patch = lerp(0.5, VN(q / 38.0 + sd), saturate(1.0 - aa / 12.0)) * 0.65 + lerp(0.5, VN(q / 11.0 + sd), saturate(1.0 - aa / 4.0)) * 0.35;
-  float wornMask = smoothstep(0.71, 0.77, patch + low * 0.30 + edgeHL * 0.25) * Wear;
+  float wornMask = smoothstep(0.76, 0.82, patch + low * 0.30 + edgeHL * 0.25) * Wear;
   col = lerp(col, C2, wornMask * 0.9);
   col = lerp(col, C2 * 0.75, low * 0.55 * smoothstep(0.35, 0.6, n1));
   col += 0.05 * vert * smoothstep(300.0, 400.0, zz);
@@ -201,23 +203,32 @@ else if (st == 5) {
   ao = lerp(1.0, lerp(0.7, 1.0, smoothstep(0.0, 100.0, zz)), vert);
 }
 else if (st == 6) {
-  // breakable: 25 cm painted panels with an X brace
-  float2 id = floor(q / 25.0);
-  float2 f = frac(q / 25.0);
-  float h = H2(id + sd);
-  col = C1 * (0.9 + 0.2 * h);
-  float d = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 25.0;
-  float fine = saturate(1.0 - aa / 8.0);
-  float gap = 1.0 - smoothstep(0.6 - aa * 0.3, 0.6 + aa + 0.4, d);
-  float lip = 1.0 - smoothstep(0.0, 3.0 + aa, d);
-  col = lerp(col, C2, lip * 0.45 * fine);
-  float x1 = abs(f.x - f.y) * 25.0, x2 = abs(f.x + f.y - 1.0) * 25.0;
-  float brace = 1.0 - smoothstep(1.2 - aa * 0.3, 1.2 + aa + 0.5, min(x1, x2));
-  col = lerp(col, C2 * 0.7, brace * 0.85 * lerp(0.35, 1.0, fine));
-  col = lerp(col, C2 * 0.25, gap * saturate(1.0 - aa / 14.0 + 0.4));
-  float chip = smoothstep(0.78, 0.83, lerp(0.5, VN(q / 5.0 + sd), saturate(1.0 - aa / 2.0)));
-  col = lerp(col, C2, chip * 0.6);
-  ao = lerp(1.0, lerp(0.7, 1.0, smoothstep(0.0, 100.0, zz)), vert);
+  // breakable: soft ochre painted planks (25 cm, matching the blocks) with a batten every metre; cut faces show raw wood
+  float3 ext = 100.0 * S;
+  float mn = min(ext.x, min(ext.y, ext.z));
+  float md = max(min(ext.x, ext.y), min(max(ext.x, ext.y), ext.z));
+  int fa = (q3.x <= q3.y && q3.x <= q3.z) ? 0 : ((q3.y <= q3.z) ? 1 : 2);
+  float faceExt = (fa == 0) ? ext.x : ((fa == 1) ? ext.y : ext.z);
+  bool thin = mn < 0.6 * md;
+  bool raw = thin && (faceExt > mn * 1.5);
+  float pu = bTop ? P.x : q.x;
+  float pid = floor(pu / 25.0);
+  float pf = frac(pu / 25.0);
+  float h = H2(float2(pid, sd));
+  float grain = lerp(0.5, VN(float2(q.x * 0.9 + pid * 5.0, q.y * 0.05 + sd)), saturate(1.0 - aa / 6.0));
+  float gap = 1.0 - smoothstep(0.5, 0.5 + aa + 0.4, min(pf, 1.0 - pf) * 25.0);
+  if (raw) {
+    col = C2 * (0.88 + 0.22 * grain) * (0.95 + 0.08 * h);
+  } else {
+    col = C1 * (0.93 + 0.1 * h) * (0.96 + 0.08 * grain);
+    float bd = abs(frac(q.y / 100.0 + 0.5) - 0.5) * 100.0;
+    float batten = 1.0 - smoothstep(5.0, 5.0 + aa + 1.0, bd);
+    col = lerp(col, C1 * 0.78, batten * 0.8);
+    float chip = smoothstep(0.80, 0.84, lerp(0.5, VN(q / 9.0 + sd), saturate(1.0 - aa / 3.0)));
+    col = lerp(col, C2, chip * 0.35);
+  }
+  col = lerp(col, col * 0.45, gap * saturate(1.0 - aa / 14.0 + 0.3));
+  ao = lerp(1.0, lerp(0.75, 1.0, smoothstep(0.0, 100.0, zz)), vert);
   rough = 0.8;
 }
 else if (st == 7) {
@@ -235,7 +246,9 @@ else {
 }
 col *= 1.0 + 0.16 * edgeHL;
 col *= ao;
-return float4(col, rough);
+col = max(col, 0.0);
+if (!all(isfinite(col))) col = C1;
+return float4(col, clamp(rough, 0.05, 1.0));
 """
 
 def make_paint():
@@ -357,7 +370,8 @@ if (h > 0.0) {
 } else {
   col = lerp(horizon, float3(0.75, 0.70, 0.62), saturate(-h * 3.0));
 }
-return col;
+if (!all(isfinite(col))) col = float3(0.5, 0.7, 0.95);
+return max(col, 0.0);
 """
 
 def make_sky():

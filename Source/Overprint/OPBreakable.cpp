@@ -86,7 +86,7 @@ void AOPBreakable::BeginPlay()
 	if (Mesh)
 	{
 		Mesh->SetStaticMesh(OPCube());
-		FOPPaintSpec S; S.Style = EOPPaint::Breakable; S.C1 = Color; S.C2 = FLinearColor(0.98f, 0.88f, 0.62f); S.Edge = 1.f;
+		FOPPaintSpec S; S.Style = EOPPaint::Breakable; S.C1 = FMath::Lerp(Color, FLinearColor(0.86f, 0.66f, 0.40f), 0.7f); S.C2 = FLinearColor(0.98f, 0.88f, 0.62f); S.Edge = 1.f;
 		Mesh->SetMaterial(0, OPPaint(this, S));
 	}
 	if (HasAuthority())
