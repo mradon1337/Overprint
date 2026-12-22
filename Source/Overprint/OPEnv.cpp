@@ -2,11 +2,13 @@
 #include "OPSettings.h"
 #include "OPMap.h"
 #include "OPBreakable.h"
+#include "OPKitNature.h"
 #include "OPVisuals.h"
 #include "OPKit.h"
-#include "OPDress.h"
-#include "RHIStats.h"
 #include "OPLight.h"
+#include "OPDress.h"
+#include "OPDressNature.h"
+#include "RHIStats.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -372,66 +374,6 @@ void AOPEnv::Decorate()
 		Glyph(Site == 0 ? TEXT('A') : TEXT('B'), FVector(SC.X, SC.Y, SC.Z + 1.f), FVector::YAxisVector, FVector::XAxisVector, FVector::ZAxisVector, 1.f);
 	}
 
-	// ------------------------------------------------------------ skyline: simple town beyond the outer walls, hills far away
-	DecorClass = 2;
-	{
-		FRandomStream Rnd(4711);
-		const FLinearColor Pale[5] = { {0.96f,0.88f,0.74f}, {0.94f,0.76f,0.62f}, {0.98f,0.93f,0.84f}, {0.86f,0.80f,0.70f}, {0.92f,0.70f,0.58f} };
-		const int32 RoofM = Mat(EOPPaint::Fabric, FLinearColor(0.68f, 0.40f, 0.30f), FLinearColor(0.55f, 0.33f, 0.25f), 2.f, 1.f, 1.f, 1.f, 0.f);
-		const int32 WinM = Mat(EOPPaint::Glass, FLinearColor(0.12f, 0.22f, 0.30f), FLinearColor(0.30f, 0.55f, 0.70f), 0.f, 1.f, 1.f, 0.f, 0.f);
-		const int32 ShutM = Mat(EOPPaint::Flat, FLinearColor(0.16f, 0.52f, 0.56f), FLinearColor(1, 1, 1), 0.f, 1.f, 1.f, 0.f, 0.f);
-		const int32 CapM = Mat(EOPPaint::Fabric, FLinearColor(0.14f, 0.52f, 0.58f), FLinearColor(0.1f, 0.4f, 0.46f), 4.f, 1.f, 1.f, 1.f, 0.f);
-		int32 Idx = 0;
-		const float HX = AOPMap::WorldHalfX(), HY = AOPMap::WorldHalfY();
-		for (float X = -(HX + 6000.f); X <= HX + 6000.f; X += 800.f)
-			for (float Y = -(HY + 5600.f); Y <= HY + 5600.f; Y += 800.f)
-			{
-				if (FMath::Abs(X) < HX + 350.f && FMath::Abs(Y) < HY + 450.f) continue;
-				++Idx;
-				const float Px = X + Rnd.FRandRange(-220.f, 220.f), Py = Y + Rnd.FRandRange(-220.f, 220.f);
-				if (FMath::Abs(Px) < HX + 250.f && FMath::Abs(Py) < HY + 350.f) continue;
-				const float Wd = Rnd.FRandRange(450.f, 700.f), Dp = Rnd.FRandRange(450.f, 700.f);
-				const float Dist = FVector2D(Px, Py).Size();
-				const float H = Rnd.FRandRange(800.f, 1500.f) + FMath::Min(Dist - (HX + 500.f), 5000.f) * 0.18f;
-				const int32 BM = Mat(EOPPaint::Plaster, Pale[Rnd.RandRange(0, 4)], FLinearColor(0.7f, 0.5f, 0.4f), (float)(Idx % 7), 0.5f, 1.f, 0.f, 0.f);
-				Put(MCube, BM, false, FVector(Px, Py, H * 0.5f - 2.f), FQuat::Identity, FVector(Wd, Dp, H));
-				Put(MCube, RoofM, false, FVector(Px, Py, H + 12.f), FQuat::Identity, FVector(Wd + 50.f, Dp + 50.f, 24.f));
-				if (Dist < HX + 4200.f)
-				{
-					const bool bX = FMath::Abs(Px) / HX > FMath::Abs(Py) / HY;
-					const FVector Nf = bX ? FVector(-FMath::Sign(Px), 0, 0) : FVector(0, -FMath::Sign(Py), 0);
-					const float Half = (bX ? Wd : Dp) * 0.5f, Span = (bX ? Dp : Wd);
-					const FVector Face = FVector(Px, Py, 0) + Nf * Half;
-					const FVector Tg = bX ? FVector(0, 1, 0) : FVector(1, 0, 0);
-					const FQuat Rq = FRotationMatrix::MakeFromXZ(Tg, FVector::ZAxisVector).ToQuat();
-					for (float Zw = 380.f; Zw < H - 200.f; Zw += 330.f)
-						for (float t = -Span * 0.3f; t <= Span * 0.31f; t += Span * 0.3f)
-						{
-							Put(MCube, WinM, false, Face + Tg * t + FVector(0, 0, Zw) + Nf * 3.f, Rq, FVector(90.f, 6.f, 140.f));
-							Put(MCube, ShutM, false, Face + Tg * (t + 70.f) + FVector(0, 0, Zw) + Nf * 3.f, Rq, FVector(40.f, 6.f, 150.f));
-							Put(MCube, ShutM, false, Face + Tg * (t - 70.f) + FVector(0, 0, Zw) + Nf * 3.f, Rq, FVector(40.f, 6.f, 150.f));
-						}
-				}
-				if (Idx % 11 == 0)
-				{
-					// tower with a cone cap
-					Put(MCyl, BM, false, FVector(Px + Wd * 0.2f, Py, H + 700.f), FQuat::Identity, FVector(220.f, 220.f, 1400.f));
-					Put(MCone, CapM, false, FVector(Px + Wd * 0.2f, Py, H + 1650.f), FQuat::Identity, FVector(300.f, 300.f, 500.f));
-				}
-				else if (Idx % 7 == 0)
-				{
-					Put(MSph, CapM, false, FVector(Px, Py, H + 20.f), FQuat::Identity, FVector(FMath::Min(Wd, Dp) * 0.8f, FMath::Min(Wd, Dp) * 0.8f, FMath::Min(Wd, Dp) * 0.8f));
-				}
-			}
-		const int32 HillM = Mat(EOPPaint::Flat, FLinearColor(0.55f, 0.66f, 0.62f), FLinearColor(1, 1, 1), 0.f, 1.f, 1.f, 0.f, 0.f);
-		for (int32 i = 0; i < 14; ++i)
-		{
-			const float Ang = i * (2.f * PI / 14.f) + Rnd.FRandRange(-0.1f, 0.1f), R = Rnd.FRandRange(HX + 16000.f, HX + 21000.f);
-			Put(MSph, HillM, false, FVector(FMath::Cos(Ang) * R, FMath::Sin(Ang) * R, -1200.f), FQuat::Identity, FVector(Rnd.FRandRange(7000.f, 11000.f), Rnd.FRandRange(7000.f, 11000.f), Rnd.FRandRange(4500.f, 7500.f)));
-		}
-	}
-
-
 	// ------------------------------------------------------------ flush buckets into instanced meshes
 	for (auto& KV : Buckets)
 	{
@@ -453,6 +395,14 @@ void AOPEnv::Decorate()
 		if (Cls == 1) DecorDetail.Add(I); else if (Cls == 2) DecorSky.Add(I);
 	}
 	OPApplyWorld(GetWorld());
+	if (!bDressed) OPDressNature::Build(this, Root, Map);   // dressed maps get it from OPDress::Build
+#if !UE_BUILD_SHIPPING
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPNatureShow")))   // dev scene of the nature kit, far above the map (see OPKitNature.cpp)
+	{
+		SetDecorLevel(0);
+		if (AOPNatureShow* NS = GetWorld()->SpawnActor<AOPNatureShow>()) NS->Begin();
+	}
+#endif
 }
 
 int32 AOPEnv::CountVisibleDecor() const
@@ -469,6 +419,7 @@ void AOPEnv::SetDecorLevel(int32 Level)
 	for (UPrimitiveComponent* C : DecorDetail) if (C) C->SetVisibility(Level >= 2);
 	for (UPrimitiveComponent* C : DecorSky) if (C) C->SetVisibility(Level >= 1);
 	OPDress::SetDetailLevel(Level);
+	OPDressNature::SetDetailLevel(Level);
 }
 void AOPEnv::Tick(float DeltaSeconds)
 {

@@ -3,6 +3,7 @@
 #include "OPDress.h"
 #include "OPMap.h"
 #include "OPKit.h"
+#include "OPDressNature.h"
 #include "OPVisuals.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -1092,6 +1093,7 @@ namespace OPDress
 		DressHooks(C);
 		const double T1 = FPlatformTime::Seconds();
 		const FFlushStats St = Flush(Owner, Root);
+		OPDressNature::Build(Owner, Root, Map);   // greenery, hanging life and skyline (OPDressNature.cpp)
 		const double T2 = FPlatformTime::Seconds();
 		UE_LOG(LogTemp, Display, TEXT("OPDRESS built: %d pieces -> %d instances in %d components; compose %.0f ms, components %.0f ms"), GPlaced.Num(), St.Inst, St.Comps, (T1 - T0) * 1000.0, (T2 - T1) * 1000.0);
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPDressCheck")))
