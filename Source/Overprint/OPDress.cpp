@@ -438,10 +438,20 @@ namespace OPDr
 		const bool bGlass = !bLow && H >= 500.f && S.Area != TEXT("baza") && S.Area != TEXT("garaz");
 		int32 WinN = 0; bool bHasBalc = false;
 		for (const FKid& K : Kids) if ((*C.Slots)[K.I].Kind == TEXT("balcony") && H >= 760.f) bHasBalc = true;
+		auto NearW = [&](float U)
+		{
+			for (float d = -260.f; d <= 260.f; d += 50.f)
+			{
+				int32 X, Y; if (!C.Map->WorldToCell(F.P(U + d, -50.f, Base + 10.f), X, Y)) continue;
+				const char Ch = C.Map->GetCell(X, Y); if (Ch == 'w' || Ch == 'k') return true;
+			}
+			return false;
+		};
 		for (const FKid& K : Kids)
 		{
 			const FOPMapSlot& Ks = (*C.Slots)[K.I];
 			const float Fl = Base;
+			if (Ks.Kind == TEXT("door") && NearW(K.U)) continue;   // the plank panel of a breakable stays one clean element
 			const int32 Link = GLink++;
 			const uint32 Hk = (uint32)K.I * 17u;
 			const FName Shut = Accent;
@@ -630,7 +640,7 @@ namespace OPDr
 				Box(Cc + FVector(0, 0, 41.f), 0.f, FVector(104.f, 104.f, 4.f), FName("Wood"), White, CCore, true);
 				for (int32 a = 0; a < 2; ++a) for (int32 b = 0; b < 2; ++b)
 					Put(FName("barrel_a"), Cc + FVector((a - 0.5f) * 50.f, (b - 0.5f) * 50.f, 43.f), 90.f * (int32)(H01(Idx, i + a, j + b) * 4.f), FVector(0.68f, 0.68f, 0.6f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
-				Box(Cc + FVector(0, 0, 90.f), 0.f, FVector(96.f, 96.f, 20.f), FName("WoodDark"), White, CCore, false);
+				Box(Cc + FVector(0, 0, 64.f), 0.f, FVector(92.f, 92.f, 42.f), FName("WoodDark"), White, CCore, false);   // hidden core: gaps between the barrels never see through
 			}
 		}
 		else if (Tag == TEXT("stall"))
@@ -645,8 +655,8 @@ namespace OPDr
 				const FVector Cc = Cell(i, j);
 				Box(Cc + FVector(0, 0, 24.f), 0.f, FVector(100.f, 100.f, 48.f), FName("Stone"), FLinearColor(0.62f, 0.58f, 0.52f), CCore, true, AGround);
 				Box(Cc + FVector(0, 0, 49.f), 0.f, FVector(104.f, 104.f, 6.f), FName("Trim"), FLinearColor(0.75f, 0.72f, 0.66f), CCore, true);
-				Box(Cc + FVector(0, 0, 76.f), 0.f, FVector(92.f, 92.f, 48.f), FName("Sack"), White, CCore, true);
-				Put(FName("sacks_a"), Cc + FVector(-17.f, 8.f, 52.f), 0.f, FVector(0.8f, 0.8f, 0.66f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
+				Box(Cc + FVector(0, 0, 66.f), 0.f, FVector(88.f, 88.f, 40.f), FName("WoodDark"), White, CCore, true);   // hidden core below the sack pile
+				Put(FName("sacks_a"), Cc + FVector(-18.f, 8.5f, 50.f), 0.f, FVector(0.85f, 0.85f, 0.68f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
 			}
 		}
 		else if (Tag == TEXT("tent"))
@@ -788,6 +798,29 @@ namespace OPDr
 			if (Ch != 'w' && Ch != 'k') continue;
 			const FVector P = M->CellCenter(x, y);
 			Put(NCube, FVector(P.X, P.Y, P.Z + 1.4f), 0.f, FVector(1.f, 1.f, 0.012f), FLinearColor(1.2f, 1.f, 0.9f), FName("Clay"), NAME_None, CCore, false, AFree, GNone, -1);
+		}
+		// stone step edges (nosing + riser skin) wherever two walkable floors differ in height (replaces the checker sides)
+		{
+			auto Walk = [&](int32 X, int32 Y) { const char Ch = M->GetCell(X, Y); return Ch != '#' && Ch != 'c' && Ch != 'C' && Ch != 'F' && Ch != 'w' && Ch != 'k' && !M->IsRampCell(X, Y); };
+			const FName Se = Pick({ "step_edge_100" });
+			static const int32 Dx[4] = { 1, 0, -1, 0 }, Dy[4] = { 0, 1, 0, -1 };
+			for (int32 y = 1; y < AOPMap::GH - 1; ++y) for (int32 x = 1; x < AOPMap::GW - 1; ++x)
+			{
+				if (!Walk(x, y)) continue;
+				const float Zh = M->FloorZ(x, y);
+				for (int32 d = 0; d < 4; ++d)
+				{
+					const int32 nx = x + Dx[d], ny = y + Dy[d];
+					if (!Walk(nx, ny)) continue;
+					const float Dz = Zh - M->FloorZ(nx, ny); if (Dz < 4.f || Dz > 260.f) continue;   // this cell is the high one
+					const FVector C0 = M->CellCenter(x, y);
+					const FVector Edge(C0.X + Dx[d] * 50.f, C0.Y + Dy[d] * 50.f, Zh);
+					const float Th = FMath::Atan2(-(float)Dy[d], -(float)Dx[d]);   // direction into the high cell
+					const float Psi = FMath::RadiansToDegrees(Th) - 90.f;
+					if (!Se.IsNone()) Put(Se, Edge, Psi, FVector(1.f), FLinearColor(0.8f, 0.78f, 0.74f), NAME_None, NAME_None, CSmall, false, AFlat, GNone, -1);
+					Box(FVector(Edge.X + Dx[d] * 1.5f, Edge.Y + Dy[d] * 1.5f, Zh - Dz * 0.5f), FMath::RadiansToDegrees(Th), FVector(3.f, 100.f, Dz), FName("Stone"), FLinearColor(0.62f, 0.58f, 0.52f), CMid, false, AFlat);
+				}
+			}
 		}
 		// floor medallions in the middle of the big open squares (cell with the largest clear radius)
 		for (const TCHAR* An : { TEXT("rynek"), TEXT("plac"), TEXT("dziedziniec"), TEXT("studnia"), TEXT("targ") })
