@@ -246,6 +246,22 @@ FVector AOPCharacter::GetEye() const
 	return Cap->GetComponentLocation() + FVector(0, 0, Cap->GetScaledCapsuleHalfHeight() - EyeBelowTop);
 }
 
+// The camera eases over a crouch from where the eye was. On the ground the capsule keeps its base, so the eye moves by twice the
+// half height change; in the air it shrinks around its centre and the eye moves by the change once.
+void AOPCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+	Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+	const UCharacterMovementComponent* M = GetCharacterMovement();
+	CamSmooth += ScaledHalfHeightAdjust * (M && M->bCrouchMaintainsBaseLocation ? 2.f : 1.f);
+}
+
+void AOPCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+	Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+	const UCharacterMovementComponent* M = GetCharacterMovement();
+	CamSmooth -= ScaledHalfHeightAdjust * (M && M->bCrouchMaintainsBaseLocation ? 2.f : 1.f);
+}
+
 FOPHitPose AOPCharacter::GetHitPose() const
 {
 	FOPHitPose P;
@@ -648,8 +664,6 @@ void AOPCharacter::Tick(float DT)
 	UpdateTeamCollision();
 	UCapsuleComponent* Cap = GetCapsuleComponent();
 	const float HH = Cap->GetScaledCapsuleHalfHeight();
-	if (LastShapeHHCam > 0.f && FMath::Abs(HH - LastShapeHHCam) > 0.01f) CamSmooth += 2.f * (LastShapeHHCam - HH);
-	LastShapeHHCam = HH;
 	if (GetNetMode() != NM_DedicatedServer)
 	{
 #if !UE_BUILD_SHIPPING
@@ -673,7 +687,6 @@ void AOPCharacter::Tick(float DT)
 	if (GetNetMode() != NM_DedicatedServer && !bDeathStarted && IsAlive()) TickFootSounds(DT);
 
 	if (!IsLocallyControlled() || !Camera) return;
-	CamSmooth = FMath::FInterpTo(CamSmooth, 0.f, DT, 14.f);
 	Camera->SetRelativeLocation(FVector(0, 0, HH - EyeBelowTop + CamSmooth));
 	const bool bScoped = Weapon && Weapon->IsScoped();
 	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, OPFov(bScoped), DT, 30.f));

@@ -627,6 +627,7 @@ void UOPWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	const bool bLocal = C->IsLocallyControlled();
 	if (bReloading && Now >= ReloadEnd && (bAuth || bLocal)) FinishReload();
 	if (!bLocal) return;
+	C->StepCameraEase(DeltaTime);
 
 	const bool bAlive = C->IsAlive();
 	const EOPWeaponId Cur = GetCurrent();
@@ -686,7 +687,8 @@ void UOPWeaponComponent::FireOne(double Now)
 	const FVector2D Off = OPRecoilView(St, RecoilPeak, Now - LastShotTime);
 	const float Index = OPRecoilIndex(St, RecoilPeak, Now - LastShotTime);
 	const FRotator Aim = OPQuantAim(FRotator(Ctrl.Pitch + Off.Y, Ctrl.Yaw + Off.X, 0.f));
-	FVector Origin = C->GetEye();
+	// players shoot from the camera as drawn (it eases over a crouch), bots from the eye
+	FVector Origin = C->IsPlayerControlled() ? C->GetViewEye() : C->GetEye();
 	Origin = FVector(FMath::RoundToDouble(Origin.X * 100.0), FMath::RoundToDouble(Origin.Y * 100.0), FMath::RoundToDouble(Origin.Z * 100.0)) / 100.0;
 
 	if (!C->HasAuthority()) AmmoMag[Idx] = FMath::Max<int16>(0, AmmoMag[Idx] - 1);
