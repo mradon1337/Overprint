@@ -411,6 +411,13 @@ void UOPWeaponComponent::ServerSelectSlot_Implementation(EOPSlot NewSlot)
 	ApplySlot(NewSlot);
 }
 
+void UOPWeaponComponent::OnOwnerDied()
+{
+	bScoped = false;
+	bReloading = false;
+	bTrigger = bSemiReady = bClick = false;
+}
+
 // ---- reload
 
 bool UOPWeaponComponent::TryStartReload()

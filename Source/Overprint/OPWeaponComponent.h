@@ -40,6 +40,7 @@ public:
 	void SetTrigger(bool bDown);
 	void SetScope(bool bDown);        // right mouse; sniper only
 	void Reload();
+	void OnOwnerDied();               // every machine: scope, reload and trigger end
 	void SelectSlot(EOPSlot Slot);
 	bool IsScoped() const { return bScoped; }
 	bool IsReloading() const { return bReloading; }

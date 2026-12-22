@@ -236,20 +236,25 @@ void AOPPlayerController::CycleSlot(int32 Dir)
 	}
 }
 
-void AOPPlayerController::SpectateNext()
+AOPCharacter* AOPPlayerController::NextMate(const AOPCharacter* After) const
 {
-	AOPCharacter* Cur = SpecTarget.Get();
-	AOPCharacter* First = nullptr; AOPCharacter* Next = nullptr; bool bPast = (Cur == nullptr);
+	const AOPPlayerState* MyPS = GetPlayerState<AOPPlayerState>();
+	const EOPTeam My = MyPS ? MyPS->Team : EOPTeam::None;
+	AOPCharacter* First = nullptr; bool bPast = false;
 	for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It)
 	{
 		AOPCharacter* C = *It;
-		if (!C->IsAlive() || C == GetPawn()) continue;
+		if (C == After) { bPast = true; continue; }
+		if (!C->IsAlive() || C == GetPawn() || (My != EOPTeam::None && C->GetTeam() != My)) continue;
+		if (bPast) return C;
 		if (!First) First = C;
-		if (bPast && !Next) Next = C;
-		if (C == Cur) bPast = true;
 	}
-	AOPCharacter* Pick = Next ? Next : First;
-	if (Pick && Pick != Cur) { SpecTarget = Pick; SetViewTarget(Pick); }
+	return First;
+}
+
+void AOPPlayerController::SpectateNext()
+{
+	if (AOPCharacter* Pick = NextMate(SpecTarget.Get())) { SpecTarget = Pick; SetViewTarget(Pick); }
 }
 
 void AOPPlayerController::UpdateSpectate(float DeltaTime)
@@ -270,19 +275,8 @@ void AOPPlayerController::UpdateSpectate(float DeltaTime)
 	if (DeadTime < 1.5f) return;
 	AOPCharacter* T = SpecTarget.Get();
 	if (T && T->IsAlive() && GetViewTarget() == T) return;
-	// choose: living teammate first, then anybody
-	AOPPlayerState* MyPS = GetPlayerState<AOPPlayerState>();
-	AOPCharacter* Any = nullptr; AOPCharacter* Mate = nullptr;
-	for (TActorIterator<AOPCharacter> It(W); It; ++It)
-	{
-		AOPCharacter* C = *It;
-		if (!C->IsAlive() || C == Me) continue;
-		if (!Any) Any = C;
-		if (!Mate && MyPS && C->GetTeam() == MyPS->Team) Mate = C;
-	}
-	AOPCharacter* Pick = Mate ? Mate : Any;
-	if (Pick) { SpecTarget = Pick; SetViewTarget(Pick); }
-	else SpecTarget = nullptr;
+	// only the own team; with nobody left stay where we are (the last teammate's body, or our own)
+	if (AOPCharacter* Pick = NextMate(T)) { SpecTarget = Pick; SetViewTarget(Pick); }
 }
 
 #if !UE_BUILD_SHIPPING

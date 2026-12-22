@@ -80,6 +80,9 @@ protected:
 	void UpdateModels();
 	void UpdateFirstPerson(float DT);
 	void UpdateVisualVelocity();
+	/** Camera while somebody else watches this character; false (and the camera restored) when nobody does. */
+	bool UpdateSpectatorCamera();
+	bool bSpectatorCam = false;
 	EOPModel CurrentModel() const;
 	UPROPERTY() TObjectPtr<USkeletalMeshComponent> FPArms;
 	UPROPERTY() TObjectPtr<UOPWeaponModel> TPModel;

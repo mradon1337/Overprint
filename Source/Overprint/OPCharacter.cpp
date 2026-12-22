@@ -376,6 +376,8 @@ void AOPCharacter::StartDeath()
 {
 	if (bDeathStarted) return;
 	bDeathStarted = true;
+	bWantsUse = false;
+	if (Weapon) Weapon->OnOwnerDied();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	if (UCharacterMovementComponent* M = GetCharacterMovement())
 	{
@@ -691,6 +693,40 @@ void AOPCharacter::RefreshColors()
 	if (SuitMat && FMath::Abs(HH - LastHH) > 0.01f) { LastHH = HH; SuitMat->SetScalarParameterValue(TEXT("Drop"), FMath::Max(0.f, 90.f - HH) * 1.15f); }
 }
 
+// The spectator sees what the body does: on the drawn (interpolated) body, at its standing or crouched eye height, with the pitch
+// the player aims with (a pawn without a local controller would otherwise give the camera no pitch at all).
+bool AOPCharacter::UpdateSpectatorCamera()
+{
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const bool bWatched = Camera && PC && PC->IsLocalController() && PC->GetViewTarget() == this && PC->GetPawn() != this;
+	if (!bWatched)
+	{
+		if (bSpectatorCam)
+		{
+			bSpectatorCam = false;
+			Camera->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::KeepRelativeTransform);
+			Camera->SetUsingAbsoluteRotation(false);
+			Camera->bUsePawnControlRotation = true;
+		}
+		return false;
+	}
+	if (!bSpectatorCam)
+	{
+		bSpectatorCam = true;
+		Camera->bUsePawnControlRotation = false;
+		Camera->SetUsingAbsoluteRotation(true);
+		Camera->AttachToComponent(VisualRoot, FAttachmentTransformRules::KeepRelativeTransform);
+		Camera->ClearAdditiveOffset();
+		Camera->SetFieldOfView(OPFov(false));
+		Camera->SetWorldRotation(FRotator(0.f, VisualRoot->GetComponentRotation().Yaw, 0.f));
+	}
+	if (!IsAlive()) return true;   // keep looking from where he fell
+	Camera->SetRelativeLocation(FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - EyeBelowTop));
+	const float Pitch = FRotator::NormalizeAxis(Controller ? Controller->GetControlRotation().Pitch : GetBaseAimRotation().Pitch);
+	Camera->SetWorldRotation(FRotator(Pitch, VisualRoot->GetComponentRotation().Yaw, 0.f));
+	return true;
+}
+
 void AOPCharacter::Tick(float DT)
 {
 	Super::Tick(DT);
@@ -719,6 +755,7 @@ void AOPCharacter::Tick(float DT)
 	}
 	if (GetNetMode() != NM_DedicatedServer && !bDeathStarted && IsAlive()) TickFootSounds(DT);
 
+	if (GetNetMode() != NM_DedicatedServer && UpdateSpectatorCamera()) return;
 	if (!IsLocallyControlled() || !Camera) return;
 	Camera->SetRelativeLocation(FVector(0, 0, HH - EyeBelowTop + CamSmooth));
 	const bool bScoped = Weapon && Weapon->IsScoped();
