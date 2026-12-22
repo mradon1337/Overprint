@@ -172,7 +172,7 @@ void AOPHUD::DrawStatus(AOPCharacter* Ch, AOPPlayerState* PS)
 		const FLinearColor Ac = Ammo == 0 ? OPUi::Danger : (Ammo * 4 <= Mag ? OPUi::Warn : cText);
 		TextBox(OPWeapon(Cur).Name, Rx + Pad, Y + 10.f * S, Rw - 2.f * Pad, 26.f * S, 20, OPUi::Muted);
 		const FString Big = FString::Printf(TEXT("%d"), Ammo);
-		Text(Big, Rx + Pad, Y + 36.f * S, 62, Ac);
+		Text(Big, Rx + Pad, Y + 30.f * S, 56, Ac);
 		Text(FString::Printf(TEXT("/ %d"), Wp->GetReserve()), Rx + Pad + TextW(Big, 62) + 14.f * S, Y + 58.f * S, 30, OPUi::Muted);
 		const float Tw = Rw - 2.f * Pad, Ty = Y + Ph - 24.f * S;
 		Rect(Rx + Pad, Ty, Tw, 8.f * S, OPUi::Track);
