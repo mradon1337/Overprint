@@ -68,8 +68,14 @@ namespace OPDr
 		FPlaced P; P.Piece = Piece; P.T = FTransform(Q, Pos, Sc); P.Tint = Tint; P.S0 = S0; P.S1 = S1; P.Cls = Cls; P.bShadow = bShadow; P.Anchor = Anchor; P.Group = Group; P.Face = Face; P.Link = Link;
 		GPlaced.Add(P);
 	}
+	static bool DroppedDetail(FName P)   // draw-call budget: detail types that cost more than they show (see Docs/stan/detale.md)
+	{
+		static const TSet<FName> D = { FName("tile_pic_a"), FName("tile_pic_b"), FName("tile_pic_c"), FName("plaque_a"), FName("cable_run_a"), FName("bracket_pot_a"), FName("tie_rod_a"), FName("flue_base"), FName("flue_mid"), FName("flue_top"), FName("skirt_stones_a"), FName("skirt_stones_b"), FName("rubble_a"), FName("bucket_a"), FName("crate_e"), FName("crate_f"), FName("tarp_a"), FName("pipe_h_a"), FName("drain_stone_a"), FName("gutter_a") };
+		return D.Contains(P);
+	}
 	void Put(FName Piece, const FVector& Pos, float Yaw, const FVector& Sc, const FLinearColor& Tint, FName S0, FName S1, uint8 Cls, bool bShadow, uint8 Anchor, uint8 Group, int32 Face, int32 Link)
 	{
+		if (DroppedDetail(Piece)) return;
 		PutQ(Piece, Pos, FQuat(FRotator(0.f, Yaw, 0.f)), Sc, Tint, S0, S1, Cls, bShadow, Anchor, Group, Face, Link);
 	}
 	void Box(const FVector& C, float Yaw, const FVector& Size, FName Slot, const FLinearColor& Tint, uint8 Cls, bool bShadow, uint8 Anchor, uint8 Group, int32 Face)
@@ -465,6 +471,7 @@ namespace OPDr
 				const float Pu = Uc + (H01(Hs, 10) - 0.5f) * Len * 0.4f;
 				Put(FName("chimney_a"), F.P(Pu, 30.f - 176.6f * R - 10.f, T + 3.f + 93.9f * R - 30.f), Psi, FVector(1.f), White, NAME_None, NAME_None, CMid, true, ARoof, GItem, Idx);
 			}
+			OPDressDetail::Roof(C, Idx, F, RU0, RU1, T, R, (uint32)Idx * 977u + (uint32)Unit * 61u + 5u);
 		}
 
 		// ---- openings from the slots
@@ -497,7 +504,7 @@ namespace OPDr
 			{
 				++WinN;
 				const bool bUpper = Ks.Tag == TEXT("upper");
-				if (bUpper && DPlan.Blocked(K.U)) continue;   // a bay or a gallery takes this place
+				if (DPlan.Blocked(K.U)) continue;   // a bay or a gallery takes this place
 				// a balcony door replaces the upper window under a balcony
 				bool bBalc = false;
 				for (const FKid& K2 : Kids) if ((*C.Slots)[K2.I].Kind == TEXT("balcony") && FMath::Abs(K2.U - K.U) < 30.f) bBalc = true;
@@ -507,13 +514,6 @@ namespace OPDr
 				const float Rn = H01(Hk, 1);
 				FName Win = (bUpper && Rn < 0.45f) ? FName("window_b") : ((Len > 520.f && Rn > 0.85f && !bUpper) ? FName("window_d") : FName("window_a"));
 				float Oz = (Win == FName("window_a") || Win == FName("window_d")) ? Sill - 2.f : Sill;
-				if (bDetail && FMath::Min(K.U - U0, U1 - K.U) > 130.f)
-				{
-					bool bLone = true; for (const FKid& K2 : Kids) if (K2.I != K.I && FMath::Abs(K2.U - K.U) < 190.f) bLone = false;
-					const float Rv = H01(Hk, 11);
-					if (bUpper && Win == FName("window_a") && Rv < 0.20f) { Win = FName("window_e"); Oz = Sill + 27.f; }
-					else if (!bUpper && bLone && Len > 420.f && Rv < 0.16f) { Win = FName("window_f"); Oz = Sill; }
-				}
 				Put(Win, F.P(K.U, 4.f, Oz), Psi, FVector(1.f, 0.6f, 1.f), White, NAME_None, NAME_None, CMid, false, AWall, GOpen, Idx, Link);
 				if (Win == FName("window_a"))
 				{
@@ -1010,6 +1010,18 @@ namespace OPDr
 				else { const float Tp = WallTopAt(M, BX, BY); if (Tp > 0.f && Z1 > Tp + 6.f && !Nm.StartsWith(TEXT("pilaster")) && !Nm.StartsWith(TEXT("flue_")) && !Nm.StartsWith(TEXT("roof")) && !Nm.StartsWith(TEXT("cornice"))) { ++NFloat; Fail(TEXT("floating"), P, FString::Printf(TEXT("above wall top %.0f > %.0f"), Z1, Tp)); } }
 			}
 			else if (P.Anchor == AGround && Z0 > Fl + 3.f && !M->IsRampCell(CX, CY)) { ++NFloat; Fail(TEXT("floating"), P, FString::Printf(TEXT("z %.1f floor %.1f"), Z0, Fl)); }
+			if (P.Anchor == AWall && OPDressDetail::IsDetailPiece(Nm))   // coverage: nothing of the detail layer may touch breakable walls ('w') or boxes ('k')
+			{
+				bool bBad = false;
+				for (int32 sx = 0; sx <= 6 && !bBad; ++sx) for (int32 sy = 0; sy <= 2 && !bBad; ++sy)
+				{
+					const FVector Lc(-(Mx.X - Mn.X) * 0.5f * Sc.X + sx * ((Mx.X - Mn.X) * Sc.X / 6.f), -8.f + sy * (Mx.Y * Sc.Y + 8.f) * 0.5f, 0.f);
+					const FVector W = Loc + Q.RotateVector(FVector(Lc.X + (Mx.X + Mn.X) * 0.5f * Sc.X, Lc.Y, 0.f));
+					int32 X, Y; if (!M->WorldToCell(W, X, Y)) continue;
+					for (int32 dy = -1; dy <= 1 && !bBad; ++dy) for (int32 dx = -1; dx <= 1; ++dx) { const char Cc = M->GetCell(X + dx, Y + dy); if (Cc == 'w' || (Cc == 'k' && sy == 0)) { const float MinX = (X + dx - AOPMap::GW / 2) * 100.f, MinY = (Y + dy - AOPMap::GH / 2) * 100.f; if (W.X > MinX - 12.f && W.X < MinX + 112.f && W.Y > MinY - 12.f && W.Y < MinY + 112.f) { bBad = true; break; } } }
+				}
+				if (bBad) { ++NFloat; Fail(TEXT("breakable"), P, TEXT("detail piece touches a breakable wall or box")); }
+			}
 			if (Z1 - Fl <= 4.f && Z0 >= Fl - 30.f) continue;   // flat floor coverings
 			if (P.Anchor == ARoof || P.Anchor == AFlat) continue;
 			++NCheck;

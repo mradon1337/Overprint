@@ -15,6 +15,8 @@ namespace OPDressDetail
 	};
 	FPlan Unit(OPDr::FCtx& C, int32 Idx, const OPDr::FFace& F, float U0, float U1, float Base, float T, int32 Depth, const OPDr::FEnd& EL, const OPDr::FEnd& ER, int32 Unit, bool bLow, bool bAwn, bool bHasBalc);
 	void Floor(OPDr::FCtx& C);
+	/** pitched roof of a house run: dormers and an aerial on the ridge (R slopes, ridge at V = 30 - 176.6 R) */
+	void Roof(OPDr::FCtx& C, int32 Idx, const OPDr::FFace& F, float RU0, float RU1, float T, int32 R, uint32 Hs);
 	/** Largest depth (cm) a piece may stand out of a wall below 2.2 m in -OPDressCheck (15 cm for everything else). */
 	float AllowedDepth(const FString& Piece);
 	bool IsDetailPiece(const FString& Piece);

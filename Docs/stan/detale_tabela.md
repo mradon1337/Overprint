@@ -45,3 +45,12 @@
 | crate_e | 100×100×100 | 1476 | Wood,Iron,WoodDark | 100 cm crate with iron straps and corner irons (same box as crate_a) |
 | crate_f | 101×101×100 | 988 | WoodDark,PaintCream,PaintTeal,Iron | 100 cm crate, dark boards with stencilled shipping marks (circle / triangle / bars) on all four sides |
 | tarp_a | 103×102×100 | 1812 | Sack,FabricSand,Iron | 100 x 100 x 100 stack under a tarpaulin tied with rope (same box as crate_a) |
+| laundry_a | 401×3×77 | 1752 | Fabric,FabricSand | clothes line 400 long along X (scale X to the lane width), sag 14, six hanging cloths alternating in two fabrics; origin at the line, cloths hang 75 down; z >= 3.1 m |
+| sail_a | 301×301×42 | 576 | Fabric,FabricSand | fabric sail 300 x 300 stretched on four ropes, centre sags 30; origin centre, corners at z 0, centre at -30; hung at z >= 3.3 m |
+| awning_b | 220×90×57 | 72 | Fabric,FabricSand | striped awning 220 wide, 90 deep; attached at z 0 on the wall, front edge 45 lower, 12 cm valance; lower edge >= 2.3 m above the floor |
+| trellis_a | 200×9×360 | 2592 | WoodH | wooden lattice 200 x 360, 3 x 3 cm slats 14 cm apart, 6 cm off the wall on four posts; stack for taller walls |
+| lamp_span_a | 401×16×81 | 2160 | Iron,Lamp | cable 400 long along X (scale X to the lane width), sag 20, lantern hanging at the middle; origin at the cable ends, lantern hangs 60 down; z >= 3.2 m |
+| dormer_a | 144×112×140 | 873 | Trim,Clay,Glass | roof dormer: 130 wide, 100 deep, front wall 95 high with a window, gable roof; origin bottom centre of the front wall, extends to -Y (up the slope); embed the base 6 cm |
+| aerial_a | 14×70×130 | 756 | Iron | TV aerial on the ridge: 130 mast, five crossbars, 70 cm; origin at the foot |
+| cluster_a | 100×93×62 | 1968 | WoodH,Terracotta,Sack | corner heap 90 x 90 x 80, one merged mesh, no collision: two barrels, a small crate, two pots and two sacks; origin bottom centre |
+| cluster_b | 113×83×66 | 2464 | WoodH,Sack,Iron | dead-end heap 90 x 90 x 78, one merged mesh, no collision: hand cart with two wheels, stacked chairs and a draped fishing net; origin bottom centre |

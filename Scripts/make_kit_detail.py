@@ -527,6 +527,140 @@ def p_tarp():
     for sx in (-1, 1): m.box((sx * 50, -12, 30), (3, 4, 6), r=0.6, mat=2, faces="xXyYZz")
     return m
 
+
+# ================================================================== round 2: big shapes, overhead, clusters, roof
+def qd2(m, p0, p1, p2, p3, mat, var=0.5, ao=1.0):
+    """double sided quad p0..p3 (counter clockwise seen from the front)"""
+    n = norm(cross(sub(p1, p0), sub(p3, p0)))
+    for sg in (1, -1):
+        nn = mul(n, sg); vs = [cvx(m, p, nn, var, ao, 0.0) for p in (p0, p1, p2, p3)]
+        if sg == 1: m.quad(vs[0], vs[1], vs[2], vs[3], mat)
+        else: m.quad(vs[3], vs[2], vs[1], vs[0], mat)
+
+@dpiece("laundry_a", "detail", ["wall", "life"], ["Fabric", "FabricSand"], note="clothes line 400 long along X (scale X to the lane width), sag 14, six hanging cloths alternating in two fabrics; origin at the line, cloths hang 75 down; z >= 3.1 m")
+def p_laundry():
+    m = Mesh(); N = 16
+    def sag(x): return -14.0 * (1.0 - (x / 200.0) ** 2)
+    for i in range(N):
+        x0, x1 = -200 + 400.0 * i / N, -200 + 400.0 * (i + 1) / N
+        m.box(((x0 + x1) / 2, 0, (sag(x0) + sag(x1)) / 2), (400.0 / N + 0.6, 0.9, 0.9), r=0.2, mat=0, faces="xXyYZz", var=0.4)
+    for k in range(6):
+        cx = -150 + k * 60 + 12 * (hash01(k, 3) - 0.5); w = 34 + 18 * hash01(k, 4); h = 48 + 30 * hash01(k, 5); z = sag(cx)
+        sw = 4 * (hash01(k, 6) - 0.5); mat = k & 1
+        qd2(m, (cx - w / 2, 0, z - 1), (cx + w / 2, 0, z - 1), (cx + w / 2 + sw, 2.5, z - h), (cx - w / 2 + sw, 2.5, z - h), mat, hash01(k, 7))
+        qd2(m, (cx - w / 2, 0, z - 1), (cx - w / 2 + sw, 2.5, z - h), (cx + w / 2 + sw, 2.5, z - h), (cx + w / 2, 0, z - 1), mat, hash01(k, 8)) if False else None
+    return m
+
+@dpiece("sail_a", "detail", ["wall", "awning"], ["Fabric", "FabricSand"], note="fabric sail 300 x 300 stretched on four ropes, centre sags 30; origin centre, corners at z 0, centre at -30; hung at z >= 3.3 m")
+def p_sail():
+    m = Mesh(); G = 6; pts = []
+    for i in range(G + 1):
+        row = []
+        for j in range(G + 1):
+            u, v = -150 + 300.0 * i / G, -150 + 300.0 * j / G
+            z = -30.0 * (1 - (u / 150) ** 2) * (1 - (v / 150) ** 2) + 6.0 * u / 150.0
+            row.append((u, v, z))
+        pts.append(row)
+    for i in range(G):
+        for j in range(G):
+            qd2(m, pts[i][j], pts[i + 1][j], pts[i + 1][j + 1], pts[i][j + 1], (i + j) & 1, hash01(i, j, 2))
+    for cx, cy, cz in ((-150, -150, 0), (150, -150, 6), (150, 150, 6), (-150, 150, 0)):
+        m.box((cx, cy, cz + 3), (1.4, 1.4, 6), r=0.3, mat=0, faces="xXyYZz")
+    return m
+
+@dpiece("awning_b", "detail", ["wall", "awning"], ["Fabric", "FabricSand"], note="striped awning 220 wide, 90 deep; attached at z 0 on the wall, front edge 45 lower, 12 cm valance; lower edge >= 2.3 m above the floor")
+def p_awning():
+    m = Mesh(); N = 8; W = 220.0; D = 90.0; Zd = -45.0
+    for i in range(N):
+        x0, x1 = -W / 2 + W * i / N, -W / 2 + W * (i + 1) / N; mat = i & 1
+        qd2(m, (x0, 2, 0), (x1, 2, 0), (x1, D, Zd), (x0, D, Zd), mat, hash01(i, 1))
+        qd2(m, (x0, D, Zd), (x1, D, Zd), (x1, D + 1.5, Zd - 12), (x0, D + 1.5, Zd - 12), mat, hash01(i, 2))
+    for sx in (-1, 1):
+        qd2(m, (sx * W / 2, 2, 0), (sx * W / 2, D, Zd), (sx * W / 2, D, Zd - 2), (sx * W / 2, 2, -2), 0, 0.4)
+    return m
+
+@dpiece("trellis_a", "detail", ["wall", "life"], ["WoodH"], note="wooden lattice 200 x 360, 3 x 3 cm slats 14 cm apart, 6 cm off the wall on four posts; stack for taller walls")
+def p_trellis():
+    m = Mesh()
+    for k in range(5):
+        m.box((-90 + k * 45, 6.0, 180), (3.0, 3.0, 360), r=0.5, mat=0, faces="xXyYZz", var=hash01(k, 1))
+    for k in range(13):
+        m.box((0, 7.5, 12 + k * 28), (200, 2.4, 3.0), r=0.5, mat=0, faces="xXyYZz", var=hash01(k, 2))
+    for sx in (-1, 1):
+        for z in (30, 180, 330): m.box((sx * 98, 3.0, z), (4, 6, 4), r=0.5, mat=0, faces="xXyYZz")
+    return m
+
+@dpiece("lamp_span_a", "detail", ["wall", "lamp"], ["Iron", "Lamp"], note="cable 400 long along X (scale X to the lane width), sag 20, lantern hanging at the middle; origin at the cable ends, lantern hangs 60 down; z >= 3.2 m")
+def p_lamp_span():
+    m = Mesh(); N = 16
+    def sag(x): return -20.0 * (1.0 - (x / 200.0) ** 2)
+    for i in range(N):
+        x0, x1 = -200 + 400.0 * i / N, -200 + 400.0 * (i + 1) / N
+        m.box(((x0 + x1) / 2, 0, (sag(x0) + sag(x1)) / 2), (400.0 / N + 0.6, 0.8, 0.8), r=0.2, mat=0, faces="xXyYZz", var=0.4)
+    m.box((0, 0, -20 - 14), (0.8, 0.8, 28), r=0.2, mat=0, faces="xXyYZz")
+    m.box((0, 0, -20 - 34), (16, 16, 4), r=0.8, mat=0, faces="xXyYZz")
+    m.box((0, 0, -20 - 48), (12, 12, 22), r=1.2, mat=1, faces="xXyYZz")
+    m.box((0, 0, -20 - 61), (16, 16, 3), r=0.8, mat=0, faces="xXyYZz")
+    return m
+
+@dpiece("dormer_a", "detail", ["roof"], ["Trim", "Clay", "Glass"], note="roof dormer: 130 wide, 100 deep, front wall 95 high with a window, gable roof; origin bottom centre of the front wall, extends to -Y (up the slope); embed the base 6 cm")
+def p_dormer():
+    m = Mesh()
+    for sx in (-1, 1): m.box((sx * 61, -50, 47), (8, 100, 94), r=0.8, mat=0, faces="xXyYZz", var=hash01(sx, 1))
+    m.box((0, -4, 14), (114, 8, 28), r=0.8, mat=0, faces="xXyYZz"); m.box((0, -4, 80), (114, 8, 28), r=0.8, mat=0, faces="xXyYZz")
+    m.box((-46, -4, 47), (22, 8, 40), r=0.8, mat=0, faces="xXyYZz"); m.box((46, -4, 47), (22, 8, 40), r=0.8, mat=0, faces="xXyYZz")
+    qd2(m, (-34, -2, 29), (34, -2, 29), (34, -2, 66), (-34, -2, 66), 2, 0.5)
+    m.box((0, -50, 40), (118, 96, 6), r=0.5, mat=0, faces="xXyYZz")
+    rf = Mesh()
+    for sx in (-1, 1):
+        a = (sx * 72, 8, 92); b = (sx * 72, -104, 92); c = (0, -104, 140); d = (0, 8, 140)
+        n = norm(cross(sub(b, a), sub(d, a))) if sx == -1 else norm(cross(sub(d, a), sub(b, a)))
+        vs = [cvx(rf, p, n, 0.5, 1.0, 0.0) for p in (a, b, c, d)]
+        rf.quad(vs[0], vs[1], vs[2], vs[3], 1) if sx == -1 else rf.quad(vs[0], vs[3], vs[2], vs[1], 1)
+    m.add(rf)
+    gp = [cvx(m, p, (0, 1, 0), 0.5, 1.0, 0.0) for p in ((-62, 3, 94), (62, 3, 94), (0, 3, 138))]; m.tri(gp[0], gp[1], gp[2], 0)
+    m.box((0, 4.5, 136), (10, 3, 6), r=0.5, mat=0, faces="xXyYZz")
+    return m
+
+@dpiece("aerial_a", "detail", ["roof"], ["Iron"], note="TV aerial on the ridge: 130 mast, five crossbars, 70 cm; origin at the foot")
+def p_aerial():
+    m = Mesh()
+    m.box((0, 0, 65), (2.2, 2.2, 130), r=0.5, mat=0, faces="xXyYZz")
+    for k in range(5):
+        w = 70 - k * 9; m.box((0, 0, 70 + k * 12), (2.0, w, 1.6), r=0.4, mat=0, faces="xXyYZz")
+    m.box((0, 0, 4), (14, 14, 8), r=1.0, mat=0, faces="xXyYZz")
+    return m
+
+@dpiece("cluster_a", "detail", ["prop", "life"], ["WoodH", "Terracotta", "Sack"], note="corner heap 90 x 90 x 80, one merged mesh, no collision: two barrels, a small crate, two pots and two sacks; origin bottom centre")
+def p_cluster_a():
+    m = Mesh()
+    for (x, y) in ((-22, -22), (22, -26)):
+        m.cyl((x, y, 0), 19, 62, seg=14, r=2.0, mat=0, var=hash01(x, y))
+        m.cyl((x, y, 20), 19.6, 3, seg=14, r=0.5, mat=0, var=0.3); m.cyl((x, y, 44), 19.6, 3, seg=14, r=0.5, mat=0, var=0.3)
+    m.box((-18, 22, 18), (42, 42, 36), r=2.0, mat=0, faces="xXyYzZ", var=0.6, rotz=14)
+    m.box((-18, 22, 40), (30, 30, 8), r=1.0, mat=0, faces="xXyYzZ", var=0.4, rotz=14)
+    for (x, y, h, r_) in ((30, 20, 30, 14), (36, -2, 22, 11)):
+        p = Mesh(); p.revolve([(0, 0), (r_ * 0.6, 0), (r_, h * 0.3), (r_ * 0.9, h * 0.85), (r_ * 0.7, h), (0, h)], seg=12, closed=True, mat=1, crease=50); m.add(p, t=(x, y, 0))
+    for (x, y, rz) in ((6, 34, 20), (-36, -2, -30)):
+        m.box((x, y, 10), (34, 22, 20), r=7.0, mat=2, faces="xXyYzZ", var=hash01(x, y), rotz=rz)
+    return m
+
+@dpiece("cluster_b", "detail", ["prop", "life"], ["WoodH", "Sack", "Iron"], note="dead-end heap 90 x 90 x 78, one merged mesh, no collision: hand cart with two wheels, stacked chairs and a draped fishing net; origin bottom centre")
+def p_cluster_b():
+    m = Mesh()
+    m.box((0, 0, 30), (74, 38, 6), r=1.0, mat=0, faces="xXyYzZ", var=0.5, rotz=8)
+    for sy in (-1, 1): m.box((0, sy * 18, 40), (74, 3, 22), r=0.6, mat=0, faces="xXyYzZ", var=0.4, rotz=8)
+    for sy in (-1, 1): m.cyl((0, sy * 24, 0), 15, 4, seg=12, r=1.0, mat=2)
+    m.box((-52, 0, 30), (34, 3, 3), r=0.5, mat=0, faces="xXyYZz")
+    for k in range(3):
+        z = k * 14
+        for (x, y) in ((24, 30), (36, 30), (24, 42), (36, 42)): m.box((x, y, z + 18), (3, 3, 36), r=0.5, mat=0, faces="xXyYzZ")
+        m.box((30, 36, z + 36), (16, 16, 3), r=0.5, mat=0, faces="xXyYzZ")
+    for i in range(7):
+        a = -34 + i * 11; qd2(m, (a, -20, 56), (a + 9, -20, 56), (a + 12, -14, 30), (a - 3, -14, 30), 1, hash01(i, 1))
+    return m
+
+
 # ------------------------------------------------------------------ run
 def emit_detail(rows):
     L = ["// generated by Scripts/make_kit_detail.py - do not edit. Same row format as OPKitTable_arch.inc"]
