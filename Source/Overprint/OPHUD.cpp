@@ -59,71 +59,6 @@ void AOPHUD::Text(const FString& T, float X, float Y, int32 Size, const FLinearC
 	Canvas->DrawItem(Item);
 }
 
-bool AOPHUD::HandleMenuClick(const FVector2D& Pos)
-{
-	AOPPlayerController* P = Cast<AOPPlayerController>(GetOwningPlayerController());
-	if (!P) return false;
-	bool bHitField = false;
-	for (const FBtn& B : Btns)
-	{
-		if (Pos.X < B.X || Pos.X > B.X + B.W || Pos.Y < B.Y || Pos.Y > B.Y + B.H) continue;
-		switch (B.Id)
-		{
-		case 0: P->PlayBots(); break;
-		case 1: P->HostGame(true); break;
-		case 2: P->JoinGame(P->IpText); break;
-		case 3: P->AddSensitivity(-0.1f); break;
-		case 4: P->AddSensitivity(0.1f); break;
-		case 5: P->QuitGame(); break;
-		case 6: bHitField = true; break;
-		case 7: P->SetMenuOpen(false); break;
-		}
-		P->bIpFocus = bHitField;
-		return true;
-	}
-	P->bIpFocus = false;
-	return false;
-}
-
-void AOPHUD::Button(const FString& Label, float X, float Y, float Bw, float Bh, int32 Id)
-{
-	float Mx = -1, My = -1;
-	if (PC) PC->GetMousePosition(Mx, My);
-	const bool bHover = Mx >= X && Mx <= X + Bw && My >= Y && My <= Y + Bh;
-	Box(X, Y, Bw, Bh, bHover ? FLinearColor(0.25f, 0.35f, 0.6f, 0.95f) : FLinearColor(0.12f, 0.12f, 0.15f, 0.95f));
-	Text(Label, X + Bw * 0.5f, Y + Bh * 0.5f - 11 * S, 22, White, 1);
-	Btns.Add({ X, Y, Bw, Bh, Id });
-}
-
-void AOPHUD::DrawMenu()
-{
-	Btns.Reset();
-	Box(0, 0, W, H, FLinearColor(0, 0, 0, 0.55f));
-	const float Pw = 520 * S, Bh = 52 * S, Gap = 12 * S;
-	const float X = (W - Pw) * 0.5f;
-	float Y = H * 0.5f - 270 * S;
-	Text(TEXT("OVERPRINT"), W * 0.5f, Y, 48, White, 1);
-	Y += 80 * S;
-	Button(TEXT("Graj z botami"), X, Y, Pw, Bh, 0); Y += Bh + Gap;
-	Button(TEXT("Hostuj grę (z botami)"), X, Y, Pw, Bh, 1); Y += Bh + Gap;
-	// IP field
-	const bool bFocus = PC && PC->bIpFocus;
-	Box(X, Y, Pw * 0.68f, Bh, bFocus ? FLinearColor(0.2f, 0.2f, 0.28f, 0.95f) : FLinearColor(0.1f, 0.1f, 0.12f, 0.95f));
-	Btns.Add({ X, Y, Pw * 0.68f, Bh, 6 });
-	FString Ip = PC ? PC->IpText : FString();
-	if (bFocus && FMath::Fmod(GetWorld()->GetRealTimeSeconds(), 1.f) < 0.5f) Ip += TEXT("|");
-	Text(Ip.IsEmpty() && !bFocus ? FString(TEXT("adres IP (np. 192.168.0.5)")) : Ip, X + 12 * S, Y + Bh * 0.5f - 11 * S, 22, Ip.IsEmpty() ? Grey : White);
-	Button(TEXT("Dołącz po IP"), X + Pw * 0.7f, Y, Pw * 0.3f, Bh, 2); Y += Bh + Gap;
-	// sensitivity
-	const float Sw = Bh;
-	Button(TEXT("-"), X, Y, Sw, Bh, 3);
-	Box(X + Sw + Gap, Y, Pw - 2 * Sw - 2 * Gap, Bh, FLinearColor(0.1f, 0.1f, 0.12f, 0.95f));
-	Text(FString::Printf(TEXT("Czułość: %.2f"), PC ? PC->Sensitivity : 1.f), X + Pw * 0.5f, Y + Bh * 0.5f - 11 * S, 22, White, 1);
-	Button(TEXT("+"), X + Pw - Sw, Y, Sw, Bh, 4); Y += Bh + Gap;
-	Button(TEXT("Wyjdź"), X, Y, Pw, Bh, 5); Y += Bh + Gap;
-	Text(TEXT("Esc / F1 – zamknij menu"), W * 0.5f, Y, 18, Grey, 1);
-}
-
 void AOPHUD::DrawCrosshair(AOPCharacter* Ch)
 {
 	UOPWeaponComponent* Wp = Ch ? Ch->Weapon.Get() : nullptr;
@@ -146,18 +81,7 @@ void AOPHUD::DrawCrosshair(AOPCharacter* Ch)
 	if (PC && PC->PlayerCameraManager) Fov = PC->PlayerCameraManager->GetFOVAngle();
 	const float Spread = Wp->GetSpread();
 	const float PxPerRad = (W * 0.5f) / FMath::Tan(FMath::DegreesToRadians(Fov * 0.5f));
-	const float Gap = FMath::Max(3.f * S, FMath::Tan(FMath::DegreesToRadians(Spread)) * PxPerRad);
-	const float Len = 9 * S, T = FMath::Max(2.f, 2 * S);
-	const FLinearColor Blk(0, 0, 0, 0.9f), Col(0.2f, 1.f, 0.4f, 1.f);
-	auto Bar = [&](float X, float Y, float Bw, float Bh)
-	{
-		Box(X - 1, Y - 1, Bw + 2, Bh + 2, Blk);
-		Box(X, Y, Bw, Bh, Col);
-	};
-	Bar(Cx - T * 0.5f, Cy - Gap - Len, T, Len);
-	Bar(Cx - T * 0.5f, Cy + Gap, T, Len);
-	Bar(Cx - Gap - Len, Cy - T * 0.5f, Len, T);
-	Bar(Cx + Gap, Cy - T * 0.5f, Len, T);
+	OPDrawCrosshair(this, Cx, Cy, FMath::Tan(FMath::DegreesToRadians(Spread)) * PxPerRad, S);
 
 	const double Age = GetWorld()->GetTimeSeconds() - Wp->LastHitTime;
 	if (Age >= 0 && Age < 0.15)
@@ -413,7 +337,7 @@ void AOPHUD::DrawHUD()
 
 	DrawTop(PS);
 	DrawKillFeed();
-	DrawNet(PS);
+	if (OPS().bShowStats) DrawNet(PS);
 	DrawNames(PS);
 	if (View) { DrawCrosshair(View); }
 	if (bAlive) { DrawStatus(Own, PS); DrawHints(Own, PS); }
@@ -431,5 +355,8 @@ void AOPHUD::DrawHUD()
 		const float Fa = Own->GetFlashAlpha();
 		if (Fa > 0.f) Box(0, 0, W, H, FLinearColor(1, 1, 1, FMath::Clamp(Fa, 0.f, 1.f)));
 	}
-	if (PC->bMenu) DrawMenu();
+	if (PC->bMenu) Menu.Draw(this);
+#if !UE_BUILD_SHIPPING
+	if (Menu.TestRunning()) Menu.TestTick(this);
+#endif
 }

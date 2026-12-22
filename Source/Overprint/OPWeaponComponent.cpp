@@ -7,6 +7,7 @@
 #include "OPMap.h"
 #include "OPLagCompComponent.h"
 #include "OPVisuals.h"
+#include "OPSound.h"
 #include "Net/UnrealNetwork.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -245,6 +246,7 @@ void UOPWeaponComponent::SelectSlot(EOPSlot S)
 {
 	if (S == Slot || !CanSelect(S)) return;
 	ApplySlot(S);
+	if (OPIsLocalPlayerPawn(GetChar())) OPPlaySound2D(this, EOPSound::Draw);
 	if (!GetOwner()->HasAuthority()) ServerSelectSlot(S);
 }
 
@@ -267,6 +269,8 @@ bool UOPWeaponComponent::TryStartReload()
 	bReloading = true;
 	bScoped = false;
 	ReloadEnd = GetWorld()->GetTimeSeconds() + W.ReloadTime;
+	if (OPIsLocalPlayerPawn(C)) OPPlaySound2D(this, EOPSound::Reload);
+	else if (C->HasAuthority()) OPPlaySound(this, EOPSound::Reload, C->GetActorLocation()); // bots, remote players seen by the host
 	return true;
 }
 
@@ -280,6 +284,13 @@ void UOPWeaponComponent::FinishReload()
 	const int32 Take = FMath::Min<int32>(W.Mag - AmmoMag[I], AmmoRes[I]);
 	if (Take > 0) { AmmoMag[I] += Take; AmmoRes[I] -= Take; }
 	if (GetOwner()->HasAuthority()) SyncAmmoNet();
+}
+
+void UOPWeaponComponent::OnRep_Reloading()
+{
+	// other players' reload on remote clients (not the owner: SkipOwner); ignore the initial state of a just created character
+	const AOPCharacter* C = GetChar();
+	if (bReloading && C && C->GetGameTimeSinceCreation() > 0.5f) OPPlaySound(this, EOPSound::Reload, C->GetActorLocation());
 }
 
 void UOPWeaponComponent::Reload()
@@ -462,7 +473,8 @@ void UOPWeaponComponent::MulticastTracer_Implementation(FVector_NetQuantize Star
 {
 	if (GetNetMode() == NM_DedicatedServer) return;
 	const AOPCharacter* C = GetChar();
-	if (C && C->IsLocallyControlled()) return; // shooter drew a predicted tracer
+	if (C && C->IsLocallyControlled()) return; // shooter drew a predicted tracer (and played the shot sound)
+	if (C) OPPlaySound(this, OPShotSound(GetCurrent()), Start);
 	SpawnTracer(Start, End);
 }
 
@@ -470,6 +482,13 @@ void UOPWeaponComponent::ClientHitMarker_Implementation(bool bHead)
 {
 	if (UWorld* W = GetWorld()) LastHitTime = W->GetTimeSeconds();
 	bLastHitHead = bHead;
+}
+
+void UOPWeaponComponent::ClientHitSound_Implementation(uint8 Kind)
+{
+	// also runs locally on the server for bot shooters: only a human player hears it
+	if (!OPIsLocalPlayerPawn(GetChar())) return;
+	OPPlaySound2D(this, Kind == 2 ? EOPSound::Kill : (Kind == 1 ? EOPSound::HitHead : EOPSound::HitBody));
 }
 
 // ---- tick / local fire loop
@@ -519,7 +538,11 @@ void UOPWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 		if (!St.bAuto && !bSemiReady) break;
 		if (AmmoMag[SlotIdx()] <= 0)
 		{
-			if (bSemiReady || St.bAuto) Reload();
+			if (bSemiReady || St.bAuto)
+			{
+				Reload();
+				if (!bReloading && bSemiReady && OPIsLocalPlayerPawn(C)) OPPlaySound2D(this, EOPSound::DryFire);
+			}
 			bSemiReady = false;
 			break;
 		}
@@ -558,6 +581,10 @@ void UOPWeaponComponent::FireOne(double Now)
 
 	RecoilIdx = FMath::Min(RecoilIdx + 1.f, (float)FMath::Max(0, St.Recoil.Num() - 1));
 	LastShotTime = Now;
+
+	// predicted shot sound; others hear it in MulticastTracer
+	if (OPIsLocalPlayerPawn(C)) OPPlaySound2D(this, OPShotSound(Cur));
+	else OPPlaySound(this, OPShotSound(Cur), Origin);
 
 	const double RenderT = UOPLagCompComponent::GetRenderTime(W);
 #if !UE_BUILD_SHIPPING
@@ -717,6 +744,7 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 		const float Dmg = bHead ? St.HeadDamage : St.BodyDamage;
 		Victim->ServerDamage(Dmg, C->GetController(), Id, bHead);
 		ClientHitMarker(bHead);
+		ClientHitSound(!Victim->IsAlive() ? 2 : (bHead ? 1 : 0));
 	}
 	else if (Kind == EKind::Wall && Wall)
 	{

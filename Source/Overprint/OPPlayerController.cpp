@@ -1,4 +1,4 @@
-﻿#include "OPPlayerController.h"
+#include "OPPlayerController.h"
 #include "OPCharacter.h"
 #include "OPWeaponComponent.h"
 #include "OPMovementComponent.h"
@@ -8,6 +8,8 @@
 #include "OPHUD.h"
 #include "OPMap.h"
 #include "OPBreakable.h"
+#include "OPSettings.h"
+#include "OPSound.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -32,9 +34,7 @@ AOPPlayerController::AOPPlayerController()
 	PrimaryActorTick.bCanEverTick = true;
 	bAutoManageActiveCameraTarget = true;
 	bShowMouseCursor = false;
-	GConfig->GetFloat(TEXT("Overprint"), TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
 	GConfig->GetString(TEXT("Overprint"), TEXT("LastIp"), IpText, GGameUserSettingsIni);
-	Sensitivity = FMath::Clamp(Sensitivity, 0.05f, 20.f);
 }
 
 void AOPPlayerController::ApplyCVars()
@@ -43,8 +43,6 @@ void AOPPlayerController::ApplyCVars()
 	{
 		if (IConsoleVariable* CV = IConsoleManager::Get().FindConsoleVariable(Name)) CV->Set(V, ECVF_SetByConsole);
 	};
-	Set(TEXT("t.MaxFPS"), 0);
-	Set(TEXT("r.VSync"), 0);
 	Set(TEXT("r.MotionBlurQuality"), 0);
 	Set(TEXT("r.Tonemapper.Quality"), 0);
 	Set(TEXT("r.LensFlareQuality"), 0);
@@ -59,14 +57,34 @@ void AOPPlayerController::BeginPlay()
 	{
 		static bool bDone = false;
 		if (!bDone) { bDone = true; ApplyCVars(); }
+		OPApplyAll(GetWorld());
 		SetInputMode(FInputModeGameOnly());
 		bShowMouseCursor = false;
+		OPWarmUpSounds(); // build all sounds before the first shot
+	}
+}
+
+void AOPPlayerController::TickSounds()
+{
+	const AOPGameState* G = GetWorld() ? GetWorld()->GetGameState<AOPGameState>() : nullptr;
+	if (!G) return;
+	const EOPRoundPhase P = G->Phase;
+	if (!bSndInit) { bSndInit = true; SndPhase = P; return; } // joining: no sounds for the state that already exists
+	if (P == SndPhase) return;
+	const EOPRoundPhase Old = SndPhase;
+	SndPhase = P;
+	if (P == EOPRoundPhase::Live && Old == EOPRoundPhase::Buy) OPPlaySound2D(this, EOPSound::RoundStart);
+	else if (P == EOPRoundPhase::Planted) OPPlaySound2D(this, EOPSound::BombPlanted);
+	else if (P == EOPRoundPhase::RoundEnd)
+	{
+		if (Old == EOPRoundPhase::Planted && G->LastWinner == EOPTeam::Defend) OPPlaySound2D(this, EOPSound::Defused);
+		const AOPPlayerState* PS = GetPlayerState<AOPPlayerState>();
+		if (PS && PS->Team != EOPTeam::None) OPPlaySound2D(this, PS->Team == G->LastWinner ? EOPSound::RoundWin : EOPSound::RoundLose);
 	}
 }
 
 void AOPPlayerController::SaveSettings()
 {
-	GConfig->SetFloat(TEXT("Overprint"), TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
 	GConfig->SetString(TEXT("Overprint"), TEXT("LastIp"), *IpText, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
@@ -93,9 +111,9 @@ void AOPPlayerController::MouseX(float V)
 {
 	if (bMenu || V == 0.f) return;
 	AOPCharacter* C = GetOPChar();
-	const float Mul = (C && C->Weapon && C->Weapon->IsScoped()) ? 0.4f : 1.f;
+	const float Mul = (C && C->Weapon && C->Weapon->IsScoped()) ? OPS().ScopeMul : 1.f;
 	FRotator R = GetControlRotation();
-	R.Yaw += V * 0.022f * Sensitivity * Mul;
+	R.Yaw += V * 0.022f * OPS().Sens * Mul;
 	SetControlRotation(R);
 }
 
@@ -103,9 +121,9 @@ void AOPPlayerController::MouseY(float V)
 {
 	if (bMenu || V == 0.f) return;
 	AOPCharacter* C = GetOPChar();
-	const float Mul = (C && C->Weapon && C->Weapon->IsScoped()) ? 0.4f : 1.f;
+	const float Mul = (C && C->Weapon && C->Weapon->IsScoped()) ? OPS().ScopeMul : 1.f;
 	FRotator R = GetControlRotation();
-	R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch) + V * 0.022f * Sensitivity * Mul, -89.f, 89.f);
+	R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch) + V * 0.022f * OPS().Sens * Mul * (OPS().bInvertY ? -1.f : 1.f), -89.f, 89.f);
 	SetControlRotation(R);
 }
 
@@ -120,6 +138,7 @@ void AOPPlayerController::SetMenuOpen(bool bOpen)
 			if (C->Weapon) { C->Weapon->SetTrigger(false); C->Weapon->SetScope(false); }
 			C->SetUsing(false);
 		}
+		if (AOPHUD* Hd = Cast<AOPHUD>(GetHUD())) Hd->Menu.OnOpen(); else OPSetMenuOpen(true);
 		bShowMouseCursor = true;
 		FInputModeGameAndUI M;
 		M.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
@@ -129,6 +148,7 @@ void AOPPlayerController::SetMenuOpen(bool bOpen)
 	else
 	{
 		bIpFocus = false;
+		if (AOPHUD* Hd = Cast<AOPHUD>(GetHUD())) Hd->Menu.OnClose(); else OPSetMenuOpen(false);
 		bShowMouseCursor = false;
 		SetInputMode(FInputModeGameOnly());
 		SaveSettings();
@@ -137,8 +157,8 @@ void AOPPlayerController::SetMenuOpen(bool bOpen)
 
 void AOPPlayerController::AddSensitivity(float Delta)
 {
-	Sensitivity = FMath::Clamp(FMath::RoundToFloat((Sensitivity + Delta) * 100.f) / 100.f, 0.1f, 20.f);
-	SaveSettings();
+	OPS().Sens = FMath::Clamp(FMath::RoundToFloat((OPS().Sens + Delta) * 100.f) / 100.f, 0.05f, 20.f);
+	OPSaveAll();
 }
 
 void AOPPlayerController::QuitGame() { ConsoleCommand(TEXT("quit")); }
@@ -169,7 +189,12 @@ void AOPPlayerController::JoinGame(const FString& Ip)
 void AOPPlayerController::ServerBuy_Implementation(EOPItem Item)
 {
 	if (UWorld* W = GetWorld())
-		if (AOPGameMode* GM = W->GetAuthGameMode<AOPGameMode>()) GM->TryBuy(this, Item);
+		if (AOPGameMode* GM = W->GetAuthGameMode<AOPGameMode>()) { if (GM->TryBuy(this, Item)) ClientBuyOk(); }
+}
+
+void AOPPlayerController::ClientBuyOk_Implementation()
+{
+	OPPlaySound2D(this, EOPSound::Buy);
 }
 
 void AOPPlayerController::BuyKey(int32 Num)
@@ -415,6 +440,7 @@ void AOPPlayerController::PlayerTick(float DeltaTime)
 	Super::PlayerTick(DeltaTime);
 	if (!IsLocalController()) return;
 	UpdateSpectate(DeltaTime);
+	TickSounds();
 #if !UE_BUILD_SHIPPING
 	TickDevTest(DeltaTime);
 	TickAuto(DeltaTime);
@@ -436,16 +462,17 @@ void AOPPlayerController::PlayerTick(float DeltaTime)
 #endif
 	const FRotator Yaw(0.f, GetControlRotation().Yaw, 0.f);
 	const FRotationMatrix M(Yaw);
-	const float F = (IsInputKeyDown(EKeys::W) ? 1.f : 0.f) - (IsInputKeyDown(EKeys::S) ? 1.f : 0.f);
-	const float R = (IsInputKeyDown(EKeys::D) ? 1.f : 0.f) - (IsInputKeyDown(EKeys::A) ? 1.f : 0.f);
+	const FOPSettings& Cfg = OPS();
+	const float F = (Cfg.ActionDown(this, EOPAction::Forward) ? 1.f : 0.f) - (Cfg.ActionDown(this, EOPAction::Back) ? 1.f : 0.f);
+	const float R = (Cfg.ActionDown(this, EOPAction::Right) ? 1.f : 0.f) - (Cfg.ActionDown(this, EOPAction::Left) ? 1.f : 0.f);
 	if (F != 0.f) C->AddMovementInput(M.GetUnitAxis(EAxis::X), F);
 	if (R != 0.f) C->AddMovementInput(M.GetUnitAxis(EAxis::Y), R);
 
-	if (IsInputKeyDown(EKeys::SpaceBar)) C->Jump(); else C->StopJumping();
-	const bool bCrouch = IsInputKeyDown(EKeys::LeftControl);
+	if (Cfg.ActionDown(this, EOPAction::Jump)) C->Jump(); else C->StopJumping();
+	const bool bCrouch = Cfg.ActionDown(this, EOPAction::Crouch);
 	if (bCrouch && !C->bIsCrouched) C->Crouch();
 	else if (!bCrouch) C->UnCrouch();
-	if (UOPMovementComponent* Mv = C->GetOPMove()) Mv->SetWalk(IsInputKeyDown(EKeys::LeftShift));
+	if (UOPMovementComponent* Mv = C->GetOPMove()) Mv->SetWalk(Cfg.ActionDown(this, EOPAction::Walk));
 }
 
 static bool KeyToChar(const FKey& Key, bool bShift, TCHAR& Out)
@@ -472,21 +499,33 @@ bool AOPPlayerController::InputKey(const FInputKeyEventArgs& P)
 	const bool bUp = (P.Event == IE_Released);
 
 	// menu toggle
+	AOPHUD* Hud = Cast<AOPHUD>(GetHUD());
+	if (bDown && K == EKeys::Escape && bMenu && Hud && Hud->Menu.Escape()) return true;
 	if (bDown && (K == EKeys::Escape || K == EKeys::F1)) { SetMenuOpen(!bMenu); return true; }
 
 	if (bMenu)
 	{
 		if (K == EKeys::LeftMouseButton)
 		{
-			if (bDown)
+			if (Hud)
 			{
 				float X = 0, Y = 0;
-				if (GetMousePosition(X, Y))
-					if (AOPHUD* H = Cast<AOPHUD>(GetHUD())) H->HandleMenuClick(FVector2D(X, Y));
+				if (bDown && GetMousePosition(X, Y)) Hud->Menu.MouseDown(FVector2D(X, Y));
+				else if (bUp) Hud->Menu.MouseUp();
 			}
 			return true;
 		}
-		if (K.IsMouseButton()) return true;
+		if (K.IsMouseButton())
+		{
+			if (Hud && bDown)
+			{
+				float X = 0, Y = 0;
+				if (K == EKeys::RightMouseButton && GetMousePosition(X, Y)) Hud->Menu.MouseRight(FVector2D(X, Y));
+				else Hud->Menu.OtherMouse(K);
+			}
+			return true;
+		}
+		if (Hud && Hud->Menu.Key(K, P.Event, IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift))) return true;
 		if (bIpFocus)
 		{
 			if (bDown || bRep)
@@ -510,13 +549,22 @@ bool AOPPlayerController::InputKey(const FInputKeyEventArgs& P)
 	UOPWeaponComponent* Wp = C ? C->Weapon.Get() : nullptr;
 	const bool bAlive = C && C->IsAlive();
 
-	if (K == EKeys::LeftMouseButton)
+	const FOPSettings& Cfg = OPS();
+	const EOPAction A = Cfg.ActionOf(K);
+	static const FKey Nums[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
+
+	// digits buy while the shop is open (fixed, whatever the slot keys are)
+	if (bDown && bBuyMenu)
+		for (int32 i = 0; i < 9; ++i)
+			if (K == Nums[i]) { BuyKey(i + 1); return true; }
+
+	if (A == EOPAction::Fire)
 	{
 		if (bDown) { if (bAlive && Wp) Wp->SetTrigger(true); else SpectateNext(); }
 		else if (bUp && Wp) Wp->SetTrigger(false);
 		return true;
 	}
-	if (K == EKeys::RightMouseButton)
+	if (A == EOPAction::Scope)
 	{
 		if (Wp && (bDown || bUp)) Wp->SetScope(bDown);
 		return true;
@@ -526,27 +574,18 @@ bool AOPPlayerController::InputKey(const FInputKeyEventArgs& P)
 		if (bDown && bAlive) CycleSlot(K == EKeys::MouseScrollUp ? -1 : 1);
 		return true;
 	}
-	if (K == EKeys::E)
+	if (A == EOPAction::Use)
 	{
 		if (C && (bDown || bUp)) C->SetUsing(bDown);
 		return Super::InputKey(P);
 	}
-	if (K == EKeys::R) { if (bDown && bAlive && Wp) Wp->Reload(); return true; }
-	if (K == EKeys::B) { if (bDown) bBuyMenu = !bBuyMenu; return true; }
-	if (K == EKeys::Tab) { if (bDown) bScoreboard = true; else if (bUp) bScoreboard = false; return true; }
-
-	if (bDown)
+	if (A == EOPAction::Reload) { if (bDown && bAlive && Wp) Wp->Reload(); return true; }
+	if (A == EOPAction::Buy) { if (bDown) bBuyMenu = !bBuyMenu; return true; }
+	if (A == EOPAction::Scoreboard) { if (bDown) bScoreboard = true; else if (bUp) bScoreboard = false; return true; }
+	if (A >= EOPAction::Slot1 && A <= EOPAction::Slot5)
 	{
-		static const FKey Nums[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
-		for (int32 i = 0; i < 9; ++i)
-		{
-			if (K == Nums[i])
-			{
-				if (bBuyMenu) BuyKey(i + 1);
-				else if (i < 5 && bAlive && Wp) Wp->SelectSlot(static_cast<EOPSlot>(i));
-				return true;
-			}
-		}
+		if (bDown && bAlive && Wp) Wp->SelectSlot(static_cast<EOPSlot>((int32)A - (int32)EOPAction::Slot1));
+		return true;
 	}
 	return Super::InputKey(P);
 }

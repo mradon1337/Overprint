@@ -15,6 +15,7 @@ public:
 	float Sensitivity = 1.f;      // CS scale: 0.022 deg per count
 	bool bBuyMenu = false, bMenu = false, bScoreboard = false;
 	UFUNCTION(Server, Reliable) void ServerBuy(EOPItem Item);
+	UFUNCTION(Client, Reliable) void ClientBuyOk();   // sound
 	void HostGame(bool bBots);    // open Entry?listen
 	void JoinGame(const FString& Ip);
 
@@ -56,6 +57,9 @@ protected:
 	void SaveSettings();
 	void ApplyCVars();
 
+	void TickSounds();            // round jingles from the replicated phase
+	EOPRoundPhase SndPhase = EOPRoundPhase::Warmup;
+	bool bSndInit = false;
 	float DeadTime = 0.f;
 	TWeakObjectPtr<AOPCharacter> SpecTarget;
 };

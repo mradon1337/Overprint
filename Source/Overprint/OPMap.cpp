@@ -1,8 +1,9 @@
-﻿#include "OPMap.h"
+#include "OPMap.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "OPBreakable.h"
 #include "OPVisuals.h"
+#include "OPEnv.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SceneComponent.h"
@@ -30,12 +31,6 @@ AOPMap::AOPMap()
 	MapRoot = CreateDefaultSubobject<USceneComponent>(TEXT("MapRoot"));
 	MapRoot->SetMobility(EComponentMobility::Static);
 	RootComponent = MapRoot;
-	Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
-	Sun->SetupAttachment(MapRoot);
-	Sun->SetMobility(EComponentMobility::Movable);
-	Sun->SetCastShadows(false);
-	Sun->SetIntensity(3.f);
-	Sun->SetRelativeRotation(FRotator(-55.f, 30.f, 0.f));
 }
 
 AOPMap* AOPMap::Get(const UWorld* World)
@@ -141,35 +136,36 @@ void AOPMap::BuildGrid()
 void AOPMap::BuildVisuals()
 {
 	if (Pieces.Num() > 0) return;
-	TMap<uint32, UMaterialInstanceDynamic*> Mats;
+	// environment first: light, sky, floor contact texture (materials read it)
+	AOPEnv* Env = nullptr;
+	if (UWorld* W = GetWorld())
+	{
+		FActorSpawnParameters P; P.ObjectFlags |= RF_Transient; P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Env = W->SpawnActor<AOPEnv>(AOPEnv::StaticClass(), FTransform::Identity, P);
+		if (Env) Env->Prepare(this);
+	}
+	UMaterialInstanceDynamic* BodyMat = nullptr;
 	int32 Counter = 0;
 
-	auto Add = [&](const FVector& Center, const FVector& Size, const FLinearColor& Col, bool bCollide)
+	// Collision bodies. Hidden ones only collide; the environment draws their visible look.
+	auto Add = [&](const FVector& Center, const FVector& Size, bool bVisible)
 	{
-		const FColor Key = Col.ToFColor(false);
-		UMaterialInstanceDynamic*& Mat = Mats.FindOrAdd(Key.DWColor());
-		if (!Mat) Mat = OPFlat(this, Col);
+		if (bVisible && !BodyMat) { FOPPaintSpec S; S.C1 = FLinearColor(0.92f, 0.84f, 0.70f); S.C2 = FLinearColor(0.75f, 0.55f, 0.40f); BodyMat = OPPaint(this, S); }
 		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this, *FString::Printf(TEXT("OPBlk_%d"), Counter++));
 		C->SetNetAddressable();
 		C->SetIsReplicated(false);
 		C->SetMobility(EComponentMobility::Static);
 		C->SetStaticMesh(OPCube());
-		C->SetMaterial(0, Mat);
-		C->SetCastShadow(false);
+		if (bVisible) C->SetMaterial(0, BodyMat);
+		C->SetCastShadow(bVisible);
 		C->SetCanEverAffectNavigation(false);
 		C->SetupAttachment(MapRoot);
 		C->SetRelativeLocation(Center);
 		C->SetRelativeScale3D(Size / 100.f);
-		if (bCollide)
-		{
-			C->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-			C->SetCollisionObjectType(ECC_WorldStatic);
-			C->SetCollisionResponseToAllChannels(ECR_Block);
-		}
-		else
-		{
-			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		}
+		C->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		C->SetCollisionObjectType(ECC_WorldStatic);
+		C->SetCollisionResponseToAllChannels(ECR_Block);
+		if (!bVisible) C->SetVisibility(false);
 		C->RegisterComponent();
 		Pieces.Add(C);
 	};
@@ -199,21 +195,18 @@ void AOPMap::BuildVisuals()
 		return Out;
 	};
 
-	auto AddRects = [&](const TArray<FRect>& Rects, float Height, float ZBase, const FLinearColor& Col, bool bCollide)
+	auto AddRects = [&](const TArray<FRect>& Rects, float Height, bool bVisible)
 	{
 		for (const FRect& Q : Rects)
 		{
 			const FVector A = CellCenter(Q.X, Q.Y), B = CellCenter(Q.X + Q.W - 1, Q.Y + Q.H - 1);
-			const FVector Mid((A.X + B.X) * 0.5f, (A.Y + B.Y) * 0.5f, ZBase + Height * 0.5f);
-			Add(Mid, FVector(Q.W * Cell, Q.H * Cell, Height), Col, bCollide);
+			const FVector Mid((A.X + B.X) * 0.5f, (A.Y + B.Y) * 0.5f, Height * 0.5f);
+			Add(Mid, FVector(Q.W * Cell, Q.H * Cell, Height), bVisible);
 		}
 	};
 
-	// sky: a huge box seen from inside (two-sided material)
-	Add(FVector(0, 0, 0), FVector(60000.f, 60000.f, 60000.f), OPColor::Sky, false);
-
-	// floor: one big slab, top at Z = 0
-	Add(FVector(0, 0, -50.f), FVector(GW * Cell, GH * Cell, 100.f), OPColor::Floor, true);
+	// floor: one big invisible slab, top at Z = 0 (the environment draws the paving)
+	Add(FVector(0, 0, -50.f), FVector(GW * Cell, GH * Cell, 100.f), false);
 
 	auto G = [this](int32 x, int32 y) -> char
 	{
@@ -228,17 +221,12 @@ void AOPMap::BuildVisuals()
 			for (int32 dx = -1; dx <= 1; ++dx)
 				if (G(x + dx, y + dy) != '#') return true;
 		return false;
-	}), 400.f, 0.f, OPColor::Wall, true);
+	}), 400.f, true);
 
-	AddRects(Merge([&](int32 x, int32 y) { return G(x, y) == 'c'; }), 100.f, 0.f, OPColor::Crate, true);
-	AddRects(Merge([&](int32 x, int32 y) { return G(x, y) == 'C'; }), 200.f, 0.f, OPColor::Crate * 0.8f, true);
+	AddRects(Merge([&](int32 x, int32 y) { return G(x, y) == 'c'; }), 100.f, false);
+	AddRects(Merge([&](int32 x, int32 y) { return G(x, y) == 'C'; }), 200.f, false);
 
-	// zone tints: thin quads 1 cm above floor
-	const FLinearColor TintA(0.85f, 0.68f, 0.22f), TintB(0.28f, 0.68f, 0.78f), TintT(0.55f, 0.58f, 0.68f), TintD(0.7f, 0.6f, 0.52f);
-	AddRects(Merge([&](int32 x, int32 y) { return G(x, y) == 'A'; }), 0.2f, 1.f, TintA, false);
-	AddRects(Merge([&](int32 x, int32 y) { return G(x, y) == 'B'; }), 0.2f, 1.f, TintB, false);
-	AddRects(Merge([&](int32 x, int32 y) { return G(x, y) == 'T'; }), 0.2f, 1.f, TintT, false);
-	AddRects(Merge([&](int32 x, int32 y) { return G(x, y) == 'D'; }), 0.2f, 1.f, TintD, false);
+	if (Env) Env->Decorate();
 #if !UE_BUILD_SHIPPING
 	if (FParse::Param(FCommandLine::Get(), TEXT("OPMapDump")))
 		for (int32 i = 0; i < Pieces.Num(); ++i)

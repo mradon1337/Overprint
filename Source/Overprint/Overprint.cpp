@@ -1,4 +1,10 @@
 #include "Overprint.h"
 #include "Modules/ModuleManager.h"
 DEFINE_LOG_CATEGORY(LogOP);
-IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, Overprint, "Overprint");
+#include "OPSettings.h"
+class FOverprintModule : public FDefaultGameModuleImpl
+{
+public:
+	virtual void StartupModule() override { FDefaultGameModuleImpl::StartupModule(); OPSettingsPreload(); }
+};
+IMPLEMENT_PRIMARY_GAME_MODULE(FOverprintModule, Overprint, "Overprint");

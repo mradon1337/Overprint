@@ -1,7 +1,9 @@
 #include "OPBreakable.h"
+#include "OPSettings.h"
 #include "OPMap.h"
 #include "OPTypes.h"
 #include "OPVisuals.h"
+#include "OPSound.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
@@ -25,7 +27,7 @@ AOPBreakable::AOPBreakable()
 	Mesh = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Mesh"));
 	Mesh->SetupAttachment(Root);
 	Mesh->SetMobility(EComponentMobility::Movable); // the mesh is set and rebuilt at runtime
-	Mesh->SetCastShadow(false);
+	Mesh->SetCastShadow(true);
 	Mesh->SetGenerateOverlapEvents(false);
 	Mesh->SetCanEverAffectNavigation(false);
 	Mesh->bFillCollisionUnderneathForNavmesh = false;
@@ -84,7 +86,8 @@ void AOPBreakable::BeginPlay()
 	if (Mesh)
 	{
 		Mesh->SetStaticMesh(OPCube());
-		Mesh->SetMaterial(0, OPFlat(this, Color));
+		FOPPaintSpec S; S.Style = EOPPaint::Breakable; S.C1 = Color; S.C2 = FLinearColor(0.98f, 0.88f, 0.62f); S.Edge = 1.f;
+		Mesh->SetMaterial(0, OPPaint(this, S));
 	}
 	if (HasAuthority())
 	{
@@ -251,6 +254,12 @@ void AOPBreakable::SpawnDebris(const TArray<int32>& RemovedNow) const
 {
 	UWorld* W = GetWorld();
 	if (!W || W->GetNetMode() == NM_DedicatedServer || RemovedNow.Num() == 0) return;
+	{
+		// one break sound per event, at the centre of the removed blocks
+		FVector Sum = FVector::ZeroVector;
+		for (int32 I : RemovedNow) Sum += BlockCenterLocal(I % Nx, (I / Nx) % Ny, I / (Nx * Ny));
+		OPPlaySound(this, EOPSound::Break, GetActorLocation() + Sum / (double)RemovedNow.Num());
+	}
 	UOPDebrisSubsystem* Sub = W->GetSubsystem<UOPDebrisSubsystem>();
 	if (!Sub) return;
 	const int32 Total = RemovedNow.Num();
@@ -408,7 +417,7 @@ void UOPDebrisSubsystem::EnsurePool()
 	Root->RegisterComponent();
 	PoolISM = NewObject<UInstancedStaticMeshComponent>(PoolActor, TEXT("Debris"));
 	PoolISM->SetStaticMesh(OPCube());
-	PoolISM->SetMaterial(0, OPFlat(PoolActor, FLinearColor(0.7f, 0.66f, 0.55f)));
+	{ FOPPaintSpec S; S.Style = EOPPaint::Wood; S.C1 = FLinearColor(0.92f, 0.62f, 0.26f); S.C2 = FLinearColor(0.75f, 0.45f, 0.2f); S.Edge = 0.f; PoolISM->SetMaterial(0, OPPaint(PoolActor, S)); }
 	PoolISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	PoolISM->SetCastShadow(false);
 	PoolISM->SetGenerateOverlapEvents(false);
@@ -425,6 +434,7 @@ void UOPDebrisSubsystem::Burst(const FVector& WorldPos, const FVector& Origin, i
 {
 	EnsurePool();
 	if (!PoolISM) return;
+	Count = FMath::FloorToInt(Count * OPDebrisScale() + FMath::FRand()); // Effects setting (cosmetic debris only)
 	for (int32 n = 0; n < Count; ++n)
 	{
 		int32 Slot = INDEX_NONE;

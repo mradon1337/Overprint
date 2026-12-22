@@ -1,0 +1,43 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "OPEnv.generated.h"
+class AOPMap;
+
+/** Local (not replicated) environment: sun, sky, fog, decoration; also dev tour/perf logging. Built by AOPMap on every machine. */
+UCLASS(NotPlaceable, Transient)
+class OVERPRINT_API AOPEnv : public AActor
+{
+	GENERATED_BODY()
+public:
+	AOPEnv();
+	/** Light, sky, fog, floor contact texture. Call before the map builds its bodies. */
+	void Prepare(AOPMap* InMap);
+	/** Floor, facades, props, skyline (instanced meshes). */
+	void Decorate();
+	/** 2 full, 1 without facade details, 0 also without the skyline (cosmetic only). */
+	void SetDecorLevel(int32 Level);
+	int32 CountVisibleDecor() const;
+	static int32 AreaOf(int32 X, int32 Y);
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	UPROPERTY() TObjectPtr<AOPMap> Map;
+	UPROPERTY() TObjectPtr<USceneComponent> Root;
+	UPROPERTY() TObjectPtr<class UTexture2D> AOTex;
+	UPROPERTY() TObjectPtr<class USkyLightComponent> SkyLightComp;
+	FTimerHandle SkyTimer; int32 SkyCaptures = 0;
+	float SunLux = 9.f, SkyLux = 2.5f;
+	UPROPERTY() TArray<TObjectPtr<UActorComponent>> Keep;
+	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> DecorDetail;
+	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> DecorSky;
+	void BuildLighting();
+	void BuildAOTexture();
+#if !UE_BUILD_SHIPPING
+	void TickPerf(float Dt);
+	void TickTour(float Dt);
+	double PerfStart = 0; TArray<float> Dts, Gpus; bool bPerfDone = false;
+	int32 TourStep = 0, TourWait = 0; bool bTourInit = false;
+#endif
+	UPROPERTY() TObjectPtr<AActor> TourCam;
+};

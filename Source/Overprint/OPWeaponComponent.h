@@ -55,7 +55,8 @@ public:
 
 protected:
 	UPROPERTY(Replicated) EOPSlot Slot = EOPSlot::Pistol;
-	UPROPERTY(Replicated) bool bReloading = false;
+	UPROPERTY(ReplicatedUsing = OnRep_Reloading) bool bReloading = false;
+	UFUNCTION() void OnRep_Reloading();
 	bool bScoped = false;
 
 	UPROPERTY(ReplicatedUsing = OnRep_Ammo) FOPAmmoNet SvAmmo;
@@ -67,6 +68,7 @@ protected:
 	UFUNCTION(Server, Reliable) void ServerSetScope(bool bOn);
 	UFUNCTION(Server, Reliable) void ServerUseUtility();
 	UFUNCTION(Client, Unreliable) void ClientHitMarker(bool bHead);
+	UFUNCTION(Client, Reliable) void ClientHitSound(uint8 Kind); // 0 body, 1 head, 2 kill
 	UFUNCTION(NetMulticast, Unreliable) void MulticastTracer(FVector_NetQuantize Start, FVector_NetQuantize End);
 
 private:
