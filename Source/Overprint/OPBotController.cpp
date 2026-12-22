@@ -1,4 +1,5 @@
 #include "OPBotController.h"
+#include "OPPath.h"
 #include "OPCharacter.h"
 #include "OPWeaponComponent.h"
 #include "OPMovementComponent.h"
@@ -6,28 +7,47 @@
 #include "OPGameState.h"
 #include "OPMap.h"
 #include "OPBomb.h"
+#include "OPBreakable.h"
 #include "OPGrenade.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerState.h"
 #include "Components/CapsuleComponent.h"
-#include "Algo/Sort.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Kismet/GameplayStatics.h"
 
-// ---------------- difficulty block (medium-low) ----------------
-namespace OPBotTune
+int32 AOPBotController::DefaultLevel = 1;
+bool AOPBotController::bStatsMode = false;
+static TArray<TWeakObjectPtr<AOPBotController>> GBots;
+
+namespace
 {
-	constexpr float ReactMin = 0.25f, ReactMax = 0.50f;   // s before first shot after spotting
-	constexpr float BaseAimErr = 3.0f;                    // deg
-	constexpr float ErrPerDist = 0.0008f;                 // deg per cm
-	constexpr float ErrPerSpeed = 0.004f;                 // deg per cm/s of target speed
-	constexpr float ErrDecay = 1.1f;                      // faster = error shrinks quicker on target
-	constexpr float MinErr = 0.35f;
-	constexpr float AimSpeed = 9.f;                       // RInterpTo speed
-	constexpr float LookSpeed = 5.f;
-	constexpr float HeadChance = 0.2f;
-	constexpr float PerceiveInterval = 0.1f;
-	constexpr float ViewHalfAngleCos = 0.57357f;          // cos(55 deg) -> 110 deg cone
-	constexpr float NearSenseDist = 300.f;
-	constexpr float ThrowChance = 0.6f;
+	struct FTimer { double T0; FTimer() : T0(FPlatformTime::Seconds()) {} ~FTimer() { if (FOPBotStats::bOn) FOPBotStats::AddBotMs((FPlatformTime::Seconds() - T0) * 1000.0); } };
+	float MaxHear(EOPWeaponId Id) { return Id == EOPWeaponId::QuietRifle ? 2500.f : 7000.f; }
+	static int32 GStuckLogged = 0;
+}
+
+void AOPBotController::InitFlags(const FString& Options)
+{
+	int32 L = 1;
+	if (UGameplayStatics::HasOption(Options, TEXT("BotLevel"))) L = UGameplayStatics::GetIntOption(Options, TEXT("BotLevel"), 1);
+	FParse::Value(FCommandLine::Get(), TEXT("OPBotLevel="), L);
+	DefaultLevel = FMath::Clamp(L, 0, 2);
+	int32 Rounds = 0;
+	if (FParse::Value(FCommandLine::Get(), TEXT("OPBotStats="), Rounds) && Rounds > 0) { FOPBotStats::bOn = true; FOPBotStats::TargetRounds = Rounds; bStatsMode = true; }
+	FOPTeamBrain::ResetAll();
+}
+
+void AOPBotController::DumpState(double Now)
+{
+	FOPNav& Nav = FOPNav::Get();
+	for (const TWeakObjectPtr<AOPBotController>& W : GBots)
+	{
+		AOPBotController* B = W.Get(); AOPCharacter* C = B ? Cast<AOPCharacter>(B->GetPawn()) : nullptr; if (!C) continue;
+		const FVector P = C->GetActorLocation();
+		UE_LOG(LogTemp, Display, TEXT("OPBOT dump t=%.0f %s team=%d hp=%d cell=%d,%d order=%d tag=%d dist=%.0f arrived=%d fight=%d vel=%.0f path=%d weapon=%d"), Now, *B->GetName(), (int32)C->GetTeam(), C->Health, Nav.CellOf(P) % Nav.W, Nav.CellOf(P) / Nav.W,
+			(int32)B->Order.Kind, B->Order.Tag, FVector::Dist2D(P, B->Order.Pos), B->bArrived ? 1 : 0, B->bFightNow ? 1 : 0, C->GetVelocity().Size2D(), B->Path.Num(), C->Weapon ? (int32)C->Weapon->GetCurrent() : -1);
+	}
 }
 
 AOPBotController::AOPBotController()
@@ -36,9 +56,12 @@ AOPBotController::AOPBotController()
 	PrimaryActorTick.bCanEverTick = true;
 	SetReplicates(false);
 	Rnd.GenerateNewSeed();
+	Level = DefaultLevel;
 }
 
-void AOPBotController::UpdateControlRotation(float, bool) {} // we set rotation ourselves
+void AOPBotController::BeginPlay() { Super::BeginPlay(); Level = DefaultLevel; GBots.AddUnique(this); }
+void AOPBotController::EndPlay(const EEndPlayReason::Type Reason) { GBots.Remove(this); Super::EndPlay(Reason); }
+void AOPBotController::UpdateControlRotation(float, bool) {}
 
 void AOPBotController::OnPossess(APawn* InPawn)
 {
@@ -54,80 +77,127 @@ void AOPBotController::OnUnPossess()
 {
 	Super::OnUnPossess();
 	Target = nullptr; bTargetVisible = false; Path.Reset(); Allies.Reset(); Enemies.Reset();
+	if (Ticket) { FOPNav::Get().Cancel(Ticket); Ticket = 0; }
 }
 
 void AOPBotController::ResetRound()
 {
-	bBought = false; BuyAt = 0; GoalRound = -999; bHolding = false; bUsingSet = false; GoalKind = 0; bArrived = false;
-	Path.Reset(); PathIdx = 0; StuckTimer = 0; StuckStage = 0;
-	Target = nullptr; bTargetVisible = false; LastSeenTime = -100; AlertUntil = 0; OnTargetTime = 0;
-	BurstLeft = 0; PauseUntil = 0; bTriggerDown = false; bShootingNow = false; NextShotAt = 0;
-	ThrowState = 0; bThrewSmoke = bThrewFlash = false; bWillThrow = Rnd.FRand() < OPBotTune::ThrowChance;
-	SharedTime = -100; NextGoalAt = 0; RepickAt = 0;
+	bBought = false; BuyAt = 0; bHaveOrder = false; Order = FOPOrder(); NextThinkAt = 0; bArrived = false; bGateWait = false;
+	if (Ticket) { FOPNav::Get().Cancel(Ticket); Ticket = 0; }
+	Path.Reset(); PathIdx = 0; StuckSecs = 0; StuckStage = 0; StuckSince = 0; bStuckLogged = false;
+	Target = nullptr; bTargetVisible = false; bFightNow = false; LastSeenTime = -100; AlertUntil = 0; OnTargetTime = 0; LastEnemySeen = -100;
+	BurstLeft = 0; PauseUntil = 0; bTriggerDown = false; NextShotAt = 0;
+	ThrowState = 0; SharedTime = -100; HeardTime = -100; bBreachShooting = false; BreachStart = 0;
 }
 
-FVector AOPBotController::RandomNear(const FVector& C, float RMin, float RMax)
-{
-	AOPMap* M = AOPMap::Get(GetWorld());
-	for (int32 i = 0; i < 8; i++)
-	{
-		const float A = Rnd.FRandRange(0.f, 2.f * PI), R = Rnd.FRandRange(RMin, RMax);
-		const FVector P(C.X + FMath::Cos(A) * R, C.Y + FMath::Sin(A) * R, 0.f);
-		if (!M || M->IsWalkable(P)) return P;
-	}
-	return FVector(C.X, C.Y, 0.f);
-}
-
-int32 AOPBotController::TeamIndex(AOPPlayerState* PS, int32& TeamNum) const
-{
-	TArray<int32> Ids;
-	AOPGameState* GS = GetWorld() ? GetWorld()->GetGameState<AOPGameState>() : nullptr;
-	if (!GS || !PS) { TeamNum = 1; return 0; }
-	for (APlayerState* P : GS->PlayerArray)
-		if (AOPPlayerState* O = Cast<AOPPlayerState>(P))
-			if (O->Team == PS->Team) Ids.Add(O->GetPlayerId());
-	Ids.Sort();
-	TeamNum = FMath::Max(1, Ids.Num());
-	return FMath::Max(0, Ids.Find(PS->GetPlayerId()));
-}
-
-void AOPBotController::UpdateLook(AOPCharacter* Me, float Dt, const FRotator& Desired, float Speed)
+void AOPBotController::TurnTo(AOPCharacter* Me, float Dt, const FRotator& Desired, float DegPerSec)
 {
 	FRotator Cur = GetControlRotation();
-	FRotator D = Desired; D.Pitch = FMath::Clamp(D.Pitch, -85.f, 85.f); D.Roll = 0;
-	FRotator N = FMath::RInterpTo(Cur, D, Dt, Speed);
-	N.Pitch = FMath::Clamp(N.Pitch, -85.f, 85.f); N.Roll = 0;
+	const float Dy = FMath::FindDeltaAngleDegrees(Cur.Yaw, Desired.Yaw), Dp = FMath::FindDeltaAngleDegrees(Cur.Pitch, FMath::Clamp(Desired.Pitch, -85.f, 85.f));
+	const float Dist = FMath::Sqrt(Dy * Dy + Dp * Dp);
+	// proportional far away, a little slower very close (no snapping), never faster than the cap
+	const float Max = DegPerSec * Dt;
+	float Step = FMath::Min(Dist, FMath::Max(Dist * FMath::Min(1.f, Dt * 16.f), FMath::Min(Max, Dist)) );
+	Step = FMath::Min(Step, Max);
+	const float K = Dist > 0.001f ? Step / Dist : 0.f;
+	FRotator N(Cur.Pitch + Dp * K, Cur.Yaw + Dy * K, 0.f);
+	N.Pitch = FMath::Clamp(N.Pitch, -85.f, 85.f); N.Normalize();
 	SetControlRotation(N);
 	if (Me) Me->FaceRotation(N, Dt);
 }
 
-// ---------------- buying ----------------
+// ---------------------------------------------------------------- buying
+
 void AOPBotController::DoBuy(AOPCharacter* Me, AOPPlayerState* PS, AOPGameState* GS, double Now)
 {
 	if (bBought) return;
-	if (BuyAt <= 0) BuyAt = Now + Rnd.FRandRange(1.f, 4.f);
+	if (BuyAt <= 0) BuyAt = Now + Rnd.FRandRange(1.5f, 5.f);
 	if (Now < BuyAt) return;
 	bBought = true;
 	AOPGameMode* GM = GetWorld()->GetAuthGameMode<AOPGameMode>();
 	UOPWeaponComponent* W = Me->Weapon;
 	if (!GM || !W) return;
+	FOPTeamBrain& B = FOPTeamBrain::Get(PS->Team);
+	const bool bAtk = PS->Team == EOPTeam::Attack;
 	auto Buy = [&](EOPItem I) { return GM->TryBuy(this, I); };
-	int32 M = PS->Money;
-	if (W->Primary == EOPWeaponId::None)
+	auto Money = [&]() { return PS->Money; };
+	const FOPLevel& L = OPLevel(Level);
+	switch (B.BuyType)
 	{
-		if (M >= 4500 && Rnd.FRand() < 0.25f) Buy(EOPItem::Sniper);
-		else if (M >= 2700) Buy(Rnd.FRand() < 0.5f ? EOPItem::QuietRifle : EOPItem::HeavyRifle);
-		else if (M >= 1600) Buy(EOPItem::SMG);
-		else if (M >= 600 && Rnd.FRand() < 0.4f) Buy(EOPItem::HeavyPistol);
+	case EOPBuy::Pistol:
+		if (Rnd.FRand() < 0.55f && Money() >= 600) Buy(EOPItem::HeavyPistol);
+		if (Money() >= 200 && Rnd.FRand() < 0.8f) Buy(EOPItem::Flash);
+		if (bAtk && Money() >= 300 && B.SmokesBought < 2 && Rnd.FRand() < 0.5f) { if (Buy(EOPItem::Smoke)) B.SmokesBought++; }
+		break;
+	case EOPBuy::Eco:
+		if (W->Primary == EOPWeaponId::None && Money() >= 1000 && Rnd.FRand() < 0.4f) Buy(EOPItem::Flash);
+		break;
+	case EOPBuy::Half:
+		if (W->Primary == EOPWeaponId::None) { if (Money() >= 1400) Buy(EOPItem::SMG); else if (Money() >= 600) Buy(EOPItem::HeavyPistol); }
+		if (Money() >= 200) Buy(EOPItem::Flash);
+		if (Money() >= 300 && B.SmokesBought < 2 && Rnd.FRand() < L.UtilChance) { if (Buy(EOPItem::Smoke)) B.SmokesBought++; }
+		break;
+	case EOPBuy::Full:
+		if (W->Primary == EOPWeaponId::None)
+		{
+			if (Money() >= 4500 && B.SniperTaken == 0 && Rnd.FRand() < 0.4f) { if (Buy(EOPItem::Sniper)) B.SniperTaken++; }
+			else if (Money() >= 2700) Buy(Rnd.FRand() < 0.5f ? EOPItem::QuietRifle : EOPItem::HeavyRifle);
+			else if (Money() >= 1400) Buy(EOPItem::SMG);
+		}
+		if (Money() >= 300 && B.SmokesBought < (bAtk ? 3 : 2) && W->Smokes == 0 && Rnd.FRand() < 0.85f) { if (Buy(EOPItem::Smoke)) B.SmokesBought++; }
+		for (int32 i = 0; i < 2; ++i) if (Money() >= 200 && W->Flashes < 2 && Rnd.FRand() < 0.8f) Buy(EOPItem::Flash);
+		if (bAtk && B.ChargesBought == 0 && W->Charges == 0 && Money() >= 600 && Rnd.FRand() < 0.35f) { if (Buy(EOPItem::Charge)) B.ChargesBought++; }
+		break;
 	}
-	if (PS->Money >= OPItemPrice(EOPItem::Smoke) && W->Smokes == 0 && Rnd.FRand() < 0.8f) Buy(EOPItem::Smoke);
-	for (int32 i = 0; i < 2; i++)
-		if (PS->Money >= OPItemPrice(EOPItem::Flash) && W->Flashes < 2 && Rnd.FRand() < 0.7f) Buy(EOPItem::Flash);
-	if (PS->Team == EOPTeam::Attack && W->Charges == 0 && PS->Money >= OPItemPrice(EOPItem::Charge) && Rnd.FRand() < 0.3f) Buy(EOPItem::Charge);
 	W->SelectSlot(W->Primary != EOPWeaponId::None ? EOPSlot::Primary : EOPSlot::Pistol);
 }
 
-// ---------------- perception ----------------
+// ---------------------------------------------------------------- senses
+
+void AOPBotController::NotifyShot(AOPCharacter* Shooter, EOPWeaponId Id, const FVector& Pos)
+{
+	if (!Shooter) return;
+	const EOPTeam ST = Shooter->GetTeam();
+	const double Now = Shooter->GetWorld()->GetTimeSeconds();
+	const float Max = MaxHear(Id);
+	for (int32 i = GBots.Num() - 1; i >= 0; --i)
+	{
+		AOPBotController* B = GBots[i].Get(); if (!B) { GBots.RemoveAtSwap(i); continue; }
+		AOPCharacter* Me = Cast<AOPCharacter>(B->GetPawn());
+		if (!Me || !Me->IsAlive() || Me->GetTeam() == ST || Me == Shooter) continue;
+		const float D = FVector::Dist(Me->GetActorLocation(), Pos);
+		if (D > Max || Me->IsBlind()) continue;
+		const FOPLevel& L = OPLevel(B->Level);
+		if (B->Rnd.FRand() > L.HearChance * (1.f - 0.5f * D / Max) + 0.2f) continue;
+		const float Err = 120.f + D * 0.12f;
+		const FVector Est = Pos + FVector(B->Rnd.FRandRange(-Err, Err), B->Rnd.FRandRange(-Err, Err), 0);
+		B->Heard = Est; B->HeardTime = Now;
+		FOPTeamBrain::Get(Me->GetTeam()).AddIntel(Est, Now, L.CallDelay, true, Shooter->GetUniqueID());
+	}
+}
+
+void AOPBotController::Listen(AOPCharacter* Me, double Now)
+{
+	const FOPLevel& L = OPLevel(Level);
+	if (Me->IsBlind()) return;
+	for (auto& EW : Enemies)
+	{
+		AOPCharacter* E = EW.Get(); if (!E) continue;
+		const FVector V = E->GetVelocity();
+		UCharacterMovementComponent* M = E->GetCharacterMovement();
+		if (!M || !M->IsMovingOnGround() || V.Size2D() < 400.f || E->bIsCrouched) continue; // walking and crouching are silent
+		const float D = FVector::Dist(E->GetActorLocation(), Me->GetActorLocation());
+		if (D > 1400.f) continue;
+		float P = L.HearChance * (1.f - D / 1400.f) * 0.9f + 0.1f;
+		if (!AOPSmoke::HasLineOfSight(GetWorld(), Me->GetEye(), E->GetEye(), true)) P *= 0.6f;
+		if (Rnd.FRand() > P) continue;
+		const float Err = 100.f + D * 0.2f;
+		const FVector Est = E->GetActorLocation() + FVector(Rnd.FRandRange(-Err, Err), Rnd.FRandRange(-Err, Err), 0);
+		Heard = Est; HeardTime = Now;
+		FOPTeamBrain::Get(Me->GetTeam()).AddIntel(Est, Now, L.CallDelay, true, E->GetUniqueID());
+	}
+}
+
 void AOPBotController::Perceive(AOPCharacter* Me, AOPGameState* GS, double Now)
 {
 	Allies.Reset(); Enemies.Reset();
@@ -139,7 +209,7 @@ void AOPBotController::Perceive(AOPCharacter* Me, AOPGameState* GS, double Now)
 		const EOPTeam T = C->GetTeam();
 		if (T == MyTeam) Allies.Add(C); else if (T != EOPTeam::None) Enemies.Add(C);
 	}
-	// health drop -> alert towards nearest enemy, roughly
+	const FOPLevel& L = OPLevel(Level);
 	if (Me->Health < LastHealth)
 	{
 		AlertUntil = Now + 2.0;
@@ -160,12 +230,11 @@ void AOPBotController::Perceive(AOPCharacter* Me, AOPGameState* GS, double Now)
 			AOPCharacter* E = EW.Get(); if (!E) continue;
 			const FVector EEye = E->GetEye();
 			const FVector To = EEye - Eye; const float D = To.Size();
-			if (D < 1.f) continue;
-			const bool bCone = FVector::DotProduct(To / D, Fwd) > OPBotTune::ViewHalfAngleCos;
-			if (!bCone && D > OPBotTune::NearSenseDist && Now > AlertUntil) continue;
+			if (D < 1.f || D > 9500.f) continue;
+			if (FVector::DotProduct(To / D, Fwd) < 0.5f) continue;   // 120 degree view
 			if (D >= BestD) continue;
-			bool bHead = AOPSmoke::HasLineOfSight(GetWorld(), Eye, EEye);
-			bool bBody = bHead || AOPSmoke::HasLineOfSight(GetWorld(), Eye, E->GetActorLocation());
+			const bool bHead = AOPSmoke::HasLineOfSight(GetWorld(), Eye, EEye);
+			const bool bBody = bHead || AOPSmoke::HasLineOfSight(GetWorld(), Eye, E->GetActorLocation());
 			if (!bBody) continue;
 			Best = E; BestD = D; BestHead = bHead;
 		}
@@ -174,163 +243,62 @@ void AOPBotController::Perceive(AOPCharacter* Me, AOPGameState* GS, double Now)
 	{
 		if (Target.Get() != Best || !bTargetVisible)
 		{
-			ReactUntil = Now + Rnd.FRandRange(OPBotTune::ReactMin, OPBotTune::ReactMax);
-			OnTargetTime = 0; bAimHead = Rnd.FRand() < OPBotTune::HeadChance;
-			NextOffsetAt = 0;
+			const float Rt = Rnd.FRandRange(L.ReactMin, L.ReactMax) * (Now - LastSeenTime > 3.0 ? 1.f : 0.7f);
+			ReactUntil = Now + Rt; SeenFirstAt = Now;
+			OnTargetTime = 0; bAimHead = Rnd.FRand() < L.HeadChance; NextOffsetAt = 0;
+			if (FOPBotStats::bOn) { FOPBotStats::SumReact += Rt; FOPBotStats::NReact++; }
 		}
 		Target = Best; bTargetVisible = true; bHeadVisible = BestHead;
-		LastSeenPos = Best->GetActorLocation(); LastSeenTime = Now;
-		// loose sharing
+		LastSeenPos = Best->GetActorLocation(); LastSeenTime = Now; LastEnemySeen = Now; LastEnemyPos = LastSeenPos;
+		FOPTeamBrain::Get(MyTeam).AddIntel(LastSeenPos, Now, L.CallDelay, false, Best->GetUniqueID());
 		for (auto& AW : Allies)
 			if (AOPCharacter* A = AW.Get())
-				if (AOPBotController* B = Cast<AOPBotController>(A->GetController())) { B->SharedPos = LastSeenPos; B->SharedTime = Now; }
+				if (AOPBotController* B = Cast<AOPBotController>(A->GetController()))
+					if (B->SharedTime < Now - 0.2) { B->SharedPos = LastSeenPos; B->SharedTime = Now + L.CallDelay; }
 	}
 	else bTargetVisible = false;
 }
 
-// ---------------- goals ----------------
-void AOPBotController::PickGoal(AOPCharacter* Me, AOPGameState* GS, AOPPlayerState* PS, double Now)
+// ---------------------------------------------------------------- throwing
+
+bool AOPBotController::SolveThrow(AOPCharacter* Me, const FVector& Aim, FRotator& OutRot) const
 {
-	AOPMap* Map = AOPMap::Get(GetWorld());
-	AOPGameMode* GM = GetWorld()->GetAuthGameMode<AOPGameMode>();
-	if (!Map) return;
-	const EOPRoundPhase Ph = GS->Phase;
-	const EOPTeam Team = PS->Team;
-	AOPBomb* Bomb = GM ? GM->GetBomb() : nullptr;
-	const bool bPlanted = Bomb && Bomb->bPlanted;
-	const bool bDirty = GoalRound != GS->Round || GoalPhase != Ph;
-	const FVector MyLoc = Me->GetActorLocation();
-
-	if (bDirty)
+	const FVector Eye = Me->GetEye(); const FVector D = Aim - Eye;
+	const float Hd = FVector(D.X, D.Y, 0).Size(), Hh = D.Z;
+	if (Hd < 150.f) return false;
+	const float V = 1400.f, G = 980.f;
+	const float Disc = V * V * V * V - G * (G * Hd * Hd + 2.f * Hh * V * V);
+	if (Disc < 0.f) return false;
+	const float TanT = (V * V - FMath::Sqrt(Disc)) / (G * Hd);
+	const float Th = FMath::Atan(TanT);
+	// control pitch p such that the spawned velocity direction (dir + 0.18 up) has angle Th
+	float Lo = -1.2f, Hi = 1.45f;
+	for (int32 i = 0; i < 24; ++i) { const float P = (Lo + Hi) * 0.5f; const float F = FMath::Sin(P) + 0.18f - TanT * FMath::Cos(P); if (F > 0) Hi = P; else Lo = P; }
+	const float P = (Lo + Hi) * 0.5f;
+	const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X));
+	OutRot = FRotator(FMath::RadiansToDegrees(P), Yaw, 0.f);
+	// arc clearance
+	const FVector Fl(D.X / Hd, D.Y / Hd, 0.f);
+	const float T = Hd / (V * FMath::Cos(Th));
+	FVector Prev = Eye; FHitResult H; FCollisionQueryParams Q(NAME_None, false, Me);
+	for (float t = 0.06f; t < T * 0.92f; t += 0.06f)
 	{
-		GoalRound = GS->Round; GoalPhase = Ph; bHolding = false; bUsingSet = false; Path.Reset();
-		int32 N = 1; const int32 Idx = TeamIndex(PS, N);
-		if (Team == EOPTeam::Attack)
-		{
-			const int32 Main = (int32)(((uint32)GS->Round * 2654435761u) >> 16) & 1;
-			const bool bLurk = (N >= 3 && Idx == 1 && !Me->bHasBomb);
-			MySite = bLurk ? 1 - Main : Main;
-			HoldCenter = Map->GetBombsiteCenter(MySite);
-			if (Me->bHasBomb) { GoalKind = 1; GoalPos = RandomNear(HoldCenter, 150.f, 320.f); }
-			else { GoalKind = 0; GoalPos = RandomNear(HoldCenter, 200.f, 700.f); }
-		}
-		else
-		{
-			const int32 Slot = Idx % 5;
-			GoalKind = 0;
-			if (Slot <= 1) { MySite = 0; HoldCenter = Map->GetBombsiteCenter(0); }
-			else if (Slot <= 3) { MySite = 1; HoldCenter = Map->GetBombsiteCenter(1); }
-			else { MySite = 0; HoldCenter = (Map->GetBombsiteCenter(0) + Map->GetBombsiteCenter(1)) * 0.5f; }
-			GoalPos = RandomNear(HoldCenter, 250.f, 800.f);
-		}
-		if (Ph == EOPRoundPhase::Planted && Bomb && bPlanted)
-		{
-			HoldCenter = Bomb->GetActorLocation();
-			GoalPos = RandomNear(HoldCenter, 450.f, 900.f); GoalKind = 0;
-		}
-		const FTransform Sp = Map->GetSpawn(Team == EOPTeam::Attack ? EOPTeam::Defend : EOPTeam::Attack, 0);
-		HoldLookPos = Sp.GetLocation() + FVector(Rnd.FRandRange(-500, 500), Rnd.FRandRange(-500, 500), 0);
-		RepickAt = Now + Rnd.FRandRange(8.f, 15.f);
+		const FVector Pt = Eye + Fl * (V * FMath::Cos(Th) * t) + FVector(0, 0, V * FMath::Sin(Th) * t - 0.5f * G * t * t);
+		if (GetWorld()->LineTraceSingleByChannel(H, Prev, Pt, ECC_Visibility, Q)) return false;
+		Prev = Pt;
 	}
-	else if (Now >= RepickAt && bHolding && GoalKind == 0)
-	{
-		RepickAt = Now + Rnd.FRandRange(8.f, 15.f);
-		if (Rnd.FRand() < 0.5f) { GoalPos = RandomNear(HoldCenter, 200.f, 800.f); bHolding = false; }
-	}
-
-	// dynamic overrides
-	if (Team == EOPTeam::Attack)
-	{
-		if (!Me->bHasBomb && Bomb && !bPlanted && (Ph == EOPRoundPhase::Live))
-		{
-			const FVector BL = Bomb->GetActorLocation();
-			const float MyD = FVector::DistSquared2D(MyLoc, BL);
-			bool bNearest = true;
-			for (auto& AW : Allies) if (AOPCharacter* A = AW.Get()) if (FVector::DistSquared2D(A->GetActorLocation(), BL) < MyD) { bNearest = false; break; }
-			if (bNearest) { GoalPos = FVector(BL.X, BL.Y, 0); GoalKind = 0; bHolding = false; }
-		}
-		else if (Me->bHasBomb && GoalKind != 1 && Ph == EOPRoundPhase::Live)
-		{
-			GoalKind = 1; HoldCenter = Map->GetBombsiteCenter(MySite);
-			GoalPos = RandomNear(HoldCenter, 150.f, 320.f);
-		}
-		if (Ph == EOPRoundPhase::Planted) GoalKind = 0;
-	}
-	else if (Team == EOPTeam::Defend && Ph == EOPRoundPhase::Planted && Bomb && bPlanted)
-	{
-		const FVector BL = Bomb->GetActorLocation();
-		const float MyD = FVector::DistSquared2D(MyLoc, BL);
-		bool bNearest = true;
-		for (auto& AW : Allies) if (AOPCharacter* A = AW.Get()) if (FVector::DistSquared2D(A->GetActorLocation(), BL) < MyD) { bNearest = false; break; }
-		if (bNearest) { GoalKind = 2; GoalPos = FVector(BL.X, BL.Y, 0); }
-		else if (GoalKind == 2) { GoalKind = 0; GoalPos = RandomNear(BL, 450.f, 900.f); bHolding = false; }
-	}
+	return true;
 }
 
-// ---------------- movement ----------------
-bool AOPBotController::WalkTo(AOPCharacter* Me, const FVector& Dest, float Dt, double Now, float ArriveR)
-{
-	const FVector Loc = Me->GetActorLocation();
-	const FVector F(Loc.X, Loc.Y, 0.f), D2(Dest.X, Dest.Y, 0.f);
-	if (FVector::Dist2D(F, D2) < ArriveR) { Path.Reset(); StuckTimer = 0; return true; }
-	if (Now - StuckLastCall > 0.25) { StuckTimer = 0; StuckRef = Loc; StuckStage = 0; }
-	StuckLastCall = Now;
+// ---------------------------------------------------------------- maintenance
 
-	const bool bNeed = Path.Num() == 0 || FVector::DistSquared2D(PathDest, D2) > 150.f * 150.f || Now >= RepathAt;
-	if (bNeed)
-	{
-		Path.Reset();
-		AOPMap* M = AOPMap::Get(GetWorld());
-		if (!M || !M->FindPath(F, D2, Path) || Path.Num() == 0) { Path.Reset(); Path.Add(D2); }
-		PathIdx = 0; PathDest = D2; RepathAt = Now + Rnd.FRandRange(1.f, 2.f);
-	}
-	while (PathIdx < Path.Num() - 1 && FVector::DistSquared2D(F, Path[PathIdx]) < 70.f * 70.f) PathIdx++;
-	PathIdx = FMath::Clamp(PathIdx, 0, Path.Num() - 1);
-	FVector Dir = (Path[PathIdx] - F).GetSafeNormal2D();
-	if (Dir.IsNearlyZero()) Dir = (D2 - F).GetSafeNormal2D();
-	// separation
-	FVector Sep = FVector::ZeroVector;
-	for (auto& AW : Allies)
-		if (AOPCharacter* A = AW.Get())
-		{
-			FVector Dv = Loc - A->GetActorLocation(); Dv.Z = 0; const float L = Dv.Size();
-			if (L > 1.f && L < 110.f) Sep += (Dv / L) * (1.f - L / 110.f);
-		}
-	FVector Move = (Dir + Sep * 0.6f).GetSafeNormal2D();
-	if (Move.IsNearlyZero()) Move = Dir;
-	MoveDir = Dir;
-	Me->AddMovementInput(Move, 1.f);
-
-	// stuck handling
-	StuckTimer += Dt;
-	if (FVector::DistSquared2D(Loc, StuckRef) > 30.f * 30.f) { StuckRef = Loc; StuckTimer = 0; StuckStage = 0; }
-	else if (StuckTimer > 0.7f)
-	{
-		StuckTimer = 0;
-		if (StuckStage == 0) { Me->Jump(); StuckStage = 1; }
-		else
-		{
-			StuckStage = 0;
-			const FVector Side = FVector::CrossProduct(Dir, FVector::UpVector) * (Rnd.FRand() < 0.5f ? -120.f : 120.f);
-			FVector Mid = F + Side;
-			TArray<FVector> P2; AOPMap* M = AOPMap::Get(GetWorld());
-			Path.Reset(); Path.Add(Mid);
-			if (M && M->IsWalkable(Mid) && M->FindPath(Mid, D2, P2)) Path.Append(P2); else { Path.Reset(); if (M) M->FindPath(F, D2, Path); if (Path.Num() == 0) Path.Add(D2); }
-			PathIdx = 0; PathDest = D2; RepathAt = Now + 1.5;
-		}
-	}
-	return false;
-}
-
-// ---------------- weapon upkeep ----------------
 void AOPBotController::Maintain(AOPCharacter* Me, double Now)
 {
 	if (Now < NextMaintAt) return;
 	NextMaintAt = Now + 0.3;
 	UOPWeaponComponent* W = Me->Weapon;
-	if (!W || ThrowState != 0 || bTriggerDown) return;
+	if (!W || ThrowState != 0 || bTriggerDown || bBreachShooting) return;
 	const EOPSlot Want = W->Primary != EOPWeaponId::None ? EOPSlot::Primary : EOPSlot::Pistol;
-	if (W->GetSlot() != Want && W->GetCurrent() != EOPWeaponId::None && W->GetSlot() != Want) { /* pistol switch in fight is handled elsewhere */ }
 	const bool bFightRecent = (Now - LastSeenTime) < 2.0;
 	if (!bFightRecent && W->GetSlot() != Want) W->SelectSlot(Want);
 	if (!bFightRecent && !W->IsReloading() && W->GetCurrent() != EOPWeaponId::None)
@@ -341,9 +309,11 @@ void AOPBotController::Maintain(AOPCharacter* Me, double Now)
 	if (W->IsScoped() && !bTargetVisible) W->SetScope(false);
 }
 
-// ---------------- combat ----------------
+// ---------------------------------------------------------------- combat
+
 void AOPBotController::Fight(AOPCharacter* Me, float Dt, double Now)
 {
+	const FOPLevel& L = OPLevel(Level);
 	AOPCharacter* Tgt = Target.Get();
 	UOPWeaponComponent* W = Me->Weapon;
 	if (!W) return;
@@ -351,65 +321,69 @@ void AOPBotController::Fight(AOPCharacter* Me, float Dt, double Now)
 	const float HH = (Tgt && Tgt->GetCapsuleComponent()) ? Tgt->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.f;
 	FVector Pt = LastSeenPos;
 	if (Tgt) Pt = Tgt->GetActorLocation();
-	const bool bHead = bAimHead && bHeadVisible;
-	Pt.Z += bHead ? (HH - 13.f) : 15.f;
+	const bool bHead = bAimHead && bHeadVisible && OnTargetTime > 0.15f;
+	Pt.Z += bHead ? (HH - 13.f) : 12.f;
 	const FVector Eye = Me->GetEye();
 	const FVector ToT = Pt - Eye; const float Dist = FMath::Max(ToT.Size(), 1.f);
 
-	// aim error
 	if (Now >= NextOffsetAt)
 	{
 		const float Spd = Tgt ? Tgt->GetVelocity().Size2D() : 0.f;
-		float Err = OPBotTune::BaseAimErr + Dist * OPBotTune::ErrPerDist + Spd * OPBotTune::ErrPerSpeed;
-		Err = FMath::Max(OPBotTune::MinErr, Err / (1.f + OnTargetTime * OPBotTune::ErrDecay));
-		AimOffset = FVector2D(Rnd.FRandRange(-Err, Err), Rnd.FRandRange(-Err, Err));
-		NextOffsetAt = Now + 0.25;
+		float Err = L.BaseErr + Dist * L.ErrPerDist + Spd * L.ErrPerSpeed;
+		Err = FMath::Max(L.MinErr, Err / (1.f + OnTargetTime * L.ErrDecay));
+		AimOffset = FVector2D(Rnd.FRandRange(-Err, Err), Rnd.FRandRange(-Err, Err) * 0.8f);
+		NextOffsetAt = Now + 0.2;
 	}
-	FRotator Des = ToT.Rotation(); Des.Yaw += AimOffset.X; Des.Pitch += AimOffset.Y;
-	UpdateLook(Me, Dt, Des, OPBotTune::AimSpeed);
+	FVector2D Rc = W->GetRecoilOffset();
+	FRotator Des = ToT.Rotation(); Des.Yaw += AimOffset.X - Rc.X * L.RecoilComp; Des.Pitch += AimOffset.Y - Rc.Y * L.RecoilComp;
+	TurnTo(Me, Dt, Des, L.TurnSpeed * (bTriggerDown ? 0.7f : 1.f));
 
-	const FVector Fwd = GetControlRotation().Vector();
+	const FRotator True = ToT.Rotation();
+	const FVector Fwd = FRotator(GetControlRotation().Pitch + Rc.Y, GetControlRotation().Yaw + Rc.X, 0).Vector(); // where the bullet would go
 	const float ErrDeg = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Fwd, ToT / Dist), -1.f, 1.f)));
-	const float Tol = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan(30.f / Dist)), 1.2f, 8.f);
-	if (bVis && ErrDeg < Tol * 2.f) OnTargetTime += Dt; else OnTargetTime = FMath::Max(0.f, OnTargetTime - Dt * 2.f);
+	const float Tol = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan(26.f / Dist)), 0.9f, 7.f);
+	if (bVis && ErrDeg < Tol * 2.2f) OnTargetTime += Dt; else OnTargetTime = FMath::Max(0.f, OnTargetTime - Dt * 2.f);
+	(void)True;
 
 	EOPWeaponId Cur = W->GetCurrent();
 	if (Cur == EOPWeaponId::None) { W->SetTrigger(false); bTriggerDown = false; W->SelectSlot(W->Primary != EOPWeaponId::None ? EOPSlot::Primary : EOPSlot::Pistol); return; }
 	const FOPWeaponStats& S = OPWeapon(Cur);
 	const int32 Ammo = W->GetAmmo();
-
-	// out of ammo in a fight -> pistol, else reload
 	if (Ammo <= 0 && !W->IsReloading())
 	{
 		if (bTriggerDown) { W->SetTrigger(false); bTriggerDown = false; }
-		if (W->GetSlot() == EOPSlot::Primary) W->SelectSlot(EOPSlot::Pistol); else W->Reload();
+		if (W->GetSlot() == EOPSlot::Primary && W->GetReserve() <= 0) W->SelectSlot(EOPSlot::Pistol);
+		else if (W->GetSlot() == EOPSlot::Primary && Dist < 1200.f) W->SelectSlot(EOPSlot::Pistol); else W->Reload();
 		LastAmmo = Ammo; return;
 	}
 
-	bool bCanFire = bVis && Now >= ReactUntil && ErrDeg < Tol && !W->IsReloading() && Ammo > 0 && !Me->IsBlind();
+	const FVector Vel = Me->GetVelocity(); const float V2 = Vel.Size2D();
+	const float StillNeeded = Dist < 450.f ? 200.f : (Level == 2 ? 45.f : (Level == 1 ? 65.f : 110.f));
+	bool bCanFire = bVis && Now >= ReactUntil && ErrDeg < Tol && !W->IsReloading() && Ammo > 0 && !Me->IsBlind() && V2 < StillNeeded;
 	if (S.bScope)
 	{
 		if (bVis && !W->IsScoped()) W->SetScope(true);
 		bCanFire = bCanFire && W->IsScoped() && OnTargetTime > 0.25f;
 	}
-
+	const float Sc = L.BurstScale;
 	if (S.bAuto)
 	{
 		if (bTriggerDown)
 		{
-			const int32 Shots = FMath::Max(0, LastAmmo - Ammo);
-			BurstLeft -= Shots;
-			if (BurstLeft <= 0 || !bVis || ErrDeg > Tol * 3.f)
+			BurstLeft -= FMath::Max(0, LastAmmo - Ammo);
+			if (BurstLeft <= 0 || !bVis || ErrDeg > Tol * 3.5f)
 			{
 				W->SetTrigger(false); bTriggerDown = false;
-				PauseUntil = Now + Rnd.FRandRange(0.2f, 0.4f) + (Dist > 1500.f ? 0.1f : 0.f);
-				if (Rnd.FRand() < 0.4f) { StrafeDir = Rnd.FRand() < 0.5f ? -1.f : 1.f; StrafeUntil = PauseUntil; }
+				PauseUntil = Now + Rnd.FRandRange(0.18f, 0.38f) * (Dist > 1500.f ? 1.3f : 1.f);
+				if (Rnd.FRand() < L.StrafeChance) { StrafeDir = Rnd.FRand() < 0.5f ? -1.f : 1.f; StrafeUntil = PauseUntil; }
 			}
 		}
 		else if (bCanFire && Now >= PauseUntil)
 		{
-			BurstLeft = Dist < 500.f ? Rnd.RandRange(4, 6) : (Dist < 1500.f ? Rnd.RandRange(3, 5) : Rnd.RandRange(2, 3));
+			const float B = Dist < 500.f ? Rnd.FRandRange(5.f, 9.f) : (Dist < 1500.f ? Rnd.FRandRange(3.f, 5.f) : Rnd.FRandRange(1.f, 3.f));
+			BurstLeft = FMath::Max(1, FMath::RoundToInt(B * Sc));
 			W->SetTrigger(true); bTriggerDown = true;
+			if (SeenFirstAt > 0) { SeenFirstAt = 0; }
 		}
 	}
 	else
@@ -419,18 +393,16 @@ void AOPBotController::Fight(AOPCharacter* Me, float Dt, double Now)
 		{
 			W->SetTrigger(true); bTriggerDown = true;
 			const float Interval = S.RPM > 0.f ? 60.f / S.RPM : 0.3f;
-			NextShotAt = Now + Interval * 1.1f + Rnd.FRandRange(0.05f, 0.25f) + (S.bScope ? 0.4f : 0.f);
-			if (Rnd.FRand() < 0.3f) { StrafeDir = Rnd.FRand() < 0.5f ? -1.f : 1.f; StrafeUntil = Now + 0.3; }
+			NextShotAt = Now + Interval * 1.1f + Rnd.FRandRange(0.04f, 0.2f) + (S.bScope ? 0.4f : 0.f);
+			if (Rnd.FRand() < L.StrafeChance * 0.7f) { StrafeDir = Rnd.FRand() < 0.5f ? -1.f : 1.f; StrafeUntil = Now + 0.3; }
 		}
 	}
 	LastAmmo = Ammo;
-	bShootingNow = bTriggerDown;
 
-	// movement while fighting: counter-strafe when shooting, strafe between bursts
-	const FVector Vel = Me->GetVelocity(); const float V2 = Vel.Size2D();
-	if (bTriggerDown || (bCanFire && V2 > 60.f))
+	// counter-strafe: brake against the velocity before and while shooting
+	if (bTriggerDown || (bVis && Now >= ReactUntil - 0.1 && V2 > StillNeeded * 0.5f && Dist > 450.f))
 	{
-		if (V2 > 100.f) Me->AddMovementInput(-Vel.GetSafeNormal2D(), 1.f);
+		if (V2 > 40.f) Me->AddMovementInput(-Vel.GetSafeNormal2D(), 1.f);
 	}
 	else if (Now < StrafeUntil && !S.bScope)
 	{
@@ -440,135 +412,342 @@ void AOPBotController::Fight(AOPCharacter* Me, float Dt, double Now)
 	if (UOPMovementComponent* MC = Me->GetOPMove()) MC->SetWalk(Dist < 1500.f && !bTriggerDown);
 }
 
-// ---------------- main tick ----------------
+// ---------------------------------------------------------------- movement
+
+void AOPBotController::OnStuck(AOPCharacter* Me, const FOPOrder& O, double Now, float Secs)
+{
+	FOPNav& Nav = FOPNav::Get(); AOPMap* Map = AOPMap::Get(GetWorld());
+	if (FOPBotStats::bOn) FOPBotStats::Stuck++;
+	if (GStuckLogged++ < 40)
+	{
+		const FVector L = Me->GetActorLocation(); const int32 C = Nav.CellOf(L);
+		int32 X = 0, Y = 0; if (Map) Map->WorldToCell(L, X, Y);
+		const FVector Next = Path.IsValidIndex(PathIdx) ? Path[PathIdx] : O.Pos; const int32 NC = Nav.CellOf(Next);
+		const FVector Dir = (Next - L).GetSafeNormal2D();
+		FHitResult H; FCollisionQueryParams Q(NAME_None, false, Me);
+		const bool bHit = GetWorld()->LineTraceSingleByChannel(H, L, L + Dir * 120.f, ECC_Visibility, Q);
+		int32 NX = 0, NY = 0; if (Map) Map->WorldToCell(L + Dir * 100.f, NX, NY);
+		{
+			FHitResult SH; FCollisionQueryParams SQ(NAME_None, false, Me);
+			const float HHc = Me->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+			const bool bSw = GetWorld()->SweepSingleByChannel(SH, L, L + Dir * 60.f, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.f, HHc - 2.f), SQ);
+			UE_LOG(LogTemp, Display, TEXT("OPBOT stuck detail: floorZ here=%d next=%d nextWp=%.0f,%.0f,%.0f moveMode=%d vel=%.0f sweepBlock=%s n=%.2f,%.2f,%.2f edgeBits=%d"), C >= 0 ? (int32)Nav.Zc[C] : -1, NC >= 0 ? (int32)Nav.Zc[NC] : -1, Next.X, Next.Y, Next.Z,
+				(int32)Me->GetCharacterMovement()->MovementMode, Me->GetVelocity().Size(), bSw ? *GetNameSafe(SH.GetComponent()) : TEXT("-"), SH.ImpactNormal.X, SH.ImpactNormal.Y, SH.ImpactNormal.Z, C >= 0 ? (int32)Nav.Edge[C] : -1);
+		}
+		UE_LOG(LogTemp, Display, TEXT("OPBOT stuck %.1fs bot=%s team=%d kind=%d tag=%d pos=%.0f,%.0f,%.0f cell=%d,%d '%c' walk=%d nextcell '%c' nextwalk=%d path=%d idx=%d pathFail=%d dest=%.0f,%.0f dist=%.0f trace=%s brk=%d"),
+			Secs, *GetName(), (int32)Me->GetTeam(), (int32)O.Kind, O.Tag, L.X, L.Y, L.Z, X, Y, Map ? Map->GetCell(X, Y) : '?', C >= 0 ? Nav.Walk[C] : -1, Map ? Map->GetCell(NX, NY) : '?', NC >= 0 ? Nav.Walk[NC] : -1,
+			Path.Num(), PathIdx, bPathFail ? 1 : 0, O.Pos.X, O.Pos.Y, FVector::Dist2D(L, O.Pos), bHit ? *GetNameSafe(H.GetComponent()) : TEXT("-"), (Map && Map->CellBreakable(NX, NY)) ? 1 : 0);
+	}
+}
+
+bool AOPBotController::Follow(AOPCharacter* Me, const FOPOrder& O, float Dt, double Now)
+{
+	FOPNav& Nav = FOPNav::Get(); AOPMap* Map = AOPMap::Get(GetWorld());
+	const FVector Loc = Me->GetActorLocation(); const EOPTeam Team = Me->GetTeam();
+	const FVector Dest = O.Pos;
+	if (FVector::Dist2D(Loc, Dest) < O.Radius) { Path.Reset(); if (Ticket) { Nav.Cancel(Ticket); Ticket = 0; } return true; }
+	if (Now - LastWantMove > 0.5)
+	{
+		if (bStuckLogged) { const double Dur = LastWantMove - StuckSince; if (FOPBotStats::bOn) { FOPBotStats::StuckMax = FMath::Max<double>(FOPBotStats::StuckMax, Dur); if (Dur > 3.0) FOPBotStats::StuckOver3++; } bStuckLogged = false; }
+		StuckSecs = 0; StuckSince = Now; StuckRef = Loc; StuckStage = 0; StuckCheckAt = Now + 0.3;
+	}
+	LastWantMove = Now;
+	// holding a spot that a mate is standing on: close enough counts as arrived (no endless pushing)
+	if (O.Kind == EOPOrderKind::Hold && StuckSecs > 0.8f && FVector::Dist2D(Loc, Dest) < 260.f) { Path.Reset(); if (Ticket) { Nav.Cancel(Ticket); Ticket = 0; } return true; }
+
+	// ---- path requests (queued, answered within the frame budget); the old path stays in use meanwhile
+	const bool bFar = FVector::Dist2D(PathDest, Dest) > 150.f;
+	if (Ticket == 0 && (Path.Num() == 0 || bFar || Now >= PathAt))
+	{
+		Ticket = Nav.Submit(Loc, Dest, (int32)Team, O.bCrowd ? (OPPF_CostMaps) : (OPPF_CostMaps));
+		PathDest = Dest; PathAt = Now + Rnd.FRandRange(2.5f, 4.f); PathAskedAt = Now;
+		if (bFar) { Path.Reset(); PathIdx = 0; }
+	}
+	if (Ticket && Now - PathAskedAt > 2.0) { Nav.Cancel(Ticket); Ticket = 0; PathAt = 0; }   // never wait for an answer that does not come
+	if (Ticket)
+	{
+		FOPPathResult R;
+		if (Nav.Poll(Ticket, R))
+		{
+			Ticket = 0;
+			if (R.bOk) { Path = R.Pts; PathIdx = 0; bPathFail = false; if (O.bCrowd) Nav.AddRouteCrowd((int32)Team, R.Cells, 0, 40); }
+			else { bPathFail = true; Path.Reset(); PathAt = Now + 1.0; }
+		}
+	}
+	if (Path.Num() == 0)
+	{
+		if (bPathFail) { static int32 NLog = 0; if (NLog++ < 10) UE_LOG(LogTemp, Display, TEXT("OPBOT unreachable order kind=%d tag=%d from %.0f,%.0f to %.0f,%.0f"), (int32)O.Kind, O.Tag, Loc.X, Loc.Y, Dest.X, Dest.Y); return true; }
+		return false; // waiting for the first answer
+	}
+	const FVector F(Loc.X, Loc.Y, 0.f);
+	while (PathIdx < Path.Num() - 1 && FVector::DistSquared2D(F, Path[PathIdx]) < 75.f * 75.f) PathIdx++;
+	FVector Dir = (Path[PathIdx] - F); Dir.Z = 0; Dir = Dir.GetSafeNormal();
+	if (Dir.IsNearlyZero()) Dir = (Dest - Loc).GetSafeNormal2D();
+	FVector Sep = FVector::ZeroVector;
+	for (auto& AW : Allies)
+		if (AOPCharacter* A = AW.Get())
+		{
+			FVector Dv = Loc - A->GetActorLocation(); Dv.Z = 0; const float Ln = Dv.Size();
+			if (Ln > 1.f && Ln < 100.f && FMath::Abs(A->GetActorLocation().Z - Loc.Z) < 150.f) Sep += (Dv / Ln) * (1.f - Ln / 100.f);
+		}
+	FVector Move = (Dir + Sep * 0.5f).GetSafeNormal2D();
+	if (Move.IsNearlyZero()) Move = Dir;
+	// blocked by a mate: the one with the higher id steps back and aside, the other pushes on
+	if (StuckSecs > 0.4f)
+	{
+		FHitResult SH; FCollisionQueryParams SQ(NAME_None, false, Me);
+		const float HHc = Me->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		if (GetWorld()->SweepSingleByChannel(SH, Loc, Loc + Dir * 70.f, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.f, HHc - 2.f), SQ))
+			if (AOPCharacter* Oc = Cast<AOPCharacter>(SH.GetActor()))
+				if (Oc->GetController() && Oc->GetController()->GetUniqueID() < GetUniqueID())
+				{ const FVector Side = FVector::CrossProduct(Dir, FVector::UpVector); Move = (-Dir * 0.5f + Side * (GetUniqueID() & 1 ? 1.f : -1.f)).GetSafeNormal2D(); }
+	}
+	// stuck recovery: side step
+	if (Now < AvoidUntil) { const FVector Side = FVector::CrossProduct(Dir, FVector::UpVector); Move = (Dir * 0.4f + Side * (StuckStage % 2 ? 1.f : -1.f)).GetSafeNormal2D(); }
+	MoveDir = Dir;
+	// corners: walk silently when a turn is close and the plan asks for clearing
+	bool bWalk = false;
+	if (O.bClear && PathIdx < Path.Num() - 1 && Now - LastEnemySeen > 0.f)
+	{
+		const FVector A = (Path[PathIdx] - F).GetSafeNormal2D(), B = (Path[PathIdx + 1] - Path[PathIdx]).GetSafeNormal2D();
+		if (FVector::Dist2D(F, Path[PathIdx]) < 260.f && FVector::DotProduct(A, B) < 0.75f && FVector::Dist2D(Loc, Dest) > 600.f) bWalk = true;
+	}
+	if (UOPMovementComponent* MC = Me->GetOPMove()) MC->SetWalk(bWalk || !O.bRun);
+	Me->AddMovementInput(Move, 1.f);
+
+	// ---- progress watch
+	if (Now >= StuckCheckAt)
+	{
+		StuckCheckAt = Now + 0.3;
+		if (FVector::Dist2D(Loc, StuckRef) > 30.f)
+		{
+			if (bStuckLogged) { const double Dur = Now - StuckSince; if (FOPBotStats::bOn) { FOPBotStats::StuckMax = FMath::Max<double>(FOPBotStats::StuckMax, Dur); if (Dur > 3.0) FOPBotStats::StuckOver3++; } bStuckLogged = false; }
+			StuckRef = Loc; StuckSince = Now; StuckStage = 0; StuckSecs = 0;
+		}
+		else StuckSecs = (float)(Now - StuckSince);
+		if (StuckSecs > 0.8f && StuckStage == 0)
+		{
+			StuckStage = 1; Me->Jump(); AvoidUntil = Now + 0.5;
+		}
+		else if (StuckSecs > 1.5f && StuckStage == 1)
+		{
+			StuckStage = 2;
+			// make the cell ahead expensive and ask again
+			const int32 Cc = Nav.CellOf(Loc + Dir * 100.f); if (Cc >= 0) Nav.AddDanger((int32)Team, Cc, 1, 255);
+			Path.Reset(); if (Ticket) { Nav.Cancel(Ticket); Ticket = 0; } PathAt = 0; AvoidUntil = Now + 0.5;
+		}
+		else if (StuckSecs > 2.4f && StuckStage == 2)
+		{
+			StuckStage = 3; bStuckLogged = true;
+			OnStuck(Me, O, Now, StuckSecs);
+			{
+				FHitResult SH; FCollisionQueryParams SQ(NAME_None, false, Me);
+				const float HHc = Me->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+				if (GetWorld()->SweepSingleByChannel(SH, Loc, Loc + Dir * 80.f, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.f, HHc - 2.f), SQ) && !Cast<AOPCharacter>(SH.GetActor()))
+				{
+					Nav.BlockCell(Nav.CellOf(SH.ImpactPoint + Dir * 40.f));
+					int32 Self = Nav.CellOf(Loc); if (Self >= 0 && (Nav.Walk[Self] & 1)) { /* keep own cell */ }
+				}
+				else AvoidUntil = Now + 0.8; // blocked by a mate: give way
+			}
+			int32 NX = 0, NY = 0;
+			if (Map && Map->WorldToCell(Loc + Dir * 100.f, NX, NY) && Map->CellBreakable(NX, NY)) { bBreachShooting = true; BreachStart = Now; }
+			bHaveOrder = false; NextThinkAt = Now + 0.1; Path.Reset();
+		}
+	}
+	return false;
+}
+
+// ---------------------------------------------------------------- main tick
+
 void AOPBotController::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UWorld* World = GetWorld();
 	if (!World || DeltaSeconds <= 0.f) return;
+	FTimer Timing;
 	AOPCharacter* Me = Cast<AOPCharacter>(GetPawn());
 	AOPGameState* GS = World->GetGameState<AOPGameState>();
 	AOPPlayerState* PS = GetPlayerState<AOPPlayerState>();
 	if (!Me || !GS || !PS || Me->IsActorBeingDestroyed()) return;
-	if (!Me->IsAlive()) { if (Me->Weapon && bTriggerDown) { Me->Weapon->SetTrigger(false); bTriggerDown = false; } return; }
 	const double Now = World->GetTimeSeconds();
+	FOPNav& Nav = FOPNav::Get();
+	if (AOPMap* Map = AOPMap::Get(World)) Nav.EnsureCurrent(Map);
+	static uint64 StatFrame = ~0ull;
+	if (StatFrame != GFrameCounter) { StatFrame = GFrameCounter; FOPBotStats::Tick(World, GS, Now); }
+	if (!Me->IsAlive()) { if (Me->Weapon && bTriggerDown) { Me->Weapon->SetTrigger(false); bTriggerDown = false; } return; }
 	const EOPRoundPhase Ph = GS->Phase;
+	const EOPTeam MyTeam = PS->Team;
+	FOPTeamBrain& Brain = FOPTeamBrain::Get(MyTeam);
+	Brain.Update(World, GS, Now);
+	Nav.PumpOncePerFrame(0.0002);
 
 	if (Ph != LastPhase)
 	{
 		if (Ph == EOPRoundPhase::Buy) ResetRound();
-		if (Ph == EOPRoundPhase::Live || Ph == EOPRoundPhase::Planted) { LastHealth = Me->Health; }
+		if (Ph == EOPRoundPhase::Live) { LastHealth = Me->Health; RoundStartAt = Now; }
 		LastPhase = Ph;
 	}
-	if (Ph == EOPRoundPhase::Warmup) { if (Me->Weapon && Me->Weapon->GetCurrent() == EOPWeaponId::None) Me->Weapon->SelectSlot(EOPSlot::Pistol); }
+	if (Ph == EOPRoundPhase::Warmup) { if (Me->Weapon && Me->Weapon->GetCurrent() == EOPWeaponId::None) Me->Weapon->SelectSlot(EOPSlot::Pistol); return; }
 	if (Ph == EOPRoundPhase::Buy) { DoBuy(Me, PS, GS, Now); Maintain(Me, Now); return; }
 	if (Ph == EOPRoundPhase::RoundEnd || Ph == EOPRoundPhase::MatchEnd)
 	{
 		if (bTriggerDown && Me->Weapon) { Me->Weapon->SetTrigger(false); bTriggerDown = false; }
-		if (bUsingSet) { Me->SetUsing(false); bUsingSet = false; }
+		Me->SetUsing(false);
 		return;
 	}
+	const FOPLevel& L = OPLevel(Level);
+	UOPWeaponComponent* W = Me->Weapon;
 
-	// perception (staggered)
 	if (Now >= NextPerceiveAt)
 	{
-		NextPerceiveAt = Now + OPBotTune::PerceiveInterval + Rnd.FRandRange(-0.01f, 0.02f);
+		NextPerceiveAt = Now + L.PerceiveEvery + Rnd.FRandRange(-0.01f, 0.02f);
 		Perceive(Me, GS, Now);
-	}
-	if (Now >= NextGoalAt || GoalRound != GS->Round || GoalPhase != Ph)
-	{
-		NextGoalAt = Now + 0.25;
-		PickGoal(Me, GS, PS, Now);
+		if (Now >= NextListenAt) { NextListenAt = Now + 0.25; Listen(Me, Now); }
 	}
 	Maintain(Me, Now);
 
-	const bool bFight = Target.IsValid() && Target->IsAlive() && (bTargetVisible || (Now - LastSeenTime) < 0.35) && !Me->IsBlind();
-	AOPGameMode* GM = World->GetAuthGameMode<AOPGameMode>();
-	AOPBomb* Bomb = GM ? GM->GetBomb() : nullptr;
-	const bool bBombPlanted = Bomb && Bomb->bPlanted;
+	bFightNow = Target.IsValid() && Target->IsAlive() && (bTargetVisible || (Now - LastSeenTime) < 0.3) && !Me->IsBlind();
 
-	// ---- utility throw sequence ----
-	UOPWeaponComponent* W = Me->Weapon;
-	if (ThrowState != 0 && W)
+	// ---- order
+	if (!bHaveOrder || Now >= NextThinkAt)
 	{
-		if (bFight || !Me->IsAlive()) { if (ThrowState == 2) W->SetTrigger(false); ThrowState = 0; W->SelectSlot(W->Primary != EOPWeaponId::None ? EOPSlot::Primary : EOPSlot::Pistol); }
+		NextThinkAt = Now + 0.25 + Rnd.FRandRange(0.f, 0.1f);
+		FOPOrder N = Brain.Think(this, Me, Now);
+		if (N.Kind == EOPOrderKind::None) { bHaveOrder = false; }
 		else
 		{
-			FRotator R = FRotator(ThrowItem == EOPItem::Smoke ? 22.f : 12.f, ThrowDir.Rotation().Yaw, 0);
-			UpdateLook(Me, DeltaSeconds, R, 12.f);
-			if (ThrowState == 1 && Now >= ThrowAt) { W->SetTrigger(true); ThrowState = 2; ThrowAt = Now + 0.12; }
-			else if (ThrowState == 2 && Now >= ThrowAt)
+			const bool bNew = !bHaveOrder || N.Kind != Order.Kind || N.Tag != Order.Tag || FVector::DistSquared2D(N.Pos, Order.Pos) > 60.f * 60.f;
+			if (N.ThrowItem && ThrowState == 0 && Now >= NextThrowTry && W && ((N.ThrowItem == 1 && W->Smokes > 0) || (N.ThrowItem == 2 && W->Flashes > 0)))
 			{
-				W->SetTrigger(false); ThrowState = 0;
-				W->SelectSlot(W->Primary != EOPWeaponId::None ? EOPSlot::Primary : EOPSlot::Pistol);
+				ThrowItem = N.ThrowItem == 1 ? EOPItem::Smoke : EOPItem::Flash; ThrowState = 1; ThrowAt = Now; ThrowRot = FRotator::ZeroRotator; ThrowGiveUp = Now + 3.5;
+				ThrowAimW = N.ThrowAim; ThrowLane = N.ThrowLane; ThrowSite = N.ThrowSite;
 			}
-			return;
+			Order = N; bHaveOrder = true; if (bNew) { OrderSince = Now; bArrived = false; }
 		}
 	}
 
-	if (bFight)
+	// ---- throwing sequence (aim, draw, release)
+	if (ThrowState != 0 && W)
 	{
-		if (bUsingSet)
+		if (bFightNow || Now > ThrowGiveUp) { if (ThrowState == 2) W->SetTrigger(false); ThrowState = 0; W->SelectSlot(W->Primary != EOPWeaponId::None ? EOPSlot::Primary : EOPSlot::Pistol); }
+		else
 		{
-			const bool bKeepDefuse = GoalKind == 2 && bBombPlanted && Bomb && (Bomb->ExplodeAt - Now) < 12.0;
-			if (!bKeepDefuse) { Me->SetUsing(false); bUsingSet = false; }
+			FRotator R;
+			if (ThrowState == 1)
+			{
+				bool bOk = false; const FVector E0 = Me->GetEye();
+				for (float F : { 1.f, 0.85f, 0.7f, 0.55f, 0.4f })
+				{
+					const FVector A = E0 + (ThrowAimW - E0) * FVector(F, F, 1.f);
+					if (SolveThrow(Me, A, R)) { bOk = true; break; }
+				}
+				static int32 NTh = 0; if (!bOk && NTh++ < 12) UE_LOG(LogTemp, Display, TEXT("OPBOT throw impossible item=%d from %.0f,%.0f to %.0f,%.0f"), (int32)ThrowItem, Me->GetActorLocation().X, Me->GetActorLocation().Y, ThrowAimW.X, ThrowAimW.Y);
+				if (!bOk) { ThrowState = 0; NextThrowTry = Now + 0.9; }
+				else { ThrowRot = R; W->SelectSlot(ThrowItem == EOPItem::Smoke ? EOPSlot::Smoke : EOPSlot::Flash); ThrowState = 2; ThrowAt = Now + 0.7; }
+			}
+			if (ThrowState == 2)
+			{
+				TurnTo(Me, DeltaSeconds, ThrowRot, 600.f);
+				const float Er = FMath::Abs(FMath::FindDeltaAngleDegrees(GetControlRotation().Yaw, ThrowRot.Yaw)) + FMath::Abs(FMath::FindDeltaAngleDegrees(GetControlRotation().Pitch, ThrowRot.Pitch));
+				if (Now >= ThrowAt && Er < 2.5f && Me->GetVelocity().Size2D() < 60.f) { W->SetTrigger(true); ThrowState = 3; ThrowAt = Now + 0.15; }
+				else Me->AddMovementInput(-Me->GetVelocity().GetSafeNormal2D(), 1.f);
+			}
+			else if (ThrowState == 3 && Now >= ThrowAt)
+			{
+				W->SetTrigger(false); ThrowState = 0;
+				{ FOPTeamBrain& TB = FOPTeamBrain::Get(MyTeam); if (ThrowLane >= 0 && ThrowSite >= 0 && ThrowSite < 2 && ThrowLane < 4) { (ThrowItem == EOPItem::Smoke ? TB.bLaneSmoked : TB.bFlashed)[ThrowSite][ThrowLane] = true; TB.PushAt = FMath::Max(TB.PushAt, Now + (ThrowItem == EOPItem::Smoke ? 1.0 : 2.2)); } }
+				if (FOPBotStats::bOn) { if (ThrowItem == EOPItem::Smoke) FOPBotStats::SmokesThrown++; else FOPBotStats::FlashesThrown++; }
+				W->SelectSlot(W->Primary != EOPWeaponId::None ? EOPSlot::Primary : EOPSlot::Pistol);
+			}
+			if (ThrowState != 0) return;
 		}
+	}
+
+	if (bFightNow)
+	{
+		if (UseSet) { const bool bKeep = Order.Kind == EOPOrderKind::Defuse && Ph == EOPRoundPhase::Planted && false; if (!bKeep) { Me->SetUsing(false); UseSet = false; } }
+		bBreachShooting = false;
 		Fight(Me, DeltaSeconds, Now);
 		return;
 	}
-	// left a fight
-	if (bTriggerDown && W) { W->SetTrigger(false); bTriggerDown = false; }
+	if (bTriggerDown && W && !bBreachShooting) { W->SetTrigger(false); bTriggerDown = false; }
 	if (W && W->IsScoped() && !bTargetVisible) W->SetScope(false);
 	if (Target.IsValid() && !Target->IsAlive()) Target = nullptr;
 
-	// ---- utility start (attackers approaching site) ----
-	if (W && bWillThrow && PS->Team == EOPTeam::Attack && Ph == EOPRoundPhase::Live && ThrowState == 0 && !Me->bHasBomb)
-	{
-		AOPMap* Map = AOPMap::Get(World);
-		if (Map && ((W->Smokes > 0 && !bThrewSmoke) || (W->Flashes > 0 && !bThrewFlash)))
-		{
-			const FVector C = Map->GetBombsiteCenter(MySite);
-			const float D = FVector::Dist2D(C, Me->GetActorLocation());
-			if (D < 1500.f && D > 900.f && AOPSmoke::HasLineOfSight(World, Me->GetEye(), C + FVector(0, 0, 350)))
-			{
-				if (W->Smokes > 0 && !bThrewSmoke) { ThrowItem = EOPItem::Smoke; bThrewSmoke = true; W->SelectSlot(EOPSlot::Smoke); }
-				else { ThrowItem = EOPItem::Flash; bThrewFlash = true; W->SelectSlot(EOPSlot::Flash); }
-				ThrowDir = C - Me->GetEye(); ThrowAt = Now + 0.5; ThrowState = 1;
-				return;
-			}
-		}
-	}
-
-	// ---- movement toward the goal ----
-	const bool bRecentSight = (Now - LastSeenTime) < 1.2;
+	// ---- moving and holding
 	FRotator LookRot = GetControlRotation();
-	if (UOPMovementComponent* MC = Me->GetOPMove()) MC->SetWalk(bRecentSight || (bHolding));
-	if (bRecentSight)
+	const FVector Eye = Me->GetEye();
+	AOPGameMode* GM = World->GetAuthGameMode<AOPGameMode>(); AOPBomb* Bomb = GM ? GM->GetBomb() : nullptr;
+	bool bWantUse = false;
+	if (!bHaveOrder)
 	{
-		LookRot = (LastSeenPos - Me->GetEye()).Rotation(); LookRot.Pitch = 0;   // hold angle where we saw him
-		const FVector V = Me->GetVelocity(); if (V.Size2D() > 100.f) Me->AddMovementInput(-V.GetSafeNormal2D(), 1.f);
+		if (UOPMovementComponent* MC = Me->GetOPMove()) MC->SetWalk(true);
 	}
 	else
 	{
-		const FVector Dest = GoalPos;
-		float R = 90.f; if (GoalKind != 0) R = 100.f;
-		const bool bArr = WalkTo(Me, Dest, DeltaSeconds, Now, R);
-		bArrived = bArr; bHolding = bArr;
-		if (bArr)
+		const bool bArr = Follow(Me, Order, DeltaSeconds, Now);
+		if (bArr && !bArrived) { bArrived = true; ArrivedAt = Now; }
+		if (!bArr) bArrived = false;
+		if (Order.Kind == EOPOrderKind::Hold || bArr)
 		{
-			FVector LookAt = HoldLookPos;
-			if (Now - SharedTime < 3.0) LookAt = SharedPos;
-			LookRot = (LookAt - Me->GetEye()).Rotation(); LookRot.Pitch = 0;
+			if (UOPMovementComponent* MC = Me->GetOPMove()) MC->SetWalk(true);
+			if (!bArr && Order.Radius > 3000.f) { const FVector V = Me->GetVelocity(); if (V.Size2D() > 60.f) Me->AddMovementInput(-V.GetSafeNormal2D(), 1.f); }
 		}
-		else if (Now < AlertUntil) { LookRot = (AlertPos - Me->GetEye()).Rotation(); LookRot.Pitch = 0; }
+		// where to look
+		FVector LookAt = FVector::ZeroVector;
+		if (Now - HeardTime < 2.5 && (bArr || Order.Kind == EOPOrderKind::Hold)) LookAt = Heard;
+		else if (Now < SharedTime + 2.0 && Now >= SharedTime && (bArr || Order.Kind == EOPOrderKind::Hold)) LookAt = SharedPos;
+		else if (!Order.Look.IsNearlyZero() && (bArr || Order.Kind == EOPOrderKind::Hold || FVector::Dist2D(Me->GetActorLocation(), Order.Look) < 2600.f)) LookAt = Order.Look;
+		if (!LookAt.IsNearlyZero())
+		{
+			const FVector P(LookAt.X, LookAt.Y, LookAt.Z + 150.f);
+			LookRot = (P - Eye).Rotation();
+		}
+		else if (Now < AlertUntil) { LookRot = (AlertPos - Eye).Rotation(); LookRot.Pitch = 0; }
+		else if (Path.Num() > 0)
+		{
+			const int32 K = FMath::Min(PathIdx + 1, Path.Num() - 1);
+			const FVector P(Path[K].X, Path[K].Y, Path[K].Z + 150.f);
+			LookRot = (P - Eye).Rotation(); LookRot.Pitch = FMath::Clamp(LookRot.Pitch, -20.f, 20.f);
+		}
 		else { LookRot = MoveDir.Rotation(); LookRot.Pitch = 0; }
-		// use bomb actions
-		bool bWantUse = false;
-		if (bArr && GoalKind == 1 && Me->bHasBomb && Ph == EOPRoundPhase::Live) bWantUse = true;
-		if (bArr && GoalKind == 2 && bBombPlanted && Bomb) bWantUse = true; // no visible enemy here (we are not in a fight)
-		if (bWantUse != bUsingSet) { Me->SetUsing(bWantUse); bUsingSet = bWantUse; }
-		if (!bArr && bUsingSet) { Me->SetUsing(false); bUsingSet = false; }
+
+		if (bArr && Order.Kind == EOPOrderKind::Plant && Me->bHasBomb && Ph == EOPRoundPhase::Live) bWantUse = true;
+		if (bArr && Order.Kind == EOPOrderKind::Defuse && Ph == EOPRoundPhase::Planted && Bomb)
+		{
+			const bool bCritical = (Bomb->ExplodeAt - GS->GetServerWorldTimeSeconds()) < 8.5;
+			bWantUse = bCritical || Now - LastEnemySeen > 1.3;
+		}
+		// shortcut: open a breakable wall with a charge or by shooting it
+		if (bArr && Order.Kind == EOPOrderKind::Breach && W)
+		{
+			if (!bBreachShooting) { bBreachShooting = true; BreachStart = Now; if (FOPBotStats::bOn) FOPBotStats::Breaches++; }
+			const FRotator R = (Order.Look - Eye).Rotation(); TurnTo(Me, DeltaSeconds, R, L.TurnSpeed);
+			LookRot = GetControlRotation();
+			const float Er = FMath::Abs(FMath::FindDeltaAngleDegrees(GetControlRotation().Yaw, R.Yaw)) + FMath::Abs(FMath::FindDeltaAngleDegrees(GetControlRotation().Pitch, R.Pitch));
+			if (W->Charges > 0)
+			{
+				if (W->GetSlot() != EOPSlot::Charge) W->SelectSlot(EOPSlot::Charge);
+				else if (Er < 3.f && Now - BreachStart > 1.0) { W->SetTrigger(true); bTriggerDown = true; }
+			}
+			else if (Er < 3.f && W->GetCurrent() != EOPWeaponId::None)
+			{
+				const bool bOn = FMath::Fmod(Now - BreachStart, 1.2) < 0.6; W->SetTrigger(bOn); bTriggerDown = bOn;
+				if (W->GetAmmo() <= 0) W->Reload();
+			}
+			return;
+		}
+		else if (bBreachShooting && Order.Kind != EOPOrderKind::Breach) { bBreachShooting = false; if (bTriggerDown && W) { W->SetTrigger(false); bTriggerDown = false; } }
+		if (bBreachShooting && Order.Kind != EOPOrderKind::Breach && Now - BreachStart < 3.0 && W)
+		{
+			// stuck against a breakable: shoot it
+			W->SetTrigger(FMath::Fmod(Now - BreachStart, 1.0) < 0.5); bTriggerDown = true;
+		}
+		else if (bBreachShooting && Order.Kind != EOPOrderKind::Breach) { bBreachShooting = false; if (W) { W->SetTrigger(false); bTriggerDown = false; } }
 	}
-	if (Ph == EOPRoundPhase::Planted && GoalKind == 1 && bUsingSet) { Me->SetUsing(false); bUsingSet = false; }
-	UpdateLook(Me, DeltaSeconds, LookRot, OPBotTune::LookSpeed);
+	if (bWantUse != UseSet) { Me->SetUsing(bWantUse); UseSet = bWantUse; }
+	if (Ph == EOPRoundPhase::Planted && Order.Kind == EOPOrderKind::Plant) { Me->SetUsing(false); UseSet = false; }
+
+	TurnTo(Me, DeltaSeconds, LookRot, L.TurnSpeed * 0.8f);
 }

@@ -1,5 +1,6 @@
 #include "OPCharacter.h"
 #include "OPSettings.h"
+#include "OPBotController.h"
 #include "OPMovementComponent.h"
 #include "OPWeaponComponent.h"
 #include "OPLagCompComponent.h"
@@ -264,6 +265,7 @@ void AOPCharacter::ServerDamage(float Amount, AController* From, EOPWeaponId Wea
 	if (const AOPGameState* GS = GetWorld()->GetGameState<AOPGameState>())
 		if (GS->Phase == EOPRoundPhase::MatchEnd) return;
 	const bool bSelf = From && From->GetPawn() == this;
+	if (From && !bSelf) FOPBotStats::OnHit(From, Amount);
 	if (From && !bSelf)
 	{
 		const AOPPlayerState* FromPS = From->GetPlayerState<AOPPlayerState>();
