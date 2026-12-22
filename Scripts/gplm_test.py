@@ -19,7 +19,8 @@ def box(name, loc, scale, static=True):
     c.set_mobility(unreal.ComponentMobility.STATIC)
     return a
 
-ok = eal.new_level(LEVEL)
+ok = unreal.EditorLoadingAndSavingUtils.new_blank_map(False)
+unreal.log("OPGPLM world %s" % eal.get_editor_world().get_name())
 unreal.log("OPGPLM new_level %s" % ok)
 box("Floor", (0, 0, -10), (30, 30, 0.2))
 box("WallN", (0, -1500, 200), (30, 0.5, 4))
@@ -37,18 +38,19 @@ sc.set_mobility(unreal.ComponentMobility.STATIONARY)
 sc.set_editor_property("source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
 sc.set_editor_property("cubemap", unreal.load_asset("/Engine/MapTemplates/Sky/DaylightAmbientCubemap"))
 sc.set_editor_property("intensity", 2.0)
+ps = eal.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(-1300, -1300, 170), unreal.Rotator(0, 0, 40))
 unreal.log("OPGPLM actors spawned")
 
 w = eal.get_editor_world()
 sub = unreal.get_editor_subsystem  # placeholder to keep the name visible in logs
-gl = w.get_world_subsystem(unreal.GPULightmassSubsystem) if hasattr(w, "get_world_subsystem") else None
+gl = unreal.get_world_subsystem(w, unreal.GPULightmassSubsystem)
 unreal.log("OPGPLM subsystem %s" % gl)
 state = {"t0": time.time(), "started": False, "done": False}
 
 def tick(dt):
     if state["done"]:
         return
-    g = unreal.get_world_subsystem(unreal.GPULightmassSubsystem) if hasattr(unreal, "get_world_subsystem") else gl
+    g = unreal.get_world_subsystem(eal.get_editor_world(), unreal.GPULightmassSubsystem)
     if g is None:
         unreal.log("OPGPLM no subsystem"); state["done"] = True; unreal.SystemLibrary.quit_editor(); return
     if not state["started"]:
@@ -61,7 +63,8 @@ def tick(dt):
         return
     state["done"] = True
     unreal.log("OPGPLM bake finished in %.1f s" % (time.time() - state["t0"]))
-    eal.save_current_level()
+    unreal.log("OPGPLM save_map %s" % unreal.EditorLoadingAndSavingUtils.save_map(eal.get_editor_world(), LEVEL))
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
     unreal.log("OPGPLM saved")
     unreal.SystemLibrary.quit_editor()
 
