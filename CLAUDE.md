@@ -19,6 +19,7 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
 - Git, commit po każdym działającym etapie. Każdą wersję wgraną do `Dist` wysyłać na GitHub (prośba użytkownika, 22.12.2026):
   `bash Scripts/publish.sh v0.2.0 "opis"`. Repozytorium jest publiczne (decyzja użytkownika): https://github.com/mradon1337/Overprint. Nigdy nie wysyłać zwykłym `git push`: skrypt wycina pliki Epica z całej historii.
   Do każdej wersji dołączyć ZIP z grą w Releases (`gh release create ... --verify-tag`), z `Docs/wydanie/LICENCJA.txt` w środku i bez folderu `Saved`; najpierw rozpakować i uruchomić.
+- Test sieci nie przy każdej iteracji (prośba użytkownika, 22.12.2026): tylko gdy zmienia się ruch, trafienia lub replikacja, i wtedy jeden krótki. Reszta: budowanie, mecz botów, wydanie.
 - Główna sesja dyryguje i sprawdza, większe zadania piszą Sonnety na medium.
 
 ## Decyzje użytkownika

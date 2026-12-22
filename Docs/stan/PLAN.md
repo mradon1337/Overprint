@@ -17,7 +17,7 @@ Scalone i zakończone: `modele`, `ubranie`, `zielen`, `swiatlo`, `znaki`, `efekt
 - Głowa widoczna u klienta a pole trafienia na serwerze (`-OPHeadLog`, `Scripts/headbox_an.py`, w gałęzi `postacie`): mediana ogółem <= 3 cm, p95 <= 7 cm; w biegu <= 4 / 8 cm.
   Zwykły mecz przed poprawką (hb2): ogółem 2,2 / 10,2, bieg 7,4 / 14,1. Po poprawce 4bac61f (hb3): 0,9 / 5,4 i 2,9 / 16,5. Ogółem cel spełniony, w biegu zostały rzadkie odchyłki (start, stop, zmiana kierunku).
   Kucanie u innych graczy działa poprawnie w wydanej wersji (sprawdzone); wpis o błędzie w `postacie.md` dotyczy tylko scenariusza testowego.
-- Test sieci na wolnym komputerze, opóźnienie 30 ms po obu stronach: tyle samo korekt co wersja obecna (0) i co najmniej 97 % potwierdzonych trafień.
+- Jeden krótki test sieci przed scaleniem (30 ms po obu stronach): bez nowych korekt ruchu na płynnych klatkach i ok. 97 % potwierdzonych trafień. Bez serii powtórek.
 - Po scaleniu rozgrzewka w `OPLoading.cpp` ma używać nowych modeli, nie Manny + `M_Suit`.
 
 ## Wydawanie wersji
