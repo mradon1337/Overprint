@@ -89,7 +89,7 @@ namespace OPDr
 		{
 			const FPlaced& P = GPlaced[i];
 			FBKey K; K.P = P.Piece; K.S0 = P.S0; K.S1 = P.S1; K.Cls = P.Cls; K.bSh = P.bShadow;
-			const FVector L = P.T.GetLocation(); K.CX = FMath::FloorToInt(L.X / ChunkCm); K.CY = FMath::FloorToInt(L.Y / ChunkCm);
+			const FVector L = P.T.GetLocation(); { const float Ck = P.Cls == CSmall ? ChunkCm * 2.4f : (P.Cls == CMid ? ChunkCm * 1.6f : ChunkCm); K.CX = FMath::FloorToInt(L.X / Ck); K.CY = FMath::FloorToInt(L.Y / Ck); }
 			B.FindOrAdd(K).Add(i);
 		}
 		TMap<FName, UStaticMesh*> Meshes;
@@ -140,8 +140,8 @@ namespace OPDr
 				if (T.R == 1.f && T.G == 1.f && T.B == 1.f) { const float D[3] = { 1.f, 1.f, 1.f }; I->SetCustomData(j, MakeArrayView(D, 3), false); }
 				else { const float D[3] = { T.R, T.G, T.B }; I->SetCustomData(j, MakeArrayView(D, 3), false); }
 			}
-			if (K.Cls == CSmall) I->SetCullDistances(0, 4500);
-			else if (K.Cls == CMid) I->SetCullDistances(0, 9500);
+			if (K.Cls == CSmall) I->SetCullDistances(0, 3200);
+			else if (K.Cls == CMid) I->SetCullDistances(0, 7500);
 			I->MarkRenderStateDirty();
 			GComps[K.Cls].Add(I);
 			St.Inst += KV.Value.Num(); ++St.Comps;
@@ -613,8 +613,8 @@ namespace OPDr
 				{
 					const float R = H01(Hs, k, 1);
 					FName S0 = Tag == TEXT("cart") ? FName("WoodDark") : FName(Wd[(int32)(R * 3.f) % 3]);
-					if (R > 0.9f) S0 = FName("PaintGreen");
-					const FLinearColor Tn(0.92f + 0.16f * H01(Hs, k, 2), 0.92f + 0.16f * H01(Hs, k, 3), 0.92f + 0.12f * H01(Hs, k, 4));
+					if (R > 0.9f) S0 = FName("PaintTeal"); else if (R > 0.8f) S0 = FName("PaintCream");
+					const FLinearColor Tn(1.28f + 0.2f * H01(Hs, k, 2), 1.28f + 0.2f * H01(Hs, k, 3), 1.28f + 0.16f * H01(Hs, k, 4));
 					Box(Cell(i, j) + FVector(0, 0, k * 100.f + 50.f), 0.f, FVector(94.f, 94.f, 96.f), FName("WoodDark"), White, CCore, false);   // solid core: the slatted crate must not look see-through
 					if (R < 0.6f) Put(FName("crate_d"), Cell(i, j) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Hs, k, 5) * 4.f), FVector(1.f), Tn, S0, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
 					else Put(FName("crate_a"), Cell(i, j) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Hs, k, 5) * 4.f), FVector(100.f / 99.f, 100.f / 101.f, 100.f / 102.5f), Tn, S0, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
@@ -658,12 +658,12 @@ namespace OPDr
 		}
 		else if (Tag == TEXT("well"))
 		{
-			Box(Ctr + FVector(0, 0, (Hc - 8.f) * 0.5f), 0.f, FVector(W * 100.f, Hh * 100.f, Hc - 8.f), FName("Stone"), White, CCore, true, AGround);
+			Box(Ctr + FVector(0, 0, (Hc - 8.f) * 0.5f), 0.f, FVector(W * 100.f, Hh * 100.f, Hc - 8.f), FName("Paving"), FLinearColor(0.5f, 0.5f, 0.52f), CCore, true, AGround);
 			Box(Ctr + FVector(0, 0, Hc - 4.f), 0.f, FVector(W * 100.f + 4.f, Hh * 100.f + 4.f, 8.f), FName("Trim"), White, CCore, true);
 			Put(NCyl, Ctr + FVector(0, 0, Hc + 0.6f), 0.f, FVector(1.3f, 1.3f, 0.012f), White, FName("Water"), NAME_None, CCore, false, AFree, GNone, -1);
 			for (int32 s = -1; s <= 1; s += 2) Box(Ctr + FVector(s * 70.f, 0, Hc + 110.f), 0.f, FVector(10.f, 10.f, 220.f), FName("WoodDark"), White, CMid, true);
 			Box(Ctr + FVector(0, 0, Hc + 228.f), 0.f, FVector(170.f, 12.f, 12.f), FName("WoodDark"), White, CMid, true);
-			for (int32 s = -1; s <= 1; s += 2) BoxQ(Ctr + FVector(0, s * 32.f, Hc + 262.f), FQuat(FRotator(s * -28.f, 0.f, 0.f)), FVector(190.f, 90.f, 6.f), FName("Terracotta"), White, CMid, true);
+			for (int32 s = -1; s <= 1; s += 2) BoxQ(Ctr + FVector(0, s * 40.f, Hc + 262.f), FQuat(FRotator(0.f, 0.f, s * 28.f)), FVector(190.f, 90.f, 6.f), FName("Terracotta"), White, CMid, true);
 		}
 		else
 		{
@@ -701,11 +701,12 @@ namespace OPDr
 			const int32 Grp = GroupOf(Ak); const int32 St = FloorStyle(Ak);
 			const FVector A = M->CellCenter(x, y), B = M->CellCenter(x + W - 1, y + Hh - 1);
 			const float Z = M->FloorZ(x, y);
-			static const TCHAR* const Slots[5] = { TEXT("Paving"), TEXT("Paving"), TEXT("Terracotta"), TEXT("WoodH"), TEXT("StoneDark") };
+			static const TCHAR* const Slots[5] = { TEXT("Paving"), TEXT("Paving"), TEXT("Paving"), TEXT("WoodH"), TEXT("Paving") };
 			FLinearColor Tn(1.f, 1.f, 1.f);
 			if (St == 0) Tn = Grp == 2 ? FLinearColor(0.30f, 0.36f, 0.45f) : (Grp == 1 ? FLinearColor(0.34f, 0.37f, 0.42f) : FLinearColor(0.36f, 0.38f, 0.44f));   // grey cobble in lanes
 			else if (St == 1) Tn = Grp == 2 ? FLinearColor(0.58f, 0.64f, 0.72f) : FLinearColor(0.62f, 0.66f, 0.74f);   // light limestone on squares
-			else if (St == 4) Tn = FLinearColor(0.6f, 0.58f, 0.55f);
+			else if (St == 4) Tn = FLinearColor(0.33f, 0.34f, 0.37f);
+			else if (St == 2) Tn = FLinearColor(0.82f, 0.46f, 0.32f);   // terracotta tiles with joints
 			else if (St == 3) Tn = FLinearColor(0.9f, 0.85f, 0.8f);
 			Box(FVector((A.X + B.X) * 0.5f, (A.Y + B.Y) * 0.5f, Z + 0.3f), 0.f, FVector(W * 100.f, Hh * 100.f, 0.6f), FName(Slots[St]), Tn, CCore, false);
 		}

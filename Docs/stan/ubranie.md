@@ -34,3 +34,7 @@ Siatka, kolizja i czasy dojścia bez zmian. `-OPNoDress` wyłącza ubranie (zdj�
 - Roślinność, pranie, wieńce, drzewa i panoramę przejmuje gałąź `zielen` (OPDressNature); haki rope/tree w OPDress.cpp zostają, można je zastąpić jednym wywołaniem.
 - Skrypty: `Scripts/perfview.sh <widok> <pary>` (mój A-B), `Scripts/perfab.sh` (światło), `tourwk.sh`, `sheet.sh`, `buildwk.sh`, `runwk.sh`.
 - Zdjęcia: `Saved/Keep/` (r2_*, r4_*, r6_*, przed: `Saved/Before`), pełne trasy `Saved/Tour/r1..r6`.
+
+## Runda 7 (22.12.2026)
+Zrobione: komponenty ISM 721 -> 616 (większe kawałki dla drobnicy/średnich, cull drobnicy 32 m, średnich 75 m); jaśniejsze skrzynie (+30 %, część malowana teal/kremowa); dach studni nachylony na zewnątrz (poprawiony obrót); płytki z fugami na terakocie, podłodze spawnu i garażu (Paving z tintem zamiast płaskich slotów); zniszczalne ściany dostały MI_Kit_WallPlank (OPBreakable, tylko materiał).
+Nie zrobione / do sprawdzenia: smugi na tynku z bliska (nie zbadane, podejrzenie: UV sześcianu M_Kit przy nieuniform. skali, do przekazania modele); brak step_edge przy krawędziach wysokości; dziury w dachach; wieże zegar/kopuła, mosty, namioty rynku, posąg, spawn/garaż w środku; strzałki A/B w każdym punkcie decyzji; kolory średnie do OPLight; nettest.sh z ubraniem; pomiar draw calls z cieniami dla pięciu widoków.
