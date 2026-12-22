@@ -85,11 +85,14 @@ return float4(col, rough);
 EMI = r"""
 float3 N = normalize(Nrm); float3 V = normalize(Cam);
 float f = pow(1.0 - saturate(dot(N, V)), 3.0);
-float3 amb = lerp(float3(0.20, 0.16, 0.13), float3(0.26, 0.36, 0.56), N.z * 0.5 + 0.5);
+// ONE ambient swap point: replace this line by the shared lighting function (branch swiatlo, Scripts/mat_light.py)
+float3 amb = lerp(float3(0.55, 0.45, 0.36), float3(0.55, 0.68, 0.92), N.z * 0.5 + 0.5);
 float3 b = Base.rgb;
 float ao = saturate(VC.g); int st = (int)(Style + 0.5);
-float3 e = b * amb * 1.4 * lerp(0.55, 1.0, ao) + b * Lift * 0.3;
+float3 e = b * amb * 1.5 * lerp(0.6, 1.0, ao) + b * Lift * 0.3;
+e = max(e, b * 0.42);   // never below ~8-10 % of albedo brightness, even in full shade
 e += Rim * RimStr * f * 1.1 + Rim * RimStr * 0.012;
+e += float3(0.55, 0.65, 0.85) * 0.12 * pow(1.0 - saturate(dot(N, V)), 2.0) * saturate(0.5 - N.z * 0.5);   // cool rim on the shaded underside
 if (st == 3) { float s = smoothstep(0.55, 0.9, UV.y * 0.0 + (1.0 - saturate(abs(VC.g - 0.5) * 2.0))); e += Team * (0.35 + 0.35 * f) * Glow; }
 return e;
 """

@@ -85,7 +85,7 @@ def build_attack(E):
     # ---------------- back: bag, rolled mat, scarf / short cape
     m.cur = [("spine_04", 1.0)]
     obox(m, E["torso"], 180, 118, (22.0, 8.0, 24.0), r=2.0, lift=0.2, mat=M_ARM, var=0.4, seg=2)                        # bag
-    obox(m, E["torso"], 180, 118, (17.0, 2.0, 18.0), r=0.6, lift=8.0, mat=M_TEAM, var=0.5)                              # bag front panel (team)
+    obox(m, E["torso"], 180, 118, (17.0, 2.0, 18.0), r=0.6, lift=8.0, mat=M_ARM, var=0.5)                              # bag front panel (team)
     obox(m, E["torso"], 180, 131.5, (24.0, 7.0, 7.0), r=3.2, lift=0.6, mat=M_ARM, var=0.65)                              # rolled mat
     m.cur = [("spine_05", 1.0)]
     # scarf: soft cape piece hanging from the upper back (blends to spine_04 lower down)
@@ -98,8 +98,9 @@ def build_attack(E):
         p, n, _, _ = E["torso"].frame(ph, max(z, 112))
         out = 1.5 + 5.0 * v * v + 0.6 * math.sin(u * 14) * v
         return add(p, mul(n, out * 0 )), n
-    grid_patch(m, capeF, 40.0, 34.0, off=1.4, th=0.7, bevel=0.5, mat=M_TEAM, var=0.8, hfun=lambda u, v: 4.5 * v * v + 0.7 * math.sin(u * 16) * v, skirt=0)
+    # (cape dropped: scarf = neck gaiter + hood roll, bag stays)
     m.curf = None
+    env_patch(m, E['torso'], (-180, 180), (109, 124), off=0.9, th=1.7, bevel=1.0, mat=M_ARM, closed=True, var=0.3, hfun=lambda u, v: 0.6 * math.sin(v * math.pi))   # vest lower part
     # ---------------- shoulders: asymmetric, big layered plate on the left, light pad on the right
     for sd, big in (("l", True), ("r", False)):
         ua = E["uarm_" + sd]; m.cur = [("upperarm_" + sd, 1.0)]
@@ -114,7 +115,7 @@ def build_attack(E):
         env_patch(m, ua, (-180, 180), (ua.s1 - 13, ua.s1 - 9), off=0.4, th=1.0, bevel=0.4, mat=M_ARM, closed=True, var=0.1)
         fa = E["farm_" + sd]; m.cur = [("lowerarm_" + sd, 1.0)]
         env_patch(m, fa, (-110, 110), (1, 12), off=0.4, th=1.0, bevel=0.8, mat=M_ARM, var=0.25)
-        env_patch(m, fa, (-100, 100), (12, fa.s1 - 8), off=0.5, th=1.5, bevel=1.0, mat=M_TEAM if not big else M_ARM, var=0.3)
+        env_patch(m, fa, (-100, 100), (12, fa.s1 - 8), off=0.5, th=1.5, bevel=1.0, mat=M_ARM, var=0.3)
     # ---------------- legs: holster thigh, knee pads, shins
     for sd in ("l", "r"):
         sg = 1 if sd == "l" else -1
@@ -130,6 +131,10 @@ def build_attack(E):
         env_patch(m, ca, (-50, 50), (-1, 11), off=0.7, th=2.2, bevel=1.4, mat=M_ARM, var=0.25)                    # knee pad
         env_patch(m, ca, (-50, 50), (11, 14), off=0.7, th=1.1, bevel=0.5, mat=M_ARM, var=0.4)
         env_patch(m, ca, (-70, 70), (14, ca.s1 - 28), off=0.5, th=1.0, bevel=0.9, mat=M_ARM, var=0.35)           # shin guard
+        m.cur = [("thigh_" + sd, 1.0)]
+        env_patch(m, th, (-180, 180), (10, th.s1 - 6), off=1.1, th=1.3, bevel=0.8, mat=M_ARM, closed=True, var=0.2, hfun=lambda u, v: 0.5 * math.sin(v * 22 + u * 6) * (1 - v))   # trousers with folds
+        m.cur = [("calf_" + sd, 1.0)]
+        env_patch(m, ca, (-180, 180), (14, ca.s1 - 6), off=0.9, th=1.2, bevel=0.8, mat=M_ARM, closed=True, var=0.2, hfun=lambda u, v: 0.4 * math.sin(v * 20))
         boots(m, E, sd); gloves(m, E, sd, False)
     return m
 
@@ -161,7 +166,7 @@ def build_defend(E):
     env_patch(m, E["torso"], (-44, 44), (111, 121), off=0.9, th=1.8, bevel=1.1, mat=M_ARM, var=0.3)
     for sg in (1, -1):
         env_patch(m, E["torso"], (sg * 68, sg * 112), (116, 142), off=0.8, th=1.6, bevel=1.0, mat=M_ARM, var=0.3)
-    env_patch(m, E["torso"], (112, 248), (112, 146), off=1.0, th=2.6, bevel=1.5, mat=M_TEAM, var=0.25)                    # back plate
+    env_patch(m, E["torso"], (112, 248), (112, 146), off=1.0, th=2.6, bevel=1.5, mat=M_ARM, var=0.25)                    # back plate
     obox(m, E["torso"], 180, 126, (7.0, 3.0, 22.0), r=1.0, lift=3.4, mat=M_ARM, var=0.5)                                   # spine rail
     m.cur = [("spine_02", 1.0)]
     for i, z in enumerate((101, 106, 111)):
@@ -176,21 +181,24 @@ def build_defend(E):
     for sd in ("l", "r"):
         ua = E["uarm_" + sd]; m.cur = [("upperarm_" + sd, 1.0)]
         env_patch(m, ua, (-125, 125), (-5, 10), off=1.2, th=2.8, bevel=1.6, mat=M_TEAM, var=0.2)
-        env_patch(m, ua, (-110, 110), (8, 17), off=2.6, th=1.6, bevel=1.1, mat=M_TEAM, var=0.25)
+        env_patch(m, ua, (-110, 110), (8, 17), off=2.6, th=1.6, bevel=1.1, mat=M_ARM, var=0.25)
         env_patch(m, ua, (-95, 95), (15, 23), off=3.9, th=1.2, bevel=0.9, mat=M_ARM, var=0.35)
         env_patch(m, ua, (-180, 180), (ua.s1 - 12, ua.s1 - 8), off=0.4, th=1.0, bevel=0.4, mat=M_ARM, closed=True, var=0.1)
         fa = E["farm_" + sd]; m.cur = [("lowerarm_" + sd, 1.0)]
         env_patch(m, fa, (-125, 125), (0, 8), off=0.6, th=2.4, bevel=1.4, mat=M_ARM, var=0.25)               # elbow cop
         env_patch(m, fa, (-125, 125), (8, fa.s1 - 8), off=0.5, th=2.0, bevel=1.2, mat=M_ARM, var=0.3)
-        env_patch(m, fa, (-40, 40), (10, fa.s1 - 10), off=2.4, th=1.0, bevel=0.6, mat=M_TEAM, var=0.5)
+        env_patch(m, fa, (-40, 40), (10, fa.s1 - 10), off=2.4, th=1.0, bevel=0.6, mat=M_ARM, var=0.5)
     # ---------------- legs: thigh plates, heavy knees, shins
     for sd in ("l", "r"):
         th = E["thigh_" + sd]; m.cur = [("thigh_" + sd, 1.0)]
         env_patch(m, th, (-180, 180), (2, 8), off=0.3, th=1.2, bevel=0.5, mat=M_ARM, closed=True, var=0.15)
         env_patch(m, th, (-65, 65), (th.s1 - 36, th.s1 - 8), off=0.6, th=2.2, bevel=1.4, mat=M_ARM, var=0.3, hfun=lambda u, v: 0.0)
-        env_patch(m, th, (-30, 30), (th.s1 - 33, th.s1 - 11), off=2.6, th=1.0, bevel=0.6, mat=M_TEAM, var=0.5)
+        env_patch(m, th, (-30, 30), (th.s1 - 33, th.s1 - 11), off=2.6, th=1.0, bevel=0.6, mat=M_ARM, var=0.5)
         ca = E["calf_" + sd]; m.cur = [("calf_" + sd, 1.0)]
         env_patch(m, ca, (-65, 65), (-3, 12), off=0.8, th=3.2, bevel=1.8, mat=M_ARM, var=0.25)
         env_patch(m, ca, (-70, 70), (13, ca.s1 - 28), off=0.6, th=1.8, bevel=1.2, mat=M_ARM, var=0.3)
+        env_patch(m, ca, (-180, 180), (14, ca.s1 - 6), off=0.9, th=1.3, bevel=0.8, mat=M_ARM, closed=True, var=0.2, hfun=lambda u, v: 0.4 * math.sin(v * 20))
+        m.cur = [("thigh_" + sd, 1.0)]
+        env_patch(m, th, (-180, 180), (10, th.s1 - 6), off=1.0, th=1.4, bevel=0.8, mat=M_ARM, closed=True, var=0.2, hfun=lambda u, v: 0.5 * math.sin(v * 22 + u * 6) * (1 - v))
         boots(m, E, sd); gloves(m, E, sd, True)
     return m
