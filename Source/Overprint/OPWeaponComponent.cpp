@@ -516,6 +516,7 @@ bool UOPWeaponComponent::ServerGive(EOPItem Item)
 		if (Slot == EOPSlot::Pistol) ForceSlot(EOPSlot::Pistol);
 		break;
 	case EOPItem::SMG: case EOPItem::QuietRifle: case EOPItem::HeavyRifle: case EOPItem::Sniper:
+		if (Primary == (EOPWeaponId)(uint8)Item) return false; // already held: no second charge
 		Primary = (EOPWeaponId)(uint8)Item;
 		FillAmmo(0, Primary);
 		ResetCooldown(EOPSlot::Primary);
