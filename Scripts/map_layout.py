@@ -205,7 +205,7 @@ def layout():
     m.chokes = {
         'A_main': (74, 11, 74, 14), 'A_garden': (77, 10, 80, 10), 'A_short': (74, 30, 77, 30), 'A_link': (95, 26, 95, 29),
         'B_main': (74, 85, 74, 88), 'B_garden': (77, 89, 80, 89), 'B_short': (74, 69, 77, 69), 'B_link': (95, 70, 95, 73)}
-    m.cams = [('spawnT', 9.5, 50, 0, -2), ('spawnD', 101, 50, 180, -2), ('Amain', 36, 21.5, 0, -1), ('mid', 32, 49.5, 0, -2),
+    m.cams = [('spawnT', 9.5, 50, 0, -2), ('spawnD', 101, 50, 180, -2), ('Amain', 36, 21.5, 0, -1), ('mid', 32.5, 42.5, 0, -2),
               ('siteA', 76, 14, 20, -3), ('siteB', 76, 85, -20, -3), ('Alink', 104, 33, 180, -2), ('Aheaven', 90, 14, 180, -4)]
     return m
 
@@ -353,6 +353,9 @@ def render_plan(m, path, paths=None):
     for k in ('T', 'D'):
         for (x, y, _) in m.spawns[k]:
             img.rect(mg + int(x * S) + 2, mg + int(y * S) + 2, mg + int(x * S) + 6, mg + int(y * S) + 6, (20, 200, 20) if k == 'T' else (20, 60, 230))
+    for txt, (x, y), sc in (('A', (84, 19), 10), ('B', (84, 80), 10), ('ATTACK', (3, 47), 3), ('DEFENCE', (96, 47), 3), ('MID', (44, 49), 5),
+                            ('A MAIN', (36, 21), 2), ('B MAIN', (36, 78), 2), ('GARDEN', (62, 5), 2), ('SHORT', (70, 35), 2), ('LINK', (101, 31), 2), ('HEAVEN', (86, 12), 2)):
+        img.text(mg + int(x * S), mg + int(y * S), txt, (20, 20, 20), sc)
     # legend
     lx = mg * 2 + GW * S
     img.text(lx, 8, 'HEIGHT CM', (0, 0, 0), 2)

@@ -8,6 +8,11 @@
 #include "HAL/PlatformTime.h"
 #include "HAL/PlatformMisc.h"
 #include "EngineUtils.h"
+#include "OPCharacter.h"
+#include "OPBotController.h"
+#include "OPGameState.h"
+#include "OPGameMode.h"
+#include "OPBomb.h"
 #include "GameFramework/Pawn.h"
 
 namespace
@@ -213,5 +218,63 @@ void AOPMap::RunMapCheck(bool bQuitAfter)
 
 	Say(FString::Printf(TEXT("RESULT %s (%d misses) in %.0f ms"), Fails == 0 ? TEXT("PASS") : TEXT("FAIL"), Fails, (FPlatformTime::Seconds() - T0) * 1000.0));
 	if (bQuitAfter) FPlatformMisc::RequestExit(false);
+#endif
+}
+
+void AOPMap::MonitorTick()
+{
+#if !UE_BUILD_SHIPPING
+	UWorld* World = GetWorld();
+	AOPGameState* GS = World ? World->GetGameState<AOPGameState>() : nullptr;
+	if (!GS) return;
+	struct FBotMon { FVector Ref = FVector::ZeroVector; double Since = 0; bool bLogged = false; };
+	static TMap<TWeakObjectPtr<AOPCharacter>, FBotMon> Mon;
+	static EOPRoundPhase LastPhase = EOPRoundPhase::Warmup; static int32 LastRound = -1;
+	static double LiveStart = 0; static bool bPlantLogged = false; static int32 MaxInSite[2] = { 0, 0 };
+	static int32 SuspectStuck = 0, OpenStill = 0;
+	const double Now = World->GetTimeSeconds();
+	const bool bLive = GS->Phase == EOPRoundPhase::Live || GS->Phase == EOPRoundPhase::Planted;
+	if (GS->Phase != LastPhase || GS->Round != LastRound)
+	{
+		if (LastPhase == EOPRoundPhase::Live || LastPhase == EOPRoundPhase::Planted)
+			if (GS->Phase == EOPRoundPhase::RoundEnd || GS->Phase == EOPRoundPhase::MatchEnd || GS->Round != LastRound)
+				UE_LOG(LogTemp, Display, TEXT("OPMATCH round %d ended after %.1f s of play, winner %d, bomb planted %d, max attackers on site A/B %d/%d, score %d:%d"), LastRound, Now - LiveStart, (int32)GS->LastWinner, bPlantLogged ? 1 : 0, MaxInSite[0], MaxInSite[1], GS->ScoreAttack, GS->ScoreDefend);
+		if (GS->Phase == EOPRoundPhase::Live) { LiveStart = Now; bPlantLogged = false; MaxInSite[0] = MaxInSite[1] = 0; Mon.Reset(); }
+		UE_LOG(LogTemp, Display, TEXT("OPMATCH phase %d round %d score %d:%d at %.1f"), (int32)GS->Phase, GS->Round, GS->ScoreAttack, GS->ScoreDefend, Now);
+		LastPhase = GS->Phase; LastRound = GS->Round;
+	}
+	if (!bLive) return;
+	if (AOPGameMode* GM = World->GetAuthGameMode<AOPGameMode>())
+		if (AOPBomb* B = GM->GetBomb()) if (B->bPlanted && !bPlantLogged) { bPlantLogged = true; UE_LOG(LogTemp, Display, TEXT("OPMATCH bomb planted on site %c after %.1f s of play"), B->Site == 0 ? 'A' : 'B', Now - LiveStart); }
+	int32 InSite[2] = { 0, 0 };
+	for (TActorIterator<AOPCharacter> It(World); It; ++It)
+	{
+		AOPCharacter* C = *It;
+		if (!C || !C->IsAlive()) continue;
+		int32 X, Y; ToCell(C->GetActorLocation(), X, Y);
+		if (C->GetTeam() == EOPTeam::Attack) { const char Ch = GetCell(X, Y); if (Ch == 'A') ++InSite[0]; else if (Ch == 'B') ++InSite[1]; }
+		if (!Cast<AOPBotController>(C->GetController())) continue;
+		FBotMon& M = Mon.FindOrAdd(C);
+		const FVector L = C->GetActorLocation();
+		if (M.Since == 0 || FVector::Dist2D(L, M.Ref) > 40.f)
+		{
+			if (M.bLogged) UE_LOG(LogTemp, Display, TEXT("OPSTUCK end %s moved on after %.1f s"), *C->GetName(), Now - M.Since);
+			M.Ref = L; M.Since = Now; M.bLogged = false; continue;
+		}
+		if (!M.bLogged && Now - M.Since >= 3.0)
+		{
+			M.bLogged = true;
+			bool bObstacle = false; FString What;
+			for (int32 dy = -1; dy <= 1; ++dy) for (int32 dx = -1; dx <= 1; ++dx)
+			{
+				const char Ch = GetCell(X + dx, Y + dy);
+				if (Ch == 'w' || Ch == 'k') { if (CellBreakable(X + dx, Y + dy)) What += FString::Printf(TEXT(" breakable(%d,%d)"), X + dx, Y + dy); bObstacle = true; }
+				else if (Ch == '#' && (dx == 0 || dy == 0)) bObstacle = true;
+			}
+			if (bObstacle) ++SuspectStuck; else ++OpenStill;
+			UE_LOG(LogTemp, Display, TEXT("OPSTUCK %s team %d cell (%d,%d) char %c zone %d still >= 3 s at %.1f s of play; %s%s (suspects %d, open-still %d)"), *C->GetName(), (int32)C->GetTeam(), X, Y, GetCell(X, Y), GetZone(X, Y), Now - LiveStart, bObstacle ? TEXT("NEXT TO A WALL") : TEXT("in the open (holding or fighting)"), *What, SuspectStuck, OpenStill);
+		}
+	}
+	for (int32 i = 0; i < 2; ++i) MaxInSite[i] = FMath::Max(MaxInSite[i], InSite[i]);
 #endif
 }

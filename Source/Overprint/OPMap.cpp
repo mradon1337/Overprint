@@ -81,6 +81,8 @@ void AOPMap::BeginPlay()
 		// let the breakables register first, then check once
 		FTimerHandle H;
 		GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(this, [this, bFlag]() { RunMapCheck(bFlag); }), 1.5f, false);
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPMonitor")) || FParse::Param(FCommandLine::Get(), TEXT("OPWatch")))
+			GetWorldTimerManager().SetTimer(MonitorTimer, this, &AOPMap::MonitorTick, 0.5f, true);
 	}
 #endif
 }

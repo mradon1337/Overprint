@@ -81,6 +81,8 @@ public:
 	bool GridLOS(int32 X0, int32 Y0, int32 X1, int32 Y1) const;
 	/** Validator (OPMapCheck.cpp): reachability, times, choke widths, sight lines, spawn exposure, capsule sweeps. Dev builds run it at start; -OPMapCheck exits afterwards. */
 	void RunMapCheck(bool bQuitAfter);
+	/** Dev builds, -OPMonitor / -OPWatch: logs round phases, plants and bots that stand still for 3 s (OPMATCH / OPSTUCK lines). */
+	void MonitorTick();
 
 protected:
 	UPROPERTY() TArray<TObjectPtr<AOPBreakable>> Breakables;
@@ -105,6 +107,7 @@ protected:
 	bool bBuilt = false;
 	bool bSpawnedBreakables = false;
 	bool bCheckRan = false;
+	FTimerHandle MonitorTimer;
 
 	void BuildGrid();
 	void BuildVisuals();
