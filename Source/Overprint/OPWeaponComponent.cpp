@@ -114,6 +114,34 @@ static FVector2D RecoilAt(const FOPWeaponStats& W, float Idx)
 	return FMath::Lerp(W.Recoil[I], W.Recoil[J], Idx - I);
 }
 
+// ---- recoil recovery: one function of the time since the last shot, used by the shooter and the server
+
+static constexpr float OPRecoilClimbShots = 9.f;   // the pattern climbs for this many shots (MakeRecoil)
+
+/** Part of the last kick still left, 1..0. Starts 0.05-0.25 s after the shot (never inside an automatic burst) and eases out
+ *  in 0.2-0.55 s depending on how far the view has to come back. */
+static float OPRecoilKeep(const FOPWeaponStats& W, float Peak, double Since)
+{
+	const double Interval = 60.0 / FMath::Max(1.f, W.RPM);
+	const double Grace = FMath::Min(Interval * 1.3 + 0.05, 0.25);
+	if (Since <= Grace) return 1.f;
+	const double Length = FMath::Clamp(0.2 + 0.04 * RecoilAt(W, Peak).Y, 0.2, 0.55);
+	return 1.f - FMath::SmoothStep(0.f, 1.f, (float)FMath::Min(1.0, (Since - Grace) / Length));
+}
+
+/** Pattern position of the next shot (next kick and spread). Above the climb the pattern is nearly flat, so it recovers from the top of the climb. */
+static float OPRecoilIndex(const FOPWeaponStats& W, float Peak, double Since)
+{
+	const float Keep = OPRecoilKeep(W, Peak, Since);
+	return Keep >= 1.f ? Peak : FMath::Min(Peak, OPRecoilClimbShots) * Keep;
+}
+
+/** View and aim offset: scales the whole last kick, so the view comes back without a step. */
+static FVector2D OPRecoilView(const FOPWeaponStats& W, float Peak, double Since)
+{
+	return RecoilAt(W, Peak) * OPRecoilKeep(W, Peak, Since);
+}
+
 // ---------------------------------------------------------------- one shot, the same code on the shooter's machine and on the server
 
 static constexpr float OPShotRange = 10000.f;
@@ -270,11 +298,21 @@ float UOPWeaponComponent::ComputeSpread(EOPWeaponId Id, bool bScopeState, float 
 	return S;
 }
 
-FVector2D UOPWeaponComponent::GetRecoilOffset() const { const EOPWeaponId C = GetCurrent(); return C == EOPWeaponId::None ? FVector2D::ZeroVector : RecoilAt(OPWeapon(C), RecoilIdx); }
+FVector2D UOPWeaponComponent::GetRecoilOffset() const
+{
+	const EOPWeaponId C = GetCurrent();
+	return (C == EOPWeaponId::None || !GetWorld()) ? FVector2D::ZeroVector : OPRecoilView(OPWeapon(C), RecoilPeak, GetWorld()->GetTimeSeconds() - LastShotTime);
+}
+
+float UOPWeaponComponent::GetRecoilIndex() const
+{
+	const EOPWeaponId C = GetCurrent();
+	return (C == EOPWeaponId::None || !GetWorld()) ? 0.f : OPRecoilIndex(OPWeapon(C), RecoilPeak, GetWorld()->GetTimeSeconds() - LastShotTime);
+}
 
 float UOPWeaponComponent::GetSpread() const
 {
-	return ComputeSpread(GetCurrent(), bScoped, RecoilIdx);
+	return ComputeSpread(GetCurrent(), bScoped, GetRecoilIndex());
 }
 
 // ---- input
@@ -318,7 +356,7 @@ void UOPWeaponComponent::ApplySlot(EOPSlot S)
 	Slot = S;
 	bReloading = false;
 	bScoped = false;
-	RecoilIdx = 0;
+	RecoilPeak = 0;
 	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
 	const double Draw = (S == EOPSlot::Primary) ? 0.4 : 0.25;
 	// the next shot waits for both the draw and the cooldown this weapon still has from its last shot
@@ -327,7 +365,7 @@ void UOPWeaponComponent::ApplySlot(EOPSlot S)
 	if (GetOwner() && GetOwner()->HasAuthority())
 	{
 		SvDrawUntil = Now + Draw;
-		SvRecoilIdx = 0;
+		SvRecoilPeak = 0;
 	}
 }
 
@@ -574,9 +612,7 @@ void UOPWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	const FOPWeaponStats& St = OPWeapon(Cur == EOPWeaponId::None ? EOPWeaponId::Pistol : Cur);
 	const double Interval = 60.0 / FMath::Max(1.f, St.RPM);
 
-	if (Now - LastShotTime > Interval * 1.3 + 0.05)
-		RecoilIdx = FMath::Max(0.f, RecoilIdx - DeltaTime * 10.f);
-	const FVector2D Off = bAlive ? RecoilAt(St, RecoilIdx) : FVector2D::ZeroVector;
+	const FVector2D Off = bAlive ? GetRecoilOffset() : FVector2D::ZeroVector;
 	C->SetViewPunch(Off);
 
 	if (!bAlive || !bTrigger) return;
@@ -626,7 +662,8 @@ void UOPWeaponComponent::FireOne(double Now)
 
 	++ShotCounter;
 	const FRotator Ctrl = C->GetControlRotation();
-	const FVector2D Off = RecoilAt(St, RecoilIdx);
+	const FVector2D Off = OPRecoilView(St, RecoilPeak, Now - LastShotTime);
+	const float Index = OPRecoilIndex(St, RecoilPeak, Now - LastShotTime);
 	const FRotator Aim = OPQuantAim(FRotator(Ctrl.Pitch + Off.Y, Ctrl.Yaw + Off.X, 0.f));
 	FVector Origin = C->GetEye();
 	Origin = FVector(FMath::RoundToDouble(Origin.X * 100.0), FMath::RoundToDouble(Origin.Y * 100.0), FMath::RoundToDouble(Origin.Z * 100.0)) / 100.0;
@@ -637,7 +674,7 @@ void UOPWeaponComponent::FireOne(double Now)
 	// trace are the server's: same seed, this machine's own spread. What can still differ: speed, recoil recovery and wall state as
 	// the server sees them, and where the enemies were.
 	const double RenderT = UOPLagCompComponent::GetRenderTime(W);
-	const float Spread = ComputeSpread(Cur, bScoped, RecoilIdx);
+	const float Spread = ComputeSpread(Cur, bScoped, Index);
 	const FVector Dir = OPShotDir(C, Aim, Spread, ShotCounter);
 	const FOPShotHit Hit = OPTraceShot(C, Origin, Dir, RenderT, [](const AOPCharacter* V, FOPHitPose& P) { return OPDrawnPose(V, P); });
 	{
@@ -651,9 +688,9 @@ void UOPWeaponComponent::FireOne(double Now)
 		}
 	}
 
-	RecoilIdx = FMath::Min(RecoilIdx + 1.f, (float)FMath::Max(0, St.Recoil.Num() - 1));
+	RecoilPeak = FMath::Min(Index + 1.f, (float)FMath::Max(0, St.Recoil.Num() - 1));
 	LastShotTime = Now;
-	C->SetViewPunch(RecoilAt(St, RecoilIdx));   // the kick shows this frame, not on the next tick
+	C->SetViewPunch(RecoilAt(St, RecoilPeak));   // the kick shows this frame, not on the next tick
 
 	// predicted shot sound; others hear it in MulticastTracer
 	if (OPIsLocalPlayerPawn(C)) OPPlaySound2D(this, OPShotSound(Cur));
@@ -717,15 +754,11 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 	AmmoMag[Idx] -= 1;
 
 	// server-side recoil index for spread
-	{
-		const double Since = Now - SvLastShot;
-		const double Grace = Interval * 1.3 + 0.05;
-		if (Since > Grace) SvRecoilIdx = FMath::Max(0.f, SvRecoilIdx - (float)(Since - Grace) * 10.f);
-	}
+	const float SvIndex = OPRecoilIndex(St, SvRecoilPeak, Now - SvLastShot);
 	AOPBotController::NotifyShot(C, Id, C->GetEye());
 	FOPBotStats::OnShot(C);
-	const float Spread = ComputeSpread(Id, bScoped, SvRecoilIdx);
-	SvRecoilIdx = FMath::Min(SvRecoilIdx + 1.f, 30.f);
+	const float Spread = ComputeSpread(Id, bScoped, SvIndex);
+	SvRecoilPeak = FMath::Min(SvIndex + 1.f, 30.f);
 	SvLastShot = Now;
 	SyncAmmoNet();
 

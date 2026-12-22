@@ -36,6 +36,7 @@ public:
 	int32 GetAmmo() const; int32 GetReserve() const;
 	FVector2D GetRecoilOffset() const;   // (yaw, pitch) deg added to the aim by the fixed pattern right now (bots pull it back)
 	float GetSpread() const;          // deg, current; HUD crosshair
+	float GetRecoilIndex() const;     // position in the pattern right now (recovering after the last shot)
 	/** HUD hit marker: local world time of the last confirmed hit and whether it was a head. */
 	double LastHitTime = -10; bool bLastHitHead = false; uint8 LastHitKind = 0;
 
@@ -98,10 +99,10 @@ private:
 	/** Earliest next shot of the weapon in each slot (survives switching) and end of the current draw. */
 	double NextFire[NumSlots] = {}, DrawUntil = 0;
 	double ReloadEnd = 0, LastShotTime = -10;
-	float RecoilIdx = 0;
+	float RecoilPeak = 0;   // pattern position after the last shot; what is left of it follows from the time since then
 
 	// server validation state
 	double SvTokenTime[NumSlots] = {}, SvTokens[NumSlots] = { 2, 2, 2, 2, 2 }, SvDrawUntil = 0, SvLastShot = -10;
-	float SvRecoilIdx = 0;
+	float SvRecoilPeak = 0;
 
 };
