@@ -37,7 +37,10 @@ float mot = lerp(0.5, VN(q * 0.3 + 5.0), saturate(1.0 - aa * 30.0 / 1.2));
 float scr = lerp(0.5, VN(float2(q.x * 6.0, q.y * 0.6) + 2.0), saturate(1.0 - aa * 600.0 / 1.2));
 if (st == 0) {
   // dark painted polymer / parkerised steel: fine grain, soft mottling, bright worn edges
-  col = C1 * (0.86 + 0.22 * grain) * (0.9 + 0.2 * mot);
+  float tone = smoothstep(0.15, 0.75, VC.b);          // vertex colour B = part tone: rubber / polymer / gunmetal
+  col = C1 * lerp(0.75, 2.1, tone) * (0.86 + 0.22 * grain) * (0.9 + 0.2 * mot);
+  float eng = step(0.93, frac(UV.x * 160.0)) * smoothstep(0.55, 0.9, VC.b) * 0.5;   // engraved lines on the metal parts
+  col *= 1.0 - eng;
   float ex = smoothstep(0.35, 0.8, wearM * 1.4 + (scr - 0.5) * 0.6);
   col = lerp(col, float3(0.45, 0.47, 0.50), ex * 0.85);
   rough = lerp(0.55, 0.3, ex);
@@ -58,7 +61,8 @@ return float4(col, rough);
 """
 EMI = r"""
 float3 N = normalize(Nrm);
-float3 amb = max(Amb * 1.2, lerp(float3(0.30, 0.25, 0.20), float3(0.30, 0.38, 0.52), N.z * 0.5 + 0.5));   // Amb = shared irradiance (mat_light.irradiance); hemisphere stays as the readable minimum
+float3 amb0 = Amb; amb0 = lerp(dot(amb0, float3(0.3, 0.59, 0.11)).xxx, amb0, 0.35);   // guns stay neutral, the sky tint is too strong on dark paint
+float3 amb = max(amb0 * 1.3, lerp(float3(0.30, 0.25, 0.20), float3(0.30, 0.38, 0.52), N.z * 0.5 + 0.5));   // Amb = shared irradiance (mat_light.irradiance); hemisphere stays as the readable minimum
 float3 b = Base.rgb; float ao = saturate(VC.g); int st = (int)(Style + 0.5);
 float3 e = b * amb * 1.4 * lerp(0.6, 1.0, ao) + b * Lift * 0.3;
 if (st == 3) e += Acc * 0.55 * Glow;

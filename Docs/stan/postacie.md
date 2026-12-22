@@ -70,3 +70,11 @@ Ambient w materialach (M_Suit, M_Prop): DONE; M_Flash addytywny nie wymaga. Zdje
 - Koszt (perfchars, 1080p, maszyna zaszumiona innymi agentami): n0 gpu 1.10 / game 1.24 ms; 10 postaci gpu 1.39 / game 1.23 ms (min z przebiegow).
 - Hitboksy (OPMeasure, pomiar nie zalezy od pozy - patrz nizej): glowa X w ramach 2 cm, tulow X w ramach 2 cm. Glowa wystaje w gore ok. 9 cm ponad box (Z 92 vs 83): to wysokosc samej glowy Manny, nie hełmu - do decyzji: podniesc box glowy o ok. 6 cm.
 - Niesprawdzone: standalone `Overprint` zbudowany, ale nie uruchomiony; pomiar hitboxow w skosie/kucaniu daje te same liczby co idle (CPU-skinning w trybie offscreen nie odswieza pozy); trup z bronia obok nie poprawiony; lewa dlon IK dla dwurecznych w biegu/kucaniu nie poprawiana.
+
+## Runda 2 (22.12, wieczor)
+- Scalono `scalanie` (ruch, AO_Pistol usuniety) i `swiatlo` (M_Char i M_Weapon czytaja `mat_light.irradiance`, polkula jako minimum; punkt podmiany ambientu = linia `amb` w EMI).
+- Pomiar hitboxow (`-OPMeasure`) liczy wlasny skinning CPU z kosci (poprzedni wynik byl nieaktualny). Box glowy: X -9..23, Y -6..22, gora 88 nad srodkiem kapsuly, przesuwa sie z pitchem (`FOPHitShapes::Make(HH, Pitch)`, pitch zapisywany w `FOPHitPose`). Tulow tez przesuniety (X -27..17). Przechylanie tulowia przy celowaniu zmniejszone (OPAnim 0.10 -> 0.05 na kosc).
+- Lewa dlon: obrot z gniazda `HandGrip_L` ustawiany na ramke chwytu broni (`OPLeftRoll`: 0 pm/pistolety, 90 karabiny).
+- Trup: po 1.1 s mesh opuszczany na podloge (najnizszy wierzcholek), bron odpiety i lezy obok.
+- Modele smoke/flash/ladunek/bomba wpiete w `OPGrenade`/`OPBomb`. Kolory akcentow: bez fioletu/rozu/czerwieni.
+- Znane: pozy twarza do ziemi (wariant "back") nadal leza na rekach i lekko "wisza"; `OPLight` wywala sie asercja `UpdateTexture3D` (DestX+Width) po zniszczeniu sciany w meczu botow (kod z galezi swiatlo).
