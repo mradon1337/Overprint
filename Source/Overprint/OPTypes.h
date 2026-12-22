@@ -48,11 +48,11 @@ struct FOPHitShapes
 	static FOPHitShapes Make(float HalfHeight)
 	{
 		FOPHitShapes S;
-		S.HeadExtent = FVector(12, 11, 13);
-		S.HeadCenter = FVector(4, 0, HalfHeight - 13);
+		S.HeadExtent = FVector(13, 13, 13);   // measured against the helmet in idle/run/crouch/aim, see Docs/stan/postacie.md
+		S.HeadCenter = FVector(6, 5, HalfHeight - 20);
 		const float Top = HalfHeight - 26;
-		S.BodyExtent = FVector(18, 27, (Top + HalfHeight) * 0.5f);
-		S.BodyCenter = FVector(0, 0, (Top - HalfHeight) * 0.5f);
+		S.BodyExtent = FVector(21, 27, (Top + HalfHeight) * 0.5f);
+		S.BodyCenter = FVector(-3, 0, (Top - HalfHeight) * 0.5f);
 		return S;
 	}
 };
