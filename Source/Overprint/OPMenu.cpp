@@ -624,7 +624,7 @@ void FOPMenu::TabMouse()
 	Slider(TEXT("xh.opac"), TEXT("Przezroczystość"), []() { return OPS().XhOpacity * 100.f; }, [](float V) { OPS().XhOpacity = V / 100.f; }, 10.f, 100.f, 5.f, 0, TEXT(" %"));
 	Toggle(TEXT("xh.dot"), TEXT("Kropka w środku"), O.bXhDot, [](bool b) { OPS().bXhDot = b; });
 	Toggle(TEXT("xh.out"), TEXT("Obrys"), O.bXhOutline, [](bool b) { OPS().bXhOutline = b; });
-	Toggle(TEXT("xh.dyn"), TEXT("Dynamiczny"), O.bXhDynamic, [](bool b) { OPS().bXhDynamic = b; });
+	Toggle(TEXT("xh.dyn"), TEXT("Rośnie przy ruchu i strzale"), O.bXhDynamic, [](bool b) { OPS().bXhDynamic = b; });
 
 	SetCol(1);
 	Section(TEXT("Podgląd celownika"));

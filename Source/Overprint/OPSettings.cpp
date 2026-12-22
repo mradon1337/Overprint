@@ -17,6 +17,11 @@
 #include "UObject/UObjectIterator.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#if PLATFORM_WINDOWS
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <windows.h>
+#include "Windows/HideWindowsPlatformTypes.h"
+#endif
 
 static const TCHAR* GSec = TEXT("Overprint");
 
@@ -235,6 +240,19 @@ void OPSettingsPreload()
 		GConfig->SetFloat(G, TEXT("FrameRateLimit"), 0.f, GGameUserSettingsIni);
 		GConfig->SetInt(GSec, TEXT("DisplayInit"), 1, GGameUserSettingsIni);
 	}
+#if PLATFORM_WINDOWS
+	// borderless always means the real pixel size of the monitor (older settings may hold the size divided by the Windows scaling)
+	int32 WinMode = 1;
+	GConfig->GetInt(TEXT("/Script/Engine.GameUserSettings"), TEXT("FullscreenMode"), WinMode, GGameUserSettingsIni);
+	DEVMODEW Dm = {}; Dm.dmSize = sizeof(Dm);
+	if (WinMode == 1 && ::EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &Dm) && Dm.dmPelsWidth >= 1024 && Dm.dmPelsHeight >= 576)
+	{
+		const TCHAR* G = TEXT("/Script/Engine.GameUserSettings");
+		for (const TCHAR* K : { TEXT("ResolutionSizeX"), TEXT("LastUserConfirmedResolutionSizeX") }) GConfig->SetInt(G, K, (int32)Dm.dmPelsWidth, GGameUserSettingsIni);
+		for (const TCHAR* K : { TEXT("ResolutionSizeY"), TEXT("LastUserConfirmedResolutionSizeY") }) GConfig->SetInt(G, K, (int32)Dm.dmPelsHeight, GGameUserSettingsIni);
+		UE_LOG(LogTemp, Display, TEXT("OPSET borderless %dx%d at %d Hz"), (int32)Dm.dmPelsWidth, (int32)Dm.dmPelsHeight, (int32)Dm.dmDisplayFrequency);
+	}
+#endif
 	// graphics cvars before the first frame (the world adds shadows and decoration later)
 	OPApplyGraphics(nullptr);
 }
