@@ -96,7 +96,7 @@ def smg():
     bx(sl, (2.9, 4.5, 9.2), (0.9, 1.4, 1.6), r=0.25, mat=STEEL, var=0.9)                                              # charging knob
     mag_curved(mg, 5.0, 0.0, 17.0, 3.5, 3.4, var=0.35)
     mag_curved_h = None
-    meta = dict(muzzle=(0, 36.6, 8.3), lgrip=(0, 20.0, -5.0), magdir=(0, 0.2, -1), magtravel=18.0, slidetravel=3.5, eject=(2.3, 4.0, 9.0), accent=(0.78, 0.30, 0.95), left=(0, 20.0, -4.0))
+    meta = dict(muzzle=(0, 36.6, 8.3), lgrip=(0, 20.0, -5.0), magdir=(0, 0.2, -1), magtravel=18.0, slidetravel=3.5, eject=(2.3, 4.0, 9.0), accent=(0.86, 0.80, 0.55), left=(0, 20.0, -4.0))
     return p, meta
 
 # ------------------------------------------------------------------------------------------------ QUIET RIFLE (carbine + long suppressor)

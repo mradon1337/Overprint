@@ -4,6 +4,7 @@
 #include "OPBreakable.h"
 #include "OPVisuals.h"
 #include "OPSound.h"
+#include "OPView.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -27,6 +28,17 @@ namespace
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetCastShadow(false);
 		C->SetGenerateOverlapEvents(false);
+	}
+	/** Own item model (SM_W_<Name> from Scripts/make_weapons.py, real size in cm); false when it is missing. */
+	bool SetupItemMesh(UStaticMeshComponent* C, const TCHAR* Name, const FLinearColor& Accent)
+	{
+		UStaticMesh* SM = OPWeaponMesh(Name);
+		if (!SM) return false;
+		C->SetStaticMesh(SM);
+		C->SetRelativeScale3D(FVector(1.f));
+		TArray<UMaterialInstanceDynamic*> Mats; OPWeaponMaterials(C, Accent, Mats);
+		for (int32 i = 0; i < Mats.Num(); ++i) if (Mats[i]) C->SetMaterial(i, Mats[i]);
+		return true;
 	}
 	void SetupVisual(UStaticMeshComponent* C, UStaticMesh* Mesh, const FLinearColor& Col)
 	{
@@ -93,7 +105,8 @@ void AOPGrenade::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 void AOPGrenade::ApplyLook()
 {
 	const bool bSmoke = Item == EOPItem::Smoke;
-	SetupVisual(Brick, bSmoke ? OPCube() : OPSphere(), bSmoke ? OPColor::Smoke : FLinearColor(1.f, 0.95f, 0.5f));
+	if (!SetupItemMesh(Brick, bSmoke ? TEXT("smoke") : TEXT("flash"), bSmoke ? FLinearColor(0.55f, 0.75f, 1.f) : FLinearColor(1.f, 0.85f, 0.2f)))
+		SetupVisual(Brick, bSmoke ? OPCube() : OPSphere(), bSmoke ? OPColor::Smoke : FLinearColor(1.f, 0.95f, 0.5f));
 }
 
 void AOPGrenade::OnRep_Item() { ApplyLook(); }
@@ -366,9 +379,12 @@ void AOPCharge::BeginPlay()
 	Super::BeginPlay();
 	if (GetNetMode() != NM_DedicatedServer)
 	{
-		Brick->SetStaticMesh(OPCube());
-		BrickMat = OPFlat(this, OPColor::Breakable);
-		Brick->SetMaterial(0, BrickMat);
+		if (!SetupItemMesh(Brick, TEXT("charge"), FLinearColor(1.f, 0.45f, 0.08f)))
+		{
+			Brick->SetStaticMesh(OPCube());
+			BrickMat = OPFlat(this, OPColor::Breakable);
+			Brick->SetMaterial(0, BrickMat);
+		}
 		SetupVisual(Blast, OPSphere(), FLinearColor(1.f, 0.45f, 0.05f));
 	}
 	else SetActorTickEnabled(false);

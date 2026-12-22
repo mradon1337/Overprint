@@ -496,7 +496,7 @@ void AOPCharacter::UpdateFirstPerson(float DT)
 	FVector2D D(FMath::FindDeltaAngleDegrees(PrevLook.X, Look.X), FMath::FindDeltaAngleDegrees(PrevLook.Y, Look.Y));
 	PrevLook = Look;
 	if (DT > 1e-4f) D = D.ClampAxes(-12.f, 12.f);
-	Sway = FMath::Vector2DInterpTo(Sway + D * 0.12f, FVector2D::ZeroVector, DT, 9.f);
+	Sway = FMath::Vector2DInterpTo(Sway + D * 0.05f, FVector2D::ZeroVector, DT, 16.f);   // small fast-settling sway; arms hang on the camera which takes the control rotation in the same frame
 	// kick spring (visual only)
 	KickVel += (-Kick * 420.f - KickVel * 22.f) * DT;
 	Kick += KickVel * DT;
