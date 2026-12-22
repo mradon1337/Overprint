@@ -692,15 +692,50 @@ void AOPCharacter::UpdateCorpse(float DT)
 #if !UE_BUILD_SHIPPING
 	if (Dbg.bOn && Dbg.bDead) bDeadNow = true;
 #endif
-	if (!bDeadNow) { CorpseT = 0.f; bCorpseDone = false; if (bWeaponDropped)
+	if (!bDeadNow) { CorpseT = 0.f; bCorpseDone = false;
+		if (bCorpseInit) { bCorpseInit = false; GetMesh()->SetRelativeLocationAndRotation(CorpseMeshRel0, CorpseMeshRot0); }
+		if (bWeaponDropped)
 		{
 			bWeaponDropped = false;
-			GetMesh()->SetRelativeLocation(CorpseMeshRel0);
 			if (TPModel) { TPModel->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("HandGrip_R")); TPModel->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator); }
 		}
 		return; }
 	CorpseT += DT;
 	USkeletalMeshComponent* M = GetMesh(); UCapsuleComponent* Cap = GetCapsuleComponent();
+	if (!bCorpseInit && M)
+	{
+		// The body falls in a direction fixed by the death variant (back for 0-3, right for 4, left for 5). Next to a wall that would put it inside the wall: turn the whole body by a multiple of
+		// 90 degrees to the first direction with room (short traces against the static map at 40 and 100 cm, 190 cm long; the same on every client, no physics). If every side is blocked,
+		// take the roomiest one and slide the body away from the wall.
+		bCorpseInit = true; CorpseMeshRel0 = M->GetRelativeLocation(); CorpseMeshRot0 = M->GetRelativeRotation(); CorpseYaw = 0.f;
+		const int32 V = FMath::Clamp(DeathVariant, 0, 5);
+		const FVector Base = V <= 3 ? FVector(-1, 0, 0) : (V == 4 ? FVector(0, 1, 0) : FVector(0, -1, 0));
+		const float Yaw0 = VisualRoot ? VisualRoot->GetComponentRotation().Yaw : GetActorRotation().Yaw;
+		const FVector O = Cap->GetComponentLocation(); const double FloorZ = O.Z - Cap->GetScaledCapsuleHalfHeight();
+		FCollisionQueryParams QP(SCENE_QUERY_STAT(CorpseRoom), false, this);
+		auto Room = [&](float Extra) -> float
+		{
+			const FVector D = FRotator(0, Yaw0 + Extra, 0).RotateVector(Base);
+			float Best = 190.f;
+			for (float H : { 40.f, 100.f })
+			{
+				FHitResult Hit; const FVector A(O.X, O.Y, FloorZ + H);
+				if (GetWorld()->LineTraceSingleByChannel(Hit, A, A + D * 190.f, ECC_WorldStatic, QP)) Best = FMath::Min(Best, Hit.Distance);
+			}
+			return Best;
+		};
+		const float Tries[4] = { 0.f, 90.f, -90.f, 180.f };
+		int32 Pick = -1; float BestRoom = -1.f, BestExtra = 0.f;
+		for (int32 k = 0; k < 4; ++k) { const float R = Room(Tries[k]); if (R >= 189.f) { Pick = k; break; } if (R > BestRoom) { BestRoom = R; BestExtra = Tries[k]; } }
+		if (Pick >= 0) CorpseYaw = Tries[Pick];
+		else
+		{
+			CorpseYaw = BestExtra;
+			const FVector D = FRotator(0, Yaw0 + CorpseYaw, 0).RotateVector(Base);
+			M->AddWorldOffset(-D * FMath::Clamp(190.f - BestRoom, 0.f, 150.f));
+		}
+		if (CorpseYaw != 0.f) M->SetRelativeRotation(FRotator(CorpseMeshRot0.Pitch, CorpseMeshRot0.Yaw + CorpseYaw, CorpseMeshRot0.Roll));
+	}
 	if (bCorpseDone || CorpseT < 1.1f || !M || !M->GetSkeletalMeshRenderData() || !TPModel) return;
 	const FSkeletalMeshLODRenderData& LOD = M->GetSkeletalMeshRenderData()->LODRenderData[0];
 	const FSkinWeightVertexBuffer* SW = M->GetSkinWeightBuffer(0);
@@ -727,10 +762,9 @@ void AOPCharacter::UpdateCorpse(float DT)
 			MinZ = FMath::Min(MinZ, MT.TransformPosition(Pos).Z);
 		}
 	const double Floor = Cap->GetComponentLocation().Z - Cap->GetScaledCapsuleHalfHeight();
-	CorpseMeshRel0 = M->GetRelativeLocation();
 	M->AddWorldOffset(FVector(0, 0, Floor + 0.5 - MinZ));
 	// weapon beside the body, flat, grip on the floor
-	const FVector Right = FRotator(0, GetActorRotation().Yaw, 0).RotateVector(FVector(0, 1, 0));
+	const FVector Right = FRotator(0, GetActorRotation().Yaw + CorpseYaw, 0).RotateVector(FVector(0, 1, 0));
 	TPModel->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
 	TPModel->SetWorldLocationAndRotation(FVector(Cap->GetComponentLocation().X, Cap->GetComponentLocation().Y, Floor + 5.f) + Right * 48.f - FRotator(0, GetActorRotation().Yaw, 0).RotateVector(FVector(0, 1, 0)) * 0.f,
 		FRotator(0.f, GetActorRotation().Yaw - 90.f + 30.f, 0.f));

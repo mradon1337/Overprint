@@ -436,7 +436,7 @@ namespace
 					L->SetActorHiddenInGame(true); AOPCharacter* D = GetDummy(L); if (!D) return;
 					D->Dbg.bOn = true; D->Dbg.bDead = false; D->Dbg.Speed = 0; D->Dbg.bEnemy = false; D->Dbg.W = EOPWeaponId::HeavyRifle;
 					UWorld* W = L->GetWorld();
-					if (Wall) { FVector C = DummyPos + FRotator(0, DummyYaw, 0).RotateVector(FVector(0, 60.f, 0)); C.Z = DummyPos.Z - 90.f + 150.f; PlaceWall(W, C, FVector(900, 20, 300), DummyYaw, FLinearColor(0.85f, 0.80f, 0.70f)); }
+					if (Wall) { FVector C = DummyPos + FRotator(0, DummyYaw, 0).RotateVector(FVector(0, -60.f, 0)); C.Z = DummyPos.Z - 90.f + 150.f; PlaceWall(W, C, FVector(900, 20, 300), DummyYaw, FLinearColor(0.85f, 0.80f, 0.70f)); }
 					else if (StudioWall.IsValid()) { StudioWall->Destroy(); StudioWall = nullptr; }
 				}, 0.8f, false });
 				Steps.Add({ FString::Printf(TEXT("CORPSE v%d %s"), V, Wall ? TEXT("wall") : TEXT("flat")), [V](AOPCharacter* L)

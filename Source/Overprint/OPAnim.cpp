@@ -173,7 +173,7 @@ void FOPAnimProxy::RebuildCache(const FBoneContainer& BC)
 	BThigh[0] = Find(TEXT("thigh_l")); BThigh[1] = Find(TEXT("thigh_r"));
 	BCalf[0] = Find(TEXT("calf_l")); BCalf[1] = Find(TEXT("calf_r"));
 	BFoot[0] = Find(TEXT("foot_l")); BFoot[1] = Find(TEXT("foot_r"));
-	BUpL = Find(TEXT("upperarm_l")); BLoL = Find(TEXT("lowerarm_l")); BHandL = Find(TEXT("hand_l")); BHandR = Find(TEXT("hand_r"));
+	BUpL = Find(TEXT("upperarm_l")); BLoL = Find(TEXT("lowerarm_l")); BHandL = Find(TEXT("hand_l")); BHandR = Find(TEXT("hand_r")); BUpR = Find(TEXT("upperarm_r")); BLoR = Find(TEXT("lowerarm_r"));
 	BClav[0] = Find(TEXT("clavicle_l")); BClav[1] = Find(TEXT("clavicle_r"));
 	BNeck[0] = Find(TEXT("neck_01")); BNeck[1] = Find(TEXT("neck_02")); BNeck[2] = Find(TEXT("head"));
 	const int32 Spine1 = Find(TEXT("spine_01"));
@@ -244,6 +244,15 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 			// then the whole body tips over its feet onto the floor (direction by variant), is laid flat and held.
 			const float Len = D->GetPlayLength();
 			Samp(D, FMath::Min(DeathT, 0.06f * Len), Out, false);
+			// the clip starts with an arm raised: take the arms (clavicle to hand) from the idle pose instead, so the body lies relaxed
+			if (const UAnimSequence* Rest = L.Set[(int32)EOPAnimSet::Unarmed].Idle)
+			{
+				Samp(Rest, 0.0, Tmp, false);   // arms hanging, legs standing: lying down they rest along the body
+				for (int32 B : { BClav[0], BClav[1], BUpL, BLoL, BHandL, BUpR, BLoR, BHandR })
+					if (B != INDEX_NONE) Out.Pose[FCompactPoseBoneIndex(B)].BlendWith(Tmp.Pose[FCompactPoseBoneIndex(B)], 1.f);
+				for (int32 B : { BThigh[0], BThigh[1], BCalf[0], BCalf[1] })
+					if (B != INDEX_NONE) Out.Pose[FCompactPoseBoneIndex(B)].BlendWith(Tmp.Pose[FCompactPoseBoneIndex(B)], 0.8f);
+			}
 			const float T = FMath::Clamp(DeathT / 0.75f, 0.f, 1.f);
 			const float W = T * T * (3.f - 2.f * T);
 			if (W > 0.001f && BPelvis != INDEX_NONE)
@@ -251,7 +260,7 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 				FCompactPose& P = Out.Pose;
 				const int32 V = FMath::Clamp(In.DeathVariant, 0, 5);
 				// the front clips start with the arms raised and the weight forward: tipping forward leaves the body propped on its arms, so every front/back variant falls onto its back
-				const FVector Fd = V <= 3 ? FVector(0, 1, 0) : (V == 4 ? FVector(-1, 0, 0) : FVector(1, 0, 0));
+				const FVector Fd = V <= 3 ? FVector(0, -1, 0) : (V == 4 ? FVector(-1, 0, 0) : FVector(1, 0, 0));
 				const FVector Axis = FVector::CrossProduct(FVector(0, 0, 1), Fd).GetSafeNormal();
 				const FQuat Q(Axis, HALF_PI * W);
 				float MinZ = 1e9f;
