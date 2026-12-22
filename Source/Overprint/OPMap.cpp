@@ -1,4 +1,5 @@
 #include "OPMap.h"
+#include "OPPath.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "OPBreakable.h"
@@ -74,6 +75,7 @@ void AOPMap::BeginPlay()
 	Super::BeginPlay();
 	BuildGrid();
 	if (HasAuthority() && !bSpawnedBreakables) SpawnBreakables();
+	if (HasAuthority() && FParse::Param(FCommandLine::Get(), TEXT("OPPathBench"))) OPPathBench(this);
 #if !UE_BUILD_SHIPPING
 	if (HasAuthority() && GetNetMode() != NM_DedicatedServer && !bCheckRan)
 	{
@@ -470,89 +472,11 @@ bool AOPMap::FindPath(const FVector& From, const FVector& To, TArray<FVector>& O
 {
 	const_cast<AOPMap*>(this)->BuildGrid();
 	Out.Reset();
-	int32 SX, SY, GX, GY;
-	ToCell(From, SX, SY); ToCell(To, GX, GY);
-
-	auto Snap = [this](int32& X, int32& Y)
-	{
-		if (CellWalkable(X, Y)) return true;
-		for (int32 r = 1; r <= 3; ++r)
-			for (int32 dy = -r; dy <= r; ++dy)
-				for (int32 dx = -r; dx <= r; ++dx)
-				{
-					if (FMath::Max(FMath::Abs(dx), FMath::Abs(dy)) != r) continue;
-					if (CellWalkable(X + dx, Y + dy)) { X += dx; Y += dy; return true; }
-				}
-		return false;
-	};
-	if (!Snap(SX, SY) || !Snap(GX, GY)) return false;
-
-	const int32 N = GW * GH;
-	TArray<float> Cost; Cost.Init(MAX_flt, N);
-	TArray<int32> Parent; Parent.Init(-1, N);
-	TArray<uint8> Closed; Closed.Init(0, N);
-	TArray<FNode> Open;
-	auto Pred = [](const FNode& A, const FNode& B) { return A.F < B.F; };
-	auto H = [&](int32 X, int32 Y)
-	{
-		const float dx = FMath::Abs(X - GX), dy = FMath::Abs(Y - GY);
-		return (dx + dy) + (1.41421356f - 2.f) * FMath::Min(dx, dy);
-	};
-	const int32 Start = SY * GW + SX, Goal = GY * GW + GX;
-	Cost[Start] = 0.f;
-	Open.HeapPush({ H(SX, SY), Start }, Pred);
-	static const int32 DX[8] = { 1, -1, 0, 0, 1, 1, -1, -1 }, DY[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
-	bool bFound = false;
-	while (Open.Num())
-	{
-		FNode Cur;
-		Open.HeapPop(Cur, Pred);
-		if (Closed[Cur.Idx]) continue;
-		Closed[Cur.Idx] = 1;
-		if (Cur.Idx == Goal) { bFound = true; break; }
-		const int32 CX = Cur.Idx % GW, CY = Cur.Idx / GW;
-		for (int32 d = 0; d < 8; ++d)
-		{
-			const int32 NX = CX + DX[d], NY = CY + DY[d];
-			if (!CanStep(CX, CY, NX, NY)) continue;
-			const int32 NI = NY * GW + NX;
-			if (Closed[NI]) continue;
-			const float Drop = FloorZ(CX, CY) - FloorZ(NX, NY) > StepUpCm ? 4.f : 0.f;
-			const float NC = Cost[Cur.Idx] + (d >= 4 ? 1.41421356f : 1.f) + Drop;
-			if (NC < Cost[NI])
-			{
-				Cost[NI] = NC; Parent[NI] = Cur.Idx;
-				Open.HeapPush({ NC + H(NX, NY), NI }, Pred);
-			}
-		}
-	}
-	if (!bFound) return false;
-
-	TArray<FVector> Cells;
-	for (int32 I = Goal; I != -1; I = Parent[I]) Cells.Add(CellCenter(I % GW, I / GW));
-	Algo::Reverse(Cells);
-	// use the exact start and end when they lie in their own cells
-	int32 OX, OY;
-	ToCell(From, OX, OY);
-	if (OX == SX && OY == SY) { Cells[0].X = From.X; Cells[0].Y = From.Y; }
-	ToCell(To, OX, OY);
-	if (OX == GX && OY == GY) { Cells.Last().X = To.X; Cells.Last().Y = To.Y; }
-
-	// string pulling
-	TArray<FVector> Smooth;
-	int32 I = 0;
-	while (I < Cells.Num() - 1)
-	{
-		int32 Far = I + 1;
-		for (int32 J = Cells.Num() - 1; J > I + 1; --J)
-		{
-			if (LineClear(FVector2D(Cells[I]), FVector2D(Cells[J]))) { Far = J; break; }
-		}
-		Smooth.Add(Cells[Far]);
-		I = Far;
-	}
-	if (Smooth.Num() == 0) Smooth.Add(Cells.Last());
-	Out = MoveTemp(Smooth);
+	FOPNav& Nav = FOPNav::Get();
+	if (!Nav.EnsureCurrent(this)) return false;
+	FOPPathResult R;
+	if (!Nav.FindSync(From, To, 0, 0, R)) return false;
+	Out = MoveTemp(R.Pts);
 	return true;
 }
 

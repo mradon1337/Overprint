@@ -1,4 +1,5 @@
 #include "OPWeaponComponent.h"
+#include "OPBotController.h"
 #include "OPCharacter.h"
 #include "OPMovementComponent.h"
 #include "OPGameState.h"
@@ -183,6 +184,8 @@ float UOPWeaponComponent::ComputeSpread(EOPWeaponId Id, bool bScopeState, float 
 	else if (!bScopeState) S = FMath::Max(S, 5.f);
 	return S;
 }
+
+FVector2D UOPWeaponComponent::GetRecoilOffset() const { const EOPWeaponId C = GetCurrent(); return C == EOPWeaponId::None ? FVector2D::ZeroVector : RecoilAt(OPWeapon(C), RecoilIdx); }
 
 float UOPWeaponComponent::GetSpread() const
 {
@@ -667,6 +670,8 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 		const double Grace = Interval * 1.3 + 0.05;
 		if (Since > Grace) SvRecoilIdx = FMath::Max(0.f, SvRecoilIdx - (float)(Since - Grace) * 10.f);
 	}
+	AOPBotController::NotifyShot(C, Id, C->GetEye());
+	FOPBotStats::OnShot(C);
 	const float Spread = ComputeSpread(Id, bScoped, SvRecoilIdx);
 	SvRecoilIdx = FMath::Min(SvRecoilIdx + 1.f, 30.f);
 	SvLastShot = Now;
