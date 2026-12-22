@@ -23,6 +23,10 @@ public:
 	UPROPERTY(Replicated) float UseProgress = 0;         // 0..1 plant or defuse
 	UPROPERTY(Replicated) TObjectPtr<APlayerState> UsePlayer; // who plants / defuses
 	float GetTimeLeft() const;
+	static constexpr double LiveTime = 100.0;
+	static constexpr double BuyInLive = 15.0;
+	/** The buy phase and the first seconds of the round (server rule, also closes the shop on the client). */
+	bool IsBuyTime() const { return Phase == EOPRoundPhase::Buy || (Phase == EOPRoundPhase::Live && GetTimeLeft() >= LiveTime - BuyInLive); }
 	bool CanMove() const { return Phase != EOPRoundPhase::Buy; }
 	bool CanShoot() const { return Phase != EOPRoundPhase::Buy && Phase != EOPRoundPhase::MatchEnd; }
 	/** Local list for the HUD, newest last, max 6. */

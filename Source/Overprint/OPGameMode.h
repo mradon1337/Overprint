@@ -61,7 +61,6 @@ protected:
 	bool bResetLoadouts = true;   // next round starts with pistols only
 	int32 LossStreak[3] = {0, 0, 0}; // index = EOPTeam
 	int32 BotNameCounter = 0;
-	double LiveStart = 0;
 	// use state: 0 none, 1 plant, 2 defuse
 	int32 UseMode = 0;
 	TWeakObjectPtr<AOPCharacter> UseChar;

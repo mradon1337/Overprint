@@ -284,9 +284,7 @@ bool AOPGameMode::TryBuy(AController* Buyer, EOPItem Item)
 	AOPCharacter* Ch = Buyer ? Cast<AOPCharacter>(Buyer->GetPawn()) : nullptr;
 	if (!G || !P || !Ch || !Ch->IsAlive() || !Map || !Ch->Weapon) return false;
 	if (Item == EOPItem::None || Item >= EOPItem::MAX) return false;
-	const double Now = G->GetServerWorldTimeSeconds();
-	const bool bOk = G->Phase == EOPRoundPhase::Buy || (G->Phase == EOPRoundPhase::Live && Now - LiveStart <= 15.0);
-	if (!bOk) return false;
+	if (!G->IsBuyTime()) return false;
 	if (!Map->IsInBuyZone(P->Team, Ch->GetActorLocation())) return false;
 	const int32 Price = OPItemPrice(Item);
 	if (P->Money < Price) return false;
@@ -687,8 +685,7 @@ void AOPGameMode::Tick(float DeltaSeconds)
 		if (Now >= G->PhaseEnd)
 		{
 			G->Phase = EOPRoundPhase::Live;
-			LiveStart = Now;
-			G->PhaseEnd = Now + 100.0;
+			G->PhaseEnd = Now + AOPGameState::LiveTime;
 		}
 		break;
 	case EOPRoundPhase::Live:

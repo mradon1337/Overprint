@@ -505,6 +505,12 @@ void AOPPlayerController::PlayerTick(float DeltaTime)
 #endif
 
 	AOPCharacter* C = GetOPChar();
+	// the shop closes by itself when buying ends (also at round end, so never open in a new round) and on death; digits switch weapons again
+	if (bBuyMenu)
+	{
+		const AOPGameState* G = GetWorld()->GetGameState<AOPGameState>();
+		if (!C || !C->IsAlive() || !G || !G->IsBuyTime()) bBuyMenu = false;
+	}
 	if (!C || !C->IsAlive() || bMenu || OPLoading::IsActive(GetWorld())) return;
 
 #if !UE_BUILD_SHIPPING
