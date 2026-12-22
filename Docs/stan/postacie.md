@@ -62,3 +62,11 @@ Ambient w materialach (M_Suit, M_Prop): DONE; M_Flash addytywny nie wymaga. Zdje
 
 ## Zdjecia
 - D:\Overprint\Saved\Wk_postacie\Saved\Keep\ (sheetF.png FP+TP, sheetMap.png mapa, map_sun_15m_enemy.png, map_sun_35m_enemy.png, map_shade_5m.png, model_3/12/24/27/36/42.png)
+
+## Stan 22.12 (agent postacie): wlasne postacie i bronie
+- Postacie: `SKM_Char_Attack/Defend` (jedna siatka skorna na szkielecie Manny, 4 sloty: kombinezon, pancerz, farba druzyny, wizjer), rece FP `SKM_Arms_*`. Generator: `Scripts/make_char.py` (+ `char_design.py`, `char_lib.py`, `char_body.py`), materialy `Scripts/make_char_mat2.py`. Kolor druzyny/wroga ustawia `RefreshColors` (widz decyduje), kolega blizej niz 60 cm od kamery jest ukrywany.
+- Bronie i przedmioty: `Scripts/make_weapons.py` (+ `weapon_design.py`, `weapon_lib.py`) -> `/Game/Weapons/Models/SM_W_*` (korpus, `_Mag`, `_Slide`), tabela `Source/Overprint/OPWeaponTable.inc` (luf, lewa dlon, kierunek magazynka, skok zamka, akcent). Material `M_Weapon` (`Scripts/make_weapon_mat.py`). Magazynek wysuwa sie przy przeladowaniu, zamek cofa sie przy strzale (`UOPWeaponModel::SetAnimState`).
+- Zdjecia: `Saved/Keep` (bronie 1. osoba, profile broni, obrona w gierze).
+- Koszt (perfchars, 1080p, maszyna zaszumiona innymi agentami): n0 gpu 1.10 / game 1.24 ms; 10 postaci gpu 1.39 / game 1.23 ms (min z przebiegow).
+- Hitboksy (OPMeasure, pomiar nie zalezy od pozy - patrz nizej): glowa X w ramach 2 cm, tulow X w ramach 2 cm. Glowa wystaje w gore ok. 9 cm ponad box (Z 92 vs 83): to wysokosc samej glowy Manny, nie hełmu - do decyzji: podniesc box glowy o ok. 6 cm.
+- Niesprawdzone: standalone `Overprint` zbudowany, ale nie uruchomiony; pomiar hitboxow w skosie/kucaniu daje te same liczby co idle (CPU-skinning w trybie offscreen nie odswieza pozy); trup z bronia obok nie poprawiony; lewa dlon IK dla dwurecznych w biegu/kucaniu nie poprawiana.

@@ -47,13 +47,13 @@ def build_attack(E):
     m.cur = [("head", 1.0)]
     hc = (0.0, 4.0, 169.0)
     m.cur = [("head", 1.0)]
-    grid_patch(m, ellipsoid_F((0, 3.2, 168.3), 9.9, 12.2, 12.6, -180, 180, -18, 90), 70.0, 28.0, off=0.2, th=1.2, bevel=0.0, mat=M_TEAM, closed=True, var=0.2, skirt=0)
+    grid_patch(m, ellipsoid_F((0, 4.7, 168.3), 9.9, 11.2, 12.6, -180, 180, -18, 90), 70.0, 28.0, off=0.2, th=1.2, bevel=0.0, mat=M_TEAM, closed=True, var=0.2, skirt=0)
     # brow band + visor (wraps the eyes), dark glass slightly proud
-    grid_patch(m, ellipsoid_F((0, 3.2, 168.3), 9.9, 12.2, 12.6, -100, 100, -14, 14, n=2.4), 40.0, 7.0, off=1.2, th=0.8, bevel=0.8, mat=M_GLASS, var=0.2)
-    grid_patch(m, ellipsoid_F((0, 3.2, 168.3), 9.9, 12.2, 12.6, -112, 112, 14, 22), 50.0, 3.0, off=0.9, th=0.9, bevel=0.5, mat=M_ARM, var=0.1)      # brow
-    grid_patch(m, ellipsoid_F((0, 3.2, 168.3), 9.9, 12.2, 12.6, -112, 112, -20, -14), 50.0, 3.0, off=0.9, th=0.9, bevel=0.5, mat=M_ARM, var=0.1)    # lower rim
+    grid_patch(m, ellipsoid_F((0, 4.7, 168.3), 9.9, 11.2, 12.6, -100, 100, -14, 14, n=2.4), 40.0, 7.0, off=1.2, th=0.8, bevel=0.8, mat=M_GLASS, var=0.2)
+    grid_patch(m, ellipsoid_F((0, 4.7, 168.3), 9.9, 11.2, 12.6, -112, 112, 14, 22), 50.0, 3.0, off=0.9, th=0.9, bevel=0.5, mat=M_ARM, var=0.1)      # brow
+    grid_patch(m, ellipsoid_F((0, 4.7, 168.3), 9.9, 11.2, 12.6, -112, 112, -20, -14), 50.0, 3.0, off=0.9, th=0.9, bevel=0.5, mat=M_ARM, var=0.1)    # lower rim
     # lower face: mask / breather
-    grid_patch(m, ellipsoid_F((0, 4.0, 164.0), 8.6, 11.4, 9.0, -95, 95, -72, -18), 40.0, 11.0, off=0.6, th=1.4, bevel=1.0, mat=M_ARM, var=0.35)
+    grid_patch(m, ellipsoid_F((0, 5.2, 164.0), 8.6, 10.6, 9.0, -95, 95, -72, -18), 40.0, 11.0, off=0.6, th=1.4, bevel=1.0, mat=M_ARM, var=0.35)
     xbox(m, (0, 15.4, 163.2), (6.0, 3.2, 4.2), r=1.1, mat=M_ARM, var=0.9)    # breather canister
     # side ear guards / antenna
     for sg in (1, -1):
@@ -84,9 +84,9 @@ def build_attack(E):
     obox(m, E["torso"], 90, 96, (4.0, 3.2, 9.0), r=0.8, lift=0.8, mat=M_ARM, var=0.4)                                 # hip pouch right of belt
     # ---------------- back: bag, rolled mat, scarf / short cape
     m.cur = [("spine_04", 1.0)]
-    obox(m, E["torso"], 180, 118, (22.0, 11.0, 24.0), r=2.4, lift=0.2, mat=M_ARM, var=0.4, seg=2)                        # bag
-    obox(m, E["torso"], 180, 118, (17.0, 2.0, 18.0), r=0.6, lift=11.0, mat=M_TEAM, var=0.5)                              # bag front panel (team)
-    obox(m, E["torso"], 180, 131.5, (24.0, 7.0, 7.0), r=3.2, lift=1.5, mat=M_ARM, var=0.65)                              # rolled mat
+    obox(m, E["torso"], 180, 118, (22.0, 8.0, 24.0), r=2.0, lift=0.2, mat=M_ARM, var=0.4, seg=2)                        # bag
+    obox(m, E["torso"], 180, 118, (17.0, 2.0, 18.0), r=0.6, lift=8.0, mat=M_TEAM, var=0.5)                              # bag front panel (team)
+    obox(m, E["torso"], 180, 131.5, (24.0, 7.0, 7.0), r=3.2, lift=0.6, mat=M_ARM, var=0.65)                              # rolled mat
     m.cur = [("spine_05", 1.0)]
     # scarf: soft cape piece hanging from the upper back (blends to spine_04 lower down)
     def wcape(p): 
@@ -137,12 +137,12 @@ def build_defend(E):
     m = GMesh()
     # ---------------- full helmet: big shell, wide visor slit, chin guard, crest
     m.cur = [("head", 1.0)]
-    C = (0, 3.0, 168.0)
-    grid_patch(m, ellipsoid_F(C, 11.2, 13.6, 14.4, -180, 180, -10, 90, n=2.6), 80.0, 33.0, off=0.2, th=1.6, bevel=0.0, mat=M_TEAM, closed=True, var=0.15, skirt=0)
-    grid_patch(m, ellipsoid_F(C, 11.2, 13.6, 14.4, -180, 180, -48, -10, n=2.6), 80.0, 18.0, off=0.2, th=1.2, bevel=0.0, mat=M_ARM, closed=True, var=0.2, skirt=0)   # jaw / neck guard
-    grid_patch(m, ellipsoid_F(C, 11.2, 13.6, 14.4, -102, 102, -12, 12, n=2.6), 48.0, 7.0, off=1.8, th=0.9, bevel=1.0, mat=M_GLASS, var=0.2)                          # visor
-    grid_patch(m, ellipsoid_F(C, 11.2, 13.6, 14.4, -112, 112, 12, 20, n=2.6), 54.0, 3.0, off=1.6, th=1.2, bevel=0.6, mat=M_ARM, var=0.1)
-    grid_patch(m, ellipsoid_F(C, 11.2, 13.6, 14.4, -112, 112, -20, -12, n=2.6), 54.0, 3.0, off=1.6, th=1.2, bevel=0.6, mat=M_ARM, var=0.1)
+    C = (0, 4.4, 168.0)
+    grid_patch(m, ellipsoid_F(C, 11.2, 12.4, 14.4, -180, 180, -10, 90, n=2.6), 80.0, 33.0, off=0.2, th=1.6, bevel=0.0, mat=M_TEAM, closed=True, var=0.15, skirt=0)
+    grid_patch(m, ellipsoid_F(C, 11.2, 12.4, 14.4, -180, 180, -48, -10, n=2.6), 80.0, 18.0, off=0.2, th=1.2, bevel=0.0, mat=M_ARM, closed=True, var=0.2, skirt=0)   # jaw / neck guard
+    grid_patch(m, ellipsoid_F(C, 11.2, 12.4, 14.4, -102, 102, -12, 12, n=2.6), 48.0, 7.0, off=1.8, th=0.9, bevel=1.0, mat=M_GLASS, var=0.2)                          # visor
+    grid_patch(m, ellipsoid_F(C, 11.2, 12.4, 14.4, -112, 112, 12, 20, n=2.6), 54.0, 3.0, off=1.6, th=1.2, bevel=0.6, mat=M_ARM, var=0.1)
+    grid_patch(m, ellipsoid_F(C, 11.2, 12.4, 14.4, -112, 112, -20, -12, n=2.6), 54.0, 3.0, off=1.6, th=1.2, bevel=0.6, mat=M_ARM, var=0.1)
     env_patch(m, E["head"], (-4, 4), (175, 183), off=3.0, th=3.0, bevel=0.5, mat=M_ARM, var=0.5, shape=lambda u, v: (-180 + 360 * v * 0.0 + (-1 + 2 * u) * 4, 156 + 0 * v)) if False else None
     # crest ridge over the top
     grid_patch(m, ellipsoid_F((0, 3.0, 168.0), 1.0, 13.6, 14.4, -4, 4, 5, 88, n=2.6), 4.0, 27.0, off=1.4, th=1.8, bevel=0.8, mat=M_ARM, var=0.45)
