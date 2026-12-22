@@ -15,8 +15,6 @@
 
 namespace OPFxImpl
 {
-	static void DbgFirst(const TCHAR* N) { static TMap<FString, int32> C; int32& K = C.FindOrAdd(N); if (K < 3) { ++K; UE_LOG(LogTemp, Display, TEXT("OPFXEV %s #%d"), N, K); } }
-
 	// kinds understood by M_Fx
 	enum EKind { Puff = 0, Star = 1, Spark = 2, Trace = 3, Ring = 4, Mark = 5, Glow = 6, Chip = 7, Dust = 8, Column = 9 };
 
@@ -169,7 +167,6 @@ namespace OPFx
 
 	void Tracer(const UWorld* W, const FVector& Start, const FVector& End, bool bOwn, EOPWeaponId Weapon)
 	{
-		OPFxImpl::DbgFirst(TEXT("Tracer"));
 		FOPFxState* S = Get(W); if (!S) return;
 		const FVector D = End - Start; const float Len = D.Size();
 		if (Len < 30.f) return;
@@ -183,7 +180,6 @@ namespace OPFx
 
 	void Impact(const UWorld* W, const FVector& P, const FVector& N, EOPSurface Su, EOPWeaponId Weapon)
 	{
-		OPFxImpl::DbgFirst(TEXT("Impact"));
 		FOPFxState* S = Get(W); if (!S) return;
 		const FSurf& F = Surf(Su);
 		const float Dist = FVector::Dist(CamPos(W), P);
@@ -212,7 +208,6 @@ namespace OPFx
 
 	void BodyHit(const UWorld* W, const FVector& P, const FVector& Dir, bool bHead)
 	{
-		OPFxImpl::DbgFirst(TEXT("BodyHit"));
 		FOPFxState* S = Get(W); if (!S) return;
 		const FLinearColor Hot = bHead ? FLinearColor(0.55f, 1.f, 0.92f) : FLinearColor(1.f, 0.85f, 0.42f);
 		const float Sz = bHead ? 20.f : 13.f;
@@ -226,14 +221,12 @@ namespace OPFx
 
 	void Shell(const UWorld* W, const FVector& C, const FVector& R, const FVector& U, const FVector& F)
 	{
-		OPFxImpl::DbgFirst(TEXT("Shell"));
 		FOPFxState* S = Get(W); if (!S) return;
 		Spr(*S, W, Chip, 0.55f, C + F * 26.f + R * 13.f - U * 8.f, R * FMath::FRandRange(110.f, 170.f) + U * FMath::FRandRange(70.f, 130.f) - F * 20.f, 0.5f, 980.f, FLinearColor(0.96f, 0.76f, 0.3f), 1.f);
 	}
 
 	void FlashPop(const UWorld* W, const FVector& P)
 	{
-		OPFxImpl::DbgFirst(TEXT("FlashPop"));
 		FOPFxState* S = Get(W); if (!S) return;
 		Spr(*S, W, Glow, 0.20f, P, FVector::ZeroVector, 420.f, 0.f, FLinearColor(1.f, 1.f, 0.97f), 1.f);
 		Spr(*S, W, Star, 0.26f, P, FVector::ZeroVector, 520.f, 0.f, FLinearColor(1.f, 0.97f, 0.8f), 1.f);
@@ -244,7 +237,6 @@ namespace OPFx
 
 	void SmokePop(const UWorld* W, const FVector& P)
 	{
-		OPFxImpl::DbgFirst(TEXT("SmokePop"));
 		FOPFxState* S = Get(W); if (!S) return;
 		Spr(*S, W, Glow, 0.12f, P + FVector(0, 0, 40), FVector::ZeroVector, 90.f, 0.f, FLinearColor(1.f, 0.97f, 0.88f), 0.8f);
 		const int32 N = Cnt(8.f) + 3;
@@ -257,7 +249,6 @@ namespace OPFx
 
 	void BombBlast(const UWorld* W, const FVector& P)
 	{
-		OPFxImpl::DbgFirst(TEXT("BombBlast"));
 		FOPFxState* S = Get(W); if (!S) return;
 		const FVector G = P + FVector(0, 0, 8);
 		Spr(*S, W, Glow, 0.35f, P + FVector(0, 0, 120), FVector::ZeroVector, 1000.f, 0.f, FLinearColor(1.f, 0.96f, 0.75f), 1.f);
@@ -291,7 +282,6 @@ namespace OPFx
 
 	void ChargeBlast(const UWorld* W, const FVector& P, const FVector& N)
 	{
-		OPFxImpl::DbgFirst(TEXT("ChargeBlast"));
 		FOPFxState* S = Get(W); if (!S) return;
 		Spr(*S, W, Glow, 0.22f, P + N * 20.f, FVector::ZeroVector, 260.f, 0.f, FLinearColor(1.f, 0.95f, 0.7f), 1.f);
 		Spr(*S, W, Star, 0.25f, P + N * 25.f, FVector::ZeroVector, 260.f, 0.f, FLinearColor(1.f, 0.75f, 0.3f), 1.f);
@@ -306,7 +296,6 @@ namespace OPFx
 
 	void WallBreak(const UWorld* W, const FVector& Center, const FVector& Ext, const FVector& From, EOPSurface Su, int32 Count)
 	{
-		OPFxImpl::DbgFirst(TEXT("WallBreak"));
 		FOPFxState* S = Get(W); if (!S) return;
 		const FSurf& F = Surf(Su);
 		const FVector Away = (Center - From).GetSafeNormal();
@@ -343,7 +332,6 @@ namespace OPFx
 
 	void BombPulse(const UWorld* W, const FVector& P, float Urgency)
 	{
-		OPFxImpl::DbgFirst(TEXT("BombPulse"));
 		FOPFxState* S = Get(W); if (!S) return;
 		const FLinearColor C = FMath::Lerp(FLinearColor(1.f, 0.72f, 0.22f), FLinearColor(1.f, 0.97f, 0.8f), Urgency);
 		Spr(*S, W, Glow, 0.28f, P + FVector(0, 0, 16), FVector::ZeroVector, 34.f + 22.f * Urgency, 0.f, C, 0.85f);
@@ -352,7 +340,6 @@ namespace OPFx
 
 	void AddShake(const UWorld* W, const FVector& From, float Strength, float Radius)
 	{
-		OPFxImpl::DbgFirst(TEXT("AddShake"));
 		if (!W || !OPS().bCamShake || W->GetNetMode() == NM_DedicatedServer) return;
 		if (GSt.Shakes.Num() > 6) GSt.Shakes.RemoveAt(0);
 		GSt.Shakes.Add({ From, W->GetTimeSeconds(), Strength, Radius });

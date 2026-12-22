@@ -286,7 +286,6 @@ void AOPHUD::DrawKillFeed(AOPPlayerState* PS)
 	{
 		const double Age = FMath::Max(0.0, Now - K.Time);
 		if (Age > 6.0) continue;
-		{ static int32 N = 0; if (N < 3) { ++N; UE_LOG(LogTemp, Display, TEXT("OPFXEV killfeed #%d head=%d"), N, K.bHead ? 1 : 0); } }
 		const float Al = Age > 5.0 ? float(6.0 - Age) : 1.f;
 		auto Tc = [&](EOPTeam T) { return A(T == MyTeam ? OPUi::Ally : OPUi::Enemy, Al); };
 		const FString Wn = K.Weapon, Hd = K.bHead ? TEXT("GŁOWA") : TEXT("");

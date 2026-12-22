@@ -260,7 +260,6 @@ FOPHitPose AOPCharacter::GetHitPose() const
 
 void AOPCharacter::ServerDamage(float Amount, AController* From, EOPWeaponId WeaponId, bool bHead)
 {
-	{ static int32 N = 0; if (N < 6) { ++N; UE_LOG(LogTemp, Display, TEXT("OPFXEV damage #%d amount %.0f"), N, Amount); } }
 	if (!HasAuthority() || Health <= 0) return;
 #if !UE_BUILD_SHIPPING
 	if (OPStudioActive()) return;
@@ -500,7 +499,6 @@ void AOPCharacter::FillAnimInput(FOPAnimInput& Out, bool bFP, float Dt)
 
 void AOPCharacter::OnShotVisual()
 {
-	{ static int32 N = 0; if (N < 3) { ++N; UE_LOG(LogTemp, Display, TEXT("OPFXEV shotvisual #%d"), N); } }
 	if (GetNetMode() == NM_DedicatedServer) return;
 	++FireCounter;
 	LastShotVisual = GetWorld()->GetTimeSeconds();
