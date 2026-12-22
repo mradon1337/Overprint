@@ -575,7 +575,7 @@ void FOPMenu::TabDisplay()
 	Section(TEXT("Inne"));
 	Toggle(TEXT("stats"), TEXT("Licznik FPS / ping"), O.bShowStats, [](bool b) { OPS().bShowStats = b; });
 	Toggle(TEXT("lowlat"), TEXT("Niskie opóźnienie (Reflex)"), O.bLowLatency, [this](bool b) { OPS().bLowLatency = b; OPApplyLowLatency(PC->GetWorld()); });
-	Note(TEXT("Reflex działa tylko na kartach NVIDIA; na innych nic nie zmienia."));
+	Note(TEXT("Na kartach NVIDIA włącza Reflex, na innych skraca kolejkę klatek."));
 }
 
 void FOPMenu::TabGraphics()
@@ -898,7 +898,7 @@ void FOPMenu::TestTick(AOPHUD* InHud)
 			ClickHit(TEXT("gamma"), 0.f); Check(TEXT("gamma_applied"), FMath::IsNearlyEqual(GEngine->DisplayGamma, 1.6f, 0.01f), FString::Printf(TEXT("%.2f"), GEngine->DisplayGamma));
 			ClickHit(TEXT("gamma"), 0.5f);
 			ClickHit(TEXT("stats")); Check(TEXT("stats_off"), !OPS().bShowStats); ClickHit(TEXT("stats"));
-			ClickHit(TEXT("lowlat")); Check(TEXT("lowlat_flag"), OPS().bLowLatency);
+			Check(TEXT("lowlat_default"), OPS().bLowLatency); ClickHit(TEXT("lowlat")); Check(TEXT("lowlat_flag"), !OPS().bLowLatency);
 			const bool bH = GEngine->Exec(PC->GetWorld(), TEXT("ReflexMode=1"));
 			Check(TEXT("reflex_exec_handled"), bH, TEXT("Reflex console handler present"));
 			ClickHit(TEXT("lowlat"));

@@ -43,15 +43,37 @@ float UOPMovementComponent::GetBaseRunSpeed() const
 	return Speed;
 }
 
+bool UOPMovementComponent::MayMove() const
+{
+	const AOPGameState* GS = GetWorld() ? GetWorld()->GetGameState<AOPGameState>() : nullptr;
+	if (!GS) return true;
+	const ENetRole Role = CharacterOwner ? CharacterOwner->GetLocalRole() : ROLE_Authority;
+	if (Role == ROLE_AutonomousProxy) return !bHold;
+	return GS->CanMove() && !bHold;
+}
+
+void UOPMovementComponent::TickComponent(float DeltaTime, enum ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	if (CharacterOwner && CharacterOwner->GetLocalRole() == ROLE_AutonomousProxy)
+	{
+		const AOPGameState* GS = GetWorld() ? GetWorld()->GetGameState<AOPGameState>() : nullptr;
+		bHold = GS && !GS->CanMove() && (GS->PhaseEnd <= 0.0 || GS->GetServerWorldTimeSeconds() < GS->PhaseEnd);
+	}
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+}
+
+bool UOPMovementComponent::ClientUpdatePositionAfterServerUpdate()
+{
+	// the replay leaves the flags of the last old move behind; the coming move must use the present input
+	const bool bWalkNow = bWantsWalk, bHoldNow = bHold;
+	const bool bDone = Super::ClientUpdatePositionAfterServerUpdate();
+	bWantsWalk = bWalkNow; bHold = bHoldNow;
+	return bDone;
+}
+
 float UOPMovementComponent::GetMaxSpeed() const
 {
-	if (const UWorld* W = GetWorld())
-	{
-		if (const AOPGameState* GS = W->GetGameState<AOPGameState>())
-		{
-			if (!GS->CanMove()) return 0.f;
-		}
-	}
+	if (!MayMove()) return 0.f;
 	float Speed = GetBaseRunSpeed();
 	if (IsCrouching()) Speed *= 0.34f;
 	else if (bWantsWalk) Speed *= 0.52f;
@@ -71,6 +93,9 @@ void UOPMovementComponent::CalcVelocity(float DeltaTime, float Friction, bool bF
 	const bool bAir = IsFalling();
 	if (!bGround && !bAir) { Super::CalcVelocity(DeltaTime, Friction, bFluid, BrakingDeceleration); return; }
 	if (DeltaTime < MIN_TICK_TIME) return;
+	// fixed small steps: start and stop take the same time at 60 and at 500 fps
+	const int32 NumSub = FMath::Clamp(FMath::CeilToInt(DeltaTime * 240.f - 0.01f), 1, 64);
+	const float SubDt = DeltaTime / NumSub;
 
 	const float MaxAccel = FMath::Max(1.f, GetMaxAcceleration());
 	const FVector Accel2D(Acceleration.X, Acceleration.Y, 0.f);
@@ -79,27 +104,28 @@ void UOPMovementComponent::CalcVelocity(float DeltaTime, float Friction, bool bF
 	const float WishSpeed = GetMaxSpeed() * Fraction;
 
 	FVector V2(Velocity.X, Velocity.Y, 0.f);
+	for (int32 Sub = 0; Sub < NumSub; ++Sub)
 	if (bGround)
 	{
 		const float Speed = V2.Size();
 		if (Speed > 0.1f)
 		{
 			const float Control = FMath::Max(Speed, StopSpeedOP);
-			const float NewSpeed = FMath::Max(Speed - Control * GroundFrictionOP * DeltaTime, 0.f);
+			const float NewSpeed = FMath::Max(Speed - Control * GroundFrictionOP * SubDt, 0.f);
 			V2 *= NewSpeed / Speed;
 		}
 		else V2 = FVector::ZeroVector;
 		if (WishSpeed > 0.f)
 		{
 			const float Add = WishSpeed - FVector::DotProduct(V2, Dir);
-			if (Add > 0.f) V2 += Dir * FMath::Min(GroundAccelOP * DeltaTime * WishSpeed, Add);
+			if (Add > 0.f) V2 += Dir * FMath::Min(GroundAccelOP * SubDt * WishSpeed, Add);
 		}
 	}
 	else if (WishSpeed > 0.f)
 	{
 		const float Capped = FMath::Min(WishSpeed, AirWishCap);
 		const float Add = Capped - FVector::DotProduct(V2, Dir);
-		if (Add > 0.f) V2 += Dir * FMath::Min(AirAccelOP * DeltaTime * WishSpeed, Add);
+		if (Add > 0.f) V2 += Dir * FMath::Min(AirAccelOP * SubDt * WishSpeed, Add);
 	}
 	Velocity.X = V2.X; Velocity.Y = V2.Y;
 }
@@ -108,6 +134,7 @@ void UOPMovementComponent::UpdateFromCompressedFlags(uint8 Flags)
 {
 	Super::UpdateFromCompressedFlags(Flags);
 	bWantsWalk = (Flags & FSavedMove_Character::FLAG_Custom_0) != 0;
+	bHold = (Flags & FSavedMove_Character::FLAG_Custom_1) != 0;
 }
 
 FNetworkPredictionData_Client* UOPMovementComponent::GetPredictionData_Client() const
@@ -120,31 +147,33 @@ FNetworkPredictionData_Client* UOPMovementComponent::GetPredictionData_Client() 
 	return ClientPredictionData;
 }
 
-void FSavedMove_OP::Clear() { Super::Clear(); bSavedWantsWalk = false; }
+void FSavedMove_OP::Clear() { Super::Clear(); bSavedWantsWalk = false; bSavedHold = false; }
 
 uint8 FSavedMove_OP::GetCompressedFlags() const
 {
 	uint8 R = Super::GetCompressedFlags();
 	if (bSavedWantsWalk) R |= FLAG_Custom_0;
+	if (bSavedHold) R |= FLAG_Custom_1;
 	return R;
 }
 
 bool FSavedMove_OP::CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* InCharacter, float MaxDelta) const
 {
-	if (bSavedWantsWalk != static_cast<const FSavedMove_OP*>(NewMove.Get())->bSavedWantsWalk) return false;
+	const FSavedMove_OP* Next = static_cast<const FSavedMove_OP*>(NewMove.Get());
+	if (bSavedWantsWalk != Next->bSavedWantsWalk || bSavedHold != Next->bSavedHold) return false;
 	return Super::CanCombineWith(NewMove, InCharacter, MaxDelta);
 }
 
 void FSavedMove_OP::SetMoveFor(ACharacter* C, float InDeltaTime, FVector const& NewAccel, FNetworkPredictionData_Client_Character& ClientData)
 {
 	Super::SetMoveFor(C, InDeltaTime, NewAccel, ClientData);
-	if (const UOPMovementComponent* M = Cast<UOPMovementComponent>(C->GetCharacterMovement())) bSavedWantsWalk = M->bWantsWalk;
+	if (const UOPMovementComponent* M = Cast<UOPMovementComponent>(C->GetCharacterMovement())) { bSavedWantsWalk = M->bWantsWalk; bSavedHold = M->bHold; }
 }
 
 void FSavedMove_OP::PrepMoveFor(ACharacter* C)
 {
 	Super::PrepMoveFor(C);
-	if (UOPMovementComponent* M = Cast<UOPMovementComponent>(C->GetCharacterMovement())) M->bWantsWalk = bSavedWantsWalk;
+	if (UOPMovementComponent* M = Cast<UOPMovementComponent>(C->GetCharacterMovement())) { M->bWantsWalk = bSavedWantsWalk; M->bHold = bSavedHold; }
 }
 
 FSavedMovePtr FNetworkPredictionData_Client_OP::AllocateNewMove() { return MakeShared<FSavedMove_OP>(); }
