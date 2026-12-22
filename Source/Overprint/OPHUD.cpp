@@ -567,7 +567,8 @@ void AOPHUD::DrawHUD()
 			const FName Area = Map->AreaName(At->GetActorLocation());
 			if (!Area.IsNone())
 			{
-				const FString T = Area.ToString();
+				FString T = Area.ToString(); // FName keeps the case of the first name registered anywhere in the engine
+				if (T.Len() > 0) T[0] = FChar::ToUpper(T[0]);
 				const float Tw = TextW(T, 24) + 36.f * S, Ay = 52.f * S;
 				PanelBox(12.f * S, Ay, Tw, 40.f * S, OPUi::HudChip, nullptr);
 				TextBox(T, 12.f * S, Ay, Tw, 40.f * S, 24, OPUi::Text, 1);

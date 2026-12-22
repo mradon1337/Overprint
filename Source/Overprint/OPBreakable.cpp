@@ -35,6 +35,8 @@ AOPBreakable::AOPBreakable()
 	Mesh->SetCollisionObjectType(ECC_WorldStatic);
 	Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
 	Mesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+	Mesh->SetCollisionResponseToChannel(OP_PAWN_ATTACK, ECR_Block);
+	Mesh->SetCollisionResponseToChannel(OP_PAWN_DEFEND, ECR_Block);
 	Mesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	Mesh->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
 	Mesh->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
