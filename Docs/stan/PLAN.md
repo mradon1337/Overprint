@@ -6,9 +6,9 @@ Zacznij tutaj. Szczegóły obszarów są w tym folderze (`siec.md`, `mapa.md`, `
 | Gałąź | Kopia robocza | Stan |
 | --- | --- | --- |
 | `main` | `D:\Overprint` (zwykle otwarta jest gałąź robocza) | ostatnia wersja wydana graczowi |
-| `mapa_noc` = `scalanie` | `D:\Overprint` | wszystko sprawdzone: styl nocy na całej mapie, postacie i bronie, interfejs, boty; stąd v0.5.0 |
+| `scalanie` | `D:\Overprint` | wszystko sprawdzone; stąd v0.5.0, v0.5.1 i v0.5.2 |
 | `mapa_a`, `mapa_b`, `swiatlo_noc` | `Saved/Wk_ubranie`, `Wk_modele`, `Wk_styl` | scalone 23.12.2026, kopie wolne |
-| `boty3`, `postacie`, `naprawa` | `Saved/Wk_boty`, `Wk_postacie`, `Wk_naprawa` | scalone, kopie wolne |
+| `boty4`, `glowa`, `sklep`, `mapa_c` (w `Wk_modele`) | `Saved/Wk_boty`, `Wk_postacie`, `Wk_naprawa` | scalone, kopie wolne |
 
 Ozdoby stron mapy: strona A powstaje ze skryptu `Scripts/gen_scenes_a.py` (nie edytować `OPDressScenes_A.inc` ręcznie), strona B z `OPDressScenes_B.inc`. Lampiony: `OPLanterns_A.inc`, `OPLanterns_B.inc`.
 Pomiar kosztu samej strony B: `-OPNoB`. Porównanie dwóch paczek na zmianę: `Saved/perfab.sh` (poza repozytorium).
@@ -16,14 +16,15 @@ Pomiar kosztu samej strony B: `-OPNoB`. Porównanie dwóch paczek na zmianę: `S
 ## Wydawanie wersji
 1. `bash Saved/pktest.sh origin/scalanie Dist_test <nazwa>` (paczka i mecz botów), obejrzeć zrzuty.
 2. Skopiować do `Dist` (gdy gra nie działa), z pamięcią światła `Saved/OPLight`, bez reszty `Saved`.
-3. `main` na `scalanie`, `bash Scripts/publish.sh vX.Y.Z "opis"`, ZIP z `Docs/wydanie/LICENCJA.txt`, rozpakować i uruchomić, `gh release create`.
+3. (Kroki 2 i 3 robi `Saved/wydaj.sh <wersja> "opis"`, po przestawieniu `main`.) `main` na `scalanie`, `bash Scripts/publish.sh vX.Y.Z "opis"`, ZIP z `Docs/wydanie/LICENCJA.txt`, rozpakować i uruchomić, `gh release create`.
 
 ## Następne kroki
-1. Uwagi po graniu w v0.5.0.
-2. Słabe punkty postaci: słabo widoczne przeładowanie, podobne pistolety, sylwetki drużyn trudne do odróżnienia z 35 m (kolor pomaga).
-3. Boty: poziom trudny za mocny wobec normalnego (78:2 rund), zacięcie przy rogu skrzyni koło pola 84,68.
-4. Mapa: Kantor, Podwórze B i Pasaż B są jeszcze chłodne i puste, Przejazd ma duże gładkie ściany, powtarzają się nisze.
-5. Paczka 5 z `Docs/rewizja/LISTA.md` (porządki w kodzie). Pięć stanów grafiki (PSO) powstaje dopiero w pierwszej rundzie. Brakuje 4 z 16 drogowskazów.
+Zrobione po v0.5.0: sklep jako koło (`OPBuyWheel.h`, `OPHUDBuy.cpp`, ikony `Scripts/make_icons.py`, test `-OPWheelTest`), czytelne przeładowanie, ciężki pistolet, poziomy botów co ok. 67 %, kolorowe fronty w zakątkach (v0.5.1, v0.5.2).
+1. Uwagi po graniu w v0.5.1 i v0.5.2 (czułość wskaźnika w kole: `FOPBuyWheel::Reach` i `Dead`).
+2. Głowa a pole trafienia: skok p95 33 cm (przeskok klipu startu ok. 0,22 s), równy bieg p95 18 cm (tabela bez fazy kroku). Kucanie p95 15 cm.
+3. Postacie: z 35 m drużyny odróżnia głównie kolor, przeładowanie pistoletu z 15 m słabo widoczne.
+4. Mapa: duże fronty są gładkie między oknami, murek i podest Heaven szare, ciemne przepierzenie w Kantorze, brakuje 4 z 16 drogowskazów.
+5. Paczka 5 z `Docs/rewizja/LISTA.md` (porządki w kodzie). Pięć stanów grafiki (PSO) powstaje dopiero w pierwszej rundzie.
 
 ## Czekamy na użytkownika
 - Ocena ruchu, nowego powrotu odrzutu, strzelania i dźwięków. (Obraz w 1440p: na ten moment w porządku, 22.12. Dalej według planu, zmiany po graniu.)
