@@ -432,7 +432,7 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 		FCompactPose& P = Out.Pose;
 		const float U = FMath::Clamp(ArmsT / ArmsLen, 0.f, 1.f);
 		const float W = OPReload::Window(U, 0.f, 0.12f, 0.86f, 1.f) * ReloadW;
-		const float Jolt = OPReload::Click(U);
+		const float Jolt = OPReload::Click(U) * ReloadW;
 		RotateCS(P, FCompactPoseBoneIndex(BUpR), FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(14.f * W)));
 		RotateCS(P, FCompactPoseBoneIndex(BLoR), FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(30.f * W + 9.f * Jolt)));
 		RotateCS(P, FCompactPoseBoneIndex(BHandR), FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(26.f * W)));
