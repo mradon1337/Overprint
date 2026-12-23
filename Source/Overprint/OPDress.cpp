@@ -2,6 +2,7 @@
 // Everything here is decoration: instanced static meshes (chunked, culled), no collision, no tick. Fixed hashes only, so every machine builds the same town.
 #include "OPDress.h"
 #include "OPDressInternal.h"
+#include "OPCover.h"
 #include "OPMap.h"
 #include "OPKit.h"
 #include "OPDressMarks.h"
@@ -783,6 +784,18 @@ namespace OPDr
 		const float Fz = Ctr.Z;
 		auto Cell = [&](int32 i, int32 j) { return FVector(Ctr.X + (i + 0.5f - W * 0.5f) * 100.f, Ctr.Y + (j + 0.5f - Hh * 0.5f) * 100.f, Fz); };
 		static const TCHAR* const Wd[3] = { TEXT("WoodH"), TEXT("Wood"), TEXT("WoodDark") };
+		// own cover models (OPCover.cpp): the visible shape fills the cell(s) like the collision; returns true when nothing else has to be drawn
+		auto CoverPiece = [&](int32 i, int32 j, int32 k, int32 Levels) -> bool
+		{
+			int32 X, Y; if (!M->WorldToCell(Cell(i, j), X, Y)) return false;
+			const OPCover::FChoice Ch = OPCover::Choose(M, X, Y, k, Tag);
+			if (Ch.Kind == OPCover::EKind::Crate) return false;
+			if (Ch.Kind == OPCover::EKind::Covered) return true;
+			if (!FOPKit::Find(Ch.Piece)) return false;
+			const float T = 0.94f + 0.12f * H01((uint32)(X * 131 + Y), k, 9);
+			Put(Ch.Piece, Cell(i, j) + Ch.Offset + FVector(0, 0, k * 100.f), Ch.Yaw, FVector(1.f), FLinearColor(T, T, T), NAME_None, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
+			return true;
+		};
 		if (Tag == TEXT("crate") || Tag == TEXT("crate2") || Tag == TEXT("cart") || Tag == TEXT("barrels"))
 		{
 			for (int32 j = 0; j < Hh; ++j) for (int32 i = 0; i < W; ++i)
@@ -790,6 +803,7 @@ namespace OPDr
 				const uint32 Hs = (uint32)(Idx * 13 + i * 5 + j * 7);
 				for (int32 k = 0; k < FMath::RoundToInt(Hc / 100.f); ++k)
 				{
+					if (CoverPiece(i, j, k, FMath::RoundToInt(Hc / 100.f))) continue;
 					const float R = H01(Hs, k, 1);
 					static const TCHAR* const Cr[6] = { TEXT("Wood"), TEXT("WoodDark"), TEXT("PaintTeal"), TEXT("WoodH"), TEXT("PaintBlue"), TEXT("WoodDark") };
 					const uint32 Mix = (uint32)(Idx * 5 + i * 3 + j + k * 2);
@@ -835,6 +849,7 @@ namespace OPDr
 		{
 			for (int32 j2 = 0; j2 < Hh; ++j2) for (int32 i2 = 0; i2 < W; ++i2)
 				for (int32 k = 0; k < FMath::RoundToInt(Hc / 100.f); ++k)
+					if (!CoverPiece(i2, j2, k, FMath::RoundToInt(Hc / 100.f)))
 					Put(FName("crate_d"), Cell(i2, j2) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Idx, i2 + k, j2) * 4.f), FVector(1.f), White, FName(Wd[(i2 + j2 + k) % 3]), NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
 			Box(Ctr + FVector(0, 0, Hc + 3.f), 0.f, FVector(W * 100.f - 6.f, Hh * 100.f - 6.f, 6.f), FName("Fabric"), White, CCore, false);
 		}

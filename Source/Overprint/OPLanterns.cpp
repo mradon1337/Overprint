@@ -1,5 +1,6 @@
 #include "OPLanterns.h"
 #include "OPMap.h"
+#include "OPCover.h"
 #include "OPKit.h"
 #include "OPVisuals.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -211,6 +212,8 @@ namespace
 			if (H % 3 == 0) M.Item(TEXT("crate_cloth"), At, (H & 8) ? 90.f : 0.f, 1.f, (H & 16) ? FName(TEXT("Banner")) : FName(TEXT("BannerWarm")));
 			else if (H % 3 == 1) M.Item(TEXT("crate_seal"), At, (H & 8) ? 90.f : 0.f);
 		}
+		// cloths and seals belong to plain crates only; the other cover models have their own decoration
+		L.Items.RemoveAll([&](const FItem& I) { return (I.Piece == FName(TEXT("crate_cloth")) || I.Piece == FName(TEXT("crate_seal"))) && !OPCover::IsPlainCrate(Map, I.Loc); });
 		// every market stall carries its own lanterns (modelled in the piece): light under the canopy
 		for (const FOPMapSlot& S : Map->GetSlots())
 			if (S.Kind == TEXT("prop") && S.Tag == TEXT("stall"))
