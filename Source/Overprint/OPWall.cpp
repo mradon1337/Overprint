@@ -23,7 +23,7 @@ namespace
 		{ TEXT("vent_grille"), KBoard }, { TEXT("plaque"), KBoard }, { TEXT("tile_pic"), KBoard },
 		{ TEXT("FlowerBox"), KPlant }, { TEXT("IvyWall"), KPlant }, { TEXT("BougainWall"), KPlant },
 		{ TEXT("drain_pipe"), KPipe }, { TEXT("pipe_h"), KPipe }, { TEXT("pilaster"), KPilaster },
-		{ TEXT("Laundry"), KRope }, { TEXT("Bunting"), KRope } };
+		{ TEXT("Laundry"), KRope }, { TEXT("Bunting"), KRope }, { TEXT("laundry_"), KRope }, { TEXT("sail_a"), KRope }, { TEXT("electric_box"), KBoard }, { TEXT("trellis"), KPlant } };
 
 	EKind KindOf(const FString& N)
 	{
@@ -133,7 +133,7 @@ namespace
 		if (It.Kind != KSign && It.Kind != KLine) if (const FIt* S = BlocksSign(It)) return FString::Printf(TEXT("covers the sign %s"), *S->Name);
 		if (It.Kind == KRope)
 		{
-			if (It.Name.StartsWith(TEXT("Laundry")))
+			if (It.Name.StartsWith(TEXT("Laundry")) || It.Name.StartsWith(TEXT("laundry_")))
 				for (const FIt& O : Items) if ((O.Kind == KBalcony || O.Kind == KWindow) && O.Box.ExpandBy(FVector(-4.f)).Intersect(It.Box)) return FString::Printf(TEXT("hangs through %s"), *O.Name);
 			return FString();
 		}
@@ -246,8 +246,12 @@ namespace OPWall
 			It.Kind = KNever;
 		}
 		const bool bAnchored = K != KRope && Anchor(It, Out);
-		if (K == KWindow || K == KStruct || K == KBalcony || K == KSign)
-			if (bAnchored && K == KSign) { FIt S = It; S.Box = Box; GSigns.Add(S); }
+		if (K == KSign)                      // every medallion counts, also one on a face the grid does not know
+			{
+				FIt S = It; S.Box = Box;
+				if (!bAnchored) for (int32 i = 0; i < 4; ++i) if (FVector::DotProduct(Out, Dirs[i]) > 0.9f) S.N = i;
+				GSigns.Add(S);
+			}
 		if (GFix && K == KSign)                 // a medallion behind an arch is not read: the painted arrow carries the direction there
 			for (const FIt& O : GItems)
 				if (O.Name.StartsWith(TEXT("arch_")) && bAnchored && O.Box.Intersect(FBox(Box) += Box.ShiftBy(Dirs[It.N] * 220.f))) { GSigns.Pop(); return Drop(It, TEXT("behind an arch")); }
