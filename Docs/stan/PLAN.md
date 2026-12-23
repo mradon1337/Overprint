@@ -8,8 +8,8 @@ Zacznij tutaj. Szczegóły obszarów są w tym folderze (`siec.md`, `mapa.md`, `
 | `main` | `D:\Overprint` (zwykle otwarta jest `scalanie`) | ostatnia wersja wydana graczowi |
 | `scalanie` | `D:\Overprint` | tu trafia wszystko sprawdzone; potem paczka, `Dist`, `main`, GitHub |
 | `detale` | `Saved/Wk_ubranie` | WSTRZYMANE do wyboru stylu. Sceny ustawiane ręcznie z tabel (`OPDressScenes_*.inc`), dziedziniec A bardzo dobry. Poprawka materiału `M_Paint` już jest w `scalanie` |
-| `postacie` | `Saved/Wk_postacie` | WSTRZYMANE do wyboru stylu: własne postacie i bronie. NIE scalać przed spełnieniem warunków niżej |
-| `styl` | `Saved/Wk_styl` | trzy style do wyboru pod `-OPStyle=1/2/3` (Porcelana, Noc lampionów, Rysunek), opis w `styl.md` tej gałęzi, obrazy w `Saved/Podglad/styl`. Koszt GPU jak obecny wygląd. CZEKA NA WYBÓR UŻYTKOWNIKA; nie scalać |
+| `postacie` | `Saved/Wk_postacie` | w toku: własne postacie i bronie w stylu Nocy lampionów. NIE scalać przed spełnieniem warunków niżej |
+| `styl` | `Saved/Wk_styl` | trzy style do wyboru pod `-OPStyle=1/2/3` (Porcelana, Noc lampionów, Rysunek), opis w `styl.md` tej gałęzi, obrazy w `Saved/Podglad/styl`. Koszt GPU jak obecny wygląd. WYBRANA Noc lampionów (23.12.2026); w toku dziedziniec do końca |
 
 Scalone i zakończone: `naprawa` i `boty2` (v0.4.0, naprawy z `Docs/rewizja/LISTA.md`, paczki 1-3), `sciany` (v0.3.0), `modele`, `ubranie`, `zielen`, `swiatlo`, `znaki`, `efekty`.
 
@@ -33,7 +33,6 @@ Scalone i zakończone: `naprawa` i `boty2` (v0.4.0, naprawy z `Docs/rewizja/LIST
 5. Pięć stanów grafiki (PSO) powstaje dopiero w pierwszej rundzie; zmierzyć w paczce, czy je czuć. Brakuje 4 z 16 drogowskazów.
 
 ## Czekamy na użytkownika
-- Wybór stylu graficznego.
 - Ocena ruchu, nowego powrotu odrzutu, strzelania i dźwięków. (Obraz w 1440p: na ten moment w porządku, 22.12. Dalej według planu, zmiany po graniu.)
 - Próba przez internet z drugą osobą (UDP 7777 na routerze).
 

@@ -31,13 +31,14 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
 - Gra ma działać super płynnie. To priorytet.
 - Gra i ruch gracza mają być maksymalnie responsywne (22.12.2026): ważniejsze niż grafika. Żadnego wygładzania myszy i kamery ani dodatkowych klatek opóźnienia,
   Reflex domyślnie włączony, ruch na serwer 128 Hz, zero korekt ruchu w sieci. Każdą większą zmianę sprawdzać pod tym kątem.
-- Styl graficzny jak Valorant / Overwatch (wybór z 21.12.2026, wcześniejszy styl z płaskich kolorów i rastra odrzucony jako „tragiczny”):
-  malowane, stylizowane materiały, ciepłe słońce, miękkie chłodne cienie, czytelne postacie. Nadal nierealistycznie.
+- Styl graficzny: **Noc lampionów** (wybór użytkownika, 23.12.2026, z trzech prototypów; zastępuje „ciepłe słońce”): to samo miasto nocą w święto lampionów,
+  niebieska godzina, ciepłe plamy światła z papierowych lampionów, świecące okna, księżyc. Malowane, stylizowane materiały w jakości Valorant / Overwatch, nierealistycznie.
+  Wróg magenta, sojusznik cyjan, obaj świecą; różu i magenty nie ma nigdzie indziej na mapie. Gracz musi być widoczny szybciej niż tło, także w cieniu.
 - Mapa ma być duża, porównywalna z mapami Valoranta (22.12.2026; wersja 60 x 48 m była za mała). Skala liczona czasem dojścia:
   atak do site'u 14–17 s, obrona 5–7 s, rotacja 13–17 s. Trzy linie, różne wysokości, jeden poziom chodzenia na pole.
 - Grafika ma robić wrażenie: stylizowana, ale jakości filmu 4K (22.12.2026), czyli filmowe światło, bogaty detal, ostre materiały z bliska.
   Płynność nadal jest priorytetem, więc najcięższe efekty da się wyłączyć w ustawieniach.
-- Kolory miasta: paleta „chłodne wybrzeże” (22.12.2026): kremy, szałwia, błękitne szarości, pomarańczowe dachy; żółto-pomarańczowa odrzucona.
+- Kolory miasta: granatowe niebo, łupek, śliwka, morski, bursztynowe światło (23.12.2026, razem ze stylem; wcześniejsza paleta „chłodne wybrzeże” nieaktualna).
 - Mapa ma mieć dużo więcej detali; jej wielkość na razie jest dobra (22.12.2026, po zagraniu).
 - Wszystkie modele otoczenia robimy sami, bez gotowych paczek z Fab (22.12.2026, zmiana wcześniejszej zgody).
 - Niszczenie mapy w stylu Teardowna, „w pewnym sensie” (21.12.2026). Ma nie być odczuwalne w FPS-ach.
@@ -79,7 +80,7 @@ Nie obchodź blokady przez edycję tego pliku JSON.
   - Próg odbioru: w teście najgorszego przypadku (10 graczy strzela w ściany + wybuch) niszczenie kosztuje
     najwyżej 0,5 ms na klatkę i nie powoduje widocznych przycięć. Gdy nie mieści się w progu, zmniejszyć zakres.
 - Hitboks ma się pokrywać z widoczną postacią.
-- Obraz: renderowanie forward z MSAA, jedno słońce z cieniami kaskadowymi, światło nieba, proceduralne „malowane” materiały.
+- Obraz: renderowanie forward z MSAA, jeden księżyc z cieniami kaskadowymi, światło lampionów wypalone w objętości światła (`OPLight`), proceduralne „malowane” materiały.
   Kolor przeciwnika zarezerwowany tylko dla przeciwnika. Bez Lumena, Nanite, VSM, TAA i rozmycia ruchu.
   Kierunek do sprawdzenia: mapa zapisana skryptem jako poziom .umap ze światłem wypalonym w GPU Lightmass (odbite światło prawie bez kosztu
   w grze), a słońce i cienie postaci dynamiczne. Zniszczalne elementy muszą wyglądać dobrze także po usunięciu.
