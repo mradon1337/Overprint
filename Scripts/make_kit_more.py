@@ -441,7 +441,7 @@ def _tassel(m, z, mat, paper_mat=0):
     m.box((0, 0, z - 2), (2.4, 2.4, 4), r=0.6, mat=mat, faces="xXyYZz")
     for i in range(6):
         a = i * math.pi / 3
-        m.box((math.cos(a) * 1.3, math.sin(a) * 1.3, z - 11), (0.7, 0.7, 15), r=0, mat=paper_mat, faces="xXyY", var=hash01(i, 3))
+        m.box((math.cos(a) * 1.3, math.sin(a) * 1.3, z - 8), (0.7, 0.7, 9), r=0, mat=paper_mat, faces="xXyY", var=hash01(i, 3))
 
 def _paper(m, prof, seg, z, mat=1):
     o = Mesh(); o.revolve(prof, seg=seg, closed=False, mat=mat, crease=65, wear=0.0); m.add(o, t=(0, 0, z))
