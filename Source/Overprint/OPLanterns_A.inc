@@ -14,7 +14,7 @@ void Radiate(FMaker& M, float X0, float Y0, float Z0, float X1, float Y1, float 
 	const FVector A = M.W(X0, Y0, Z0), B = M.W(X1, Y1, Z1); const int32 NSeg = 10; const float Sag = 70.f;
 	auto At = [&](float T) { return A + (B - A) * T - FVector(0, 0, Sag * 4.f * T * (1.f - T)); };
 	for (int32 i = 0; i < NSeg; ++i) M.L.Cords.Add({ At((float)i / NSeg), At((float)(i + 1) / NSeg) });
-	const float Len = FVector::Dist(A, B); const int32 N = FMath::Max(2, FMath::FloorToInt(Len / 190.f));
+	const float Len = FVector::Dist(A, B); const int32 N = FMath::Max(2, FMath::FloorToInt(Len / 260.f));
 	for (int32 i = 1; i <= N; ++i)
 	{
 		const float T = 0.16f + 0.80f * (i - 0.5f) / N, S = T * NSeg; const int32 I0 = FMath::Min((int32)S, NSeg - 1);
@@ -39,33 +39,26 @@ void HandA(FMaker& M)
 	// Heaven wall (east): the festival gate and its banners
 	M.Bracket(M.W(95.00f, 12.30f, 285.00f), FVector(-1, 0, 0), 0, 2.60f);
 	M.Bracket(M.W(95.00f, 16.90f, 285.00f), FVector(-1, 0, 0), 0, 2.60f);
-	M.Banner(M.W(95.00f, 17.90f, 470.00f), FVector(-1, 0, 0), true);
+	M.Banner(M.W(95.00f, 16.10f, 470.00f), FVector(-1, 0, 0), true);
 	M.Lamp(M.W(93.60f, 14.50f, 260.00f), LAmber, 2.00f, 7.00f);
 	// east wall below Heaven
 	M.Banner(M.W(95.00f, 20.00f, 500.00f), FVector(-1, 0, 0), false);
-	M.Banner(M.W(95.00f, 21.10f, 500.00f), FVector(-1, 0, 0), true);
 	M.Bracket(M.W(95.00f, 20.50f, 285.00f), FVector(-1, 0, 0), 1, 2.40f);
 	M.Bracket(M.W(95.00f, 24.20f, 285.00f), FVector(-1, 0, 0), 2, 2.40f);
-	M.Banner(M.W(95.00f, 24.90f, 510.00f), FVector(-1, 0, 0), true);
 	M.Candles(M.W(94.82f, 17.40f, 0.f), 90.00f);
 	M.Candles(M.W(94.82f, 21.00f, 0.f), 90.00f);
 	M.Candles(M.W(94.82f, 25.70f, 0.f), 90.00f);
 	// west wall: shop row (seen by the defenders)
-	M.Banner(M.W(74.00f, 18.00f, 500.00f), FVector(1, 0, 0), true);
-	M.Banner(M.W(74.00f, 24.00f, 500.00f), FVector(1, 0, 0), false);
 	M.Banner(M.W(74.00f, 29.10f, 480.00f), FVector(1, 0, 0), true);
 	M.Bracket(M.W(74.00f, 17.90f, 285.00f), FVector(1, 0, 0), 0, 2.40f);
 	M.Bracket(M.W(74.00f, 21.00f, 285.00f), FVector(1, 0, 0), 1, 2.40f);
-	M.Bracket(M.W(74.00f, 24.00f, 285.00f), FVector(1, 0, 0), 0, 2.40f);
 	M.Bracket(M.W(74.00f, 28.00f, 285.00f), FVector(1, 0, 0), 2, 2.40f);
 	M.Candles(M.W(74.18f, 15.40f, 0.f), -90.00f);
 	M.Candles(M.W(74.18f, 21.00f, 0.f), -90.00f);
 	M.Candles(M.W(74.18f, 29.40f, 0.f), -90.00f);
 	// south wall: balconies and awnings, the long side of the square
 	M.Banner(M.W(82.60f, 30.00f, 500.00f), FVector(0, -1, 0), false);
-	M.Banner(M.W(83.60f, 30.00f, 500.00f), FVector(0, -1, 0), true);
 	M.Banner(M.W(90.40f, 30.00f, 500.00f), FVector(0, -1, 0), true);
-	M.Banner(M.W(91.20f, 30.00f, 500.00f), FVector(0, -1, 0), false);
 	M.Bracket(M.W(79.30f, 30.00f, 285.00f), FVector(0, -1, 0), 0, 2.40f);
 	M.Bracket(M.W(83.20f, 30.00f, 285.00f), FVector(0, -1, 0), 1, 2.40f);
 	M.Bracket(M.W(90.30f, 30.00f, 285.00f), FVector(0, -1, 0), 0, 2.40f);
@@ -75,7 +68,6 @@ void HandA(FMaker& M)
 	M.Candles(M.W(94.30f, 29.82f, 0.f), -180.00f);
 	// north wall: banners and crests each side of the garden entrance
 	M.Banner(M.W(75.00f, 11.00f, 520.00f), FVector(0, 1, 0), true);
-	M.Banner(M.W(81.60f, 11.00f, 500.00f), FVector(0, 1, 0), false);
 	M.Banner(M.W(84.40f, 11.00f, 500.00f), FVector(0, 1, 0), true);
 	M.Bracket(M.W(75.80f, 11.00f, 285.00f), FVector(0, 1, 0), 2, 2.40f);
 	M.Bracket(M.W(82.00f, 11.00f, 285.00f), FVector(0, 1, 0), 0, 2.40f);
@@ -83,9 +75,7 @@ void HandA(FMaker& M)
 	M.Candles(M.W(74.60f, 11.18f, 0.f), 0.00f);
 	M.Candles(M.W(84.40f, 11.18f, 0.f), 0.00f);
 	// north wall of Heaven
-	M.Banner(M.W(87.20f, 11.00f, 420.00f), FVector(0, 1, 0), false);
 	M.Banner(M.W(91.00f, 11.00f, 420.00f), FVector(0, 1, 0), true);
-	M.Bracket(M.W(85.60f, 11.00f, 270.00f), FVector(0, 1, 0), 1, 2.00f);
 	M.Bracket(M.W(94.00f, 11.00f, 270.00f), FVector(0, 1, 0), 0, 2.00f);
 	M.Candles(M.W(85.40f, 11.18f, 0.f), 0.00f);
 	M.Candles(M.W(94.60f, 11.18f, 0.f), 0.00f);
@@ -114,14 +104,13 @@ void HandA(FMaker& M)
 	M.Item(TEXT("na_parasol"), M.W(76.55f, 40.20f, 469.00f), 148.00f, 1.00f, FName(TEXT("PaperAmber")), false);
 	M.Item(TEXT("na_parasol"), M.W(75.03f, 40.75f, 445.00f), 212.00f, 0.72f, FName(TEXT("PaperCream")), true);
 	M.Lamp(M.W(76.55f, 40.20f, 390.00f), LAmber, 1.00f, 4.60f);
-	M.Bracket(M.W(74.00f, 32.50f, 285.00f), FVector(1, 0, 0), 0, 2.00f);
-	M.Bracket(M.W(78.00f, 35.20f, 285.00f), FVector(-1, 0, 0), 1, 2.00f);
-	M.Bracket(M.W(74.00f, 37.90f, 285.00f), FVector(1, 0, 0), 2, 2.00f);
+	M.Bracket(M.W(74.00f, 33.10f, 285.00f), FVector(1, 0, 0), 0, 2.00f);
+	M.Bracket(M.W(78.00f, 35.80f, 285.00f), FVector(-1, 0, 0), 1, 2.00f);
+	M.Bracket(M.W(74.00f, 37.30f, 285.00f), FVector(1, 0, 0), 2, 2.00f);
 	M.Bracket(M.W(78.00f, 40.40f, 285.00f), FVector(-1, 0, 0), 3, 2.00f);
 	M.Banner(M.W(78.00f, 31.50f, 440.00f), FVector(-1, 0, 0), true);
-	M.Banner(M.W(74.00f, 34.00f, 440.00f), FVector(1, 0, 0), false);
 	M.Banner(M.W(78.00f, 36.50f, 440.00f), FVector(-1, 0, 0), true);
-	M.Banner(M.W(74.00f, 39.00f, 440.00f), FVector(1, 0, 0), true);
+	M.Banner(M.W(74.00f, 40.00f, 440.00f), FVector(1, 0, 0), true);
 	// ZAULEK: cloths across the tailors' lane
 	M.L.Cords.Add({ M.W(39.20f, 41.02f, 459.00f), M.W(39.20f, 45.98f, 459.00f) });
 	M.Item(TEXT("na_drape"), M.W(39.20f, 42.30f, 455.00f), 90.00f, 1.00f, NAME_None, false);
@@ -148,15 +137,13 @@ void HandA(FMaker& M)
 	M.Bracket(M.W(45.80f, 41.00f, 285.00f), FVector(0, 1, 0), 1, 2.30f);
 	M.Bracket(M.W(54.50f, 41.00f, 285.00f), FVector(0, 1, 0), 0, 2.30f);
 	M.Bracket(M.W(63.00f, 41.00f, 285.00f), FVector(0, 1, 0), 2, 2.30f);
-	M.Bracket(M.W(42.20f, 46.00f, 285.00f), FVector(0, -1, 0), 2, 2.30f);
+	M.Bracket(M.W(40.20f, 46.00f, 285.00f), FVector(0, -1, 0), 2, 2.30f);
 	M.Bracket(M.W(50.00f, 46.00f, 285.00f), FVector(0, -1, 0), 0, 2.30f);
 	M.Bracket(M.W(60.80f, 46.00f, 285.00f), FVector(0, -1, 0), 1, 2.30f);
 	M.Bracket(M.W(66.00f, 46.00f, 285.00f), FVector(0, -1, 0), 0, 2.30f);
 	M.Banner(M.W(44.30f, 41.00f, 470.00f), FVector(0, 1, 0), true);
 	M.Banner(M.W(55.30f, 41.00f, 470.00f), FVector(0, 1, 0), false);
 	M.Banner(M.W(64.00f, 41.00f, 470.00f), FVector(0, 1, 0), true);
-	M.Banner(M.W(46.30f, 46.00f, 480.00f), FVector(0, -1, 0), false);
-	M.Banner(M.W(61.60f, 46.00f, 480.00f), FVector(0, -1, 0), true);
 	M.Banner(M.W(66.00f, 46.00f, 450.00f), FVector(0, -1, 0), false);
 	M.Candles(M.W(40.20f, 41.18f, 0.f), 0.00f);
 	M.Candles(M.W(53.80f, 41.18f, 0.f), 0.00f);
@@ -165,7 +152,7 @@ void HandA(FMaker& M)
 	// SPAWN: the boathouse yard
 	M.Banner(M.W(2.00f, 47.60f, 520.00f), FVector(1, 0, 0), true);
 	M.Banner(M.W(2.00f, 52.60f, 520.00f), FVector(1, 0, 0), false);
-	M.Bracket(M.W(2.00f, 41.00f, 285.00f), FVector(1, 0, 0), 0, 2.60f);
+	M.Bracket(M.W(2.00f, 40.40f, 285.00f), FVector(1, 0, 0), 0, 2.60f);
 	M.Bracket(M.W(2.00f, 47.80f, 285.00f), FVector(1, 0, 0), 1, 2.60f);
 	M.Bracket(M.W(2.00f, 52.40f, 285.00f), FVector(1, 0, 0), 0, 2.60f);
 	M.Bracket(M.W(2.00f, 59.00f, 285.00f), FVector(1, 0, 0), 2, 2.60f);
@@ -175,13 +162,11 @@ void HandA(FMaker& M)
 	M.Bracket(M.W(9.60f, 40.00f, 285.00f), FVector(0, 1, 0), 0, 2.40f);
 	M.Bracket(M.W(13.00f, 40.00f, 285.00f), FVector(0, 1, 0), 1, 2.40f);
 	M.Bracket(M.W(16.80f, 40.00f, 285.00f), FVector(0, 1, 0), 0, 2.40f);
-	M.Banner(M.W(9.20f, 60.00f, 500.00f), FVector(0, -1, 0), true);
+	M.Banner(M.W(10.20f, 60.00f, 500.00f), FVector(0, -1, 0), true);
 	M.Banner(M.W(3.50f, 60.00f, 480.00f), FVector(0, -1, 0), false);
 	M.Bracket(M.W(3.80f, 60.00f, 285.00f), FVector(0, -1, 0), 0, 2.40f);
 	M.Bracket(M.W(9.00f, 60.00f, 285.00f), FVector(0, -1, 0), 1, 2.40f);
 	M.Bracket(M.W(15.60f, 60.00f, 285.00f), FVector(0, -1, 0), 0, 2.40f);
-	M.Bracket(M.W(18.00f, 44.40f, 285.00f), FVector(-1, 0, 0), 0, 2.40f);
-	M.Bracket(M.W(18.00f, 46.20f, 285.00f), FVector(-1, 0, 0), 1, 2.00f);
 	M.Bracket(M.W(18.00f, 53.80f, 285.00f), FVector(-1, 0, 0), 1, 2.00f);
 	M.Bracket(M.W(18.00f, 56.20f, 285.00f), FVector(-1, 0, 0), 0, 2.40f);
 	M.Banner(M.W(18.00f, 42.30f, 480.00f), FVector(-1, 0, 0), true);
@@ -202,20 +187,16 @@ void HandA(FMaker& M)
 	M.String(M.W(27.20f, 47.05f, 470.00f), M.W(27.80f, 52.95f, 450.00f), 55.00f, 170.00f, 422, 2, 1.40f, 6.00f);
 	M.String(M.W(30.30f, 47.05f, 470.00f), M.W(30.90f, 52.95f, 450.00f), 55.00f, 170.00f, 423, 2, 1.40f, 6.00f);
 	M.Bracket(M.W(21.80f, 47.00f, 285.00f), FVector(0, 1, 0), 0, 2.20f);
-	M.Banner(M.W(21.80f, 53.00f, 500.00f), FVector(0, -1, 0), true);
+	M.Banner(M.W(23.20f, 53.00f, 500.00f), FVector(0, -1, 0), true);
 	M.Bracket(M.W(25.40f, 53.00f, 285.00f), FVector(0, -1, 0), 1, 2.20f);
-	M.Banner(M.W(25.40f, 47.00f, 500.00f), FVector(0, 1, 0), false);
-	M.Bracket(M.W(29.00f, 47.00f, 285.00f), FVector(0, 1, 0), 2, 2.20f);
-	M.Banner(M.W(29.00f, 53.00f, 500.00f), FVector(0, -1, 0), true);
+	M.Banner(M.W(24.40f, 47.00f, 500.00f), FVector(0, 1, 0), false);
 	// PASAZ A
-	M.Banner(M.W(18.00f, 28.60f, 470.00f), FVector(1, 0, 0), true);
+	M.Banner(M.W(18.00f, 27.60f, 470.00f), FVector(1, 0, 0), true);
 	M.Banner(M.W(18.00f, 38.20f, 500.00f), FVector(1, 0, 0), false);
 	M.Banner(M.W(23.00f, 31.20f, 500.00f), FVector(-1, 0, 0), false);
-	M.Bracket(M.W(18.00f, 30.00f, 285.00f), FVector(1, 0, 0), 0, 2.30f);
 	M.Bracket(M.W(18.00f, 35.00f, 285.00f), FVector(1, 0, 0), 1, 2.30f);
 	M.Bracket(M.W(18.00f, 39.60f, 285.00f), FVector(1, 0, 0), 0, 2.30f);
 	M.Bracket(M.W(23.00f, 32.60f, 285.00f), FVector(-1, 0, 0), 2, 2.30f);
-	M.Bracket(M.W(23.00f, 37.40f, 285.00f), FVector(-1, 0, 0), 0, 2.30f);
 	M.Bracket(M.W(23.00f, 42.60f, 285.00f), FVector(-1, 0, 0), 1, 2.30f);
 	M.String(M.W(18.05f, 31.20f, 470.00f), M.W(22.95f, 31.70f, 455.00f), 45.00f, 165.00f, 440, 1, 1.30f, 5.50f);
 	M.String(M.W(18.05f, 36.20f, 470.00f), M.W(22.95f, 36.70f, 455.00f), 45.00f, 165.00f, 441, 1, 1.30f, 5.50f);
@@ -226,13 +207,9 @@ void HandA(FMaker& M)
 	// TARG
 	M.Banner(M.W(23.20f, 28.00f, 480.00f), FVector(0, -1, 0), true);
 	M.Banner(M.W(34.40f, 28.00f, 480.00f), FVector(0, -1, 0), false);
-	M.Banner(M.W(18.00f, 17.00f, 500.00f), FVector(1, 0, 0), true);
-	M.Banner(M.W(18.00f, 20.00f, 500.00f), FVector(1, 0, 0), false);
-	M.Banner(M.W(35.00f, 25.40f, 500.00f), FVector(-1, 0, 0), true);
 	M.Bracket(M.W(21.00f, 14.00f, 285.00f), FVector(0, 1, 0), 0, 2.20f);
 	M.Bracket(M.W(27.60f, 14.00f, 285.00f), FVector(0, 1, 0), 1, 2.20f);
 	M.Bracket(M.W(34.20f, 14.00f, 285.00f), FVector(0, 1, 0), 0, 2.20f);
-	M.Bracket(M.W(24.40f, 28.00f, 285.00f), FVector(0, -1, 0), 2, 2.20f);
 	M.Bracket(M.W(33.60f, 28.00f, 285.00f), FVector(0, -1, 0), 0, 2.20f);
 	M.Candles(M.W(23.80f, 14.18f, 0.f), 0.00f);
 	M.Candles(M.W(33.80f, 14.18f, 0.f), 0.00f);
@@ -242,7 +219,6 @@ void HandA(FMaker& M)
 	M.Banner(M.W(41.40f, 19.00f, 520.00f), FVector(0, 1, 0), true);
 	M.Banner(M.W(50.20f, 19.00f, 440.00f), FVector(0, 1, 0), false);
 	M.Banner(M.W(36.20f, 25.00f, 480.00f), FVector(0, -1, 0), true);
-	M.Banner(M.W(45.00f, 25.00f, 520.00f), FVector(0, -1, 0), false);
 	M.Bracket(M.W(48.00f, 19.00f, 285.00f), FVector(0, 1, 0), 0, 2.30f);
 	M.Bracket(M.W(51.20f, 19.00f, 285.00f), FVector(0, 1, 0), 1, 2.30f);
 	M.Bracket(M.W(45.00f, 25.00f, 285.00f), FVector(0, -1, 0), 2, 2.30f);
@@ -286,11 +262,10 @@ void HandA(FMaker& M)
 	M.Candles(M.W(100.18f, 32.60f, 0.f), -90.00f);
 	M.Candles(M.W(104.82f, 38.00f, 0.f), 90.00f);
 	// KANTOR and PIWNICA
-	M.Banner(M.W(38.80f, 12.00f, 520.00f), FVector(0, 1, 0), true);
 	M.Banner(M.W(42.20f, 12.00f, 520.00f), FVector(0, 1, 0), false);
 	M.Banner(M.W(45.00f, 16.00f, 440.00f), FVector(-1, 0, 0), true);
-	M.Bracket(M.W(37.00f, 12.00f, 285.00f), FVector(0, 1, 0), 0, 2.20f);
-	M.Bracket(M.W(44.20f, 12.00f, 285.00f), FVector(0, 1, 0), 1, 2.20f);
+	M.Bracket(M.W(38.40f, 12.00f, 285.00f), FVector(0, 1, 0), 0, 2.20f);
+	M.Bracket(M.W(42.60f, 12.00f, 285.00f), FVector(0, 1, 0), 1, 2.20f);
 	M.Bracket(M.W(45.00f, 17.00f, 285.00f), FVector(-1, 0, 0), 0, 2.20f);
 	M.Bracket(M.W(36.00f, 12.60f, 285.00f), FVector(1, 0, 0), 2, 2.20f);
 	M.Candles(M.W(36.60f, 12.18f, 0.f), 0.00f);

@@ -236,6 +236,34 @@ namespace OPDr
 		const float* V = T[FMath::Clamp(Grp, 0, 3)][K & 3];
 		return ToPlaster(V[0], V[1], V[2]);
 	}
+	// ------------------------------------------------------------------------------------------------ house fronts of three passages
+	/** Three narrow passages of side A are built of long bare walls or of 1 m slots (which would all be bare stone). Each side is cut into
+	 *  house fronts of different colours, with a pilaster on every cut. Colour only: the same 6 cm slab, no collision. Cells: along = x or y. */
+	struct FPassage { bool bAlongX; float Fixed, Yaw, From, To; float Cut[3]; int32 NCut; int32 Col[4]; };   // Col: 0 slate, 1 teal, 2 plum, 3 amber
+	static const FPassage GPassages[] = {
+		{ true,  41.f,  90.f, 36.f, 68.f, { 45.f, 54.f, 60.5f }, 3, { 0, 3, 2, 1 } },   // zaulek, north side
+		{ true,  46.f, -90.f, 36.f, 68.f, { 43.f, 52.f, 63.f }, 3, { 3, 2, 1, 0 } },    // zaulek, south side
+		{ false, 74.f,   0.f, 30.f, 41.f, { 33.8f, 36.5f }, 2, { 0, 3, 1 } },           // a_short, west
+		{ false, 78.f, 180.f, 30.f, 41.f, { 33.1f, 36.5f }, 2, { 1, 3, 2 } },           // a_short, east
+		{ true,  47.f,  90.f, 18.f, 31.f, { 21.2f, 27.7f }, 2, { 1, 3, 2 } },           // zjazd, north side
+		{ true,  53.f, -90.f, 18.f, 31.f, { 22.25f, 28.7f }, 2, { 2, 0, 3 } } };        // zjazd, south side
+	FCol PassageColour(int32 C)
+	{
+		static const float T[4][3] = { { .36f, .47f, .70f }, { .28f, .58f, .58f }, { .43f, .37f, .63f }, { .74f, .55f, .32f } };
+		return ToPlaster(T[C & 3][0], T[C & 3][1], T[C & 3][2]);
+	}
+	const FPassage* PassageOf(const FVector& Loc, float Yaw)
+	{
+		const float Cx = Loc.X / 100.f + AOPMap::GW * 0.5f, Cy = Loc.Y / 100.f + AOPMap::GH * 0.5f;
+		for (const FPassage& P : GPassages)
+		{
+			const float Along = P.bAlongX ? Cx : Cy, Fix = P.bAlongX ? Cy : Cx;
+			if (FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, P.Yaw)) < 1.f && FMath::Abs(Fix - P.Fixed) < 0.1f && Along > P.From && Along < P.To) return &P;
+		}
+		return nullptr;
+	}
+	int32 PassageColumn(const FPassage& P, float Along) { int32 i = 0; while (i < P.NCut && Along >= P.Cut[i]) ++i; return P.Col[i]; }
+
 	/** One accent (shutters, doors, floor border) per area: its identity colour. */
 	FName AccentOf(int32 AreaId, int32 Grp)
 	{
@@ -299,10 +327,39 @@ namespace OPDr
 		if (bShort) { Plaster = FName("Stone"); Tint = FLinearColor(0.78f, 0.74f, 0.68f); }   // short pillars: full stone, one material
 		const FName Accent = AccentOf(AreaId, Grp);
 		const float Len = U1 - U0, Uc = (U0 + U1) * 0.5f, H = T - Base, Psi = F.Psi;
+		// cell coordinate along a passage of the point at u
+		const FPassage* Ps = PassageOf(S.Loc, S.Yaw);
+		auto AlongAt = [&](float U) { const FVector P = F.P(U, 0.f, 0.f); return Ps->bAlongX ? P.X / 100.f + AOPMap::GW * 0.5f : P.Y / 100.f + AOPMap::GH * 0.5f; };
+		if (Ps) { const FCol Pc = PassageColour(PassageColumn(*Ps, AlongAt(Uc))); Plaster = FName(Pc.Slot); Tint = FLinearColor(Pc.R, Pc.G, Pc.B); }
 		const uint32 Hs = (uint32)Idx * 31u + (uint32)Unit;
 		const FLinearColor White = FLinearColor::White;
 		// plaster field: 6 cm slab around the face (3 cm proud), below the cornice line its top is hidden by the roof cap
-		Box(F.P(Uc, 0.f, Base - 20.f + (T - 1.f - Base + 20.f) * 0.5f), Psi, FVector(Len, 6.f, T - 1.f - (Base - 20.f)), Plaster, Tint, CCore, true);
+		if (!Ps) Box(F.P(Uc, 0.f, Base - 20.f + (T - 1.f - Base + 20.f) * 0.5f), Psi, FVector(Len, 6.f, T - 1.f - (Base - 20.f)), Plaster, Tint, CCore, true);
+		else
+		{
+			const float A0 = AlongAt(U0), A1 = AlongAt(U1), Lo = FMath::Min(A0, A1), Hi = FMath::Max(A0, A1);
+			auto UOf = [&](float A) { return U0 + (A - A0) / (A1 - A0) * (U1 - U0); };
+			float From = Lo;
+			for (int32 i = 0; i <= Ps->NCut; ++i)
+			{
+				const float To = i < Ps->NCut ? FMath::Clamp(Ps->Cut[i], From, Hi) : Hi;
+				if (To - From > 0.001f)
+				{
+					const float Ua = UOf(From), Ub = UOf(To); const FCol Pc = PassageColour(Ps->Col[i]);
+					Box(F.P((Ua + Ub) * 0.5f, 0.f, Base - 20.f + (T - 1.f - Base + 20.f) * 0.5f), Psi, FVector(FMath::Abs(Ub - Ua), 6.f, T - 1.f - (Base - 20.f)), FName(Pc.Slot), FLinearColor(Pc.R, Pc.G, Pc.B), CCore, true);
+				}
+				From = To;
+			}
+			const FLinearColor Stone(0.82f, 0.80f, 0.76f);
+			for (int32 i = 0; i < Ps->NCut; ++i)
+			{
+				if (Ps->Cut[i] < Lo || Ps->Cut[i] >= Hi) continue;
+				const float Uk = UOf(Ps->Cut[i]), Top = T - 36.f;   // a solid pilaster on the cut: base block, shaft, cap under the cornice
+				Box(F.P(Uk, 0.f, Base + 30.f), Psi, FVector(44.f, 24.f, 60.f), FName("Stone"), Stone, CCore, false);
+				Box(F.P(Uk, 0.f, (Base + 60.f + Top) * 0.5f), Psi, FVector(32.f, 18.f, Top - Base - 60.f), FName("Stone"), Stone, CCore, false);
+				Box(F.P(Uk, 0.f, Top - 10.f), Psi, FVector(44.f, 24.f, 20.f), FName("Stone"), Stone, CCore, false);
+			}
+		}
 				auto Modules = [&](float A, float B, int32& N, float& Sx) { N = FMath::Max(1, FMath::RoundToInt((B - A) / 100.f)); Sx = (B - A) / (N * 100.f); };
 
 		// children of this unit (needed to keep the bands clear of doors, balconies and awnings)
@@ -1203,6 +1260,15 @@ namespace OPDress
 			OPMarks::Build(Map, Sk);
 		}
 		OPDressDetail::Scenes(C);   // hand-placed scenes (after the signs and landmarks, which keep their places)
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPFacadeDump")))
+			for (const FPlaced& P : GPlaced)
+			{
+				const FString N = P.Piece.ToString();
+				if (!(N.StartsWith(TEXT("window")) || N.StartsWith(TEXT("door_")) || N.StartsWith(TEXT("shutters")) || N.StartsWith(TEXT("sign_")) || N.StartsWith(TEXT("shopfront")) || N.StartsWith(TEXT("balcony")) || N.StartsWith(TEXT("na_noren")) || N.StartsWith(TEXT("na_mon")) || N.StartsWith(TEXT("awning")) || N.StartsWith(TEXT("na_boat")) || N.StartsWith(TEXT("na_net")) || N.StartsWith(TEXT("na_oars")) || N.StartsWith(TEXT("banner")) || N.StartsWith(TEXT("laundry")) || N.StartsWith(TEXT("drain_pipe")) || N.StartsWith(TEXT("wall_lamp")))) continue;
+				FVector Mn, Mx; if (!LocalBounds(P.Piece, Mn, Mx)) continue;
+				FBox W(ForceInit); for (int32 k = 0; k < 8; ++k) W += P.T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
+				UE_LOG(LogTemp, Display, TEXT("OPFD P %s %.0f %.0f %.0f %.0f %.0f %.0f"), *N, W.Min.X, W.Max.X, W.Min.Y, W.Max.Y, W.Min.Z, W.Max.Z);
+			}
 		const double T1 = FPlatformTime::Seconds();
 		const FFlushStats St = Flush(Owner, Root);
 		OPDressNature::Build(Owner, Root, Map);   // greenery, hanging life and skyline (OPDressNature.cpp)
