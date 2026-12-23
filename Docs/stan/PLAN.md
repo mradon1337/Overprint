@@ -1,4 +1,4 @@
-# Stan i plan (22.12.2026, ok. 19:00)
+# Stan i plan (23.12.2026)
 
 Zacznij tutaj. Szczegóły obszarów są w tym folderze (`siec.md`, `mapa.md`, `postacie.md`, `ustawienia.md`, `swiatlo.md`, `efekty.md`, `znaki.md`). Wtyczka do edytora: `../unreal-mcp.md`.
 
@@ -7,10 +7,11 @@ Zacznij tutaj. Szczegóły obszarów są w tym folderze (`siec.md`, `mapa.md`, `
 | --- | --- | --- |
 | `main` | `D:\Overprint` (zwykle otwarta jest `scalanie`) | ostatnia wersja wydana graczowi |
 | `scalanie` | `D:\Overprint` | tu trafia wszystko sprawdzone; potem paczka, `Dist`, `main`, GitHub |
-| `detale` | `Saved/Wk_ubranie` | runda 3 przyjęta: sceny ustawiane ręcznie z tabel (`OPDressScenes_*.inc`), dziedziniec A bardzo dobry, uliczka do rynku po drobnych poprawkach. Potem scalić i robić kolejne miejsca tą metodą (dwóch wykonawców: strona A i strona B) |
-| `postacie` | `Saved/Wk_postacie` | w toku: własne postacie i bronie. NIE scalać przed spełnieniem warunków niżej |
+| `detale` | `Saved/Wk_ubranie` | WSTRZYMANE do wyboru stylu. Sceny ustawiane ręcznie z tabel (`OPDressScenes_*.inc`), dziedziniec A bardzo dobry. Poprawka materiału `M_Paint` już jest w `scalanie` |
+| `postacie` | `Saved/Wk_postacie` | w toku: własne postacie i bronie w stylu Nocy lampionów. NIE scalać przed spełnieniem warunków niżej |
+| `styl` | `Saved/Wk_styl` | trzy style do wyboru pod `-OPStyle=1/2/3` (Porcelana, Noc lampionów, Rysunek), opis w `styl.md` tej gałęzi, obrazy w `Saved/Podglad/styl`. Koszt GPU jak obecny wygląd. WYBRANA Noc lampionów (23.12.2026); w toku dziedziniec do końca |
 
-Scalone i zakończone: `sciany` (v0.3.0), `modele`, `ubranie`, `zielen`, `swiatlo`, `znaki`, `efekty`.
+Scalone i zakończone: `naprawa` i `boty2` (v0.4.0, naprawy z `Docs/rewizja/LISTA.md`, paczki 1-3), `sciany` (v0.3.0), `modele`, `ubranie`, `zielen`, `swiatlo`, `znaki`, `efekty`.
 
 ## Warunki scalenia postaci
 - Głowa widoczna u klienta a pole trafienia na serwerze (`-OPHeadLog`, `Scripts/headbox_an.py`, w gałęzi `postacie`): mediana ogółem <= 3 cm, p95 <= 7 cm; w biegu <= 4 / 8 cm.
@@ -25,14 +26,14 @@ Scalone i zakończone: `sciany` (v0.3.0), `modele`, `ubranie`, `zielen`, `swiatl
 3. `main` na `scalanie`, `bash Scripts/publish.sh vX.Y.Z "opis"`, ZIP z `Docs/wydanie/LICENCJA.txt`, rozpakować i uruchomić, `gh release create`.
 
 ## Następne kroki
-1. Detale mapy (`detale`), potem pomiar kosztu na wolnym komputerze.
-2. Postacie według warunków wyżej.
-3. Pięć stanów grafiki (PSO) powstaje dopiero w pierwszej rundzie, przejścia pełnoekranowe. Źródło nieznane, nie wiadomo, czy je czuć; zmierzyć w paczce.
-4. Wybór trudności botów w menu, atak botów trochę słabszy.
-5. Baza ataku ma nadal dużo gołych ścian; brakuje 4 z 16 drogowskazów.
+1. Wybrany styl: najpierw jeden dziedziniec do końca, potem cała gra. Dopiero wtedy wracają `detale` i `postacie`.
+2. Reszta paczki 4 z `Docs/rewizja/LISTA.md` (światło, rośliny zasłaniające graczy, cień przy podłodze ze starej mapy, poświata) razem ze stylem, bo od niego zależy. Paczka 5 (porządki w kodzie) potem.
+3. Wybór trudności botów w menu (poziomy 0, 1, 2 już są, różnice zmierzone w `boty.md`).
+4. Boty: miejsca do trzymania środka mapy (dziś brak, więc środek jest pusty), zmiana site'u po rotacji obrony.
+5. Pięć stanów grafiki (PSO) powstaje dopiero w pierwszej rundzie; zmierzyć w paczce, czy je czuć. Brakuje 4 z 16 drogowskazów.
 
 ## Czekamy na użytkownika
-- Ocena ruchu, strzelania i dźwięków. (Obraz w 1440p: na ten moment w porządku, 22.12. Dalej według planu, zmiany po graniu.)
+- Ocena ruchu, nowego powrotu odrzutu, strzelania i dźwięków. (Obraz w 1440p: na ten moment w porządku, 22.12. Dalej według planu, zmiany po graniu.)
 - Próba przez internet z drugą osobą (UDP 7777 na routerze).
 
 ## Pułapki

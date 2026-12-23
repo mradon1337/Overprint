@@ -1,4 +1,5 @@
 #include "OPMenu.h"
+#include "Overprint.h"
 #include "OPHUD.h"
 #include "OPPlayerController.h"
 #include "OPSettings.h"
@@ -456,6 +457,12 @@ void FOPMenu::DrawMain()
 	Frame(X, Y, Pw, Ph, cLine, S);
 	Txt(TEXT("OVERPRINT"), X, Y + 36.f * S, Pw, 80.f * S, 60, cText, 1);
 	Txt(TEXT("5 na 5 · bomba"), X, Y + 112.f * S, Pw, 30.f * S, 20, cMuted, 1);
+	if (!OPNetMessage().IsEmpty())
+	{
+		Rect(X, Y - 74.f * S, Pw, 60.f * S, cPanel);
+		Frame(X, Y - 74.f * S, Pw, 60.f * S, cWarn, 2.f * S);
+		Txt(OPNetMessage(), X, Y - 74.f * S, Pw, 60.f * S, 19, cWarn, 1);
+	}
 	const float Ix = X + 50.f * S, Iw = Pw - 100.f * S, Bh = 58.f * S, Gp = 14.f * S;
 	float y = Y + 176.f * S;
 	Button(TEXT("main.bots"), TEXT("Graj z botami"), Ix, y, Iw, Bh, [this](float) { PC->PlayBots(); }, true); y += Bh + Gp;

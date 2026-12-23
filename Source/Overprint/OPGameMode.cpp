@@ -17,6 +17,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace
 {
@@ -202,6 +204,16 @@ void AOPGameMode::SpawnPawnFor(AController* C, EOPTeam Team, int32 Index)
 	if (AOPPlayerState* PSt = PS(C)) PSt->bAlive = true;
 }
 
+void AOPGameMode::PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
+{
+	Super::PreLogin(Options, Address, UniqueId, ErrorMessage);
+	int32 Max = TeamSize * 2;
+#if !UE_BUILD_SHIPPING
+	FParse::Value(FCommandLine::Get(), TEXT("OPMaxHumans="), Max); // test of the refusal with two machines
+#endif
+	if (ErrorMessage.IsEmpty() && GetNumPlayers() >= Max) ErrorMessage = TEXT("OP_SERVER_FULL");
+}
+
 void AOPGameMode::PostLogin(APlayerController* NewPlayer)
 {
 	EnsureMap();
@@ -256,15 +268,20 @@ void AOPGameMode::PostLogin(APlayerController* NewPlayer)
 	}
 }
 
+void AOPGameMode::OnPawnLeaving(AOPCharacter* Ch)
+{
+	if (!Ch || !GetWorld() || GetWorld()->bIsTearingDown) return;
+#if !UE_BUILD_SHIPPING
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPBombToHuman"))) Ch->bHasBomb = Ch->IsAlive(); // test: whoever leaves counts as the carrier
+#endif
+	if (Ch->bHasBomb) { UE_LOG(LogTemp, Display, TEXT("OPBOMB carrier left the game, bomb dropped")); DropBomb(Ch); }
+	if (UseChar.Get() == Ch) CancelUse();
+}
+
 void AOPGameMode::Logout(AController* Exiting)
 {
 	if (Exiting)
 	{
-		if (AOPCharacter* Ch = Cast<AOPCharacter>(Exiting->GetPawn()))
-		{
-			if (Ch->bHasBomb) DropBomb(Ch);
-			if (UseChar.Get() == Ch) CancelUse();
-		}
 		Saved.Remove(Exiting);
 	}
 	Super::Logout(Exiting);
@@ -282,9 +299,7 @@ bool AOPGameMode::TryBuy(AController* Buyer, EOPItem Item)
 	AOPCharacter* Ch = Buyer ? Cast<AOPCharacter>(Buyer->GetPawn()) : nullptr;
 	if (!G || !P || !Ch || !Ch->IsAlive() || !Map || !Ch->Weapon) return false;
 	if (Item == EOPItem::None || Item >= EOPItem::MAX) return false;
-	const double Now = G->GetServerWorldTimeSeconds();
-	const bool bOk = G->Phase == EOPRoundPhase::Buy || (G->Phase == EOPRoundPhase::Live && Now - LiveStart <= 15.0);
-	if (!bOk) return false;
+	if (!G->IsBuyTime()) return false;
 	if (!Map->IsInBuyZone(P->Team, Ch->GetActorLocation())) return false;
 	const int32 Price = OPItemPrice(Item);
 	if (P->Money < Price) return false;
@@ -372,24 +387,11 @@ void AOPGameMode::CancelUse()
 
 bool AOPGameMode::CanUseConditions(AOPCharacter* Ch, int32 Mode) const
 {
-	AOPGameState* G = GS();
-	if (!Ch || !G || !Map || !Ch->IsAlive() || !Ch->bUsing) return false;
+	if (!Ch || !Ch->bUsing) return false;
 	UCharacterMovementComponent* Mv = Ch->GetCharacterMovement();
-	if (!Mv || !Mv->IsMovingOnGround()) return false;
-	if (Mode == 1)
-	{
-		if (G->Phase != EOPRoundPhase::Live) return false;
-		if (Ch->GetTeam() != EOPTeam::Attack || !Ch->bHasBomb) return false;
-		if (Map->GetBombsite(Ch->GetActorLocation()) < 0) return false;
-		return Ch->GetVelocity().SizeSquared2D() < 25.f * 25.f;
-	}
-	if (Mode == 2)
-	{
-		if (G->Phase != EOPRoundPhase::Planted || !Bomb || !Bomb->bPlanted) return false;
-		if (Ch->GetTeam() != EOPTeam::Defend) return false;
-		return FVector::Dist2D(Ch->GetActorLocation(), Bomb->GetActorLocation()) <= 150.f;
-	}
-	return false;
+	// moving cancels (a predicting client stops by itself while it holds the key, see UOPMovementComponent::bUseHold)
+	if (!Mv || !Mv->IsMovingOnGround() || Ch->GetVelocity().SizeSquared2D() >= 25.f * 25.f) return false;
+	return Ch->UseModeHere() == Mode;
 }
 
 void AOPGameMode::TickUse(double Now)
@@ -431,6 +433,7 @@ void AOPGameMode::TickUse(double Now)
 				Bomb->Site = UseSite >= 0 ? UseSite : Map->GetBombsite(Ch->GetActorLocation());
 				Bomb->ExplodeAt = Now + 35.0;
 			}
+			UE_LOG(LogTemp, Display, TEXT("OPUSE planted round=%d site=%d"), G->Round, Bomb ? Bomb->Site : -1);
 			AddMoney(C, 300);
 			G->Phase = EOPRoundPhase::Planted;
 			G->PhaseEnd = Now + 35.0;
@@ -439,7 +442,7 @@ void AOPGameMode::TickUse(double Now)
 		else
 		{
 			CancelUse();
-			if (Bomb && Now < Bomb->ExplodeAt) EndRound(EOPTeam::Defend);
+			if (Bomb && Now < Bomb->ExplodeAt) { UE_LOG(LogTemp, Display, TEXT("OPUSE defused round=%d"), G->Round); EndRound(EOPTeam::Defend); }
 		}
 		return;
 	}
@@ -525,6 +528,7 @@ void AOPGameMode::EndRound(EOPTeam Winner)
 	const double Now = G->GetServerWorldTimeSeconds();
 	const EOPTeam Loser = Winner == EOPTeam::Attack ? EOPTeam::Defend : EOPTeam::Attack;
 	CancelUse();
+	if (Bomb && IsValid(Bomb)) Bomb->bPlanted = false; // defused or the round is over: no more beeping and blinking
 	G->LastWinner = Winner;
 	if (Winner == EOPTeam::Attack) G->ScoreAttack++; else G->ScoreDefend++;
 	const int32 LossBonus = FMath::Min(3100, 1900 + 400 * LossStreak[(int32)Loser]);
@@ -697,8 +701,7 @@ void AOPGameMode::Tick(float DeltaSeconds)
 		if (Now >= G->PhaseEnd)
 		{
 			G->Phase = EOPRoundPhase::Live;
-			LiveStart = Now;
-			G->PhaseEnd = Now + 100.0;
+			G->PhaseEnd = Now + AOPGameState::LiveTime;
 		}
 		break;
 	case EOPRoundPhase::Live:

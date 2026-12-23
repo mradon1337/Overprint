@@ -7,19 +7,24 @@ class AOPBotController; class AOPCharacter; class AOPGameState; class AOPMap; cl
 struct FOPLevel
 {
 	float ReactMin, ReactMax;   // s from first sight to first shot
-	float TurnSpeed;            // deg/s, aim and look
+	float TurnSpeed;            // deg/s, aim and look (top speed)
+	float AimEase;              // 1/s: near the target the turn speed is this times the angle left
 	float BaseErr, ErrPerDist, ErrPerSpeed, ErrDecay, MinErr; // aim error (deg) and how fast it shrinks while on target
 	float RecoilComp;           // 0..1 share of the recoil pattern that is pulled back
 	float HeadChance;           // how often the head is tried
 	float BurstScale;           // multiplies burst length
-	float PreAim;               // chance to pre-aim likely angles
+	float PreAim;               // chance (per order) to pre-aim a visible angle while still on the way
 	float CallDelay;            // s until a team call arrives
 	float HearChance;           // 0..1
 	float UtilChance;
 	float PerceiveEvery;
 	float StrafeChance;
+	float FireSlop;             // >1: opens fire before the aim is on the target, so it misses like a beginner
 };
 const FOPLevel& OPLevel(int32 L);
+
+/** Copies of AOPGameMode::PlantTime / DefuseTime (protected there). */
+constexpr float OPBotPlantTime = 3.2f, OPBotDefuseTime = 6.f;
 
 enum class EOPOrderKind : uint8 { None, Move, Hold, Plant, Defuse, Pick, Breach };
 struct FOPOrder
@@ -28,8 +33,9 @@ struct FOPOrder
 	FVector Pos = FVector::ZeroVector;   // where to stand (floor)
 	FVector Look = FVector::ZeroVector;  // point to face / pre-aim (floor), zero = along the path
 	float Radius = 90.f;
-	bool bRun = true, bCrowd = false, bGate = false, bClear = false; // gate: wait for the group; clear: slow down at corners
-	int32 GateCell = -1;                 // progress reference (distance map index) for group cohesion
+	bool bRun = true, bCrowd = false, bClear = false; // clear: walk round corners where contact is likely
+	bool bQuiet = false;                 // may walk quietly: known enemy close, last metres to a held angle
+	float QuietDist = 400.f;             // cm before a Hold destination from which the bot walks
 	uint8 ThrowItem = 0;                 // 0 none, 1 smoke, 2 flash
 	FVector ThrowAim = FVector::ZeroVector;
 	int32 ThrowLane = -1, ThrowSite = 0;
@@ -45,25 +51,29 @@ public:
 	static FOPTeamBrain& Get(EOPTeam T);
 	static void ResetAll();
 
-	struct FRole { int32 Id = 0; int32 Site = 0, Lane = 0, Rank = 0; int32 Kind = 0; /*0 normal 1 lurker 2 mid 3 breacher*/ int32 SpotCell = -1, SpotTarget = -1; bool bSpotValid = false; };
-	struct FIntel { FVector Pos = FVector::ZeroVector; double Seen = -100, Avail = 0; bool bSound = false; int32 Site = -1; int32 Who = 0; };
+	struct FRole { int32 Id = 0; int32 Site = 0, Lane = 0, Rank = 0; int32 Kind = 0; /*0 normal 1 lurker 2 mid 3 breacher*/ int32 SpotCell = -1, SpotTarget = -1; double MovedAt = -100; /* last rotation */ };
+	struct FIntel { FVector Pos = FVector::ZeroVector; double Seen = -100, Avail = 0; bool bSound = false; int32 Site = -1; int32 Who = 0; bool bCarrier = false; };
 
 	void Update(UWorld* W, AOPGameState* GS, double Now);        // once per frame
 	FOPOrder Think(AOPBotController* Bot, AOPCharacter* Me, double Now);
-	void AddIntel(const FVector& Pos, double Now, double Delay, bool bSound, int32 Who);
-	bool BestIntel(double Now, double MaxAge, FVector& OutPos, bool& bSound) const;
+	void AddIntel(const FVector& Pos, double Now, double Delay, bool bSound, int32 Who, bool bCarrier = false);
+	/** Newest team report not older than MaxAge within Radius of Pos. */
+	bool ContactNear(const FVector& Pos, double Now, float Radius, double MaxAge) const;
 	const FRole* RoleOf(int32 Id) const { for (const FRole& R : Roles) if (R.Id == Id) return &R; return nullptr; }
 
 	EOPTeam Team = EOPTeam::None;
-	int32 Round = -1; double LiveT = 0; bool bRoundPlanned = false;
+	int32 Round = -1; bool bRoundPlanned = false;
 	int32 Plan = 0; /*0 default, 1 A, 2 B, 2 split=3*/ int32 PlanSite = 0; double GoAt = 0; bool bGo = false; double PushAt = 0;
 	int32 CommitSite = -1;                                          // site chosen at execute time
 	TArray<FRole> Roles; TArray<FIntel> Intel;
 	EOPBuy BuyType = EOPBuy::Pistol; int32 SniperTaken = 0, SmokesBought = 0, ChargesBought = 0;
 	bool bLaneSmoked[2][4] = {}; bool bFlashed[2][4] = {}; int32 BreachCell = -1; int32 BreachFrom = -1; double BreachDeadline = 0; int32 BreachSite = 0;
-	int32 Alive = 0, AliveHumans = 0;
+	int32 Alive = 0;
+	double NextRot = 0;                     // defenders: next time a rotation may happen (world time, reset every round)
+	int32 LastPlanSite = -1, SiteRepeat = 0; // attack: not the same site more than three times in a row
 	// retake
 	bool bRetakeGo = false; double RetakeSince = 0; int32 RetakeSite = -1; int32 Defuser = -1;
+	TArray<float> DistBomb;                 // path cells from the planted bomb
 	TWeakObjectPtr<AOPBotController> Bots[5]; int32 NumBots = 0;
 	FRandomStream Rnd;
 
@@ -71,6 +81,8 @@ private:
 	uint64 LastFrame = ~0ull;
 	void PlanRound(UWorld* W, AOPGameState* GS, double Now);
 	void PlanBuy(UWorld* W, AOPGameState* GS);
+	void PickDefuser(double Left);
+	void Rotate(AOPGameState* GS, double Now);
 	FOPOrder ThinkAttack(AOPBotController* Bot, AOPCharacter* Me, const FRole& R, double Now);
 	FOPOrder ThinkDefend(AOPBotController* Bot, AOPCharacter* Me, const FRole& R, double Now);
 };
@@ -87,8 +99,10 @@ struct FOPBotStats
 	static double SumReact; static int32 NReact;
 	static double BotMsSum; static int64 BotFrames; static double BotMsMax;
 	static int32 BuyCount[4]; static int32 SmokesThrown, FlashesThrown, Breaches, Retakes, RotateEvents;
-	static int32 LastPhase, LastRound; static double RoundStart; static bool bPlantedThis;
+	static int32 LastPhase; static double RoundStart; static bool bPlantedThis;
 	static double FrameAcc; static uint64 AccFrame;
+	// wall clock per frame, time to the first site entry, plant / defuse attempts
+	static double LastWall, WallSum, SiteSum, PlantAtSum; static int64 WallFrames; static int32 SiteRounds, PlantStarts, DefuseStarts; static bool bSiteThis, bUsingNow;
 	static void AddBotMs(double Ms);
 	static void Tick(UWorld* W, AOPGameState* GS, double Now);
 	static void Report(UWorld* W);

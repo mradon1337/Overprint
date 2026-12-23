@@ -18,6 +18,18 @@ struct FOPAmmoNet
 	UPROPERTY() uint16 Acked = 0;
 };
 
+/** A change of the held weapon that the server made itself (purchase, throw, round start), for the owning client.
+ *  NewPrimary / NewPistol count new weapons put into those slots (their cooldown starts over). */
+USTRUCT()
+struct FOPForcedSlot
+{
+	GENERATED_BODY()
+	UPROPERTY() uint8 Serial = 0;
+	UPROPERTY() EOPSlot Slot = EOPSlot::Pistol;
+	UPROPERTY() uint8 NewPrimary = 0;
+	UPROPERTY() uint8 NewPistol = 0;
+};
+
 UCLASS()
 class OVERPRINT_API UOPWeaponComponent : public UActorComponent
 {
@@ -28,6 +40,7 @@ public:
 	void SetTrigger(bool bDown);
 	void SetScope(bool bDown);        // right mouse; sniper only
 	void Reload();
+	void OnOwnerDied();               // every machine: scope, reload and trigger end
 	void SelectSlot(EOPSlot Slot);
 	bool IsScoped() const { return bScoped; }
 	bool IsReloading() const { return bReloading; }
@@ -36,6 +49,7 @@ public:
 	int32 GetAmmo() const; int32 GetReserve() const;
 	FVector2D GetRecoilOffset() const;   // (yaw, pitch) deg added to the aim by the fixed pattern right now (bots pull it back)
 	float GetSpread() const;          // deg, current; HUD crosshair
+	float GetRecoilIndex() const;     // position in the pattern right now (recovering after the last shot)
 	/** HUD hit marker: local world time of the last confirmed hit and whether it was a head. */
 	double LastHitTime = -10; bool bLastHitHead = false; uint8 LastHitKind = 0;
 
@@ -59,6 +73,11 @@ protected:
 	UPROPERTY(ReplicatedUsing = OnRep_Reloading) bool bReloading = false;
 	UFUNCTION() void OnRep_Reloading();
 	bool bScoped = false;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Forced) FOPForcedSlot Forced;
+	UFUNCTION() void OnRep_Forced(const FOPForcedSlot& Old);
+	/** Server: apply a slot the owner did not ask for and tell it. */
+	void ForceSlot(EOPSlot S);
 
 	UPROPERTY(ReplicatedUsing = OnRep_Ammo) FOPAmmoNet SvAmmo;
 	UFUNCTION() void OnRep_Ammo();
@@ -84,6 +103,8 @@ private:
 	void ServerUseUtilityInternal();
 	void SyncAmmoNet();
 	void FillAmmo(int32 Idx, EOPWeaponId Id);
+	/** A different weapon in this slot: its cooldown starts over. */
+	void ResetCooldown(EOPSlot S);
 	int32 SlotIdx() const { return Slot == EOPSlot::Primary ? 0 : 1; }
 	void SpawnTracer(FVector Start, const FVector& End, bool bOwn);
 	float ComputeSpread(EOPWeaponId Id, bool bScopeState, float RecoilIndex) const;
@@ -92,11 +113,15 @@ private:
 	int16 AmmoRes[2] = { 0, 0 };
 	uint16 ShotCounter = 0;
 	bool bTrigger = false, bSemiReady = false;
-	double NextFireTime = 0, ReloadEnd = 0, LastShotTime = -10;
-	float RecoilIdx = 0;
+	bool bClick = false;   // pressed since the last tick, even if already released
+	static constexpr int32 NumSlots = 5;
+	/** Earliest next shot of the weapon in each slot (survives switching) and end of the current draw. */
+	double NextFire[NumSlots] = {}, DrawUntil = 0;
+	double ReloadEnd = 0, LastShotTime = -10;
+	float RecoilPeak = 0;   // pattern position after the last shot; what is left of it follows from the time since then
 
 	// server validation state
-	double SvTokenTime = 0, SvTokens = 2, SvDrawUntil = 0, SvLastShot = -10;
-	float SvRecoilIdx = 0;
+	double SvTokenTime[NumSlots] = {}, SvTokens[NumSlots] = { 2, 2, 2, 2, 2 }, SvDrawUntil = 0, SvLastShot = -10;
+	float SvRecoilPeak = 0;
 
 };

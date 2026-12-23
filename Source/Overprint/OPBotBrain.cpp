@@ -16,10 +16,10 @@
 const FOPLevel& OPLevel(int32 L)
 {
 	static const FOPLevel T[3] = {
-		//  react          turn  base  /dist   /spd   decay min  comp  head  burst pre  call  hear util  perc  strafe
-		{ 0.45f, 0.75f, 220.f, 4.5f, 0.0014f, 0.006f, 0.6f, 1.2f, 0.20f, 0.08f, 1.4f, 0.15f, 1.6f, 0.50f, 0.35f, 0.20f, 0.15f },
-		{ 0.25f, 0.45f, 420.f, 3.0f, 0.0009f, 0.004f, 1.1f, 0.6f, 0.55f, 0.20f, 1.0f, 0.50f, 1.0f, 0.75f, 0.70f, 0.13f, 0.35f },
-		{ 0.16f, 0.30f, 720.f, 1.8f, 0.0005f, 0.0025f, 1.8f, 0.3f, 0.85f, 0.35f, 0.85f, 0.85f, 0.6f, 0.95f, 0.95f, 0.10f, 0.50f },
+		//  react          turn  ease  base  /dist   /spd   decay min  comp  head  burst pre  call  hear util  perc  strafe slop
+		{ 0.55f, 0.90f, 220.f, 12.f, 4.5f, 0.0014f, 0.006f, 0.6f, 1.2f, 0.20f, 0.08f, 1.4f, 0.15f, 1.6f, 0.50f, 0.35f, 0.20f, 0.15f, 2.5f },
+		{ 0.25f, 0.45f, 420.f, 22.f, 3.0f, 0.0009f, 0.004f, 1.1f, 0.6f, 0.55f, 0.20f, 1.0f, 0.50f, 1.0f, 0.75f, 0.70f, 0.13f, 0.35f, 1.f },
+		{ 0.16f, 0.30f, 720.f, 40.f, 1.8f, 0.0005f, 0.0025f, 1.8f, 0.3f, 0.85f, 0.35f, 0.85f, 0.85f, 0.6f, 0.95f, 0.95f, 0.10f, 0.50f, 1.f },
 	};
 	return T[FMath::Clamp(L, 0, 2)];
 }
@@ -32,7 +32,11 @@ FOPTeamBrain& FOPTeamBrain::Get(EOPTeam T)
 	return R;
 }
 
-void FOPTeamBrain::ResetAll() { for (int32 i = 0; i < 3; ++i) { FOPTeamBrain& B = Get((EOPTeam)i); B.Round = -1; B.Roles.Reset(); B.Intel.Reset(); } }
+void FOPTeamBrain::ResetAll()
+{
+	// a new match restarts world time at zero: nothing may survive
+	for (int32 i = 0; i < 3; ++i) { FOPTeamBrain& B = Get((EOPTeam)i); B = FOPTeamBrain(); B.Team = (EOPTeam)i; B.Rnd.GenerateNewSeed(); }
+}
 
 static int32 SiteOfCell(const FOPNav& Nav, int32 C, float MaxCells = 34.f)
 {
@@ -42,27 +46,25 @@ static int32 SiteOfCell(const FOPNav& Nav, int32 C, float MaxCells = 34.f)
 	return a <= b ? 0 : 1;
 }
 
-void FOPTeamBrain::AddIntel(const FVector& Pos, double Now, double Delay, bool bSound, int32 Who)
+void FOPTeamBrain::AddIntel(const FVector& Pos, double Now, double Delay, bool bSound, int32 Who, bool bCarrier)
 {
 	FOPNav& Nav = FOPNav::Get();
 	for (FIntel& I : Intel)
 		if (I.Who == Who && Now - I.Seen < 2.5 && FVector::DistSquared2D(I.Pos, Pos) < 900.f * 900.f)
-		{ I.Pos = Pos; I.Seen = Now; if (!bSound) I.bSound = false; return; }
-	FIntel I; I.Pos = Pos; I.Seen = Now; I.Avail = Now + Delay; I.bSound = bSound; I.Who = Who;
+		{ I.Pos = Pos; I.Seen = Now; I.Site = SiteOfCell(Nav, Nav.CellOf(Pos)); if (!bSound) I.bSound = false; I.bCarrier |= bCarrier; return; }
+	FIntel I; I.Pos = Pos; I.Seen = Now; I.Avail = Now + Delay; I.bSound = bSound; I.Who = Who; I.bCarrier = bCarrier;
 	I.Site = SiteOfCell(Nav, Nav.CellOf(Pos));
 	Intel.Add(I);
-	if (Intel.Num() > 14) Intel.RemoveAt(0);
-	// the other team learns where danger is
-	const EOPTeam Other = Team == EOPTeam::Attack ? EOPTeam::Defend : EOPTeam::Attack; (void)Other;
+	if (Intel.Num() > 24) Intel.RemoveAt(0);
+	// this team learns where danger is
 	if (!bSound) Nav.AddDanger((int32)Team, Nav.CellOf(Pos), 4, 140);
 }
 
-bool FOPTeamBrain::BestIntel(double Now, double MaxAge, FVector& OutPos, bool& bSound) const
+bool FOPTeamBrain::ContactNear(const FVector& Pos, double Now, float Radius, double MaxAge) const
 {
-	double Best = -1;
 	for (const FIntel& I : Intel)
-		if (I.Avail <= Now && Now - I.Seen <= MaxAge && I.Seen > Best) { Best = I.Seen; OutPos = I.Pos; bSound = I.bSound; }
-	return Best > 0;
+		if (I.Avail <= Now && Now - I.Seen <= MaxAge && FVector::DistSquared2D(I.Pos, Pos) < Radius * Radius) return true;
+	return false;
 }
 
 // ---------------------------------------------------------------- planning
@@ -86,7 +88,7 @@ void FOPTeamBrain::PlanRound(UWorld* W, AOPGameState* GS, double Now)
 {
 	FOPNav& Nav = FOPNav::Get();
 	AOPMap* Map = AOPMap::Get(W);
-	Roles.Reset(); Intel.Reset(); bGo = false; PushAt = 0; CommitSite = -1; bRetakeGo = false; RetakeSince = 0; Defuser = -1; BreachCell = -1;
+	Roles.Reset(); Intel.Reset(); bGo = false; PushAt = 0; CommitSite = -1; bRetakeGo = false; RetakeSince = 0; Defuser = -1; BreachCell = -1; NextRot = 0; DistBomb.Reset();
 	FMemory::Memzero(bLaneSmoked); FMemory::Memzero(bFlashed);
 	PlanBuy(W, GS);
 	// members sorted by player id
@@ -100,12 +102,11 @@ void FOPTeamBrain::PlanRound(UWorld* W, AOPGameState* GS, double Now)
 
 	if (Team == EOPTeam::Attack)
 	{
-		static int32 LastSite = -1, Repeat = 0;
 		const float R = Rnd.FRand();
 		Plan = R < 0.30f ? 1 : (R < 0.60f ? 2 : (R < 0.80f ? 3 : 0));
 		if (Plan == 3 && N < 3) Plan = 1;
 		PlanSite = Plan == 2 ? 1 : (Plan == 1 ? 0 : Rnd.RandRange(0, 1));
-		if (Plan == 1 || Plan == 2) { if (PlanSite == LastSite && ++Repeat >= 3) { PlanSite = 1 - PlanSite; Repeat = 0; } else if (PlanSite != LastSite) Repeat = 0; LastSite = PlanSite; }
+		if (Plan == 1 || Plan == 2) { if (PlanSite == LastPlanSite && ++SiteRepeat >= 3) { PlanSite = 1 - PlanSite; SiteRepeat = 0; } else if (PlanSite != LastPlanSite) SiteRepeat = 0; LastPlanSite = PlanSite; }
 		GoAt = Plan == 0 ? Rnd.FRandRange(38.f, 50.f) : Rnd.FRandRange(7.f, 14.f);
 		if (Plan == 3) GoAt = Rnd.FRandRange(9.f, 16.f);
 		// who carries: dynamic. Lurker: last bot that is not the carrier
@@ -189,6 +190,7 @@ void FOPTeamBrain::Update(UWorld* W, AOPGameState* GS, double Now)
 	if (GS->Round != Round && (GS->Phase == EOPRoundPhase::Buy))
 	{
 		Round = GS->Round; bRoundPlanned = false;
+		FOPNav::Get().ClearLearned(); // what a bot "learned" about the grid lasts one round
 	}
 	FOPNav& Nav = FOPNav::Get();
 	if (!bRoundPlanned && Round == GS->Round && Nav.bValid) { const double T0 = FPlatformTime::Seconds(); PlanRound(W, GS, Now); UE_LOG(LogTemp, Display, TEXT("OPBOT planning took %.2f ms"), (FPlatformTime::Seconds() - T0) * 1000.0); }
@@ -232,8 +234,13 @@ void FOPTeamBrain::Update(UWorld* W, AOPGameState* GS, double Now)
 	}
 	else if (bPlanted && Round == GS->Round)
 	{
-		if (RetakeSince <= 0) { RetakeSince = Now; RetakeSite = Bomb->Site >= 0 ? Bomb->Site : 0; bRetakeGo = false; Defuser = -1; if (FOPBotStats::bOn) FOPBotStats::Retakes++; }
-		const FOPSiteNav& S = Nav.Sites[RetakeSite];
+		if (RetakeSince <= 0)
+		{
+			RetakeSince = Now; RetakeSite = Bomb->Site >= 0 ? Bomb->Site : 0; bRetakeGo = false; Defuser = -1;
+			Nav.DistFrom(Nav.Snap(Nav.CellOf(Bomb->GetActorLocation()), 6), DistBomb);
+			if (FOPBotStats::bOn) FOPBotStats::Retakes++;
+		}
+		const double Left = Bomb->ExplodeAt - Now;
 		if (!bRetakeGo)
 		{
 			int32 Staged = 0, Al = 0;
@@ -241,55 +248,113 @@ void FOPTeamBrain::Update(UWorld* W, AOPGameState* GS, double Now)
 				if (AOPBotController* B = Bots[i].Get())
 					if (AOPCharacter* C = Cast<AOPCharacter>(B->GetPawn())) if (C->IsAlive())
 					{ ++Al; const int32 c = Nav.CellOf(C->GetActorLocation()); if (c >= 0 && Nav.DistSite[RetakeSite][c] < 40.f) ++Staged; }
-			const double Left = Bomb->ExplodeAt - Now;
 			if ((Staged >= FMath::Min(Al, 3) && Now - RetakeSince > 2.0) || Left < 27.0 || Now - RetakeSince > 14.0) { bRetakeGo = true; }
 		}
-		// defuser: nearest living defender
-		AOPBotController* Cur = Defuser >= 0 ? nullptr : nullptr; (void)Cur; (void)S;
-		if (bRetakeGo)
+		if (bRetakeGo) PickDefuser(Left);
+	}
+	if (Team == EOPTeam::Defend && !bPlanted && Nav.bValid && GS->Phase == EOPRoundPhase::Live) Rotate(GS, Now);
+}
+
+// one defuser: the shortest way to the bomb, kept while he lives and gets there
+void FOPTeamBrain::PickDefuser(double Left)
+{
+	FOPNav& Nav = FOPNav::Get();
+	int32 BestId = -1; float Best = 1e9f, CurD = -1.f; bool bCurStuck = false, bCurOnIt = false;
+	for (int32 i = 0; i < NumBots; ++i)
+		if (AOPBotController* B = Bots[i].Get())
+			if (AOPCharacter* C = Cast<AOPCharacter>(B->GetPawn())) if (C->IsAlive())
+			{
+				const int32 c = Nav.CellOf(C->GetActorLocation());
+				const float d = c >= 0 && DistBomb.IsValidIndex(c) ? DistBomb[c] : 1e8f;
+				if ((int32)B->GetUniqueID() == Defuser) { CurD = d; bCurStuck = B->IsStuck(); bCurOnIt = C->bUsing; }
+				if (!B->IsStuck() && d < Best) { Best = d; BestId = B->GetUniqueID(); }
+			}
+	auto Need = [](float d) { return FOPNav::CellsToSeconds(d) + OPBotDefuseTime; };
+	const bool bLost = CurD < 0.f || (!bCurOnIt && (bCurStuck || (Need(CurD) > Left && Need(Best) <= Left)));
+	if (bLost && BestId >= 0) Defuser = BestId;
+}
+
+// defenders rotate on information, the way players call it:
+//   one noise or one man seen = only the mid player goes (fakes work);
+//   two seen, or the bomb seen = mid and then one from the other site, whose last man stays as anchor;
+//   the anchor leaves only when (nearly) all living attackers are known to be here, or three of them with the bomb.
+// A moved player stays at least 12 s and only goes again on news that is younger than his move.
+void FOPTeamBrain::Rotate(AOPGameState* GS, double Now)
+{
+	if (Now < NextRot) return;
+	NextRot = Now + 0.5;
+	FOPNav& Nav = FOPNav::Get();
+	// who is alive is on the screen of every player; a human team mate standing on a site counts there
+	TSet<int32> Atk; int32 Humans[2] = { 0, 0 };
+	for (APlayerState* P : GS->PlayerArray)
+	{
+		AOPPlayerState* OP = Cast<AOPPlayerState>(P); if (!OP) continue;
+		AOPCharacter* C = Cast<AOPCharacter>(OP->GetPawn()); if (!C || !C->IsAlive()) continue;
+		if (OP->Team == EOPTeam::Attack) Atk.Add(C->GetUniqueID());
+		else if (!Cast<AOPBotController>(C->GetController()))
 		{
-			float Best = 1e9f; int32 BestId = -1;
-			for (int32 i = 0; i < NumBots; ++i)
-				if (AOPBotController* B = Bots[i].Get())
-					if (AOPCharacter* C = Cast<AOPCharacter>(B->GetPawn())) if (C->IsAlive())
-					{ const int32 c = Nav.CellOf(C->GetActorLocation()); const float d = c >= 0 ? Nav.DistSite[RetakeSite][c] : 1e8f; if (d < Best) { Best = d; BestId = B->GetUniqueID(); } }
-			if (Defuser < 0 || !Bots[0].IsValid() || true) Defuser = BestId;
+			const int32 c = Nav.CellOf(C->GetActorLocation());
+			for (int32 s = 0; s < 2; ++s) if (c >= 0 && Nav.DistSite[s][c] < 30.f) { ++Humans[s]; break; }
 		}
 	}
-	// defenders rotate on information
-	if (Team == EOPTeam::Defend && !bPlanted && Nav.bValid)
+	// the newest report about each living attacker
+	TMap<int32, const FIntel*> Newest;
+	for (const FIntel& I : Intel)
 	{
-		static double LastRot = -100; // per process is fine: one match at a time
-		if (Now - LastRot > 8.0)
+		if (I.Avail > Now || !Atk.Contains(I.Who) || Now - I.Seen > (I.bSound ? 5.0 : 8.0)) continue;
+		const FIntel** Old = Newest.Find(I.Who);
+		if (!Old || (*Old)->Seen < I.Seen) Newest.Add(I.Who, &I);
+	}
+	int32 Seen[2] = { 0, 0 }, Heard[2] = { 0, 0 }; bool bBomb[2] = { false, false }; double News[2] = { -100, -100 };
+	for (const auto& KV : Newest)
+	{
+		const FIntel& I = *KV.Value; if (I.Site < 0) continue;
+		if (I.bSound) ++Heard[I.Site]; else ++Seen[I.Site];
+		if (I.bCarrier) bBomb[I.Site] = true;
+		News[I.Site] = FMath::Max(News[I.Site], I.Seen);
+	}
+	const int32 First = 2 * Seen[0] + Heard[0] + (bBomb[0] ? 3 : 0) >= 2 * Seen[1] + Heard[1] + (bBomb[1] ? 3 : 0) ? 0 : 1;
+	for (int32 k = 0; k < 2; ++k)
+	{
+		const int32 s = k ? 1 - First : First, o = 1 - s;
+		const bool bStrong = bBomb[s] || Seen[s] >= 2;
+		if (!bStrong && Seen[s] < 1 && Heard[s] < 2) continue;
+		const int32 Known = Seen[s] + Heard[s];
+		const bool bAllIn = (bBomb[s] && Seen[s] >= 3) || (bStrong && Known >= FMath::Max(2, Atk.Num())); // nobody left to be anywhere else
+		// as many as the attackers known here (the bomb counts for one more); weak news only fills up to two
+		const int32 Want = bAllIn ? 4 : (bStrong ? FMath::Clamp(Known + (bBomb[s] ? 1 : 0), 1, 3) : 2);
+
+		// living bots by the site they are assigned to
+		int32 Have = Humans[s], AtOther = Humans[o];
+		FRole* Mid = nullptr; FRole* Side = nullptr; float SideD = 1e9f;
+		for (FRole& R : Roles)
 		{
-			int32 Sight[2] = { 0, 0 }, Sound[2] = { 0, 0 };
-			for (const FIntel& I : Intel) if (I.Avail <= Now && Now - I.Seen < 6.0 && I.Site >= 0) { if (I.bSound) Sound[I.Site]++; else Sight[I.Site]++; }
-			int32 Hot = -1; for (int32 s = 0; s < 2; ++s) if (Sight[s] >= 1 || Sound[s] >= 2) Hot = Hot < 0 || Sight[s] + Sound[s] > Sight[Hot] + Sound[Hot] ? s : Hot;
-			if (Hot >= 0)
-			{
-				int32 AtSite = 0; for (const FRole& R : Roles) if (R.Site == Hot && R.Kind != 2) ++AtSite;
-				if (AtSite < 2)
-				{
-					// best candidate: mid first, else from a site with at least two
-					FRole* Pick = nullptr; float Bd = 1e9f;
-					for (FRole& R : Roles)
-					{
-						if (R.Site == Hot && R.Kind != 2) continue;
-						int32 Mates = 0; for (const FRole& O : Roles) if (O.Site == R.Site && O.Kind != 2) ++Mates;
-						if (R.Kind != 2 && Mates < 2) continue;
-						AOPBotController* B = nullptr; for (int32 i = 0; i < NumBots; ++i) if (Bots[i].IsValid() && Bots[i]->GetUniqueID() == R.Id) B = Bots[i].Get();
-						AOPCharacter* C = B ? Cast<AOPCharacter>(B->GetPawn()) : nullptr; if (!C || !C->IsAlive()) continue;
-						const int32 c = Nav.CellOf(C->GetActorLocation()); const float d = c >= 0 ? Nav.DistSite[Hot][c] : 1e8f;
-						if (d < Bd) { Bd = d; Pick = &R; }
-					}
-					if (Pick && Bd < 60.f)
-					{
-						TArray<int32> Free; const TArray<FOPSpot>& Sp = Nav.Sites[Hot].DefSpots;
-						for (int32 k = 0; k < Sp.Num(); ++k) { bool bTaken = false; for (const FRole& O : Roles) if (O.Site == Hot && O.SpotCell == Sp[k].Cell) bTaken = true; if (!bTaken) Free.Add(k); }
-						if (Free.Num()) { const FOPSpot& S2 = Sp[Free[0]]; Pick->Site = Hot; Pick->Kind = 0; Pick->SpotCell = S2.Cell; Pick->SpotTarget = S2.Target; LastRot = Now; if (FOPBotStats::bOn) FOPBotStats::RotateEvents++; }
-					}
-				}
-			}
+			AOPBotController* B = nullptr; for (int32 i = 0; i < NumBots; ++i) if (Bots[i].IsValid() && Bots[i]->GetUniqueID() == R.Id) B = Bots[i].Get();
+			AOPCharacter* C = B ? Cast<AOPCharacter>(B->GetPawn()) : nullptr; if (!C || !C->IsAlive()) continue;
+			const bool bFree = Now - R.MovedAt > 12.0 && News[s] > R.MovedAt && !B->IsFighting();
+			if (R.Kind == 2) { if (bFree) Mid = &R; continue; }
+			if (R.Site == s) { ++Have; continue; }
+			++AtOther;
+			const int32 c = Nav.CellOf(C->GetActorLocation()); const float d = c >= 0 ? Nav.DistSite[s][c] : 1e8f;
+			if (bFree && d < SideD) { SideD = d; Side = &R; }
+		}
+		if (Have >= Want) continue;
+		// never pull from a site that has its own visitors
+		const bool bOtherBusy = Seen[o] >= Seen[s] && Seen[o] > 0;
+		FRole* Pick = Mid;
+		if (!Pick && bStrong && (bBomb[s] || Seen[s] >= 2) && !bOtherBusy && (AtOther >= 2 || bAllIn)) Pick = Side;
+		if (!Pick) continue;
+
+		const TArray<FOPSpot>& Sp = Nav.Sites[s].DefSpots;
+		for (const FOPSpot& S2 : Sp)
+		{
+			bool bTaken = false; for (const FRole& R : Roles) if (&R != Pick && R.Site == s && R.Kind != 2 && R.SpotCell == S2.Cell) bTaken = true;
+			if (bTaken) continue;
+			UE_LOG(LogTemp, Display, TEXT("OPBOT rotate %s -> site %d (seen=%d heard=%d bomb=%d want=%d have=%d other=%d)"), Pick->Kind == 2 ? TEXT("mid") : TEXT("site"), s, Seen[s], Heard[s], bBomb[s] ? 1 : 0, Want, Have, AtOther);
+			Pick->Site = s; Pick->Kind = 0; Pick->SpotCell = S2.Cell; Pick->SpotTarget = S2.Target; Pick->MovedAt = Now;
+			NextRot = Now + 1.5; // one at a time
+			if (FOPBotStats::bOn) FOPBotStats::RotateEvents++;
+			return;
 		}
 	}
 }
@@ -304,7 +369,7 @@ FOPOrder FOPTeamBrain::Think(AOPBotController* Bot, AOPCharacter* Me, double Now
 	const FRole* R = RoleOf(Id);
 	if (!R || !Nav.bValid || Nav.Sites[0].AtkRoutes.Num() == 0)
 	{
-		O.Kind = EOPOrderKind::Move; O.Pos = FVector::ZeroVector; O.Kind = EOPOrderKind::None; return O;
+		return O;
 	}
 	return Team == EOPTeam::Attack ? ThinkAttack(Bot, Me, *R, Now) : ThinkDefend(Bot, Me, *R, Now);
 }
@@ -329,7 +394,7 @@ FOPOrder FOPTeamBrain::ThinkAttack(AOPBotController* Bot, AOPCharacter* Me, cons
 		if (S.PostSpots.Num())
 		{
 			const FOPSpot& Sp = S.PostSpots[(R.Rank + (R.Site != PS ? 2 : 0) + Id) % S.PostSpots.Num()];
-			O.Kind = EOPOrderKind::Hold; O.Pos = Nav.CellPos(Sp.Cell); O.Look = LookPoint(Nav, Sp.Target); O.Radius = 70.f; O.bClear = true; O.Tag = 100 + Sp.Cell;
+			O.Kind = EOPOrderKind::Hold; O.Pos = Nav.CellPos(Sp.Cell); O.Look = LookPoint(Nav, Sp.Target); O.Radius = 70.f; O.bClear = true; O.bQuiet = true; O.Tag = 100 + Sp.Cell;
 		}
 		else { O.Kind = EOPOrderKind::Hold; O.Pos = Bomb->GetActorLocation(); O.Radius = 300.f; O.Look = Bomb->GetActorLocation(); }
 		return O;
@@ -341,7 +406,7 @@ FOPOrder FOPTeamBrain::ThinkAttack(AOPBotController* Bot, AOPCharacter* Me, cons
 		for (int32 i = 0; i < NumBots; ++i)
 			if (AOPBotController* B = Bots[i].Get()) if (B != Bot)
 				if (AOPCharacter* C = Cast<AOPCharacter>(B->GetPawn())) if (C->IsAlive() && FVector::DistSquared2D(C->GetActorLocation(), BL) < Md) { bNear = false; break; }
-		if (bNear) { O.Kind = EOPOrderKind::Pick; O.Pos = BL; O.Radius = 40.f; O.Tag = 7; return O; }
+		if (bNear) { O.Kind = EOPOrderKind::Pick; O.Pos = BL; O.Radius = 40.f; O.bQuiet = Left > 30.0; O.Tag = 7; return O; }
 	}
 	const FOPSiteNav& S = Nav.Sites[Site];
 	if (S.AtkRoutes.Num() == 0) return O;
@@ -353,7 +418,6 @@ FOPOrder FOPTeamBrain::ThinkAttack(AOPBotController* Bot, AOPCharacter* Me, cons
 	const float ToSite = MyCell >= 0 ? Nav.DistSite[Site][MyCell] : 99.f;
 	const double Need = FOPNav::CellsToSeconds(ToSite) + 3.5 + 9.0;
 	const bool bPressure = Left <= Need;
-	const bool bSlot = R.Kind == 1 && !bPressure && Now - (Now - (100.0 - Left)) < 0; (void)bSlot;
 	const double Elapsed = 100.0 - Left;
 
 	// breach: shoot or blast the wall, then go through the gap
@@ -363,15 +427,14 @@ FOPOrder FOPTeamBrain::ThinkAttack(AOPBotController* Bot, AOPCharacter* Me, cons
 	}
 
 	// lurker waits on the other site until the push or the plant
-	if (R.Kind == 1 && !bPressure && Elapsed < GoAt + 22.0)
+	if (R.Kind == 1 && !Me->bHasBomb && !bPressure && Elapsed < GoAt + 22.0)
 	{
-		O.Kind = EOPOrderKind::Hold; O.Pos = Nav.CellPos(StageCell); O.Look = LookPoint(Nav, Rt.Choke); O.Radius = 80.f; O.bClear = true; O.Tag = 200 + StageCell; return O;
+		O.Kind = EOPOrderKind::Hold; O.Pos = Nav.CellPos(StageCell); O.Look = LookPoint(Nav, Rt.Choke); O.Radius = 80.f; O.bClear = true; O.bQuiet = true; O.QuietDist = 1600.f; O.Tag = 200 + StageCell; return O;
 	}
 
 	if (!bGo && !bPressure)
 	{
-		O.Kind = EOPOrderKind::Hold; O.Pos = Nav.CellPos(StageCell); O.Look = LookPoint(Nav, Rt.Choke); O.Radius = 90.f + 25.f * R.Rank; O.bClear = true; O.bCrowd = Plan == 0; O.Tag = 200 + StageCell;
-		// smoke over the angle the defenders use, thrown from the staging area shortly before the push
+		O.Kind = EOPOrderKind::Hold; O.Pos = Nav.CellPos(StageCell); O.Look = LookPoint(Nav, Rt.Choke); O.Radius = 90.f + 25.f * R.Rank; O.bClear = true; O.bQuiet = true; O.bCrowd = Plan == 0; O.Tag = 200 + StageCell;
 		return O;
 	}
 
@@ -381,18 +444,19 @@ FOPOrder FOPTeamBrain::ThinkAttack(AOPBotController* Bot, AOPCharacter* Me, cons
 	{
 		if (bCarrier && S.PlantSpots.Num())
 		{
-			const FOPSpot& Pl = S.PlantSpots[0];
-			const double LastContact = Bot->LastEnemySeen;
-			const bool bQuiet = Now - LastContact > 1.6;
-			if (bQuiet || bPressure)
+			// a spot the bot could not get to is swapped for the next one; after all of them, plant where it stands
+			const int32 Fails = Bot->GetGiveUps();
+			const FOPSpot& Pl = S.PlantSpots[Fails % S.PlantSpots.Num()];
+			const bool bHere = bInSite && Fails >= 2;
+			if (bPressure || Now - Bot->LastEnemySeen > 1.6)
 			{
-				O.Kind = EOPOrderKind::Plant; O.Pos = Nav.CellPos(Pl.Cell); O.Radius = 60.f; O.Look = LookPoint(Nav, Pl.Target); O.Tag = 400; return O;
+				O.Kind = EOPOrderKind::Plant; O.Pos = bHere ? My : Nav.CellPos(Pl.Cell); O.Radius = 60.f; O.Look = LookPoint(Nav, Pl.Target); O.Tag = 400; return O;
 			}
 		}
 		if (S.SiteSweep.Num() && !(bCarrier && bPressure))
 		{
-			const FOPSpot& Sw = S.SiteSweep[(R.Rank + (bCarrier ? 1 : 0)) % S.SiteSweep.Num()];
-			O.Kind = EOPOrderKind::Move; O.Pos = Nav.CellPos(Sw.Cell); O.Look = LookPoint(Nav, Sw.Target); O.Radius = 80.f; O.bClear = true; O.bRun = !bInSite; O.Tag = 500 + Sw.Cell;
+			const FOPSpot& Sw = S.SiteSweep[(R.Rank + (bCarrier ? 1 : 0) + Bot->GetGiveUps()) % S.SiteSweep.Num()];
+			O.Kind = EOPOrderKind::Move; O.Pos = Nav.CellPos(Sw.Cell); O.Look = LookPoint(Nav, Sw.Target); O.Radius = 80.f; O.bClear = true; O.bRun = !bInSite || bPressure; O.Tag = 500 + Sw.Cell;
 			if (bInSite && FVector::Dist2D(My, O.Pos) < 110.f) { O.Kind = EOPOrderKind::Hold; }
 			return O;
 		}
@@ -400,10 +464,9 @@ FOPOrder FOPTeamBrain::ThinkAttack(AOPBotController* Bot, AOPCharacter* Me, cons
 	}
 
 	// approaching: push in a line, one after the other, with a flash and a smoke before the entry
-	O.Kind = EOPOrderKind::Move; O.Pos = Nav.CellPos(Rt.Entry); O.Radius = 90.f; O.bClear = !bPressure; O.bRun = true; O.Tag = 700 + Rt.Entry;
+	O.Kind = EOPOrderKind::Move; O.Pos = Nav.CellPos(Rt.Entry); O.Radius = 90.f; O.bClear = !bPressure; O.Tag = 700 + Rt.Entry; // the push itself is run
 	O.Look = LookPoint(Nav, Rt.Choke);
 	// utility at the stage
-	const float ToChoke = MyCell >= 0 ? (float)Nav.SpaceDist(MyCell, Rt.Choke) : 99.f; (void)ToChoke;
 	const FOPLevel& Lv = OPLevel(Bot->GetLevel());
 	UOPWeaponComponent* Wc = Me->Weapon;
 	if (Wc && !bPressure && bGo && FVector::Dist2D(My, Nav.CellPos(Rt.Entry)) > 700.f && FVector::Dist2D(My, Nav.CellPos(Rt.Entry)) < 2600.f)
@@ -448,30 +511,30 @@ FOPOrder FOPTeamBrain::ThinkDefend(AOPBotController* Bot, AOPCharacter* Me, cons
 		const FVector BP = Bomb->GetActorLocation();
 		if (!bRetakeGo)
 		{
-			if (S.RetakeStage.Num()) { const FOPSpot& St = S.RetakeStage[(R.Rank + Id) % S.RetakeStage.Num()]; O.Kind = EOPOrderKind::Hold; O.Pos = Nav.CellPos(St.Cell); O.Look = LookPoint(Nav, St.Target); O.Radius = 120.f; O.bClear = true; O.Tag = 900 + St.Cell; }
+			if (S.RetakeStage.Num()) { const FOPSpot& St = S.RetakeStage[(R.Rank + Id) % S.RetakeStage.Num()]; O.Kind = EOPOrderKind::Hold; O.Pos = Nav.CellPos(St.Cell); O.Look = LookPoint(Nav, St.Target); O.Radius = 120.f; O.Tag = 900 + St.Cell; } // bomb timer running: no walking
 			else { O.Kind = EOPOrderKind::Move; O.Pos = BP; O.Radius = 900.f; }
 			return O;
 		}
 		if (Id == Defuser)
 		{
 			// wait until a cover mate is ahead of us, unless the clock forces it
-			const double Left = Bomb->ExplodeAt - Now; bool bCoverAhead = Now - RetakeSince > 5.0 || Left < 16.0;
+			const double Left = Bomb->ExplodeAt - Now; bool bCoverAhead = Now - RetakeSince > 5.0 || Left < 16.0 || GS->UsePlayer == Bot->PlayerState;
 			if (!bCoverAhead)
 				for (int32 i = 0; i < NumBots; ++i)
 					if (AOPBotController* B = Bots[i].Get()) if (B != Bot) if (AOPCharacter* C = Cast<AOPCharacter>(B->GetPawn())) if (C->IsAlive()) { const int32 c = Nav.CellOf(C->GetActorLocation()); if (c >= 0 && MyCell >= 0 && Nav.DistSite[RetakeSite][c] + 4.f < Nav.DistSite[RetakeSite][MyCell]) bCoverAhead = true; }
 			if (Alive <= 1) bCoverAhead = true;
-			O.Kind = bCoverAhead ? EOPOrderKind::Defuse : EOPOrderKind::Hold; O.Pos = bCoverAhead ? BP : My; O.Radius = 90.f; O.Look = BP; O.bClear = true; O.Tag = 1000;
+			O.Kind = bCoverAhead ? EOPOrderKind::Defuse : EOPOrderKind::Hold; O.Pos = bCoverAhead ? BP : My; O.Radius = 90.f; O.Look = BP; O.Tag = 1000; // never quiet: the clock runs
 			if (!bCoverAhead) O.Radius = 5000.f;
 			return O;
 		}
 		if (S.PostSpots.Num())
 		{
 			const FOPSpot& Sp = S.PostSpots[(R.Rank + Id) % S.PostSpots.Num()];
-			O.Kind = EOPOrderKind::Move; O.Pos = Nav.CellPos(Sp.Cell); O.Look = BP; O.Radius = 110.f; O.bClear = true; O.Tag = 1100 + Sp.Cell;
+			O.Kind = EOPOrderKind::Move; O.Pos = Nav.CellPos(Sp.Cell); O.Look = BP; O.Radius = 110.f; O.Tag = 1100 + Sp.Cell;
 			// a smoke on the angle that watches the bomb, thrown from the approach
 			UOPWeaponComponent* Wc = Me->Weapon;
 			if (Wc && Wc->Smokes > 0 && !bLaneSmoked[1][3] && Bot->Rnd_Util(OPLevel(Bot->GetLevel()).UtilChance) && MyCell >= 0 && Nav.DistSite[RetakeSite][MyCell] < 28.f && Nav.DistSite[RetakeSite][MyCell] > 12.f)
-			{ bLaneSmoked[1][3] = true; O.ThrowItem = 1; O.ThrowAim = Nav.CellPos(Sp.Cell) + FVector(0, 0, 100); }
+			{ O.ThrowItem = 1; O.ThrowAim = Nav.CellPos(Sp.Cell) + FVector(0, 0, 100); O.ThrowLane = 3; O.ThrowSite = 1; } // slot [1][3]: one retake smoke per round
 		}
 		else { O.Kind = EOPOrderKind::Move; O.Pos = BP; O.Radius = 300.f; }
 		return O;
@@ -479,8 +542,8 @@ FOPOrder FOPTeamBrain::ThinkDefend(AOPBotController* Bot, AOPCharacter* Me, cons
 	// holding the assigned angle
 	if (R.SpotCell >= 0)
 	{
-		O.Kind = EOPOrderKind::Hold; O.Pos = Nav.CellPos(R.SpotCell); O.Look = LookPoint(Nav, R.SpotTarget); O.Radius = 60.f; O.bClear = true; O.Tag = 1200 + R.SpotCell;
-		// a smoke or flash from the spot is only used when contact is known: flash on the lane when enemies were heard near
+		O.Kind = EOPOrderKind::Hold; O.Pos = Nav.CellPos(R.SpotCell); O.Look = LookPoint(Nav, R.SpotTarget); O.Radius = 60.f; O.bClear = true; O.bQuiet = true; O.Tag = 1200 + R.SpotCell;
+		if (R.MovedAt > 0 && FVector::Dist2D(My, O.Pos) > 900.f) { O.bClear = false; O.bQuiet = false; } // on a rotation: run
 		return O;
 	}
 	O.Kind = EOPOrderKind::Hold; O.Pos = Nav.Sites[R.Site].Center; O.Radius = 400.f; O.Tag = 1300;
@@ -498,8 +561,10 @@ int64 FOPBotStats::Shots[3] = {}, FOPBotStats::Hits[3] = {}; int32 FOPBotStats::
 double FOPBotStats::SumReact = 0; int32 FOPBotStats::NReact = 0;
 double FOPBotStats::BotMsSum = 0; int64 FOPBotStats::BotFrames = 0; double FOPBotStats::BotMsMax = 0;
 int32 FOPBotStats::BuyCount[4] = {}; int32 FOPBotStats::SmokesThrown = 0, FOPBotStats::FlashesThrown = 0, FOPBotStats::Breaches = 0, FOPBotStats::Retakes = 0, FOPBotStats::RotateEvents = 0;
-int32 FOPBotStats::LastPhase = -1, FOPBotStats::LastRound = -1; double FOPBotStats::RoundStart = 0; bool FOPBotStats::bPlantedThis = false;
+int32 FOPBotStats::LastPhase = -1; double FOPBotStats::RoundStart = 0; bool FOPBotStats::bPlantedThis = false;
 double FOPBotStats::FrameAcc = 0; uint64 FOPBotStats::AccFrame = ~0ull;
+double FOPBotStats::LastWall = 0, FOPBotStats::WallSum = 0, FOPBotStats::SiteSum = 0, FOPBotStats::PlantAtSum = 0; int64 FOPBotStats::WallFrames = 0;
+int32 FOPBotStats::SiteRounds = 0, FOPBotStats::PlantStarts = 0, FOPBotStats::DefuseStarts = 0; bool FOPBotStats::bSiteThis = false, FOPBotStats::bUsingNow = false;
 
 void FOPBotStats::AddBotMs(double Ms)
 {
@@ -528,10 +593,29 @@ void FOPBotStats::Tick(UWorld* W, AOPGameState* GS, double Now)
 	if (!bOn || !GS) return;
 	const int32 Ph = (int32)GS->Phase;
 	static const bool bDump = FParse::Param(FCommandLine::Get(), TEXT("OPBotDump")); static double NextDump = 0;
+	if (NextDump > Now + 20.0) NextDump = 0; // world time restarted with a new match
 	if (bDump && (Ph == (int32)EOPRoundPhase::Live || Ph == (int32)EOPRoundPhase::Planted) && Now >= NextDump) { NextDump = Now + 20.0; AOPBotController::DumpState(Now - RoundStart); }
+	const double Wall = FPlatformTime::Seconds();
+	if (LastWall > 0 && (Ph == (int32)EOPRoundPhase::Live || Ph == (int32)EOPRoundPhase::Planted)) { WallSum += Wall - LastWall; ++WallFrames; }
+	LastWall = Wall;
+	const bool bUse = GS->UsePlayer != nullptr;
+	if (bUse && !bUsingNow) { if (Ph == (int32)EOPRoundPhase::Planted) ++DefuseStarts; else if (Ph == (int32)EOPRoundPhase::Live) ++PlantStarts; }
+	bUsingNow = bUse;
+	if (Ph == (int32)EOPRoundPhase::Live && LastPhase == Ph && !bSiteThis)
+	{
+		const FOPNav& Nav = FOPNav::Get();
+		for (APlayerState* P : GS->PlayerArray)
+			if (AOPPlayerState* O = Cast<AOPPlayerState>(P)) if (O->Team == EOPTeam::Attack)
+				if (AOPCharacter* C = Cast<AOPCharacter>(O->GetPawn())) if (C->IsAlive())
+				{
+					const int32 c = Nav.CellOf(C->GetActorLocation());
+					if (!bSiteThis && c >= 0 && Nav.SiteId[c] >= 0) { bSiteThis = true; SiteSum += Now - RoundStart; ++SiteRounds; }
+				}
+	}
 	if (Ph != LastPhase)
 	{
-		if (Ph == (int32)EOPRoundPhase::Buy) bPlantedThis = false;
+		if (Ph == (int32)EOPRoundPhase::Buy) { bPlantedThis = false; bSiteThis = false; }
+		if (Ph == (int32)EOPRoundPhase::Planted) PlantAtSum += Now - RoundStart;
 		if (Ph == (int32)EOPRoundPhase::Live) RoundStart = Now;
 		if (Ph == (int32)EOPRoundPhase::Planted) { ++Plants; bPlantedThis = true; }
 		if (Ph == (int32)EOPRoundPhase::RoundEnd && LastPhase >= (int32)EOPRoundPhase::Live)
@@ -563,5 +647,7 @@ void FOPBotStats::Report(UWorld* W)
 	UE_LOG(LogTemp, Display, TEXT("OPBOTSTATS bots server time per frame (all 10 bots, think+move+aim, without pathfinding pump): avg=%.4f ms worst=%.3f ms over %lld frames"), BotFrames ? BotMsSum / BotFrames : 0.0, BotMsMax, BotFrames);
 	UE_LOG(LogTemp, Display, TEXT("OPBOTSTATS pathfinding pump per frame: avg=%.4f ms worst=%.3f ms; searches=%lld avgSearch=%.3f ms worst=%.3f ms cacheHits=%lld rebuilds=%lld analysis=%.1f ms"),
 		Nav.Frames ? Nav.SumFrameMs / Nav.Frames : 0.0, Nav.MaxFrameMs, Nav.SearchCount, Nav.SearchCount ? Nav.SumSearchMs / Nav.SearchCount : 0.0, Nav.MaxSearchMs, Nav.CacheHits, Nav.Rebuilds, Nav.AnalysisMs);
+	UE_LOG(LogTemp, Display, TEXT("OPBOTSTATS siteEntries=%d avgTimeToSite=%.1fs avgTimeToPlant=%.1fs plantStarts=%d defuseStarts=%d avgFrameWall=%.3f ms over %lld live frames"),
+		SiteRounds, SiteRounds ? SiteSum / SiteRounds : 0.0, Plants ? PlantAtSum / Plants : 0.0, PlantStarts, DefuseStarts, WallFrames ? 1000.0 * WallSum / WallFrames : 0.0, WallFrames);
 	UE_LOG(LogTemp, Display, TEXT("OPBOTSTATS buys: pistol=%d eco=%d half=%d full=%d | smokes thrown=%d flashes thrown=%d breaches=%d retakes=%d rotations=%d"), BuyCount[0], BuyCount[1], BuyCount[2], BuyCount[3], SmokesThrown, FlashesThrown, Breaches, Retakes, RotateEvents);
 }
