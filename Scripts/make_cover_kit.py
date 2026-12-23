@@ -45,13 +45,28 @@ def around(m, fn, angles=(0, 90, 180, 270)):
     for i, a in enumerate(angles):
         f = Mesh(); fn(f, i); m.add(f, R=rot_z(a))
 
+def strip(m, xs, ys, z0, z1, mat, var=0.5, bulge=0.0):
+    """band on a face (+Y): columns at xs with depth ys, from height z0(x) to z1(x); bulge rounds it outwards at mid height."""
+    n = len(xs); zz0 = z0 if isinstance(z0, list) else [z0] * n; zz1 = z1 if isinstance(z1, list) else [z1] * n
+    for i in range(n - 1):
+        dx = xs[i + 1] - xs[i]; nn = (-(ys[i + 1] - ys[i]) / dx, 1.0, 0.0)
+        levels = ((0.0, 0.0, -0.8), (0.5, bulge, 0.0), (1.0, 0.0, 0.8)) if bulge else ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+        rows = []
+        for t, d, tz in levels:
+            row = []
+            for k in (i, i + 1):
+                z = zz0[k] + (zz1[k] - zz0[k]) * t
+                row.append(m.v((xs[k], ys[k] + d, z), (nn[0], 1.0, tz), (xs[k] * 0.01, z * 0.01), (1.0, 1.0, var, 1.0)))
+            rows.append(row)
+        for a, b in zip(rows, rows[1:]): m.quad(a[0], a[1], b[1], b[0], mat)
+
 def squashed(o, y0, k):
     o.P = [(p[0], y0 + (p[1] - y0) * k, p[2]) for p in o.P]
     o.N = [norm((n[0], n[1] / max(k, 0.05), n[2])) for n in o.N]
     return o
 
 # ------------------------------------------------------------------ lantern maker's chest
-@cpiece("cv_chest", ["CvRed", "CvBrass", "WoodDark"], C1, "lantern maker's chest: red lacquer, brass corners and lock plate")
+@cpiece("cv_chest", ["CvRed", "CvBrass", "CvWoodDark"], C1, "lantern maker's chest: red lacquer, brass corners and lock plate")
 def p_chest():
     m = Mesh()
     bx(m, (0, 0, 5), (100, 100, 10), 2, r=2.0, faces="xXyYZ")
@@ -72,7 +87,7 @@ def p_chest():
     return m
 
 # ------------------------------------------------------------------ tea chest with painted labels
-@cpiece("cv_tea", ["Wood", "Iron", "CvSkin", "CvTeal"], C1, "tea chest: planks, metal edges, painted labels")
+@cpiece("cv_tea", ["CvWood", "CvIron", "CvSkin", "CvTeal"], C1, "tea chest: planks, metal edges, painted labels")
 def p_tea():
     m = Mesh()
     bx(m, (0, 0, 50), (96, 96, 99), 0, r=1.5)
@@ -95,22 +110,34 @@ def p_tea():
     around(m, face)
     return m
 
-# ------------------------------------------------------------------ stacked square baskets
-@cpiece("cv_baskets", ["CvBasket", "WoodDark", "CvOchre"], C1, "two woven square baskets with lids")
+# ------------------------------------------------------------------ stacked woven baskets
+def rsquare(half, rad, z, n=3):
+    pts = []
+    for cx, cy, a0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)):
+        for i in range(n):
+            a = math.radians(a0 + 90.0 * i / (n - 1))
+            pts.append((cx * (half - rad) + math.cos(a) * rad, cy * (half - rad) + math.sin(a) * rad, z))
+    return pts
+
+@cpiece("cv_baskets", ["CvBasket", "CvWoodDark", "WoodDark"], C1, "two woven baskets with round rims")
 def p_baskets():
     m = Mesh()
-    ridge = [(45.5, 0.0), (48.6, 1.2), (49.6, 4.0), (48.6, 6.8), (45.5, 8.0)]       # one rounded coil of wicker (y, z)
+    round_prof = [(math.cos(2 * math.pi * i / 6) * 4.6, math.sin(2 * math.pi * i / 6) * 4.6) for i in range(6)]
     for k, z0 in enumerate((0, 50)):
-        bx(m, (0, 0, z0 + 21), (91, 91, 42), 0, faces="xXyYz", var=0.3 + 0.4 * k)
-        bx(m, (0, 0, z0 + 46), (100, 100, 8), 1, r=3.0, var=0.5)
+        bx(m, (0, 0, z0 + 22), (88, 88, 44), 2, faces="xXyYz")                      # dark core behind the weave
         def face(f, i, z0=z0, k=k):
-            for j in range(5):
-                f.extrude([(y, z0 + 1.2 + j * 8.2 + z) for y, z in ridge], -49.0 + (j % 2) * 0.6, 49.0 - (j % 2) * 0.6, mat=0, wear=0.0, var=0.25 + 0.6 * ((j + k) % 2), caps=False)
-            for x in (-31, 0, 31):
-                bx(f, (x, 49.4, z0 + 21), (3.4, 1.6, 42), 1, faces="xXY")
-            if i % 2 == 0:
-                plate(f, [(-11, z0 + 21), (0, z0 + 10), (11, z0 + 21), (0, z0 + 32)], 50.4, 2)
+            for row in range(5):
+                xs = [-40 + 80.0 * j / 5 for j in range(6)]
+                ys = [48.6 if (j + row) % 2 == 0 else 45.0 for j in range(6)]
+                za = z0 + 1.0 + row * 8.4
+                strip(f, xs, ys, za, za + 7.4, 0, var=0.35 + 0.3 * ((row + k) % 2), bulge=1.4)
         around(m, face)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                o = Mesh(); o.revolve([(8.0, z0 + 0.0), (10.0, z0 + 22.0), (8.0, z0 + 43.0)], seg=6, mat=0, wear=0.0, var=0.3)
+                m.add(o, t=(sx * 39.5, sy * 39.5, 0))
+        m.sweep(round_prof, rsquare(45.6, 13.0, z0 + 45.5), mat=1, closed_path=True, wear=0.0, caps=False)
+        bx(m, (0, 0, z0 + 46.6), (86, 86, 6.8), 1, faces="Zxx", var=0.5)
     return m
 
 # ------------------------------------------------------------------ fish crates
@@ -118,7 +145,7 @@ def fish_shape(cx, cz, s, d):
     pts = [(-20, 0), (-12, 7), (0, 9), (10, 6), (15, 2), (22, 9), (20, 0), (22, -9), (15, -2), (10, -6), (0, -9), (-12, -7)]
     return [(cx + d * p[0] * s, cz + p[1] * s) for p in pts]
 
-@cpiece("cv_fish", ["Wood", "WoodDark", "CvTeal", "CvSkin"], C1, "three fish crates with a painted fish board")
+@cpiece("cv_fish", ["CvSlat", "CvWoodDark", "CvTeal", "CvSkin"], C1, "three fish crates with a painted fish board")
 def p_fish():
     m = Mesh()
     bx(m, (0, 0, 49), (91, 91, 97), 1, faces="xXyY")
@@ -139,87 +166,128 @@ def p_fish():
     return m
 
 # ------------------------------------------------------------------ fabric bales and rolls
-@cpiece("cv_bales", ["CvOchre", "CvIndigo", "Sack"], C1, "two bales of cloth tied with rope, bolt ends showing")
+@cpiece("cv_bales", ["CvOchre", "CvIndigo", "CvRope", "WoodDark"], C1, "two soft bales of cloth tied with rope, bolt ends showing")
 def p_bales():
     m = Mesh()
+    xs  = [-49.5, -42, -33, -28.5, -25, -21.5, -17, -6, 6, 17, 21.5, 25, 28.5, 33, 42, 49.5]
+    dep = [44.0, 48.2, 49.2, 48.4, 46.0, 48.4, 49.4, 50.2, 50.2, 49.4, 48.4, 46.0, 48.4, 49.2, 48.2, 44.0]   # pinched under the ropes
     for k, z0 in enumerate((0, 50)):
         mat, other = (0, 1) if k == 0 else (1, 0)
-        bx(m, (0, 0, z0 + 25), (99, 99, 49.6), mat, r=6.0)
+        bx(m, (0, 0, z0 + 25), (86, 86, 48), 3, faces="xXyYz")
         def face(f, i, z0=z0, mat=mat, other=other, k=k):
+            zs = [z0 + 0.3, z0 + 6, z0 + 17, z0 + 33, z0 + 44, z0 + 49.7]; yo = [-5.0, -1.4, 0.0, 0.0, -1.4, -5.0]
+            for r in range(5):
+                for c in range(len(xs) - 1):
+                    ids = []
+                    for x, y, z, ny, nz in ((xs[c], dep[c] + yo[r], zs[r], 1, (yo[r] - yo[r + 1]) / 8.0), (xs[c + 1], dep[c + 1] + yo[r], zs[r], 1, (yo[r] - yo[r + 1]) / 8.0),
+                                            (xs[c + 1], dep[c + 1] + yo[r + 1], zs[r + 1], 1, (yo[r] - yo[r + 1]) / 8.0), (xs[c], dep[c] + yo[r + 1], zs[r + 1], 1, (yo[r] - yo[r + 1]) / 8.0)):
+                        ids.append(f.v((x, y, z), ((dep[c] - dep[c + 1]) / 9.0, ny, nz), (x * 0.01, z * 0.01), (1.0, 1.0, 0.5, 1.0)))
+                    f.quad(ids[0], ids[1], ids[2], ids[3], mat)
             if i % 2 == k % 2:
-                for q, x in enumerate((-29, 0, 29)):                          # ends of rolled bolts
-                    disc(f, x, z0 + 25, 13.5, 49.7, 2); disc(f, x, z0 + 25, 11, 49.9, other if q != 1 else mat)
-                    ring(f, x, z0 + 25, 4.5, 6.0, 50.1, 2, n=10)
-            else:
-                for x in (-25, 25):
-                    bx(f, (x, 49.6, z0 + 25), (6, 1.4, 46), 2, faces="xXY")
-                    bx(f, (x, 49.9, z0 + 25), (10, 1.8, 8), 2, faces="xXYzZ")
+                disc(f, 0, z0 + 25, 9.5, 50.3, 2, n=12); disc(f, 0, z0 + 25, 7.0, 50.45, other, n=12); disc(f, 0, z0 + 25, 2.5, 50.6, 2, n=8)
+            for x in (-25, 25):
+                strip(f, [x - 2.2, x, x + 2.2], [46.6, 48.6, 46.6], z0 + 1.5, z0 + 48.5, 2)
         around(m, face)
+    bx(m, (0, 0, 99.0), (89, 89, 2), 1, faces="Z"); bx(m, (0, 0, 49.4), (89, 89, 1.2), 0, faces="Z")
+    for x in (-25, 25): bx(m, (x, 0, 99.6), (4.4, 90, 0.8), 2, faces="Z")
     return m
 
 # ------------------------------------------------------------------ covered handcart
-@cpiece("cv_cart", ["Wood", "CvCanvas", "WoodDark", "Iron"], C1, "covered handcart: wheels within the footprint, canvas cover, flat top")
+@cpiece("cv_cart", ["CvWood", "CvCanvas", "WoodDark", "CvIron", "CvRope"], C1, "covered handcart: two spoked wheels, lashed canvas cover, folded shafts")
 def p_cart():
     m = Mesh()
-    bx(m, (0, 0, 14), (92, 84, 28), 2, faces="xXyY")
-    bx(m, (0, 0, 50), (99, 90, 44), 2, r=2.5)
-    bx(m, (0, 0, 87), (100, 100, 26), 1, r=5.0)
+    bx(m, (0, 0, 31), (91, 83, 62), 2, faces="xXyY")                                  # dark solid core
+    bx(m, (0, 0, 56), (99, 93, 12), 0, r=1.5, var=0.4)                                # cart bed
+    bx(m, (0, 0, 81), (92, 92, 36), 1, faces="xXyY")                                  # load under the canvas
+    bx(m, (0, 0, 98), (100, 100, 4), 1, r=1.6)
     def wheel(f, i):
-        disc(f, 0, 33, 30, 47.6, 3, n=16); ring(f, 0, 33, 27, 33, 48.6, 1, n=16); ring(f, 0, 33, 22, 27, 48.4, 0, n=16); disc(f, 0, 33, 8, 50.0, 1, n=10)
-        for a in range(0, 180, 30):
-            c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
-            line(f, (-c * 23, 33 - s * 23), (c * 23, 33 + s * 23), 5.5, 48.8 + a * 0.001, 0)
-        
-        for x in (-40, 40): bx(f, (x, 45.6, 50), (6, 2.0, 42), 3, faces="xXY")
-        for q in range(5):                                                   # scalloped hem of the cover
-            x = -40 + q * 20
-            plate(f, [(x - 10, 75), (x, 64), (x + 10, 75)], 49.2, 1)
-        for x in (-22, 22): line(f, (x - 8, 99), (x + 8, 74), 2.2, 50.15, 2)
+        zc, R = 38.0, 38.0
+        tyre = [(R - 2.6, 0.0), (R, 0.0), (R, 7.0), (R - 2.6, 7.0)]
+        felloe = [(R - 8.0, 0.5), (R - 2.6, 0.5), (R - 2.6, 5.5), (R - 8.0, 5.5)]
+        for prof, mat in ((tyre, 3), (felloe, 0)):
+            o = Mesh(); o.revolve(prof, seg=12, mat=mat, closed=True, wear=0.0, var=0.7); o.xform(R=rot_x(-90)); o.xform(t=(0, 42.6, zc)); f.add(o)
+        for a in range(8):
+            t = math.radians(a * 45 + 22.5); c, sn = math.cos(t), math.sin(t)
+            line(f, (c * 5, zc + sn * 5), (c * (R - 7), zc + sn * (R - 7)), 4.6, 46.4 + a * 0.01, 0)
+        o = Mesh(); o.revolve([(8.5, 0.0), (8.5, 6.0), (4.0, 7.6), (0.1, 7.8)], seg=8, mat=3, wear=0.0); o.xform(R=rot_x(-90)); o.xform(t=(0, 42.4, zc)); f.add(o)
+        disc(f, 0, zc, 3.2, 50.3, 0, n=8)
     around(m, wheel, (0, 180))
-    def end(f, i):
-        for z in (36, 52, 66): line(f, (-42, z), (42, z), 1.6, 49.7, 2)
-        bx(f, (0, 49.2, 50), (8, 1.6, 44), 3, faces="xXY")
-        plate(f, [(-22, 75), (0, 58), (22, 75)], 50.1, 1)
-    around(m, end, (90, 270))
+    def cloth(f, i):
+        xs = [-50 + 100.0 * j / 10 for j in range(11)]
+        ys = [49.9, 45.4, 49.6, 45.0, 49.4, 45.6, 49.8, 45.2, 49.5, 45.4, 49.9]
+        hem = [68, 73, 66, 72, 65, 71, 67, 74, 66, 72, 68]
+        if i % 2 == 0: hem = [h + 9 for h in hem]                                  # the wheel sides hang shorter
+        for q in range(10): strip(f, xs[q:q + 2], ys[q:q + 2], hem[q:q + 2], [98.0, 98.0], 4 if ys[q + 1] > ys[q] else 1)   # lit side of each fold
+        for x in (-30, 30):                                                          # rope lashing down to the bed
+            line(f, (x, 99.5), (x + (6 if x < 0 else -6), 66), 3.4, 50.2, 0)
+            disc(f, x + (6 if x < 0 else -6), 66, 3.4, 50.3, 3, n=8)
+        line(f, (-48, 82), (48, 86), 3.0, 50.0, 0)
+    around(m, cloth)
+    for x in (-30, 30): bx(m, (x, 0, 99.7), (3.4, 99, 0.7), 0, faces="Z")
+    def shafts(f, i):
+        for x in (-27, 27):
+            bx(f, (x, 48.0, 45), (7, 4, 68), 0, r=1.2, faces="xXYzZ", var=0.8)
+            bx(f, (x, 48.6, 70), (9, 2.8, 5), 3, faces="xXYzZ")
+        bx(f, (0, 48.0, 75), (60, 3.6, 5), 0, faces="xXYzZ", var=0.8)
+    around(m, shafts, (90,))
+    def tail(f, i):
+        for q in range(4): bx(f, (-34.5 + q * 23, 47.2, 33), (22, 3.0, 40), 0, r=0.8, faces="xXYzZ", var=0.2 + 0.2 * q)
+        for z in (20, 46): bx(f, (0, 49.3, z), (94, 1.4, 5), 3, faces="xXYzZ")
+        for n_, r0 in enumerate((9,)): ring(f, 0, 35, r0, r0 + 4.0, 49.5 + n_ * 0.3, 4, n=12)
+    around(m, tail, (270,))
     return m
 
 # ------------------------------------------------------------------ tool chest of the carters
-@cpiece("cv_tools", ["Wood", "Iron", "Sack", "CvCanvas"], C1, "carter's tool chest: tools and rope coils strapped to the sides")
+@cpiece("cv_tools", ["CvWood", "CvIron", "CvRope", "CvWoodDark", "CvSteel"], C1, "carter's tool chest: wooden lid with iron straps, saw, mallet, coiled rope")
 def p_tools():
     m = Mesh()
-    bx(m, (0, 0, 44), (95, 95, 88), 0, r=2.0, faces="xXyYz")
-    bx(m, (0, 0, 94), (100, 100, 12), 3, r=2.5)
+    bx(m, (0, 0, 43), (91, 91, 86), 3, r=2.0, faces="xXyYz", var=0.35)
+    for q in range(5): bx(m, (-40 + q * 20, 0, 93), (19.4, 100, 14), 0, r=1.6, var=0.25 + 0.15 * q)
+    bx(m, (0, 0, 92), (98, 98, 10), 3, faces="Z")
+    for x in (-32, 32):
+        bx(m, (x, 0, 99.6), (8, 100, 0.8), 1, faces="Z")
+        for sy in (-1, 1): bx(m, (x, sy * 49.6, 93), (8, 0.8, 14), 1, faces="xXy" if sy < 0 else "xXY")
     for sx in (-1, 1):
-        for sy in (-1, 1): bx(m, (sx * 45.5, sy * 45.5, 44), (9, 9, 88), 3, r=1.2, faces="xXyYz")
-    def tools(f, i):
-        bx(f, (0, 48.4, 68), (80, 2.4, 6), 3, faces="xXYzZ")
-        line(f, (-26, 18), (14, 80), 5, 48.3, 2)                              # spade
-        plate(f, [(-34, 8), (-22, 8), (-16, 24), (-30, 30), (-38, 20)], 48.8, 1)
-        line(f, (28, 14), (4, 78), 5, 48.5, 2)                                # pick
-        for a, b in (((-10, 70), (4, 82)), ((4, 82), (22, 76))): line(f, a, b, 6, 49.0, 1)
-    around(m, tools, (0, 180))
+        for sy in (-1, 1): bx(m, (sx * 45, sy * 45, 43), (9, 9, 86), 1, r=1.2, faces="xXyYz")
+    bx(m, (0, 0, 3), (97, 97, 6), 1, faces="xXyYz")
+    def saw(f, i):
+        bx(f, (0, 46.4, 78), (78, 2.0, 5), 0, faces="xXYzZ")                           # hanging rail
+        blade = [(-34, 30), (16, 50), (16, 66), (-34, 40)]
+        plate(f, blade, 48.2, 4)
+        for k in range(7):
+            x = -34 + k * 7.0; z = 30 + (x + 34) * 0.4
+            plate(f, [(x, z), (x + 3.5, z - 4.6), (x + 7.0, z + 2.8)], 48.2, 4)
+        ring(f, 24, 58, 6, 12, 49.4, 0, n=10); bx(f, (15, 48.8, 58), (6, 2.4, 20), 0, faces="xXYzZ", var=0.9)
+        bx(f, (22, 48.4, 72), (3, 3, 10), 1, faces="xXYzZ")
+    def mallet(f, i):
+        bx(f, (0, 46.4, 78), (78, 2.0, 5), 0, faces="xXYzZ")
+        bx(f, (-18, 48.0, 46), (8, 3.6, 52), 0, r=1.2, faces="xXYzZ", var=0.8)
+        bx(f, (-18, 47.8, 68), (30, 4.4, 17), 0, r=1.5, faces="xXYzZ", var=0.2)
+        for x in (-30, -6): bx(f, (x, 48.2, 68), (3, 4.2, 18), 1, faces="xXYzZ")
+        line(f, (14, 74), (30, 24), 4.5, 48.0, 1); ring(f, 12, 79, 3.5, 8, 48.4, 1, n=10)    # wrench
     def rope(f, i):
-        for r0 in (10, 15, 20): ring(f, 0, 46, r0, r0 + 3.6, 48.6 + r0 * 0.01, 2, n=16)
-        bx(f, (0, 49.2, 66), (7, 2.6, 12), 1, faces="xXYzZ")
-    around(m, rope, (90, 270))
+        for n_, r0 in enumerate((9, 15, 21)): ring(f, 0, 45, r0, r0 + 5.0, 47.0 + n_ * 0.7, 2, n=12)
+        bx(f, (0, 48.6, 66), (9, 3.0, 16), 1, faces="xXYzZ")
+        line(f, (14, 30), (24, 8), 4.2, 48.0, 2)
+    around(m, saw, (0,)); around(m, mallet, (180,)); around(m, rope, (90, 270))
     return m
 
 # ------------------------------------------------------------------ rack of folded paper lanterns (2 m)
-@cpiece("cv_rack", ["WoodDark", "CvPaper", "CvIndigo"], C2, "rack of folded paper lanterns with a faint glow (2 m)")
+@cpiece("cv_rack", ["CvWoodDark", "CvPaper", "CvIndigo"], C2, "rack of folded paper lanterns with a faint glow (2 m)")
 def p_rack():
     m = Mesh()
     bx(m, (0, 0, 100), (88, 88, 196), 2, faces="xXyY")
     for sx in (-1, 1):
         for sy in (-1, 1): bx(m, (sx * 45.5, sy * 45.5, 100), (9, 9, 200), 0, r=1.5, faces="xXyYZ")
     bx(m, (0, 0, 7), (100, 100, 14), 0, r=2.0, faces="xXyYZ")
-    for z in (73, 135): bx(m, (0, 0, z), (100, 100, 6), 0, r=1.0)
+    for z in (73, 135): bx(m, (0, 0, z), (100, 100, 6), 0)
     bx(m, (0, 0, 196), (100, 100, 8), 0, r=2.0)
     def face(f, i):
         for row, (z0, z1) in enumerate(((14, 70), (76, 132), (138, 192))):
             for q, x in enumerate((-21, 21)):
                 h = 34.0 + 8.0 * ((q + row + i) % 2)
-                prof = [(9.0, 0.0), (17.5, h * 0.18), (14.5, h * 0.36), (17.5, h * 0.54), (14.5, h * 0.72), (17.5, h * 0.84), (9.0, h - 1)]
-                o = Mesh(); o.revolve(prof, seg=5, a0=0.0, a1=180.0, mat=1, crease=50, wear=0.0, var=hash01(i, row, q))
+                prof = [(9.0, 0.0), (17.5, h * 0.22), (14.5, h * 0.5), (17.5, h * 0.78), (9.0, h - 1)]
+                o = Mesh(); o.revolve(prof, seg=3, a0=0.0, a1=180.0, mat=1, crease=50, wear=0.0, var=hash01(i, row, q))
                 o.xform(t=(x, 43.5, z0 + 3)); squashed(o, 43.5, 0.36); f.add(o)
                 plate(f, [(x - 9, z0 + h), (x + 9, z0 + h), (x + 9, z0 + h + 5), (x - 9, z0 + h + 5)], 48.6, 0)
                 line(f, (x, z0 + h + 5), (x, z1 + 3), 1.4, 46.0, 0)
@@ -227,7 +295,7 @@ def p_rack():
     return m
 
 # ------------------------------------------------------------------ merchant's cabinet (2 m)
-@cpiece("cv_cabinet", ["CvPlum", "WoodDark", "CvBrass"], C2, "merchant's cabinet of small drawers (2 m)")
+@cpiece("cv_cabinet", ["CvPlum", "CvWoodDark", "CvBrass"], C2, "merchant's cabinet of small drawers (2 m)")
 def p_cabinet():
     m = Mesh()
     bx(m, (0, 0, 5), (100, 100, 10), 1, r=2.0, faces="xXyYZ")
@@ -248,46 +316,53 @@ def p_cabinet():
     return m
 
 # ------------------------------------------------------------------ the great festival drum (100 x 200 x 200): landmark of site A
-@cpiece("cv_drum", ["WoodDark", "CvRed", "CvSkin", "CvBrass", "CvIndigo"], CL, "great festival drum in its frame (landmark, 1x2 m, 2 m)")
+@cpiece("cv_drum", ["CvWoodDark", "CvRed", "CvSkin", "CvBrass", "WoodDark", "CvIron"], CL, "great festival barrel drum in its cradle (landmark, 1x2 m, 2 m)")
 def p_drum():
     m = Mesh()
-    bx(m, (0, 0, 7), (100, 200, 14), 0, r=2.0, faces="xXyYZ")
-    bx(m, (0, 0, 100), (86, 190, 176), 4, faces="xXyY")
-    bx(m, (0, 0, 194), (100, 200, 12), 0, r=2.5)
-    bx(m, (0, 0, 185), (94, 194, 6), 3, faces="xXyYz")
-    for sx in (-1, 1):
-        for sy in (-1, 1): bx(m, (sx * 44.5, sy * 94.5, 100), (11, 11, 182), 1, r=1.5, faces="xXyY")
-    zc, R = 103.0, 76.0
-    prof = [(R - 8, -47.0), (R - 1, -42.0), (R + 2, -20.0), (R + 3, 0.0), (R + 2, 20.0), (R - 1, 42.0), (R - 8, 47.0)]
-    b = Mesh(); b.revolve(prof, seg=28, mat=1, crease=60, wear=0.0); b.xform(R=rot_y(90)); b.xform(t=(0, 0, zc)); m.add(b)
+    bx(m, (0, 0, 7), (100, 200, 14), 0, r=2.0, faces="xXyYZ")                         # plinth
+    bx(m, (0, 0, 193), (100, 200, 14), 0, r=2.0)                                      # lintel, flat top
+    for sy in (-1, 1): bx(m, (0, sy * 95, 100), (100, 10, 172), 0, faces="xXyY", var=0.7)   # end walls of the cradle
+    bx(m, (0, 0, 100), (36, 184, 174), 4, faces="xX")                                 # dark back panel behind the barrel
+    zc = 100.5
+    prof = [(71.0, -46.5), (78.0, -36.0), (83.5, -20.0), (85.5, 0.0), (83.5, 20.0), (78.0, 36.0), (71.0, 46.5)]
+    def lay(o):                                                                      # lathe axis Z -> world X
+        o.xform(R=rot_y(90)); o.xform(t=(0, 0, zc)); m.add(o)
+    for k in range(16):                                                              # staves
+        o = Mesh(); d = 0.0 if k % 2 == 0 else -1.0
+        o.revolve([(r + d, z) for r, z in prof], seg=1, a0=k * 22.5 + 0.6, a1=(k + 1) * 22.5 - 0.6, mat=1, crease=60, wear=0.0, var=0.15 if k % 2 else 0.85); lay(o)
+    o = Mesh(); o.revolve([(68.0, -44.0), (80.0, 0.0), (68.0, 44.0)], seg=18, mat=4, wear=0.0); lay(o)    # closes the grooves between staves
+    for x0 in (-27.0, 27.0):                                                         # two iron hoops
+        o = Mesh(); o.revolve([(80.5, x0 - 4), (85.6, x0 - 3), (85.6, x0 + 3), (80.5, x0 + 4)], seg=18, mat=5, wear=0.0); lay(o)
+    for sx in (-1, 1):                                                               # rims of the skins
+        o = Mesh(); o.revolve([(68.0, sx * 45.0), (74.5, sx * 45.5), (73.0, sx * 49.0), (66.0, sx * 49.2)][::sx], seg=18, mat=1, wear=0.0, var=0.5); lay(o)
     def head(f, i):
-        # built facing +Y at y = 47.5, then turned to +-X
-        y = 47.6
-        disc(f, 0, zc, R - 8, y, 2, n=28)
-        ring(f, 0, zc, R - 9, R - 2, y + 0.4, 1, n=28)
-        for k in range(20):
-            a = 2 * math.pi * k / 20
-            bx(f, (math.cos(a) * (R - 5.5), y + 1.0, zc + math.sin(a) * (R - 5.5)), (6, 2.0, 6), 3, faces="xXYzZ")
-        ring(f, 0, zc, 36, 42, y + 0.3, 3, n=24)
-        for k in range(3):                                   # three swirling commas
+        disc(f, 0, zc, 68, 48.0, 2, n=18)
+        for k in range(12):
+            a = 2 * math.pi * k / 12
+            disc(f, math.cos(a) * 62.5, zc + math.sin(a) * 62.5, 3.4, 48.6, 3, n=6)
+        ring(f, 0, zc, 29, 32.5, 48.4, 1, n=18)
+        for k in range(3):                                                           # three swirling commas
             a0 = 2 * math.pi * k / 3 + 0.5
-            outer = [(math.cos(a0 + t * 1.9) * 33, zc + math.sin(a0 + t * 1.9) * 33) for t in (0.0, 0.25, 0.5, 0.75, 1.0)]
-            inner = [(math.cos(a0 + t * 1.9) * (33 - 22 * (1 - t)), zc + math.sin(a0 + t * 1.9) * (33 - 22 * (1 - t))) for t in (0.75, 0.5, 0.25, 0.0)]
-            plate(f, outer + inner, y + 0.5, 1)
-        disc(f, 0, zc, 8, y + 0.8, 3, n=10)
-        for x in (-84, 84):                                  # side braces of the frame
-            line(f, (x, 16), (x * 0.55, 62), 8, y - 1.0, 1)
+            outer = [(math.cos(a0 + t * 1.9) * 25, zc + math.sin(a0 + t * 1.9) * 25) for t in (0.0, 0.25, 0.5, 0.75, 1.0)]
+            inner = [(math.cos(a0 + t * 1.9) * (25 - 17 * (1 - t)), zc + math.sin(a0 + t * 1.9) * (25 - 17 * (1 - t))) for t in (0.75, 0.5, 0.25, 0.0)]
+            plate(f, outer + inner, 48.6, 1)
+        disc(f, 0, zc, 6, 48.9, 3, n=8)
     around(m, head, (90, 270))
+    for sx in (-1, 1):                                                               # cradle blocks holding the barrel
+        for sy in (-1, 1):
+            f = Mesh()
+            plate(f, [(sy * 92, 14), (sy * 34, 14), (sy * 34, 21), (sy * 52, 33), (sy * 70, 50), (sy * 92, 70)], 49.5, 0)
+            m.add(f, R=rot_z(90 if sx < 0 else 270))
+            bx(m, (sx * 43, sy * 72, 24), (13, 40, 20), 0, r=1.5, var=0.3)
     def end(f, i):
-        for z in (24, 164):
-            f2 = [(-38, z), (38, z), (38, z + 12), (-38, z + 12)]
-            plate(f, f2, 96.0, 1)
-        disc(f, 0, zc, 24, 95.6, 3); disc(f, 0, zc, 19, 95.8, 1)
+        for z in (30, 160):
+            plate(f, [(-44, z), (44, z), (44, z + 10), (-44, z + 10)], 100.1, 5)
+        disc(f, 0, zc, 22, 100.2, 1, n=14); ring(f, 0, zc, 22, 26, 100.3, 3, n=14)
     around(m, end, (0, 180))
     return m
 
 # ------------------------------------------------------------------ festival float (100 x 200 x 200): second landmark of site A
-@cpiece("cv_float", ["CvTeal", "WoodDark", "CvRed", "CvBrass"], CL, "festival float on wheels with a red roof (landmark, 1x2 m, 2 m)")
+@cpiece("cv_float", ["CvTeal", "CvWoodDark", "CvRed", "CvBrass"], CL, "festival float on wheels with a red roof (landmark, 1x2 m, 2 m)")
 def p_float():
     m = Mesh()
     bx(m, (0, 0, 18), (84, 184, 36), 1, faces="xXyY")
@@ -335,7 +410,7 @@ def anchor(f, y, mat):
         plate(f, [(s * 62, 92), (s * 68, 62), (s * 40, 72)], y + 0.08, mat)
     plate(f, [(-10, 38), (0, 26), (10, 38), (0, 48)], y + 0.1, mat)
 
-@cpiece("cv_anchor", ["CvTeal", "CvSkin", "WoodDark", "Sack"], CL, "harbour cargo case with a painted anchor and rope net (landmark, 1x2 m, 2 m)")
+@cpiece("cv_anchor", ["CvTeal", "CvSkin", "CvWoodDark", "CvRope"], CL, "harbour cargo case with a painted anchor and rope net (landmark, 1x2 m, 2 m)")
 def p_anchor():
     m = Mesh()
     bx(m, (0, 0, 100), (95, 195, 199), 0, r=2.0)

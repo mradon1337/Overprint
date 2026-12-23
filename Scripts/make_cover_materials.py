@@ -8,16 +8,22 @@ exec(compile(_src[:_src.index("\ntry:\n    unreal.EditorAssetLibrary.make_direct
 
 # name: (style, C1, C2, C3, seed, wear, emissive); colours as seen on screen. Muted: cover must stay calmer than the players' glow. No pink, no cyan.
 CV = {
-    "CvRed":    (11, (0.50, 0.17, 0.11), (0.9, 0.9, 0.9), (0.72, 0.42, 0.24), 51.0, 0.7, 0.0),
-    "CvTeal":   (11, (0.10, 0.30, 0.34), (0.9, 0.9, 0.9), (0.30, 0.50, 0.50), 52.0, 0.7, 0.0),
-    "CvPlum":   (11, (0.31, 0.20, 0.31), (0.9, 0.9, 0.9), (0.46, 0.40, 0.56), 53.0, 0.7, 0.0),
-    "CvBrass":  (11, (0.66, 0.48, 0.20), (0.9, 0.9, 0.9), (0.80, 0.64, 0.36), 54.0, 0.6, 0.0),
-    "CvCanvas": (5, (0.50, 0.47, 0.46), (0.50, 0.47, 0.46), (0.5, 0.5, 0.5), 55.0, 1.0, 0.0),
-    "CvOchre":  (5, (0.66, 0.44, 0.18), (0.62, 0.41, 0.16), (0.5, 0.5, 0.5), 56.0, 1.0, 0.0),
-    "CvIndigo": (5, (0.23, 0.25, 0.37), (0.25, 0.27, 0.39), (0.5, 0.5, 0.5), 57.0, 1.0, 0.0),
-    "CvBasket": (3, (0.66, 0.50, 0.28), (0.60, 0.45, 0.25), (0.50, 0.46, 0.50), 58.0, 1.0, 0.0),
-    "CvSkin":   (7, (0.68, 0.60, 0.46), (0.55, 0.38, 0.26), (0.4, 0.4, 0.4), 59.0, 0.5, 0.0),
-    "CvPaper":  (12, (0.50, 0.33, 0.16), (0.60, 0.44, 0.24), (0.5, 0.5, 0.5), 60.0, 1.0, 0.15),
+    "CvRed":     (11, (0.57, 0.20, 0.13), (0.9, 0.9, 0.9), (0.80, 0.48, 0.28), 51.0, 0.7, 0.0),
+    "CvTeal":    (11, (0.13, 0.36, 0.40), (0.9, 0.9, 0.9), (0.36, 0.58, 0.58), 52.0, 0.7, 0.0),
+    "CvPlum":    (11, (0.37, 0.24, 0.37), (0.9, 0.9, 0.9), (0.54, 0.47, 0.64), 53.0, 0.7, 0.0),
+    "CvBrass":   (11, (0.76, 0.56, 0.24), (0.9, 0.9, 0.9), (0.90, 0.73, 0.42), 54.0, 0.6, 0.0),
+    "CvCanvas":  (5, (0.70, 0.60, 0.46), (0.66, 0.56, 0.43), (0.5, 0.5, 0.5), 55.0, 1.0, 0.0),
+    "CvOchre":   (5, (0.74, 0.51, 0.23), (0.69, 0.47, 0.21), (0.5, 0.5, 0.5), 56.0, 1.0, 0.0),
+    "CvIndigo":  (5, (0.38, 0.37, 0.41), (0.34, 0.33, 0.37), (0.5, 0.5, 0.5), 57.0, 1.0, 0.0),
+    "CvBasket":  (5, (0.76, 0.58, 0.33), (0.72, 0.54, 0.30), (0.5, 0.5, 0.5), 58.0, 1.0, 0.0),
+    "CvSkin":    (5, (0.78, 0.69, 0.52), (0.77, 0.68, 0.51), (0.5, 0.5, 0.5), 59.0, 0.5, 0.0),
+    "CvPaper":   (12, (0.55, 0.37, 0.18), (0.66, 0.49, 0.27), (0.5, 0.5, 0.5), 60.0, 1.0, 0.15),
+    "CvSlat":    (5, (0.66, 0.47, 0.34), (0.62, 0.44, 0.32), (0.5, 0.5, 0.5), 61.0, 1.0, 0.0),
+    "CvRope":    (5, (0.76, 0.65, 0.48), (0.66, 0.56, 0.42), (0.5, 0.5, 0.5), 62.0, 1.0, 0.0),
+    "CvWood":    (3, (0.86, 0.62, 0.46), (0.82, 0.59, 0.44), (0.50, 0.46, 0.50), 8.0, 1.0, 0.0),
+    "CvWoodDark":(3, (0.70, 0.51, 0.44), (0.66, 0.49, 0.42), (0.58, 0.54, 0.58), 10.0, 1.0, 0.0),
+    "CvIron":    (4, (0.39, 0.42, 0.51), (0.60, 0.62, 0.74), (0.45, 0.30, 0.20), 16.0, 1.0, 0.0),
+    "CvSteel":   (4, (0.56, 0.59, 0.66), (0.74, 0.76, 0.84), (0.45, 0.30, 0.20), 17.0, 0.5, 0.0),
 }
 
 BREAK = r"""
@@ -83,9 +89,19 @@ else
   float2 nl2 = float2((frac(u / 20.0) - 0.5) * 20.0, (frac(v / 56.0 + 0.3) - 0.5) * 56.0);
   float nail = 1.0 - AAS(1.3, length(nl2));
   col = lerp(col, iron * 2.2, nail); hgt += 0.5 * nail;
+    // stencil frieze at about 1 m (walls only): diamonds between two thin lines, for whoever stands close
+    if (hv > 200.0)
+    {
+      float fz = v - 103.0;
+      float dia = 1.0 - AAS(1.0, abs((frac(u / 18.0) - 0.5) * 18.0) + abs(fz) - 5.5);
+      float dot2 = 1.0 - AAS(1.6, length(float2((frac(u / 18.0 + 0.5) - 0.5) * 18.0, fz)));
+      float ln = 1.0 - AAS(0.8, abs(abs(fz) - 8.5));
+      col = lerp(col, cream * 0.85, max(dia, dot2) * (1.0 - chip));
+      col = lerp(col, gold * 0.9, ln * (1.0 - chip));
+    }
   // medallion: the festival sign, the same ring everywhere, one motif per colour
   float R = min(min(46.0, bw * 0.5 - 18.0), hv * 0.27);
-  float2 m = float2(bu, v - (hv > 200.0 ? 232.0 : hv * 0.51));
+  float2 m = float2(bu, v - (hv > 200.0 ? 151.0 : hv * 0.51));
   float r = length(m);
   if (R > 8.0 && hu > 30.0)
   {
@@ -212,6 +228,8 @@ def make_breakable():
     except Exception as ex:
         print("ERROR: " + name + ": " + str(ex)[:1500])
 
+# cloth stripe width = 22 cm x Scale: huge = plain surface, small = a soft weave
+SCALE = {"CvSkin": 100.0, "CvBasket": 100.0, "CvSlat": 100.0, "CvCanvas": 100.0, "CvOchre": 0.14, "CvIndigo": 0.14, "CvRope": 0.08}
 def make_cv():
     f = unreal.MaterialInstanceConstantFactoryNew()
     for nm, (style, c1, c2, c3, seed, wear, emis) in CV.items():
@@ -221,7 +239,7 @@ def make_cv():
         mi.set_editor_property("parent", unreal.load_asset(PATH + "/M_Kit_S%d" % style))
         for pn, v in (("C1", c1), ("C2", c2), ("C3", c3)):
             l = lin(v); lib.set_material_instance_vector_parameter_value(mi, pn, unreal.LinearColor(l[0], l[1], l[2], 1))
-        for pn, v in (("Style", style), ("Seed", seed), ("Alt", 0.0), ("Wear", wear), ("Scale", 1.0), ("Emis", emis), ("Cube", 0.0)):
+        for pn, v in (("Style", style), ("Seed", seed), ("Alt", 0.0), ("Wear", wear), ("Scale", SCALE.get(nm, 1.0)), ("Emis", emis), ("Cube", 0.0)):
             lib.set_material_instance_scalar_parameter_value(mi, pn, float(v))
         unreal.EditorAssetLibrary.save_asset(full)
     print("OK: cover instances " + str(len(CV)))
