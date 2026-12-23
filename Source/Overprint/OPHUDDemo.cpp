@@ -96,15 +96,15 @@ void AOPHUD::DemoHits()
 	{
 		AOPCharacter* F = Foe[0].Get();
 		if (!F) return;
-		if (Frame < 100)
+		if (Frame < 420)
 		{
 			Place(0, 0.f, 380.f);
 			Place(1, 150.f, 900.f); Place(2, -150.f, 900.f);
 			const FVector To = F->GetActorLocation() + FVector(0, 0, Stage == 1 ? 68.f : 15.f) - Me->GetEye();
 			PC->SetControlRotation(To.Rotation());
-			if (Frame == 60) { F->Health = Stage == 2 ? 1 : 100; Seen = Me->Weapon->LastHitTime; bShot = false; Me->Weapon->SetTrigger(true); }
-			if (Frame == 63) Me->Weapon->SetTrigger(false);
-			if (Frame > 60 && !bShot && Me->Weapon->LastHitTime > Seen) { bShot = true; Shot(Names[Stage]); }
+			if (Frame == 360) { F->Health = Stage == 2 ? 1 : 100; Seen = Me->Weapon->LastHitTime; bShot = false; Me->Weapon->SetTrigger(true); }
+			if (Frame == 363) Me->Weapon->SetTrigger(false);
+			if (Frame > 360 && !bShot && Me->Weapon->LastHitTime > Seen) { bShot = true; Shot(Names[Stage]); }
 		}
 		else { Frame = 0; ++Stage; if (!bShot) UE_LOG(LogTemp, Display, TEXT("OPHITSHOT missed %s"), Names[Stage - 1]); }
 		return;
