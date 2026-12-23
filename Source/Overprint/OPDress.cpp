@@ -229,10 +229,10 @@ namespace OPDr
 	{
 		// night town: slate, blue-violet, sea green, some ochre that glows under the lanterns (screen colours); group x house
 		static const float T[4][4][3] = {
-			{ { .46f, .51f, .63f }, { .50f, .43f, .57f }, { .64f, .65f, .70f }, { .64f, .52f, .40f } },
-			{ { .38f, .55f, .56f }, { .64f, .65f, .70f }, { .49f, .42f, .56f }, { .46f, .52f, .62f } },
+			{ { .46f, .51f, .63f }, { .45f, .45f, .60f }, { .64f, .65f, .70f }, { .64f, .52f, .40f } },
+			{ { .38f, .55f, .56f }, { .64f, .65f, .70f }, { .44f, .44f, .59f }, { .46f, .52f, .62f } },
 			{ { .41f, .48f, .62f }, { .40f, .56f, .52f }, { .63f, .53f, .42f }, { .63f, .63f, .72f } },
-			{ { .48f, .52f, .63f }, { .60f, .61f, .68f }, { .40f, .53f, .57f }, { .50f, .44f, .58f } } };
+			{ { .48f, .52f, .63f }, { .60f, .61f, .68f }, { .40f, .53f, .57f }, { .45f, .46f, .59f } } };
 		const float* V = T[FMath::Clamp(Grp, 0, 3)][K & 3];
 		return ToPlaster(V[0], V[1], V[2]);
 	}

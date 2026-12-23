@@ -49,9 +49,7 @@ void AOPPlayerController::ApplyCVars()
 		if (IConsoleVariable* CV = IConsoleManager::Get().FindConsoleVariable(Name)) CV->Set(V, ECVF_SetByConsole);
 	};
 	Set(TEXT("r.MotionBlurQuality"), 0);
-	Set(TEXT("r.Tonemapper.Quality"), 0);
 	Set(TEXT("r.LensFlareQuality"), 0);
-	Set(TEXT("r.BloomQuality"), 0);
 	Set(TEXT("r.AmbientOcclusionLevels"), 0);
 }
 

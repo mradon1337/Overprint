@@ -405,7 +405,7 @@ float l = dot(E, float3(0.30, 0.59, 0.11));
 float3 r = Base * E / (1.0 + max(l - 0.40, 0.0) * 1.6);
 // pink belongs to the enemy: amber lamp light plus deep blue night mixes to rose on pale surfaces, so green is never left behind
 float low = min(r.r, r.b);   // only where red AND blue both lead green (rose, magenta); oranges and blues are untouched
-if (r.g < low / 1.08) r.g = low / 1.08;   // a mild plum stays plum, anything pinker is pulled to mauve
+if (r.g < low) r.g = low;   // plum under amber lamps turns rose: green never trails, so plum walls read slate-violet at most
 return r;
 """
 # wet ground: the light volume sampled along the mirrored view ray (warm smears towards the lanterns), only where water stands or the stones are smooth

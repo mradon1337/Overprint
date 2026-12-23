@@ -196,8 +196,15 @@ namespace OPDressNature
 				const float Uc = I.A + Wd * 0.5f + (Wd - Wc) * (H01(w, ii, 13) - 0.5f) * 0.5f;
 				const float Sy = FMath::Clamp(Wc / Pw, 0.4f, 1.f);
 				if (OPMarks::Occupied(F.P(Uc - Wc * 0.5f, 0.f, Fz), F.P(Uc + Wc * 0.5f, 0.f, Fz))) continue;   // shelves, gates and signs of OPDressMarks stay free
-				if (bIvy) Put(TEXT("IvyWall"), F.P(Uc, 0.5f, Fz + 41.f), W.Yaw, FVector(0.95f, Sy, 1.f), CMid, 0);
-				else Put(TEXT("BougainWall"), F.P(Uc, 0.5f, Fz + 50.f), W.Yaw, FVector(0.6f, Sy, 1.f), CMid, 0, H01(w, ii, 14) < 0.75f ? 0 : 2);
+				bool bCover = false;   // nothing leafy where somebody stands behind cover next to this wall: it would hide the head
+				for (float Du = -Wc * 0.5f; Du <= Wc * 0.5f && !bCover; Du += 50.f) for (float Out = 50.f; Out <= 150.f; Out += 100.f)
+				{
+					int32 Cx, Cy; if (!Map->WorldToCell(F.P(Uc + Du, Out, Fz), Cx, Cy)) continue;
+					const char Cc = Map->GetCell(Cx, Cy); if (Cc == 'c' || Cc == 'C' || Cc == 'F') { bCover = true; break; }
+				}
+				if (bCover) continue;
+				if (bIvy) Put(TEXT("IvyWall"), F.P(Uc, 0.5f, Fz + 41.f), W.Yaw, FVector(0.45f, Sy, 1.f), CMid, 0);
+				else Put(TEXT("BougainWall"), F.P(Uc, 0.5f, Fz + 50.f), W.Yaw, FVector(0.35f, Sy, 1.f), CMid, 0, H01(w, ii, 14) < 0.75f ? 0 : 2);
 				++NClimb;
 				if (Dn >= 2 && H01(w, ii, 15) < 0.5f) { Put(TEXT("WallFlowers"), F.P(Uc + (H01(w, ii, 16) - 0.5f) * 80.f, 12.f, Fz), W.Yaw + 360.f * H01(w, ii, 17), FVector(1.f), CSmall, 1, (int32)(H01(w, ii, 18) * 3.f)); ++NMisc; }
 			}
@@ -226,7 +233,9 @@ namespace OPDressNature
 			const char Ch = Map->GetCell(X0, Y0); if (!Blocking(Ch) || Ch == '#') continue;
 			const float Topz = K.Loc.Z + (Ch == 'C' ? 200.f : (Ch == 'F' ? 120.f : 100.f));
 			const int32 Cycle = PlIdx++ % 3;
-			if (Cycle == 0 && Wc * Hc >= 2) { Put(TEXT("Olive"), FVector(K.Loc.X, K.Loc.Y, Topz - 6.f), H01(i, 1) * 360.f, FVector(0.8f), CMid, 3); ++NTree; }
+			// a crown over 1 m or 1.2 m cover sits exactly on the head of whoever stands behind it: only a low cushion there
+			if (Ch != 'C') { Put(TEXT("Oleander"), FVector(K.Loc.X, K.Loc.Y, Topz - 4.f), H01(i, 3) * 360.f, FVector(0.3f, 0.3f, 0.14f), CMid, 3); }
+			else if (Cycle == 0 && Wc * Hc >= 2) { Put(TEXT("Olive"), FVector(K.Loc.X, K.Loc.Y, Topz - 6.f), H01(i, 1) * 360.f, FVector(0.8f), CMid, 3); ++NTree; }
 			else if (Cycle == 1) Put(TEXT("LemonPot"), FVector(K.Loc.X, K.Loc.Y, Topz - 4.f), H01(i, 2) * 360.f, FVector(0.42f), CMid, 3);
 			else { Put(TEXT("Oleander"), FVector(K.Loc.X, K.Loc.Y, Topz - 4.f), H01(i, 3) * 360.f, FVector(0.36f), CMid, 3); }
 			++NPot;
