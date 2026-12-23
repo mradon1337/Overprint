@@ -115,7 +115,7 @@ def build_attack(E):
         return ((rx + fold) * math.sin(a), y, z), norm((math.sin(a), 0.6 * v - 0.15, math.cos(a)))
     two_sided(m, cowl, 66.0, 36.0, CLOTH2, th=0.9)
     def lip(u, v): return cowl(u, v * 0.10)
-    grid_patch(m, lip, 66.0, 3.2, off=1.3, th=0.8, bevel=0.5, mat=M_ARM, var=BRASS, skirt=0)
+    grid_patch(m, lip, 66.0, 3.6, off=1.3, th=0.8, bevel=0.5, mat=M_TEAM, var=0.5, skirt=0)      # glowing round hood rim: a ring at distance
     grid_patch(m, ellipsoid_F((0, 5.0, 164.2), 8.8, 11.4, 9.4, -82, 82, -62, -10), 24.0, 9.0, off=0.9, th=1.2, bevel=0.9, mat=M_ARM, var=LEATHER)                   # half mask
     grid_patch(m, ellipsoid_F((0, 5.0, 164.2), 8.8, 11.4, 9.4, -82, 82, -18, -10), 24.0, 1.6, off=1.9, th=0.5, bevel=0.3, mat=M_ARM, var=BRASS)
     # ---- mantle: hood cloth spreading over the shoulders (wide, soft outline)
@@ -161,10 +161,21 @@ def build_attack(E):
     def wcape(u, v):
         k = clamp((1.0 - v) * 1.1)
         return [("spine_05", 1.0 - k), ("spine_03", k)]
-    F = sheet_F(E, 112, 248, 148.0, 96.0, 3.6, 10.0, 124.0, wave=2.2, waves=2.0, hem=9.0)
-    two_sided(m, F, 56.0, 54.0, CLOTH, weights=wcape)
+    base = sheet_F(E, 100, 260, 148.0, 80.0, 3.6, 10.0, 124.0, wave=2.2, waves=2.0, hem=9.0)
+    def F(u, v):
+        # the far silhouette of a raider is an A: narrow hooded shoulders, a cloak that spreads wide at the hem (sideways only, not backwards)
+        p, n = base(u, v)
+        k = clamp((1.0 - v) * 1.15) ** 1.3 * abs(2.0 * u - 1.0) ** 1.5
+        x = p[0] + math.copysign(13.0 * k, p[0])
+        return (max(-27.0, min(27.0, x)), p[1], p[2]), n
+    two_sided(m, F, 66.0, 70.0, CLOTH, weights=wcape)
     def Fh(u, v): return F(u, v * 0.09)
-    grid_patch(m, Fh, 56.0, 4.8, off=0.9, th=0.4, bevel=0.3, mat=M_TEAM, var=0.5, weights=(lambda u, v: wcape(u, v * 0.09)), skirt=0, step=2.5)
+    grid_patch(m, Fh, 66.0, 6.0, off=0.9, th=0.4, bevel=0.3, mat=M_TEAM, var=0.5, weights=(lambda u, v: wcape(u, v * 0.09)), skirt=0, step=2.5)
+    for u0 in (0.0, 0.93):                                                                       # glowing edges: the two slopes of the A
+        def Fs(u, v, u0=u0):
+            p, n = F(u0 + u * 0.07, v * 0.82)
+            return add(p, mul(n, 0.2)), n
+        two_sided(m, Fs, 4.0, 56.0, 0.5, mat=M_TEAM, weights=(lambda u, v, u0=u0: wcape(u0 + u * 0.07, v * 0.82)))
     # ---- scarf tail over the left shoulder
     m.curf = lambda p: [("spine_05", clamp((p[2] - 122) / 24.0)), ("spine_03", 1.0 - clamp((p[2] - 122) / 24.0))]
     two_sided(m, sheet_F(E, 26, 52, 147.0, 116.0, 4.4, 7.0, 122.0, wave=0.6, waves=1.0, hem=4.0), 9.0, 32.0, LEATHER)
@@ -212,6 +223,9 @@ def build_defend(E):
         rr = 14.8 - (14.8 - 10.4) * v
         return (rr * math.sin(a), 4.0 + rr * 1.04 * math.cos(a), 171.4 + 3.0 * v), norm((0.45 * math.sin(a), 0.45 * math.cos(a), 1.0))
     two_sided(m, brim, 84.0, 5.4, PLATE, th=0.9, closed=True)
+    def brim_edge(u, v):                              # glowing hat edge: a flat level bar at distance
+        p, n = brim(u, v * 0.22); return add(p, mul(n, 0.5)), n
+    two_sided(m, brim_edge, 92.0, 1.6, 0.5, mat=M_TEAM, th=1.1, closed=True)
     grid_patch(m, ellipsoid_F((0, 4.0, 172.0), 11.4, 12.4, 11.2, -180, 180, 7, 17, n=2.3), 72.0, 2.0, off=1.3, th=0.5, bevel=0.3, mat=M_ARM, closed=True, var=BRASS, skirt=0)   # hat band
     grid_patch(m, ellipsoid_F((0, 2.6, 172.0), 1.0, 12.4, 11.6, -5, 5, 12, 168, n=2.0), 2.0, 30.0, off=0.9, th=1.8, bevel=0.6, mat=M_ARM, var=BRASS)                  # ridge
     xcyl(m, (0, 4.0, 184.6), (0, 0, 1), 1.6, 3.0, seg=10, r=0.7, mat=M_ARM, var=BRASS)
@@ -282,6 +296,18 @@ def build_defend(E):
             env_patch(m, fa, (c - 16, c + 16), (11, fa.s1 - 7), off=2.9, th=0.6, bevel=0.5, mat=M_TEAM, var=0.5)
         limb_band(m, fa, fa.s1 - 4, fa.s1 - 1, 2.2, mat=M_ARM, var=BRASS)
         fists(m, E, sd)
+    # square shoulder boards, the far silhouette of the watch is a T: flat, level, wider than the body, with a glowing outer edge
+    for sg, sd in ((1, "l"), (-1, "r")):
+        m.cur = [("clavicle_" + sd, 1.0)]
+        def board(u, v, sg=sg):                              # u: front to back, v: inner to outer
+            return (sg * (10.0 + 17.0 * v), 8.0 - 17.0 * u, 156.0 - 3.0 * v ** 2), (0.0, 0.0, 1.0)
+        two_sided(m, board, 17.0, 17.0, PLATE, th=2.0)
+        def edge(u, v, sg=sg):                               # outer face, standing up
+            return (sg * 27.3, 8.0 - 17.0 * u, 148.5 + 6.0 * v), (float(sg), 0.0, 0.0)
+        two_sided(m, edge, 17.0, 6.0, 0.5, mat=M_TEAM, th=1.2)
+        def lipf(u, v, sg=sg):                               # front rim: the team bar seen face on
+            return (sg * (15.0 + 12.0 * u), 8.6, 151.0 + 3.6 * v), (0.0, 1.0, 0.0)
+        two_sided(m, lipf, 12.0, 3.6, 0.5, mat=M_TEAM, th=1.0)
     # ---- legs: cuisses, heavy knees, greaves with glowing strips
     for sd in ("l", "r"):
         sg = 1 if sd == "l" else -1

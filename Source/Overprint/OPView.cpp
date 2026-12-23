@@ -1,5 +1,6 @@
 #include "OPView.h"
 #include "OPAnim.h"
+#include "OPReload.h"
 #include "OPLight.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/StaticMeshSocket.h"
@@ -167,7 +168,9 @@ void UOPWeaponModel::SetModel(EOPModel M, bool bFirstPerson)
 	TArray<UMaterialInstanceDynamic*> Mats; OPWeaponMaterials(GetOwner(), R->Accent, Mats);
 	for (UMaterialInstanceDynamic* D : Mats) if (D) D->SetScalarParameterValue(TEXT("Key"), bFirstPerson ? 1.f : 0.f);
 	AddWeaponPart(OPWeaponMesh(R->Name), Mats);
+	MagCenter = FVector::ZeroVector;
 	if (R->bMag) MagComp = AddWeaponPart(OPWeaponMesh(R->Name, TEXT("Mag")), Mats);
+	if (MagComp && MagComp->GetStaticMesh()) MagCenter = MagComp->GetStaticMesh()->GetBounds().Origin;
 	if (R->bSlide) SlideComp = AddWeaponPart(OPWeaponMesh(R->Name, TEXT("Slide")), Mats);
 	MagDir = R->MagDir; MagTravel = R->MagTravel; SlideTravel = R->SlideTravel;
 	MuzzleLocal = R->Muzzle;
@@ -215,18 +218,34 @@ void UOPWeaponModel::BuildMuzzleFlash(EOPModel M)
 	}
 }
 
+FVector UOPWeaponModel::MagOffset(float U) const
+{
+	const float D = OPReload::MagOut(U);
+	// in the view model the magazine travels further and the new one comes from the lower left (weapon +X is the shooter's left)
+	FVector O = MagDir.GetSafeNormal() * MagTravel * (bFP ? 1.6f : 0.75f) * D;
+	if (bFP && U >= 0.40f) O += FVector(9.f, -2.f, 0.f) * D;
+	return O;
+}
+
+FVector UOPWeaponModel::ReloadHandPoint(float U) const
+{
+	return MagCenter + MagOffset(U) + FVector(1.5f, 0.f, -3.f);
+}
+
 void UOPWeaponModel::SetAnimState(float U)
 {
 	if (MagComp)
 	{
-		float D = 0.f;
-		if (U >= 0.f) D = FMath::SmoothStep(0.10f, 0.30f, U) * (1.f - FMath::SmoothStep(0.55f, 0.80f, U));
-		MagComp->SetRelativeLocation(MagDir.GetSafeNormal() * MagTravel * D);
+		MagComp->SetRelativeLocation(MagOffset(U));
+		// seen by others a magazine far from the gun would hang in the air: hide it there once it has left the well
+		const bool bHide = U >= 0.f && (OPReload::MagHidden(U) || (!bFP && OPReload::MagOut(U) > 0.35f));
+		if ((bool)MagComp->bHiddenInGame != bHide) MagComp->SetHiddenInGame(bHide);
 	}
 	if (SlideComp)
 	{
 		const double Age = GetWorld() ? GetWorld()->GetTimeSeconds() - SlideT0 : 10.0;
-		const float K = Age < 0.09 ? (float)FMath::Sin(Age / 0.09 * PI * 0.5) * 0.f + (Age < 0.03 ? (float)(Age / 0.03) : (float)(1.0 - (Age - 0.03) / 0.06)) : 0.f;
+		const float Shot = Age < 0.09 ? (Age < 0.03 ? (float)(Age / 0.03) : (float)(1.0 - (Age - 0.03) / 0.06)) : 0.f;
+		const float K = FMath::Max(Shot, U >= 0.f ? OPReload::Rack(U) * 1.5f : 0.f);
 		SlideComp->SetRelativeLocation(FVector(0, -SlideTravel * K, 0));
 	}
 }
@@ -476,6 +495,43 @@ namespace
 					}, 1.5f });
 				}
 	}
+	/** -OPStudioReloadTP: the reload as an opponent sees it at 5 and 15 m (lantern light), rifle and pistol, idle + 9 phases. */
+	void BuildReloadTP()
+	{
+		for (int32 Dist : { 15, 5 })
+			for (EOPWeaponId Wp : { EOPWeaponId::HeavyRifle, EOPWeaponId::Pistol })
+			{
+				auto Place = [Dist, Wp](AOPCharacter* L, bool bReload)
+				{
+					L->SetActorHiddenInGame(true); UWorld* W = L->GetWorld(); ApplyNight(W); HideHud(W, true); NoLamps();
+					AOPCharacter* A = GetDummy(L); if (!A) return;
+					if (!Dummy2.IsValid()) Dummy2 = SpawnDummy(W, true, true);
+					AOPCharacter* B = Dummy2.Get(); if (!B) return;
+					const float Z0 = DummyPos.Z - 90.f;
+					const FVector Dir = FVector(-1, -1, 0).GetSafeNormal(), Side = FVector(-Dir.Y, Dir.X, 0);
+					const FVector CamP = FVector(1700, 1700, Z0 + 162.f);
+					const FVector Mid = FVector(CamP.X, CamP.Y, Z0 + 90.f) + Dir * (Dist * 100.f);
+					const float Yaw = (-Dir).Rotation().Yaw;
+					int32 i = 0;
+					for (AOPCharacter* C : { A, B })
+					{
+						C->Dbg.bOn = true; C->Dbg.bDead = false; C->Dbg.Speed = 0; C->Dbg.W = Wp; C->Dbg.bDefend = i == 1; C->Dbg.bEnemy = i == 1; C->Dbg.bReload = bReload;
+						// one seen from the front-left, the other from the front
+						C->SetActorLocationAndRotation(Mid + Side * (i == 0 ? -80.f : 80.f), FRotator(0, Yaw + (i == 0 ? 40.f : 0.f), 0), false, nullptr, ETeleportType::TeleportPhysics);
+						++i;
+					}
+					PlaceWall(W, Mid + Dir * 180.f + FVector(0, 0, 210.f), FVector(1800, 20, 600), Dir.Rotation().Yaw + 90.f, FLinearColor(0.20f, 0.24f, 0.36f));
+					Lamp(W, Mid - Dir * 140.f + Side * 170.f + FVector(0, 0, 170.f), 40.f); Lamp(W, Mid + Dir * 100.f - Side * 150.f + FVector(0, 0, 190.f), 30.f);
+					CamAt(W, CamP, FVector(Mid.X, Mid.Y, Z0 + 120.f), Dist == 5 ? 60.f : 103.f);
+				};
+				const TCHAR* N = Wp == EOPWeaponId::Pistol ? TEXT("pistol") : TEXT("rifle");
+				Steps.Add({ TEXT("settle"), [Place](AOPCharacter* L) { Place(L, false); }, 1.5f, false });
+				Steps.Add({ FString::Printf(TEXT("RTP %s %dm idle"), N, Dist), [](AOPCharacter*) {}, 0.3f });
+				Steps.Add({ FString::Printf(TEXT("RTP %s %dm 0"), N, Dist), [Place](AOPCharacter* L) { Place(L, true); }, 0.15f });
+				for (int32 k = 1; k < 9; ++k) Steps.Add({ FString::Printf(TEXT("RTP %s %dm %d"), N, Dist, k), [](AOPCharacter*) {}, 0.12f });
+				Steps.Add({ TEXT("settle"), [Place](AOPCharacter* L) { Place(L, false); }, 0.5f, false });
+			}
+	}
 	void BuildMap(AOPCharacter* Local)
 	{
 		UWorld* W = Local->GetWorld(); AOPMap* Map = AOPMap::Get(W); if (!Map) return;
@@ -573,6 +629,7 @@ namespace
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPHeadTable"))) { BuildHeadTable(); return; }
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioCorpse"))) { BuildCorpse(); return; }
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioVis"))) { BuildVis(); return; }
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioReloadTP"))) { BuildReloadTP(); return; }
 		if (PerfN() >= 0) { Steps.Add({ TEXT("perf"), [](AOPCharacter* L) { FPView(L); L->Dbg.bOn = true; L->Dbg.bDefend = FParse::Param(FCommandLine::Get(), TEXT("OPStudioDefend")); L->Dbg.W = EOPWeaponId::HeavyRifle; if (PerfN() > 0) SpawnCrowd(L, PerfN()); }, 100000.f, false }); return; }
 		const bool bFPOnly = FParse::Param(FCommandLine::Get(), TEXT("OPStudioFP"));
 		const EOPWeaponId Ws[6] = { EOPWeaponId::Pistol, EOPWeaponId::HeavyPistol, EOPWeaponId::SMG, EOPWeaponId::QuietRifle, EOPWeaponId::HeavyRifle, EOPWeaponId::Sniper };

@@ -65,4 +65,7 @@ def mag_curved(m, y0, z_top, depth, ycurve, width, wall=0.0, mat=BODY, plate=Tru
     ext(m, pts, -width / 2, width / 2, mat=mat, rad=0.5, var=var)
     if plate:
         ext(m, [(y0 + ycurve - 0.5, z_top - depth + 0.9), (y0 + wd + ycurve + 0.5, z_top - depth + 0.9), (y0 + wd + ycurve + 0.5, z_top - depth - 0.6), (y0 + ycurve - 0.5, z_top - depth - 0.6)], -width / 2 - 0.15, width / 2 + 0.15, mat=ACC, rad=0.3, var=0.5)
+    for sg in (1, -1):      # lit strip down each side: the magazine is what the eye follows during a reload
+        x = sg * (width / 2 + 0.04)
+        ext(m, [(y0 + 1.0, z_top - 2.0), (y0 + 2.2, z_top - 2.0), (y0 + 2.2 + ycurve * 0.8, z_top - depth + 1.6), (y0 + 1.0 + ycurve * 0.8, z_top - depth + 1.6)], min(x, x + sg * 0.14), max(x, x + sg * 0.14), mat=ACC, rad=0.05, var=1.0)
     return m
