@@ -272,7 +272,7 @@ FOPMenu::FRowRect FOPMenu::Row(const FString& Label, float Share)
 
 void FOPMenu::Section(const FString& Title)
 {
-	Txt(Title.ToUpper(), Cx + 2.f * S, Cy, Cw, 28.f * S, 18, OPUi::Amber, 0, OPUi::EFace::Bold);
+	Txt(FText::FromString(Title).ToUpper().ToString(), Cx + 2.f * S, Cy, Cw, 28.f * S, 18, OPUi::Amber, 0, OPUi::EFace::Bold);
 	Rect(Cx, Cy + 31.f * S, Cw, FMath::Max(1.f, S), OPUi::BrassDim);
 	Cy += 42.f * S;
 }
@@ -486,6 +486,8 @@ void FOPMenu::DrawMain()
 	Txt(TEXT("5 na 5 · bomba"), X + 2.f * S, y, Cwd, 30.f * S, 22, OPUi::Amber, 0, OPUi::EFace::Bold);
 	y += 52.f * S;
 
+	Hud->Panel(X - 28.f * S, y - 18.f * S, Cwd + 56.f * S, (bError ? 572.f : 520.f) * S, OPUi::Col(14, 11, 36, 0.88f), OPUi::BrassDim);
+
 	// difficulty of the bots of the next match
 	Txt(TEXT("TRUDNOŚĆ BOTÓW"), X + 2.f * S, y, Cwd, 24.f * S, 17, OPUi::Muted, 0, OPUi::EFace::Bold);
 	y += 30.f * S;
@@ -617,7 +619,7 @@ void FOPMenu::TabDisplay()
 	TArray<FString> MS; int32 MI = 3;
 	for (int32 i = 0; i < 7; ++i) { MS.Add(MLim[i] == 0 ? FString(TEXT("Bez limitu")) : FString::Printf(TEXT("%d"), MLim[i])); if (O.MenuFps == MLim[i]) MI = i; }
 	Choice(TEXT("menufps"), TEXT("Limit w menu i w tle"), MS, MI, [this](int32 i) { OPS().MenuFps = MLim[i]; OPApplyFpsLimit(); });
-	Toggle(TEXT("vsync"), TEXT("Synchronizacja pionowa (V-Sync)"), D.bVSync, [](bool b) { OPSetVSync(b); });
+	Toggle(TEXT("vsync"), TEXT("V-Sync (synchronizacja)"), D.bVSync, [](bool b) { OPSetVSync(b); });
 
 	SetCol(1);
 	Section(TEXT("Obraz"));
@@ -645,7 +647,7 @@ void FOPMenu::TabGraphics()
 	Choice(TEXT("decor"), TEXT("Szczegóły otoczenia"), { TEXT("Niskie"), TEXT("Średnie"), TEXT("Wysokie") }, O.Decor, [this](int32 i) { OPS().Decor = i; GfxChanged(); });
 	Choice(TEXT("effects"), TEXT("Efekty (dym, iskry)"), { TEXT("Niskie"), TEXT("Średnie"), TEXT("Wysokie") }, O.Effects, [this](int32 i) { OPS().Effects = i; GfxChanged(); });
 	Choice(TEXT("postfx"), TEXT("Efekty obrazu"), { TEXT("Niskie"), TEXT("Średnie"), TEXT("Wysokie") }, O.PostFx, [this](int32 i) { OPS().PostFx = i; GfxChanged(); });
-	Toggle(TEXT("camshake"), TEXT("Wstrząsy kamery przy wybuchach"), O.bCamShake, [](bool b) { OPS().bCamShake = b; });
+	Toggle(TEXT("camshake"), TEXT("Wstrząsy kamery"), O.bCamShake, [](bool b) { OPS().bCamShake = b; });
 
 	SetCol(1);
 	Section(TEXT("Co zmienia każda opcja"));

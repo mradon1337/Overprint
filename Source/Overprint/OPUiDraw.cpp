@@ -248,7 +248,7 @@ namespace OPDraw
 			// town: three layers, the far one hazy
 			Houses(T, R, W, H, { OPUi::Col(74, 48, 112), OPUi::Col(56, 36, 92), OPUi::Col(150, 100, 150, 0.55f), 0.79f, 70, 170, 60, 120, 6.f, 0.14f, 0.f });
 			Tower(T, W * 0.60f, H * 0.80f, U, OPUi::Col(50, 34, 90), OPUi::Col(36, 24, 70), OPUi::Col(164, 112, 152, 0.8f), H);
-			Houses(T, R, W, H, { OPUi::Col(42, 29, 80), OPUi::Col(27, 19, 56), OPUi::Col(128, 90, 140, 0.65f), 0.89f, 70, 160, 100, 190, 11.f, 0.24f, 0.30f });
+			Houses(T, R, W, H, { OPUi::Col(42, 29, 80), OPUi::Col(27, 19, 56), OPUi::Col(128, 90, 140, 0.65f), 0.89f, 70, 160, 100, 190, 11.f, 0.24f, 0.37f });
 			Houses(T, R, W, H, { OPUi::Col(19, 14, 44), OPUi::Col(12, 9, 30), OPUi::Col(96, 72, 118, 0.7f), 1.00f, 60, 130, 170, 300, 17.f, 0.20f, 0.46f });
 			// lantern strings in front
 			Garland(T, FVector2D(W * 0.36f, -30 * U), FVector2D(W + 40 * U, H * 0.10f), 120 * U, 9, 52 * U, U, 0);
