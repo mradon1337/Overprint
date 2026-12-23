@@ -3,6 +3,7 @@
 #include "OPHUD.h"
 #include "OPPlayerController.h"
 #include "OPSettings.h"
+#include "OPGfxAuto.h"
 #include "OPUi.h"
 #include "OPUiDraw.h"
 #include "Engine/Canvas.h"
@@ -93,6 +94,7 @@ void FOPMenu::SetToast(const FString& T) { Toast = T; ToastUntil = Now() + 4.0; 
 void FOPMenu::Changed() { bDirty = true; }
 void FOPMenu::GfxChanged(bool bPreset)
 {
+	OPS().GfxAuto = 0;   // the player's own choice from now on
 	if (!bPreset) OPS().DetectPreset();
 	UWorld* Wd = PC ? PC->GetWorld() : nullptr;
 	OPApplyGraphics(Wd); OPApplyWorld(Wd);
@@ -648,6 +650,10 @@ void FOPMenu::TabGraphics()
 	Choice(TEXT("effects"), TEXT("Efekty (dym, iskry)"), { TEXT("Niskie"), TEXT("Średnie"), TEXT("Wysokie") }, O.Effects, [this](int32 i) { OPS().Effects = i; GfxChanged(); });
 	Choice(TEXT("postfx"), TEXT("Efekty obrazu"), { TEXT("Niskie"), TEXT("Średnie"), TEXT("Wysokie") }, O.PostFx, [this](int32 i) { OPS().PostFx = i; GfxChanged(); });
 	Toggle(TEXT("camshake"), TEXT("Wstrząsy kamery"), O.bCamShake, [](bool b) { OPS().bCamShake = b; });
+	Cy += 14.f * S;
+	Button(TEXT("gfxauto"), TEXT("Dobierz automatycznie"), Cx, Cy, Cw, 46.f * S, [this](float) { AOPPlayerController* P = PC; P->SetMenuOpen(false); OPGfxAuto::Request(P); });
+	Cy += 56.f * S;
+	Note(O.GfxAuto == 2 ? TEXT("Ustawienie zostało dobrane automatycznie do tego komputera.") : TEXT("Mierzy ten komputer i wybiera Niskie, Średnie albo Wysokie; ekran ładowania zasłoni grę na kilka sekund."));
 
 	SetCol(1);
 	Section(TEXT("Co zmienia każda opcja"));

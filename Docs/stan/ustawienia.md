@@ -54,6 +54,23 @@ wynik w `Saved/Bench/bench_<res>_<tag>.csv`, zrzuty `Saved/Shots/bench_<res>_<op
 `OPUi.h` – wspólna paleta (menu, HUD, ładowanie). Panele z akcentem, pigułki żywych graczy, czas do wybuchu, pasek zdrowia i magazynka, klawisze z ustawień na chipach granatów,
 sklep i tabela w stylu menu, nazwy kolegów przez ściany (mniejsze i wyblakłe bez linii wzroku), `-OPHudDemo` (kolejne panele do zrzutów), `-OPHudCost` (koszt DrawHUD).
 
+## Poziom grafiki dobierany przy pierwszym starcie (23.12.2026, gałąź `start`) – `OPGfxAuto.h/.cpp`
+- Kto: tylko gracz bez żadnych zapisanych ustawień (brak `DisplayInit` i `Preset` w `[Overprint]`) oraz każdy, kto wciśnie „Dobierz automatycznie” na karcie Grafika.
+  Kto ma plik ustawień, temu nic się nie zmienia. Ultra nigdy nie jest wybierane samo. Zmiana dowolnej opcji grafiki kasuje znacznik (`GfxAuto=0`).
+- `GfxAuto`: 0 własny wybór, 1 czeka na pomiar, 2 dobrane pomiarem (w menu linijka „dobrane automatycznie”).
+- Jak: po zbudowaniu pipeline'ów, za ekranem ładowania, świat jest rysowany z dwóch stałych widoków (site A i B w stronę środka), 25 klatek uspokojenia + do 90 próbek
+  (najwyżej 3 s na widok), bez limitu FPS. Z próbek brany jest 10. percentyl (inne programy tylko wydłużają klatki), z widoków gorszy.
+- Decyzja: czas GPU High = zmierzony / koszt poziomu (Low 0,45, Medium 0,75, High 1); wybierany najwyższy z Low/Medium/High, który mieści się w 0,6 × 6,94 = 4,17 ms.
+  Procesor ponad 5,9 ms i wyraźnie wolniejszy od karty obniża o jeden stopień. Zintegrowana grafika zaczyna od Low (bez budowania pipeline'ów dwa razy).
+- Test: `-OPGfxAuto` (wymusza pomiar), `-OPGfxAutoScale=N` (udaje N razy wolniejszą maszynę), `-graphicsadapter=1` (zintegrowany Radeon).
+  Pomiary `-OPBench`, `-OPPerf`, `-OPTour`, `-OPMenuShots`, `-OPNoLoading` nie dobierają poziomu. Log: `OPGFX`.
+- Ograniczenie: pomiar robiony na zajętej karcie (inne gry, kompilacje) wypada za wysoko i daje niższy poziom; na tym komputerze przy 84 % obcego obciążenia wyszło Low,
+  przy 12 % High. Gracz może powtórzyć pomiar z menu.
+- Ekran ładowania trzyma 30 FPS (`-OPLoadCap=0` jak dawniej), żeby wątki budujące pipeline'y miały procesor. Zysk niepotwierdzony pomiarem (maszyna była obciążona).
+
+## Zimny start na próbę
+Kopia `Overprint.exe` pod nową nazwą dostaje pusty cache sterownika NVIDII (cache jest per nazwa programu), więc ładowanie trwa jak u nowego gracza, bez czyszczenia czyjegokolwiek cache.
+
 ## Następne kroki
 1. `bash Saved/runshots.sh 1920x1080` (też 1280x720, 3440x1440) – regresja menu; wszystko powinno dać `ok`.
 2. Build standalone: `Build.bat Overprint Win64 Development <uproject> -WaitMutex`.

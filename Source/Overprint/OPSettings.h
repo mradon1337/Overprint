@@ -33,6 +33,7 @@ struct FOPSettings
 	int32 Decor = 2;               // 0 off, 1 reduced, 2 full
 	int32 Effects = 2;             // 0 low, 1 medium, 2 full (debris amount)
 	int32 PostFx = 2;              // "Efekty obrazu": 0 low (plain), 1 medium (grading, bloom), 2 high (+ cloud shadows, sun shafts)
+	int32 GfxAuto = 0;             // automatic level (OPGfxAuto): 0 the player's own choice, 1 to be measured, 2 chosen by measurement
 
 	// ---- mouse
 	float Sens = 1.f;              // CS scale, 0.022 deg per count

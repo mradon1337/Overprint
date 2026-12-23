@@ -30,6 +30,7 @@
 #include "Components/CapsuleComponent.h"
 #include "OPLagCompComponent.h"
 #include "OPLoading.h"
+#include "OPGfxAuto.h"
 #include "OPBench.h"
 #include "OPBomb.h"
 #include "Overprint.h"
@@ -319,7 +320,7 @@ void AOPPlayerController::UpdateSpectate(float DeltaTime)
 #if !UE_BUILD_SHIPPING
 		bStudio = OPStudioActive();   // the studio drives its own camera
 #endif
-		if (GetViewTarget() != Me && !bStudio) SetViewTarget(Me);
+		if (GetViewTarget() != Me && !bStudio && !OPGfxAuto::Measuring()) SetViewTarget(Me);
 		return;
 	}
 	AOPGameState* GS = W->GetGameState<AOPGameState>();
