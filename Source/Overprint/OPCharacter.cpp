@@ -572,13 +572,14 @@ void AOPCharacter::UpdateFirstPerson(float DT)
 	if (DT > 1e-4f) D = D.ClampAxes(-12.f, 12.f);
 	Sway = FMath::Vector2DInterpTo(Sway + D * 0.05f, FVector2D::ZeroVector, DT, 16.f);   // small fast-settling sway; arms hang on the camera which takes the control rotation in the same frame
 	// kick spring (visual only)
-	KickVel += (-Kick * 420.f - KickVel * 22.f) * DT;
-	Kick += KickVel * DT;
+	const float SpringDT = FMath::Min(DT, 1.f / 30.f);   // a long frame must not blow the springs up (the arms flew off for a frame)
+	KickVel += (-Kick * 420.f - KickVel * 22.f) * SpringDT;
+	Kick += KickVel * SpringDT;
 	// jump / land dip
 	const UCharacterMovementComponent* M = GetCharacterMovement();
 	const float VZ = VisVel.Z;
 	const float DipTarget = FMath::Clamp(-VZ * 0.004f, -2.5f, 2.5f);
-	DipVel += ((DipTarget - DipZ) * 260.f - DipVel * 20.f) * DT; DipZ += DipVel * DT;
+	DipVel += ((DipTarget - DipZ) * 260.f - DipVel * 20.f) * SpringDT; DipZ += DipVel * SpringDT;
 	// bob
 	const float Spd = (M && M->IsMovingOnGround()) ? VisVel.Size2D() : 0.f;
 	BobTime += DT * (Spd > 10.f ? 7.f + Spd * 0.006f : 0.f);
