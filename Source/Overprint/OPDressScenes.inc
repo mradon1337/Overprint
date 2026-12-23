@@ -61,6 +61,8 @@ static const FSceneLine GSceneLines[] = {
 	// --- floor
 	{ TEXT("KF"), TEXT("floor_medallion_400"), 58.f, 19.5f, 0.f, 1.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("medallion") },
 	{ TEXT("FB"), TEXT("floor_border_100"), 58.f, 19.5f, 0.f, 1.f, 0.f, 330.f, 480.f, 1.f, TEXT(""), 2, TEXT("border ring") },
+	{ TEXT("KF"), TEXT("floor_medallion_400"), 102.f, 50.f, 0.f, 1.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("garage square: medallion") },
+	{ TEXT("FB"), TEXT("floor_border_100"), 102.f, 50.f, 0.f, 1.f, 0.f, 300.f, 300.f, 1.f, TEXT(""), 2, TEXT("garage square: closed frame") },
 	// ================================================================ SCENE 2: lane to the market (cameras Rynek / v_rynek_w / s2_*)
 	// --- blank wall on the left, x = 34, y 49..56, faces -X (yaw 180), 6 m high: blind arcade with a plank door and a poster, windows with shutters and flower boxes, lamps, string course
 	{ TEXT("R"), TEXT("pilaster"), 34.f, 52.5f, 180.f, 0.f, 700.f, 450.f, 1.f, 1.f, TEXT(""), 1, TEXT("clear the random leftovers of round 1") },

@@ -1203,7 +1203,8 @@ namespace OPDr
 			const float Fz = Md.Z - 1.f;
 			// biggest rectangle not larger than asked for whose four sides run over free, level floor
 			float Bx = 0.f, By = 0.f;
-			for (float x = Hx; x >= 225.f; x -= 25.f) for (float y = Hy; y >= 225.f; y -= 25.f)
+			// no wider than 1 m beyond the medallion: a larger one reads from eye height as loose stripes across the square
+			for (float x = FMath::Min(Hx, 300.f); x >= 225.f; x -= 25.f) for (float y = FMath::Min(Hy, 300.f); y >= 225.f; y -= 25.f)
 			{
 				if (x * y <= Bx * By) continue;
 				bool bOk = true;
@@ -1224,6 +1225,7 @@ namespace OPDr
 				Side(FVector(Md.X, Md.Y + s * By, Md.Z), 2.f * Bx + 30.f, 0.f);          // long sides carry the corners
 				Side(FVector(Md.X + s * Bx, Md.Y, Md.Z), 2.f * By - 30.f, 90.f);
 			}
+			UE_LOG(LogTemp, Display, TEXT("OPGROUND frame at %.0f %.0f half %.0f x %.0f"), Md.X, Md.Y, Bx, By);
 			++Frames;
 		}
 		const int32 NDrain = GPlaced.RemoveAll([&](const FPlaced& P)

@@ -196,8 +196,30 @@ def p_bales():
             for x in (-25, 25):
                 strip(f, [x - 2.2, x, x + 2.2], [46.6, 48.6, 46.6], z0 + 1.5, z0 + 48.5, 2)
         around(m, face)
-    bx(m, (0, 0, 99.0), (89, 89, 2), 1, faces="Z"); bx(m, (0, 0, 49.4), (89, 89, 1.2), 0, faces="Z")
-    for x in (-25, 25): bx(m, (x, 0, 99.6), (4.4, 90, 0.8), 2, faces="Z")
+    bx(m, (0, 0, 49.4), (89, 89, 1.2), 0, faces="Z")
+    ss = [-1.0, -0.92, -0.72, -0.4, 0.0, 0.4, 0.72, 0.92, 1.0]                        # top: three bolts of cloth lying side by side
+    def crown(t): return 94.0 + 6.0 * math.sqrt(max(0.0, 1.0 - t * t * 0.96))
+    for b, mat in enumerate((1, 0, 1)):
+        cx = (b - 1) * 29.4; hw = 14.6
+        for k in range(len(ss) - 1):
+            ids = []
+            for t, y in ((ss[k], -44.5), (ss[k + 1], -44.5), (ss[k + 1], 44.5), (ss[k], 44.5)):
+                g = 0.55 + 0.45 * math.sqrt(max(0.0, 1.0 - t * t))
+                ids.append(m.v((cx + t * hw, y, crown(t)), (t * 0.8, 0.0, 1.0), ((cx + t * hw) * 0.01, y * 0.01), (1.0, g, 0.5, 1.0)))
+            m.quad(ids[0], ids[1], ids[2], ids[3], mat)
+        for sy in (-1, 1):                                                           # rolled ends
+            pts = [(cx + t * hw, crown(t)) for t in ss] + [(cx + hw, 93.0), (cx - hw, 93.0)]
+            def cap(f, i, pts=pts, cx=cx):
+                plate(f, pts, 44.5, mat, var=0.4)
+                disc(f, cx, 96.2, 2.6, 44.7, 2, n=8)
+            around(m, cap, (90 * (1 - sy),))
+    for y in (-24, 24):                                                              # two cords across the bolts
+        for b in range(3):
+            cx = (b - 1) * 29.4
+            for k in range(len(ss) - 1):
+                ids = [m.v((cx + t * 14.6, y + d, crown(t) + 0.35), (t * 0.8, 0.0, 1.0), (t, d * 0.1), (1.0, 0.9, 0.5, 1.0))
+                       for t, d in ((ss[k], -2.0), (ss[k + 1], -2.0), (ss[k + 1], 2.0), (ss[k], 2.0))]
+                m.quad(ids[0], ids[1], ids[2], ids[3], 2)
     return m
 
 # ------------------------------------------------------------------ covered handcart
@@ -383,9 +405,19 @@ def p_drum():
                 plate(f, [(sx * 92, zc + sz * 86.5), (0.0, zc + sz * 86.5)] + arc + [(sx * 92, zc)], 49.4, 0, var=0.35)
     around(m, chocks, (90, 270))
     def end(f, i):
-        for z in (30, 160):
-            plate(f, [(-44, z), (44, z), (44, z + 10), (-44, z + 10)], 100.1, 5)
-        disc(f, 0, zc, 22, 100.2, 1, n=14); ring(f, 0, zc, 22, 26, 100.3, 3, n=14)
+        for z in (30, 160):                                                          # oak battens with brass studs
+            bx(f, (0, 100.3, z + 5), (90, 1.2, 10), 0, faces="xXYzZ", var=0.25)
+            for x in (-38, -19, 0, 19, 38): disc(f, x, z + 5, 2.2, 101.1, 3, n=8)
+        disc(f, 0, zc, 27, 100.2, 3, n=20); disc(f, 0, zc, 23.5, 100.35, 2, n=20)     # small painted drum head
+        ring(f, 0, zc, 15, 17.5, 100.5, 1, n=20)
+        for k in range(3):
+            a0 = 2 * math.pi * k / 3 + 0.5
+            outer = [(math.cos(a0 + t * 1.9) * 13, zc + math.sin(a0 + t * 1.9) * 13) for t in (0.0, 0.25, 0.5, 0.75, 1.0)]
+            inner = [(math.cos(a0 + t * 1.9) * (13 - 9 * (1 - t)), zc + math.sin(a0 + t * 1.9) * (13 - 9 * (1 - t))) for t in (0.75, 0.5, 0.25, 0.0)]
+            plate(f, outer + inner, 100.65, 1)
+        for k in range(10):
+            a = 2 * math.pi * k / 10
+            disc(f, math.cos(a) * 20.5, zc + math.sin(a) * 20.5, 1.5, 100.6, 3, n=6)
     around(m, end, (0, 180))
     return m
 

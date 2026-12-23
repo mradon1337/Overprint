@@ -229,7 +229,7 @@ def make_breakable():
         print("ERROR: " + name + ": " + str(ex)[:1500])
 
 # cloth stripe width = 22 cm x Scale: huge = plain surface, small = a soft weave
-SCALE = {"CvSkin": 100.0, "CvBasket": 100.0, "CvSlat": 100.0, "CvCanvas": 100.0, "CvOchre": 0.14, "CvIndigo": 0.14, "CvRope": 0.08}
+SCALE = {"CvSkin": 100.0, "CvBasket": 100.0, "CvSlat": 100.0, "CvCanvas": 100.0, "CvOchre": 100.0, "CvIndigo": 100.0, "CvRope": 0.08}
 def make_cv():
     f = unreal.MaterialInstanceConstantFactoryNew()
     for nm, (style, c1, c2, c3, seed, wear, emis) in CV.items():

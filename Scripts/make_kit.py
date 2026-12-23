@@ -722,7 +722,7 @@ def barrel_mesh(lying=False, h=95, R_=34, hoops=(18, 36, 59, 77)):
         m.add(g, R=rot_z(a + 9)) if False else None
     for z in hoops:
         t = (z - 3) / (h - 6); rr = R_ * (0.86 + 0.14 * math.sin(math.pi * t)) + 0.1   # hugging the staves, same 20 facets as the body
-        hp = Mesh(); hp.revolve(fillet(rect(rr - 0.3, -2.6, rr + 0.5, 2.6), 0.2, 1), seg=20, closed=True, mat=1, crease=50)
+        hp = Mesh(); hp.revolve(fillet(rect(rr - 0.3, -2.6, rr + 0.5, 2.6), 0.2, 1), seg=20, closed=True, mat=1, crease=50, ao=lambda p: 0.3)   # dark iron, not the pale bare metal
         m.add(hp, t=(0, 0, z))
     if lying:
         m.xform(R=rot_x(90)); m.xform(t=(0, 0, R_ + 2))
