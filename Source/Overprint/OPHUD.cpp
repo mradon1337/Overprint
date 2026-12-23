@@ -55,10 +55,16 @@ const FSlateFontInfo& AOPHUD::Font(int32 Size, EFace Face)
 
 FVector2D AOPHUD::Measure(const FString& T, int32 Size, EFace Face)
 {
+	// widths are asked for every frame and hardly ever change: remembered per text, size and face
+	const TPair<int32, FString> Key(Size | ((int32)Face << 12), T);
+	if (const FVector2D* Known = Widths.Find(Key)) return *Known;
 	if (FSlateApplication::IsInitialized())
 	{
 		if (FSlateRenderer* R = FSlateApplication::Get().GetRenderer())
-			return R->GetFontMeasureService()->Measure(T, Font(Size, Face));
+		{
+			if (Widths.Num() > 600) Widths.Reset();
+			return Widths.Add(Key, R->GetFontMeasureService()->Measure(T, Font(Size, Face)));
+		}
 	}
 	return FVector2D(T.Len() * Size * 0.55f, Size);
 }
@@ -300,7 +306,9 @@ void AOPHUD::DrawTop(AOPPlayerState* PS)
 	TextBox(FString::Printf(TEXT("%d"), EnemyScore), Mx + Mid + 8.f * S, Y, 64.f * S, Ph - Bar, 54, OPUi::Enemy, 1, EFace::Cond);
 
 	// players alive: one paper lantern each, lit while the player lives; the lit ones sit next to the score
-	OPDraw::FTris Ln;
+	OPDraw::FTris& Ln = TopLanterns;
+	const float LeftMid = X + (Wing - 72.f * S) * 0.5f + 2.f * S, RightMid = X + Pw - (LeftMid - X);
+	const FIntVector4 LnKey(AliveOwn | (TotOwn << 8), AliveEnemy | (TotEnemy << 8), FMath::RoundToInt(W), FMath::RoundToInt(S * 1000.f));
 	auto Row = [&](float Mc, int32 Alive, int32 Tot, const FLinearColor& C, bool bMirror)
 	{
 		const int32 N = FMath::Clamp(FMath::Max(5, Tot), 1, 8);
@@ -311,9 +319,13 @@ void AOPHUD::DrawTop(AOPPlayerState* PS)
 			OPDraw::Lantern(Ln, FVector2D(Mc + (i - (N - 1) * 0.5f) * Step, Y + 27.f * S), 32.f * S, C, bLit, 0.20f);
 		}
 	};
-	const float LeftMid = X + (Wing - 72.f * S) * 0.5f + 2.f * S, RightMid = X + Pw - (LeftMid - X);
-	Row(LeftMid, AliveOwn, TotOwn, OPUi::Ally, false);
-	Row(RightMid, AliveEnemy, TotEnemy, OPUi::Enemy, true);
+	if (LnKey != TopLanternsKey)
+	{
+		TopLanternsKey = LnKey;
+		Ln.Reset();
+		Row(LeftMid, AliveOwn, TotOwn, OPUi::Ally, false);
+		Row(RightMid, AliveEnemy, TotEnemy, OPUi::Enemy, true);
+	}
 	OPDraw::Draw(Canvas, Ln);
 	TextBox(My == EOPTeam::None ? FString() : FString(TeamName(My)).ToUpper(), LeftMid - 80.f * S, Y + 48.f * S, 160.f * S, 18.f * S, OPUi::TCaption, OPUi::Muted, 1, EFace::Bold);
 	TextBox(FString(TeamName(Other)).ToUpper(), RightMid - 80.f * S, Y + 48.f * S, 160.f * S, 18.f * S, OPUi::TCaption, OPUi::Muted, 1, EFace::Bold);
