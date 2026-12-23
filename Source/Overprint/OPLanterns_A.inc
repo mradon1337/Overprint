@@ -243,7 +243,6 @@ void HandA(FMaker& M)
 	M.Bracket(M.W(72.40f, 11.00f, 285.00f), FVector(0, 1, 0), 1, 2.20f);
 	M.Bracket(M.W(68.40f, 15.00f, 285.00f), FVector(0, -1, 0), 2, 2.00f);
 	M.Banner(M.W(66.00f, 15.00f, 440.00f), FVector(0, -1, 0), true);
-	M.Banner(M.W(70.80f, 15.00f, 440.00f), FVector(0, -1, 0), false);
 	// OGROD
 	M.String(M.W(57.50f, 4.05f, 390.00f), M.W(58.10f, 9.95f, 380.00f), 50.00f, 170.00f, 480, 2, 1.30f, 6.00f);
 	M.String(M.W(62.50f, 4.05f, 390.00f), M.W(63.10f, 9.95f, 380.00f), 50.00f, 170.00f, 481, 2, 1.30f, 6.00f);
