@@ -17,9 +17,9 @@ const FOPLevel& OPLevel(int32 L)
 {
 	static const FOPLevel T[3] = {
 		//  react          turn  ease  base  /dist   /spd   decay min  comp  head  burst pre  call  hear util  perc  strafe slop
-		{ 0.55f, 0.90f, 220.f, 12.f, 4.5f, 0.0014f, 0.006f, 0.6f, 1.2f, 0.20f, 0.08f, 1.4f, 0.15f, 1.6f, 0.50f, 0.35f, 0.20f, 0.15f, 2.5f },
+		{ 0.39f, 0.66f, 300.f, 17.f, 3.6f, 0.00112f, 0.0048f, 0.85f, 0.85f, 0.36f, 0.14f, 1.18f, 0.15f, 1.6f, 0.50f, 0.35f, 0.20f, 0.15f, 1.75f },
 		{ 0.25f, 0.45f, 420.f, 22.f, 3.0f, 0.0009f, 0.004f, 1.1f, 0.6f, 0.55f, 0.20f, 1.0f, 0.50f, 1.0f, 0.75f, 0.70f, 0.13f, 0.35f, 1.f },
-		{ 0.16f, 0.30f, 720.f, 40.f, 1.8f, 0.0005f, 0.0025f, 1.8f, 0.3f, 0.85f, 0.35f, 0.85f, 0.85f, 0.6f, 0.95f, 0.95f, 0.10f, 0.50f, 1.f },
+		{ 0.22f, 0.40f, 500.f, 27.f, 2.6f, 0.0008f, 0.0036f, 1.3f, 0.5f, 0.65f, 0.26f, 0.95f, 0.65f, 0.6f, 0.95f, 0.95f, 0.12f, 0.50f, 1.f },
 	};
 	return T[FMath::Clamp(L, 0, 2)];
 }

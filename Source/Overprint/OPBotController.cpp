@@ -26,6 +26,7 @@ namespace
 	struct FTimer { double T0; FTimer() : T0(FPlatformTime::Seconds()) {} ~FTimer() { if (FOPBotStats::bOn) FOPBotStats::AddBotMs((FPlatformTime::Seconds() - T0) * 1000.0); } };
 	float MaxHear(EOPWeaponId Id) { return Id == EOPWeaponId::QuietRifle ? 2500.f : 7000.f; }
 	static int32 GStuckLogged = 0, GUnreachableLogged = 0, GThrowLogged = 0;
+	constexpr float CornerReach = 36.f;   // cm from a blocked cell at which the capsule (radius 34) starts to catch
 	constexpr float StuckMove = 90.f;    // cm from the reference point that count as progress (walking does it in 0.35 s)
 	constexpr float LookNear = 500.f;    // a Hold angle is only watched this close to the spot
 }
@@ -586,6 +587,8 @@ bool AOPBotController::Follow(AOPCharacter* Me, const FOPOrder& O, float Dt, dou
 
 	// ---- path requests (queued, answered within the frame budget); the old path stays in use meanwhile
 	const bool bFar = FVector::Dist2D(PathDest, Dest) > 150.f;
+	// at the end of a path to where the order was a moment ago: ask again now, do not circle the old end until the timer
+	if (Path.Num() && FVector::DistSquared2D(Loc, Path.Last()) < 40.f * 40.f && FVector::DistSquared2D(PathDest, Dest) > 25.f * 25.f) PathAt = 0;
 	if (Ticket == 0 && (Path.Num() == 0 || bFar || Now >= PathAt))
 	{
 		Ticket = Nav.Submit(Loc, Dest, (int32)Team, OPPF_CostMaps | (bRecover ? OPPF_Recover : 0));
@@ -656,6 +659,22 @@ bool AOPBotController::Follow(AOPCharacter* Me, const FOPOrder& O, float Dt, dou
 	if (Move.IsNearlyZero()) Move = Dir;
 	// stuck recovery: side step
 	if (Now < AvoidUntil && !bCentring) { const FVector Side = FVector::CrossProduct(Dir, FVector::UpVector); Move = (Dir * 0.4f + Side * (StuckStage % 2 ? 1.f : -1.f)).GetSafeNormal2D(); }
+	// the capsule caught on the corner of a wall or crate the path only brushes: lean away from it
+	const int32 At = Nav.CellOf(Loc);
+	if (At >= 0 && Nav.IsWalk(At))
+	{
+		FVector Push = FVector::ZeroVector;
+		for (int32 dy = -1; dy <= 1; ++dy) for (int32 dx = -1; dx <= 1; ++dx)
+		{
+			const int32 c = At + dy * Nav.W + dx;
+			if ((!dx && !dy) || c < 0 || c >= Nav.N || (Nav.IsWalk(c) && Nav.Zc[c] - Nav.Zc[At] <= 45)) continue;
+			const FVector Mid = Nav.CellPos(c);
+			const FVector Gap(Loc.X - FMath::Clamp(Loc.X, Mid.X - Nav.Cs * 0.5f, Mid.X + Nav.Cs * 0.5f), Loc.Y - FMath::Clamp(Loc.Y, Mid.Y - Nav.Cs * 0.5f, Mid.Y + Nav.Cs * 0.5f), 0.f);
+			const float Len = Gap.Size();
+			if (Len > 1.f && Len < CornerReach) Push += Gap / Len;
+		}
+		if (!Push.IsNearlyZero()) Move = (Move + Push.GetSafeNormal2D()).GetSafeNormal2D();
+	}
 	MoveDir = Dir;
 	if (UOPMovementComponent* MC = Me->GetOPMove()) MC->SetWalk(!O.bRun || ShouldWalk(Me, O, Now));
 	Me->AddMovementInput(Move, 1.f);

@@ -1,4 +1,4 @@
-# Boty (gałąź `boty3`)
+# Boty (gałąź `boty4`)
 
 Pliki: `OPPath.*` (siatka, A*, kolejka, analiza mapy), `OPBotBrain.*` (mózg drużyny, poziomy, statystyki), `OPBotController.*` (pojedynczy bot: zmysły, ruch, celowanie).
 
@@ -36,7 +36,7 @@ W nawiasie liczba na 60 rund (normalny na normalnego). Wyłączniki do pomiarów
 Uruchomienie: `UnrealEditor.exe <uproject> -game -RenderOffscreen -windowed -ResX=640 -ResY=360 -unattended -nosplash -nosound -OPBotStats=40 -benchmark -fps=60 -abslog=<plik>`.
 
 ## Zacięcia
-Bez postępu (90 cm) przez: 0,8 s skok i krok w bok; 1,5 s droga od nowa bez bufora i bez wygładzania; 2,4 s log, ewentualnie nauczenie pola (tylko po prawdziwym uderzeniu w ścianę, do końca rundy), strzał w zniszczalne albo ustąpienie koledze; po 4 s jeszcze raz od początku, potem porzucenie celu: krótki objazd i inny punkt (bombiarz: inne miejsce podłożenia, po dwóch porażkach podkłada tam, gdzie stoi). Od 0,8 s bot najpierw wraca na środek swojego pola (po walce stoi czasem obok i pierwszy odcinek drogi haczy o róg). Walka w miejscu nie liczy się jako zacięcie. Główna przyczyna zacięć w biegu to za wczesny skręt na następny punkt drogi (ścięcie rogu), naprawione.
+Bez postępu (90 cm) przez: 0,8 s skok i krok w bok; 1,5 s droga od nowa bez bufora i bez wygładzania; 2,4 s log, ewentualnie nauczenie pola (tylko po prawdziwym uderzeniu w ścianę, do końca rundy), strzał w zniszczalne albo ustąpienie koledze; po 4 s jeszcze raz od początku, potem porzucenie celu: krótki objazd i inny punkt (bombiarz: inne miejsce podłożenia, po dwóch porażkach podkłada tam, gdzie stoi). Od 0,8 s bot najpierw wraca na środek swojego pola (po walce stoi czasem obok i pierwszy odcinek drogi haczy o róg). Walka w miejscu nie liczy się jako zacięcie. Gdy bot stoi bliżej niż 36 cm od zamkniętego pola (ściana, skrzynia), odchyla ruch od niego: kapsuła (34 cm) łapała róg skrzyni przy wejściu na B od środka i stała tam kilka sekund. Na końcu drogi do nieaktualnego celu prosi od razu o nową (wcześniej kręcił się w miejscu do upływu czasu). Główna przyczyna zacięć w biegu to za wczesny skręt na następny punkt drogi (ścięcie rogu), naprawione.
 
 ## Zawieszony bot (dawna przyczyna)
 Zob. raport: stary `WalkTo` przy nieudanym A\* dodawał prostą linię do celu, a `RandomNear` wybierał cele tylko po `IsWalkable`, więc bot szedł w ścianę. Dodatkowo cel w zamkniętej kieszeni był nieosiągalny. Teraz: nieosiągalny cel = bot uznaje rozkaz za wykonany i loguje `OPBOT unreachable`; brak postępu 0,8 s skok i krok w bok, 1,5 s koszt komórki przed nosem i nowa ścieżka, 2,4 s log `OPBOT stuck` plus nauczenie się zablokowanej komórki (siatka mówiła „przejście”, kolizja nie), strzał w zniszczalną ścianę przed nosem, albo ustąpienie koledze. Trzymanie pozycji celowo nie liczy się jako zawieszenie.
@@ -45,23 +45,28 @@ Zob. raport: stary `WalkTo` przy nieudanym A\* dodawał prostą linię do celu, 
 Liczy się żywych obrońców przy site'cie przeciw napastnikom znanym tam z meldunków (widok do 8 s, dźwięk do 5 s, tylko żywi). Jeden widziany albo same dźwięki (od dwóch): idzie tylko gracz ze środka, więc zmyłka działa. Dwóch widzianych albo widziana bomba i obrońców jest mniej niż znanych napastników: środek, potem jeden z drugiego site'u; ostatni zostaje jako kotwica, chyba że wszyscy żywi napastnicy są namierzeni tutaj albo widziano trzech z bombą. Przeniesiony zostaje min. 12 s i wraca tylko na nowszy meldunek. Ok. 1,3 rotacji na rundę.
 
 ## Poziom przeciw poziomowi
-`-OPBotLevelAtk=0|1|2 -OPBotLevelDef=0|1|2` (tylko do pomiarów, razem z `-OPBotStats=`). Po 40 rund na każdą stronę (23.12.2026): normalny z łatwym 69:11 (36 w ataku, 33 w obronie), trudny z normalnym 78:2 (40 i 38). Odstęp trudny-normalny jest bardzo duży. Łatwy na łatwego: atak 24/40. Łatwy otwiera ogień, zanim dobrze wyceluje (`FireSlop` 2,5), więc pudłuje.
+`-OPBotLevelAtk=0|1|2 -OPBotLevelDef=0|1|2` (tylko do pomiarów, razem z `-OPBotStats=`). Po 60 rund na każdą stronę (23.12.2026), wygrane silniejszego:
+
+| Para | przed | po | po: w ataku / w obronie |
+| --- | --- | --- | --- |
+| normalny z łatwym | 68:12 (85 %) | 81:39 (68 %) | 41/60 i 40/60 |
+| trudny z normalnym | 77:3 (96 %) | 79:41 (66 %) | 38/60 i 41/60 |
+
+Normalny bez zmian. Łatwy trochę lepszy (szybsza reakcja, mniejszy błąd, `FireSlop` 1,75), trudny wyraźnie słabiej strzela (reakcja 0,22-0,40 s zamiast 0,16-0,30, większy błąd, wolniejszy obrót, rzadszy pre-aim), taktyka trudnego bez zmian. Wynik jest bardzo czuły na te liczby i waha się o ok. 10 punktów procentowych między seriami. Czy trudny jest nadal trudny dla dobrego człowieka, nie sprawdzone.
 
 ## Celowanie
-Obrót pełną prędkością poziomu daleko od celu, przy celu zwalnia: `AimEase` (1/s) razy pozostały kąt. Łatwy 12, normalny 22, trudny 40.
+Obrót pełną prędkością poziomu daleko od celu, przy celu zwalnia: `AimEase` (1/s) razy pozostały kąt. Łatwy 17, normalny 22, trudny 27.
 
-## Wyniki (23.12.2026, normalny na normalnego, `-benchmark -fps=60 -nullrhi`)
-| | przed (180 rund) | po (720 rund) |
+## Wyniki (23.12.2026, normalny na normalnego, mapa z v0.5.0, po 240 rund, `-benchmark -fps=60 -nullrhi`)
+| | przed | po |
 | --- | --- | --- |
-| Wygrane ataku | 43 % | 55 % (serie 60 rund: 40-65 %) |
-| Rundy z podłożeniem | 53 % | 59 % (serie: 48-68 %) |
-| Zacięcia | 0 | 17, z tego 14 w serii przed naprawą pola ściany; ostatnie 240 rund: 1 |
-| Czas botów na klatkę | 0,078-0,087 ms (mocniej obciążony komputer) | 0,047-0,057 ms |
-
-Ostatni build (240 rund): atak 59 %, podłożenia 61 %. „Przed” to v0.4.0 z dołożonymi tylko pomiarami.
+| Wygrane ataku | 52 % | 48 % (serie: 43-55 %) |
+| Rundy z podłożeniem | 56 % | 53 % |
+| Zacięcia | 2 (i 1 w serii trudny na normalnego) | 0 (0 w 1000 rund wszystkich serii po naprawie) |
+| Czas botów na klatkę | 0,049-0,062 ms (z zapisem śladu) | 0,044-0,046 ms |
 
 ## Otwarte
-- Jedno miejsce zacięcia zostało: wejście na site B od środka, róg skrzyni przy polu 84,68 (siatka uznaje przejście, kapsuła haczy o 3 cm); bot stoi ok. 7 s.
+- Podłożenia poniżej celu 60 %.
 - Obronione rundy przez czas prawie nie występują; wynik pojedynczej serii 60 rund waha się o ok. 10 rund.
 - Rozbrajanie przez człowieka (boty kryją) nie sprawdzone w grze; nikt nie ocenił zachowań na oko w oknie.
 - Plan split i wolny podkładają rzadziej niż pozostałe (31-41 %).
