@@ -995,6 +995,7 @@ void AOPBotController::Tick(float DeltaSeconds)
 		UpdateUse(Me, false);
 		bBreachShooting = false;
 		Fight(Me, DeltaSeconds, Now);
+		LastWantMove = 0; // fighting on the spot is not being stuck: the watch starts over afterwards
 		return;
 	}
 	if (bTriggerDown && W && !bBreachShooting) { W->SetTrigger(false); bTriggerDown = false; }

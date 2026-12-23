@@ -80,7 +80,7 @@ public:
 	int32 OwnAlive = 0, EnemyAlive = 0; double EnemyDiedAt = -100, NextWatch = 0;
 	// trade, regroup, lurker, split
 	int32 Trader = -1; FVector TradePos = FVector::ZeroVector, TradeLook = FVector::ZeroVector; double TradeUntil = 0;
-	bool bRegrouped = false, bRegroupRolled = false, bDefuseSeen = false, bHumanOn = false; double ContactAt = 0, LaneWaitUntil = 0;
+	bool bRegrouped = false, bRegroupRolled = false, bDefuseSeen = false, bHumanOn = false; double ContactAt = 0, LaneWaitUntil = 0, DefuseUntil = 0;
 	// dropped bomb
 	int32 BombTaker = -1, DropCell = -1; double NextTakerAt = 0; TArray<float> DistDrop;
 	// planted bomb: spots that see it, one per bot
