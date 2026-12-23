@@ -137,10 +137,10 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 			const FString Price = It == EOPItem::Pistol ? FString(TEXT("za darmo")) : Cash(OPItemPrice(It));
 			TextBox(Have > 0 ? FString::Printf(TEXT("%s  ·  masz %d/%d"), *Price, Have, Max) : Price, X0, Ly, Bw, 26.f * S, 24, bPoor ? OPUi::Danger : OPUi::Amber, 1, EFace::Cond);
 		}
-		// the number of the sector, next to the inner rim
-		const FVector2D K = C + D * (Ri + 26.f * S);
+		// the number of the sector, on top of its block so that it never sits on a name
 		const float Kh = 28.f * S;
-		KeyCap(FString::Printf(TEXT("%d"), i + 1), K.X - KeyCapW(FString::Printf(TEXT("%d"), i + 1), Kh, 18) * 0.5f, K.Y - Kh * 0.5f, Kh, 18, bHov ? OPUi::AmberHi : OPUi::Muted);
+		const FString Num = FString::Printf(TEXT("%d"), i + 1);
+		KeyCap(Num, P.X - KeyCapW(Num, Kh, 18) * 0.5f, P.Y - 92.f * S, Kh, 18, bHov ? OPUi::AmberHi : OPUi::Muted);
 	}
 
 	// ---- centre
@@ -199,8 +199,8 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 	// ---- how to use it, keys from the settings
 	S = FMath::Max(Ws, 0.75f * HudS);
 	const FString Key = OPKeyName(OPS().Keys[(int32)EOPAction::Buy][0]);
-	const FString Hint = FString::Printf(TEXT("1–%d – %s   ·   LPM – wybierz   ·   PPM – %s   ·   %s, Esc – zamknij"),
-		N, Wh.Cat < 0 ? TEXT("kategoria") : TEXT("kup"), Wh.Cat < 0 ? TEXT("zamknij") : TEXT("wróć"), *Key);
+	const FString Hint = Wh.Cat < 0 ? FString::Printf(TEXT("1–%d – kategoria   ·   LPM – wybierz   ·   PPM, %s, Esc – zamknij"), N, *Key)
+		: FString::Printf(TEXT("1–%d – kup   ·   LPM – kup wskazane   ·   PPM – wróć   ·   %s, Esc – zamknij"), N, *Key);
 	const float Hw = TextW(Hint, OPUi::TLabel, EFace::Medium) + 36.f * S, Hh = 34.f * S, Hy = Cy + 380.f * Ws + 10.f * S;
 	Panel(Cx - Hw * 0.5f, Hy, Hw, Hh, OPUi::HudChip, OPUi::BrassDim);
 	TextBox(Hint, Cx - Hw * 0.5f, Hy, Hw, Hh, OPUi::TLabel, OPUi::Muted, 1);
