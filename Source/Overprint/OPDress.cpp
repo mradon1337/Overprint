@@ -70,7 +70,7 @@ namespace OPDr
 		return N;
 	}
 	/** A painted mural takes the wall over: whatever small fitting stood inside its box goes (openings without a door, bands, cables, rods, lamps). */
-	int32 ClearForMural(const FBox& B0, TArray<FVector>& Openings)
+	int32 ClearForMural(const FBox& B0, TArray<FVector>& Openings, TArray<FBox>* Removed)
 	{
 		static const TCHAR* const Pr[] = { TEXT("window"), TEXT("shutters"), TEXT("wall_niche"), TEXT("string_course"), TEXT("cable"), TEXT("tie_rod"), TEXT("drain_pipe"), TEXT("plaque"), TEXT("vent"), TEXT("meter_box"),
 			TEXT("conduit"), TEXT("pipe_"), TEXT("flue_"), TEXT("pilaster"), TEXT("buttress"), TEXT("awning"), TEXT("flower"), TEXT("bracket"), TEXT("banner"), TEXT("wall_lamp"), TEXT("$cube"), TEXT("$cyl"),
@@ -84,7 +84,7 @@ namespace OPDr
 			const FString Nm = P.Piece.ToString();
 			if (Nm.StartsWith(TEXT("$")) && W.GetSize().GetMax() > 130.f) return false;   // large cubes are the painted house fronts themselves
 			if (Nm.StartsWith(TEXT("window"))) Openings.Add(P.T.GetLocation());
-			for (const TCHAR* Q : Pr) if (Nm.StartsWith(Q)) { UE_LOG(LogTemp, Verbose, TEXT("OPMURAL removed %s at %.0f,%.0f,%.0f"), *Nm, P.T.GetLocation().X, P.T.GetLocation().Y, P.T.GetLocation().Z); return true; }
+			for (const TCHAR* Q : Pr) if (Nm.StartsWith(Q)) { if (Removed) Removed->Add(W); UE_LOG(LogTemp, Verbose, TEXT("OPMURAL removed %s at %.0f,%.0f,%.0f"), *Nm, P.T.GetLocation().X, P.T.GetLocation().Y, P.T.GetLocation().Z); return true; }
 			return false;
 		});
 		if (N > 0) GProtDirty = true;
@@ -1299,6 +1299,12 @@ namespace OPDress
 					for (int32 gx = FMath::FloorToInt(B.Min.X / 500.f); gx <= FMath::FloorToInt(B.Max.X / 500.f); ++gx) for (int32 gy = FMath::FloorToInt(B.Min.Y / 500.f); gy <= FMath::FloorToInt(B.Max.Y / 500.f); ++gy)
 						Cache.Grid.FindOrAdd(((int64)gx << 32) ^ (int64)(uint32)gy).Add(Id);
 				}
+			};
+			Sk.CanClear = [](const FBox& B) { FString Hit; return !HitsProtected(B, Hit); };
+			Sk.Clear = [](const FBox& B)
+			{
+				TArray<FVector> Openings; TArray<FBox> Gone; ClearForMural(B, Openings, &Gone);
+				for (FBox& C0 : Cache.Boxes) if (Gone.ContainsByPredicate([&](const FBox& G) { return G.Min.Equals(C0.Min, 0.5f) && G.Max.Equals(C0.Max, 0.5f); })) C0 = FBox(FVector(-1e7f), FVector(-1e7f));
 			};
 			Sk.Overlaps = [Prep](const FBox& B) -> bool
 			{

@@ -242,41 +242,46 @@ namespace OPMarksNS
 		{ TEXT("rot_A_to_B"), 96.5f, 27.5f, 1 }, { TEXT("rot_B_to_A"), 94.5f, 69.5f, 0 }, { TEXT("ashort_B"), 75.5f, 33.5f, 1 }, { TEXT("bshort_A"), 78.5f, 63.5f, 0 },
 		{ TEXT("def_N_A"), 102.5f, 41.5f, 0 }, { TEXT("def_S_B"), 106.5f, 58.5f, 1 }, { TEXT("def_W_A"), 90.5f, 46.5f, 0 }, { TEXT("def_W_B"), 90.5f, 46.5f, 1 } };
 
-	void PlaceArrowSign(AOPMap* M, const FSignSpec& Sp)
+	void PlaceArrowSign(AOPMap* M, const FSignSpec& Sp, bool bRelax = false)
 	{
 		const FVector Pc = CellW(Sp.X, Sp.Y);
 		FVector2D D; if (!RouteDir(M, Pc, Sp.Site, 700.f, D)) { GMsgs.Add(FString::Printf(TEXT("OPMARKS sign %s: no route"), Sp.Name)); return; }
 		int32 Best = -1; float BestScore = 1e9f; float BestUm = 0.f; float BestS = 1.f; float BestZ = 250.f, BestK = 1.f; int32 C1 = 0, C2 = 0, C3 = 0, C4 = 0;
 		for (const FRun& R : GRuns)
 		{
-			if (R.Len < 420.f || R.Top - R.Floor < 500.f) continue; ++C1;
+			if (R.Len < (bRelax ? 260.f : 420.f) || R.Top - R.Floor < (bRelax ? 380.f : 500.f)) continue; ++C1;
 			const FVector PC = Pc - R.O; const float Dn = FVector::DotProduct(PC, R.N), Along = FVector::DotProduct(PC, R.X);
-			if (Dn < 150.f || Dn > 3000.f || FMath::Abs(Along) > 3400.f) continue; ++C2;
-			const float Par = D.X * R.X.X + D.Y * R.X.Y; if (FMath::Abs(Par) < 0.55f) continue; ++C3;
+			if (Dn < 150.f || Dn > (bRelax ? 4000.f : 3000.f) || FMath::Abs(Along) > 3400.f) continue; ++C2;
+			const float Par = D.X * R.X.X + D.Y * R.X.Y; if (FMath::Abs(Par) < (bRelax ? 0.3f : 0.55f)) continue; ++C3;
 			const float S = Par > 0.f ? 1.f : -1.f;
 			if (R.Area == TEXT("site_a") || R.Area == TEXT("site_b")) continue;
-			for (const float Kk : { 1.f, 0.8f, 0.65f })
+			for (const float Kk : { 1.f, 0.8f, 0.65f, 0.5f })
 			for (int32 k = 0; k < 60 && Best != R.Id; ++k)
 			{
+				if (Kk < 0.6f && !bRelax) break;
 				const float Off = ((k & 1) ? 1.f : -1.f) * ((k + 1) / 2) * 40.f;
 				const float Um = Along + Off;
 				const float U0 = FMath::Min(Um - 85.f * Kk, Um + S * 345.f * Kk), U1 = FMath::Max(Um + 85.f * Kk, Um + S * 345.f * Kk);
-				if (U0 < -R.Len * 0.5f + 60.f || U1 > R.Len * 0.5f - 60.f) continue;
+				if (U0 < -R.Len * 0.5f + (bRelax ? 20.f : 60.f) || U1 > R.Len * 0.5f - (bRelax ? 20.f : 60.f)) continue;
 				const FFace F = FaceOf(R);
 				for (const float Zo : { 250.f, 220.f, 280.f, 300.f })
 				{
 					if (R.Top - R.Floor < Zo + 164.f * Kk + 60.f) continue;
-					if (!FreeBox(RegionBox(F, U0, U1, 3.5f, 40.f, Zo - 2.f, Zo + 164.f * Kk))) continue;
+					const FBox Want = RegionBox(F, U0, U1, 3.5f, 40.f, Zo - 2.f, Zo + 164.f * Kk);
+					if (bRelax) { bool bTaken = !GS.CanClear || !GS.CanClear(Want); for (const FBox& O : GOcc) bTaken |= O.Intersect(Want); if (bTaken) continue; }
+					else if (!FreeBox(Want)) continue;
 					const float Score = Dn * 0.6f + FMath::Abs(Off) * 0.8f + (1.f - FMath::Abs(Par)) * 700.f + FMath::Abs(Along) * 0.3f + FMath::Abs(Zo - 250.f);
 					if (Score < BestScore) { BestScore = Score; Best = R.Id; BestUm = Um; BestS = S; BestZ = Zo; BestK = Kk; }
 					break;
 				}
 			}
 		}
+		if (Best < 0 && !bRelax) { PlaceArrowSign(M, Sp, true); return; }
 		if (Best < 0) { GMsgs.Add(FString::Printf(TEXT("OPMARKS sign %s: no wall found (long %d, in front %d, parallel %d, dir %.2f,%.2f)"), Sp.Name, C1, C2, C3, D.X, D.Y)); (void)C4; return; }
 		const FRun& R = GRuns[Best]; const FFace F = FaceOf(R); const float S = BestS, Um = BestUm, K = BestK;
 		GOcc.Add(RegionBox(F, FMath::Min(Um - 85.f * K, Um + S * 345.f * K), FMath::Max(Um + 85.f * K, Um + S * 345.f * K), 3.5f, 40.f, BestZ - 2.f, BestZ + 164.f * K));
 		const bool bA = Sp.Site == 0;
+		if (bRelax && GS.Clear) GS.Clear(RegionBox(F, FMath::Min(Um - 85.f * K, Um + S * 345.f * K), FMath::Max(Um + 85.f * K, Um + S * 345.f * K), 0.f, 30.f, BestZ - 2.f, BestZ + 164.f * K));
 		PutQ(bA ? FName("wall_letter_A_200") : FName("wall_letter_B_200"), F.P(Um, 0.f, BestZ), F.Q(), FVector(0.8f * K, 1.f, 0.8f * K), NAME_None, NAME_None, CMid, false, KWall);
 		const float Pu = Um + S * 217.f * K, Zc = BestZ + 80.f * K;   // plate centre
 		const FName Ink("EnamelBlue");   // one ink for A and B: fewer instanced-mesh keys (draw calls)
@@ -297,6 +302,7 @@ namespace OPMarksNS
 		Bar(82.f, 0.f, 38.f, -34.f, 18.f);
 		FSignRec Rec; Rec.Name = Sp.Name; Rec.Site = Sp.Site; Rec.Centre = F.P(Um, 0.f, BestZ + 80.f * K); Rec.X = F.X; Rec.N = F.N; Rec.S = S; Rec.Dir = D;
 		GSigns.Add(Rec);
+		if (bRelax) GMsgs.Add(FString::Printf(TEXT("OPMARKS sign %s: second try, at (%.0f,%.0f,%.0f) facing (%.0f,%.0f) size %.2f"), Sp.Name, Rec.Centre.X, Rec.Centre.Y, Rec.Centre.Z, Rec.N.X, Rec.N.Y, K));
 	}
 
 	// ------------------------------------------------------------------------------------------------ bridges over lanes
