@@ -2,6 +2,7 @@
 // Everything here is decoration: instanced static meshes (chunked, culled), no collision, no tick. Fixed hashes only, so every machine builds the same town.
 #include "OPDress.h"
 #include "OPLanterns.h"
+#include "OPWall.h"
 #include "OPDressInternal.h"
 #include "OPCover.h"
 #include "OPMap.h"
@@ -152,6 +153,36 @@ namespace OPDr
 	void BoxQ(const FVector& C, const FQuat& Q, const FVector& Size, FName Slot, const FLinearColor& Tint = FLinearColor::White, uint8 Cls = CCore, bool bShadow = false)
 	{
 		PutQ(NCube, C, Q, Size / 100.f, Tint, Slot, NAME_None, Cls, bShadow, AFree, GNone, -1);
+	}
+
+	/** Everything that hangs on a wall claims its place in one registry (OPWall), highest priority first; losers move or go. */
+	void ResolveWalls(AOPMap* Map)
+	{
+		OPWall::Begin(Map);
+		TArray<TPair<int32, int32>> Order;   // priority, index
+		TMap<FName, int32> Prio;
+		for (int32 i = 0; i < GPlaced.Num(); ++i)
+		{
+			int32* P = Prio.Find(GPlaced[i].Piece);
+			if (!P) P = &Prio.Add(GPlaced[i].Piece, OPWall::Priority(GPlaced[i].Piece.ToString()));
+			if (*P >= 0) Order.Add(TPair<int32, int32>(*P, i));
+		}
+		Order.StableSort([](const TPair<int32, int32>& A, const TPair<int32, int32>& B) { return A.Key < B.Key; });
+		TArray<bool> Gone; Gone.Init(false, GPlaced.Num());
+		for (const TPair<int32, int32>& O : Order)
+		{
+			FPlaced& P = GPlaced[O.Value];
+			FVector Mn, Mx; if (!LocalBounds(P.Piece, Mn, Mx)) continue;
+			FBox W(ForceInit); for (int32 k = 0; k < 8; ++k) W += P.T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
+			FVector Move; float Sz;
+			if (!OPWall::Claim(P.Piece.ToString(), W, P.T.GetRotation().RotateVector(FVector::YAxisVector), Move, Sz)) { Gone[O.Value] = true; continue; }
+			if (Sz != 1.f) { FVector S = P.T.GetScale3D(); const float Z = P.T.GetLocation().Z; const float NewZ = W.Min.Z + (Z - W.Min.Z) * Sz; S.Z *= Sz; P.T.SetScale3D(S); P.T.SetLocation(FVector(P.T.GetLocation().X, P.T.GetLocation().Y, NewZ)); }
+			P.T.AddToTranslation(Move);
+		}
+		int32 n = 0;
+		for (int32 i = 0; i < GPlaced.Num(); ++i) if (!Gone[i]) { if (n != i) GPlaced[n] = GPlaced[i]; ++n; }
+		GPlaced.SetNum(n);
+		GProtDirty = true;
 	}
 
 	// ------------------------------------------------------------------------------------------------ flush into chunked instanced meshes
@@ -1098,6 +1129,7 @@ namespace OPDr
 			const float Fl = W.Loc.Z;
 			const FName Med = Sp.Site == 0 ? FName("wall_letter_A_200") : FName("wall_letter_B_200");
 			Put(Med, F.P(-Dir * 120.f, 0.f, Fl + 300.f), F.Psi, FVector(1.f), FLinearColor::White, NAME_None, NAME_None, CCore, false, AWall, GNone, -1);
+			{ FBox Sb(ForceInit); Sb += F.P(Dir * 60.f - 60.f, 0.f, Fl + 345.f); Sb += F.P(Dir * 60.f + 60.f, 12.f, Fl + 455.f); OPWall::AddSign(Sb, F.N); }
 			Letter(TEXT('>'), F.P(Dir * 60.f, 0.f, Fl + 400.f), F.X * Dir, FVector::UpVector, F.N, 0.7f, 30.f, 3.f, 0.f, Sp.Site == 0 ? FName("PaintTeal") : FName("Terracotta"), CCore);
 
 		}
@@ -1250,7 +1282,7 @@ namespace OPDress
 		using namespace OPDr;
 		if (!Owner || !Root || !Map || FParse::Param(FCommandLine::Get(), TEXT("OPNoDress"))) return false;
 		const double T0 = FPlatformTime::Seconds();
-		OPLanterns::ResetKeepClear();
+		OPLanterns::ResetKeepClear(); OPWall::Reset();
 		GPlaced.Reset(); GProtDirty = true; GArches.Reset(); GArchBoxes.Reset(); for (auto& A : GComps) A.Reset(); GLink = 0;
 		FCtx C; C.Map = Map; const TArray<FOPMapSlot>& S = Map->GetSlots(); C.Slots = &S;
 		for (const FOPMapSlot& K : S) if (K.Kind == TEXT("cut")) { int32 X, Y; if (Map->WorldToCell(K.Loc, X, Y)) C.CutCells.Add(Y * AOPMap::GW + X); }
@@ -1354,6 +1386,7 @@ namespace OPDress
 				FBox W(ForceInit); for (int32 k = 0; k < 8; ++k) W += P.T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
 				UE_LOG(LogTemp, Display, TEXT("OPFD P %s %.0f %.0f %.0f %.0f %.0f %.0f"), *N, W.Min.X, W.Max.X, W.Min.Y, W.Max.Y, W.Min.Z, W.Max.Z);
 			}
+		ResolveWalls(Map);
 		const double T1 = FPlatformTime::Seconds();
 		const FFlushStats St = Flush(Owner, Root);
 		OPDressNature::Build(Owner, Root, Map);   // greenery, hanging life and skyline (OPDressNature.cpp)

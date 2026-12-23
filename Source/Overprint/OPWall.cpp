@@ -1,0 +1,351 @@
+#include "OPWall.h"
+#include "OPMap.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+namespace
+{
+	// the order is the priority
+	enum EKind : uint8 { KLine, KSign, KMural, KStruct, KWindow, KBalcony, KAttach, KAwning, KNoren, KLamp, KBanner, KEmblem, KFest, KBoard, KPlant, KPipe, KPilaster, KRope, KNever, KNone };
+	const TCHAR* const KindName[] = { TEXT("line"), TEXT("sign"), TEXT("mural"), TEXT("door"), TEXT("window"), TEXT("balcony"), TEXT("shutter"), TEXT("awning"), TEXT("noren"), TEXT("lamp"), TEXT("banner"),
+		TEXT("emblem"), TEXT("festive"), TEXT("board"), TEXT("plant"), TEXT("pipe"), TEXT("pilaster"), TEXT("rope"), TEXT("never"), TEXT("none") };
+	struct FRule { const TCHAR* Prefix; EKind Kind; };
+	const FRule Rules[] = {
+		{ TEXT("cornice"), KLine }, { TEXT("string_course"), KLine }, { TEXT("roof_eave"), KLine }, { TEXT("frieze"), KLine },
+		{ TEXT("wall_letter"), KSign }, { TEXT("mu_"), KMural },
+		{ TEXT("door_canopy"), KBalcony }, { TEXT("door_"), KStruct }, { TEXT("shopfront"), KStruct }, { TEXT("gate_"), KStruct }, { TEXT("arch_"), KStruct }, { TEXT("arcade"), KStruct }, { TEXT("na_fest_gate"), KStruct },
+		{ TEXT("window_"), KWindow }, { TEXT("shutters"), KAttach }, { TEXT("curtain"), KAttach }, { TEXT("bars_"), KAttach }, { TEXT("balcony"), KBalcony },
+		{ TEXT("awning_b"), KNever }, { TEXT("bracket_pot"), KNever }, { TEXT("buttress_a"), KNever }, { TEXT("awning"), KAwning }, { TEXT("na_noren"), KNoren },
+		{ TEXT("wall_lamp"), KLamp }, { TEXT("lan_bracket"), KLamp }, { TEXT("banner"), KBanner },
+		{ TEXT("na_mon"), KEmblem }, { TEXT("nb_clock"), KEmblem }, { TEXT("nb_bell"), KEmblem }, { TEXT("nb_sign"), KEmblem }, { TEXT("sign_"), KEmblem },
+		{ TEXT("na_boat"), KFest }, { TEXT("na_oars"), KFest }, { TEXT("na_net"), KFest },
+		{ TEXT("Poster"), KBoard }, { TEXT("poster"), KBoard }, { TEXT("dt_notice"), KBoard }, { TEXT("dt_prices"), KBoard }, { TEXT("dt_drying"), KBoard }, { TEXT("wa_"), KBoard }, { TEXT("wall_niche"), KBoard },
+		{ TEXT("vent_grille"), KBoard }, { TEXT("plaque"), KBoard }, { TEXT("tile_pic"), KBoard },
+		{ TEXT("FlowerBox"), KPlant }, { TEXT("IvyWall"), KPlant }, { TEXT("BougainWall"), KPlant },
+		{ TEXT("drain_pipe"), KPipe }, { TEXT("pipe_h"), KPipe }, { TEXT("pilaster"), KPilaster },
+		{ TEXT("Laundry"), KRope }, { TEXT("Bunting"), KRope } };
+
+	EKind KindOf(const FString& N)
+	{
+		for (const FRule& R : Rules) if (N.StartsWith(R.Prefix, ESearchCase::CaseSensitive)) return R.Kind;
+		return KNone;
+	}
+
+	struct FIt
+	{
+		FString Name; EKind Kind = KNone; FBox Box = FBox(ForceInit);
+		int32 N = -1; float L = 0.f, U0 = 0.f, U1 = 0.f, Z0 = 0.f, Z1 = 0.f, Back = 0.f, Depth = 0.f, FaceA = 0.f, FaceB = 0.f, Floor = 0.f;
+	};
+	TArray<FIt> GItems, GSigns, GFixed;
+	AOPMap* GMap = nullptr;
+	bool GFix = true;
+	int32 GDrop = 0, GMoved = 0;
+	TMap<FString, int32> GDropBy;
+
+	const FVector Dirs[4] = { FVector(1, 0, 0), FVector(-1, 0, 0), FVector(0, 1, 0), FVector(0, -1, 0) };
+	FVector Tangent(int32 N) { return FVector(FMath::Abs(Dirs[N].Y), FMath::Abs(Dirs[N].X), 0.f); }
+
+	char Cell(const FVector& P, int32* X = nullptr, int32* Y = nullptr)
+	{
+		int32 Cx, Cy; if (!GMap->WorldToCell(P, Cx, Cy)) return '#';
+		if (X) *X = Cx; if (Y) *Y = Cy;
+		return GMap->GetCell(Cx, Cy);
+	}
+	/** Is there wall behind and open ground in front at (u on plane L of direction N)? */
+	bool IsFace(int32 N, float L, float U)
+	{
+		const FVector P = Dirs[N] * (L * (Dirs[N].X + Dirs[N].Y)) + Tangent(N) * U;
+		return Cell(P - Dirs[N] * 20.f) == '#' && Cell(P + Dirs[N] * 20.f) != '#';
+	}
+	/** Fills the wall-plane fields; false when the box does not sit on a wall face with this outward direction. */
+	bool Anchor(FIt& It, const FVector& Out)
+	{
+		int32 N = 0; float Best = -2.f;
+		for (int32 i = 0; i < 4; ++i) { const float D = FVector::DotProduct(Out, Dirs[i]); if (D > Best) { Best = D; N = i; } }
+		if (Best < 0.9f) return false;
+		const FVector Dn = Dirs[N], T = Tangent(N), C = It.Box.GetCenter(), E = It.Box.GetExtent();
+		const float Sign = Dn.X + Dn.Y, Cn = FVector::DotProduct(C, Dn), En = FVector::DotProduct(E, Dn.GetAbs());
+		const float Back = Cn - En;                              // along the outward direction
+		const float Plane = FMath::RoundToFloat(Back / 100.f) * 100.f;
+		const float Off = Back - Plane;
+		if (Off < -30.f || Off > 45.f) return false;
+		const float L = Plane * Sign;                            // world coordinate of the plane
+		const float Uc = FVector::DotProduct(C, T), Ue = FVector::DotProduct(E, T);
+		float Um = Uc;
+		if (!IsFace(N, L, Um)) { Um = Uc - Ue * 0.8f; if (!IsFace(N, L, Um)) { Um = Uc + Ue * 0.8f; if (!IsFace(N, L, Um)) return false; } }
+		It.N = N; It.L = L; It.U0 = Uc - Ue; It.U1 = Uc + Ue; It.Z0 = It.Box.Min.Z; It.Z1 = It.Box.Max.Z; It.Back = Off; It.Depth = Off + 2.f * En;
+		It.FaceA = Um; while (It.FaceA > Um - 6000.f && IsFace(N, L, It.FaceA - 10.f)) It.FaceA -= 10.f;
+		It.FaceB = Um; while (It.FaceB < Um + 6000.f && IsFace(N, L, It.FaceB + 10.f)) It.FaceB += 10.f;
+		// snap the run ends to the cell borders
+		It.FaceA = FMath::FloorToFloat(It.FaceA / 100.f) * 100.f; It.FaceB = FMath::CeilToFloat(It.FaceB / 100.f) * 100.f;
+		int32 X, Y; const FVector Front = Dn * (L * Sign) + T * Um + Dn * 40.f;
+		It.Floor = GMap->WorldToCell(Front, X, Y) ? GMap->FloorZ(X, Y) : It.Z0;
+		return true;
+	}
+	FIt Shifted(const FIt& In, float Du)
+	{
+		FIt It = In; It.U0 += Du; It.U1 += Du; It.Box = It.Box.ShiftBy(Tangent(In.N) * Du); return It;
+	}
+	bool SameWall(const FIt& A, const FIt& B) { return A.N == B.N && FMath::Abs(A.L - B.L) < 5.f; }
+	bool Overlap(const FIt& A, const FIt& B, float Shrink = 3.f)
+	{
+		return SameWall(A, B) && A.U0 + Shrink < B.U1 && B.U0 + Shrink < A.U1 && A.Z0 + Shrink < B.Z1 && B.Z0 + Shrink < A.Z1;
+	}
+	bool OnWindow(const FIt& Small, const FIt& W)
+	{
+		const float Uc = (Small.U0 + Small.U1) * 0.5f, Zc = (Small.Z0 + Small.Z1) * 0.5f;
+		return SameWall(Small, W) && Uc > W.U0 - 20.f && Uc < W.U1 + 20.f && Zc > W.Z0 - 30.f && Zc < W.Z1 + 30.f;
+	}
+	bool Allowed(const FIt& A, const FIt& B)
+	{
+		const EKind X = FMath::Min(A.Kind, B.Kind), Y = FMath::Max(A.Kind, B.Kind);
+		if (X == KLine || Y == KRope) return true;
+		if (X == KWindow && Y == KBalcony) return true;                       // a balcony door
+		if (A.Name == TEXT("workshopgate") && B.Name.StartsWith(TEXT("gate_"))) return true;
+		if (B.Name == TEXT("workshopgate") && A.Name.StartsWith(TEXT("gate_"))) return true;
+		if (X == KStruct && Y == KStruct) return true;                        // gates in arches, leaves in arcades
+		if (X == KBalcony && Y == KPlant) return true;                        // flower boxes on balconies
+		if (X == KPlant && Y == KPlant) return true;                          // climbers into one another
+		if (X == KAttach && Y == KAttach) return !(A.Name.StartsWith(TEXT("shutters")) && B.Name.StartsWith(TEXT("shutters")));
+		if (X == KStruct && (Y == KAwning || Y == KNoren || Y == KBalcony)) return true;
+		if (X == KWindow && Y == KAwning) return true;
+		if (Y == KAttach && (X == KWindow || X == KBalcony || X == KStruct)) return true;
+		if (X == KBalcony && Y == KAttach) return true;
+		return false;
+	}
+	/** A sign seen from the front: nothing between it and the viewer. */
+	const FIt* BlocksSign(const FIt& It)
+	{
+		for (const FIt& S : GSigns)
+		{
+			FBox P = S.Box.ExpandBy(FVector(-6.f));
+			if (S.N >= 0) { const FVector Far = Dirs[S.N] * 260.f; P += P.ShiftBy(Far); }
+			if (!P.Intersect(It.Box) || (It.Kind == KSign && It.Box.GetCenter().Equals(S.Box.GetCenter(), 30.f))) continue;
+			// seen from the front: a flat thing on a side wall only shows its edge and covers nothing
+			const FVector In = P.Overlap(It.Box).GetSize(); const float Across = S.N < 0 ? 100.f : FVector::DotProduct(In, Tangent(S.N));
+			if (Across > 20.f && In.Z > 8.f) return &S;
+		}
+		return nullptr;
+	}
+	/** Why the piece cannot stay here (empty when it can). Items = what else is on the walls. */
+	FString Fault(const FIt& It, const TArray<FIt>& Items, int32 Self)
+	{
+		if (It.Kind != KSign && It.Kind != KLine) if (const FIt* S = BlocksSign(It)) return FString::Printf(TEXT("covers the sign %s"), *S->Name);
+		if (It.Kind == KRope)
+		{
+			if (It.Name.StartsWith(TEXT("Laundry")))
+				for (const FIt& O : Items) if ((O.Kind == KBalcony || O.Kind == KWindow) && O.Box.ExpandBy(FVector(-4.f)).Intersect(It.Box)) return FString::Printf(TEXT("hangs through %s"), *O.Name);
+			return FString();
+		}
+		if (It.N < 0 || It.Kind == KLine) return FString();
+		if (It.U0 < It.FaceA - 3.f || It.U1 > It.FaceB + 3.f) return FString::Printf(TEXT("cut by a corner (%.0f cm past)"), FMath::Max(It.FaceA - It.U0, It.U1 - It.FaceB));
+		if (It.Kind != KStruct && It.Kind != KPlant && It.Z0 < It.Floor - 6.f) return TEXT("sunk into the ground");
+		if (It.Back > 12.f && It.Kind != KPlant) return FString::Printf(TEXT("floats %.0f cm off the wall"), It.Back);
+		if (It.Kind != KPipe && It.Kind != KPilaster && It.Kind != KStruct)
+			for (const FIt& O : Items)
+				if (O.Kind == KLine && SameWall(It, O) && It.U0 < O.U1 && O.U0 < It.U1 && It.Z0 + 4.f < O.Z1 && O.Z0 + 4.f < It.Z1 && O.Depth + 2.f > It.Depth && (O.Z1 < It.Z1 - 3.f || O.Z0 > It.Z0 + 3.f))
+					return FString::Printf(TEXT("cut by %s"), *O.Name);
+		for (int32 i = 0; i < Items.Num(); ++i)
+		{
+			const FIt& O = Items[i];
+			if (i == Self || O.N < 0 || O.Kind == KLine || Allowed(It, O) || !Overlap(It, O)) continue;
+			// a window unit: the pieces of one window are not a collision
+			if (It.Kind == KWindow && O.Kind == KWindow && It.Name != O.Name) { if (FMath::Abs((It.U0 + It.U1) - (O.U0 + O.U1)) < 30.f && FMath::Abs(It.Z0 - O.Z0) < 40.f) continue; }
+			if (It.Kind == KPlant && It.Name.StartsWith(TEXT("FlowerBox")) && O.Kind == KWindow && OnWindow(It, O)) continue;
+			if (It.Kind == KWindow && O.Name.StartsWith(TEXT("FlowerBox")) && OnWindow(O, It)) continue;
+			if (O.Kind == KAttach && It.Name.StartsWith(TEXT("FlowerBox"))) continue;
+			if (It.Kind == KAttach && O.Name.StartsWith(TEXT("FlowerBox"))) continue;
+			return FString::Printf(TEXT("overlaps %s"), *O.Name);
+		}
+		// support
+		if (It.Name.StartsWith(TEXT("FlowerBox")))
+		{
+			for (const FIt& O : Items)
+				if (O.Kind == KWindow && !O.Name.StartsWith(TEXT("window_c")) && !O.Name.StartsWith(TEXT("window_e")) && SameWall(It, O) && FMath::Abs((It.U0 + It.U1) - (O.U0 + O.U1)) < 70.f && O.Z0 > It.Z0 - 25.f && O.Z0 < It.Z1 + 15.f) return FString();
+			return TEXT("flower box without a rectangular window");
+		}
+		if (It.Kind == KAwning)
+		{
+			for (const FIt& O : Items)
+				if ((O.Kind == KStruct || O.Kind == KWindow) && SameWall(It, O) && It.U0 < O.U1 - 30.f && O.U0 < It.U1 - 30.f && O.Z1 < It.Z1 + 20.f && O.Z1 > It.Z0 - 140.f) return FString();
+			return TEXT("awning over nothing");
+		}
+		if (It.Kind == KPipe && It.Name.StartsWith(TEXT("drain_pipe")))
+		{
+			for (const FIt& O : Items) if (O.Kind == KLine && SameWall(It, O) && It.U0 < O.U1 && O.U0 < It.U1 && It.Z1 > O.Z0 - 20.f && It.Z1 < O.Z1 + 25.f) return FString();
+			return TEXT("pipe ends in the middle of the wall");
+		}
+		if (It.Kind == KPilaster)
+		{
+			bool bTop = false, bBase = It.Z0 - It.Floor < 30.f;
+			for (const FIt& O : Items)
+			{
+				if (O.Kind != KLine || !SameWall(It, O) || !(It.U0 < O.U1 + 30.f && O.U0 < It.U1 + 30.f)) continue;
+				bTop |= It.Z1 > O.Z0 - 25.f && It.Z1 < O.Z1 + 25.f;
+				bBase |= It.Z0 > O.Z0 - 25.f && It.Z0 < O.Z1 + 25.f;
+			}
+			if (!bTop || !bBase) return FString::Printf(TEXT("stump: %s"), bTop ? TEXT("base in the air") : TEXT("top ends on bare wall"));
+		}
+		return FString();
+	}
+	bool Drop(const FIt& It, const FString& Why)
+	{
+		++GDrop; ++GDropBy.FindOrAdd(FString(KindName[It.Kind]));
+		const FVector C = It.Box.GetCenter();
+		UE_LOG(LogTemp, Verbose, TEXT("OPWALLFIX drop %s at %.0f,%.0f,%.0f: %s"), *It.Name, C.X, C.Y, C.Z, *Why);
+		return false;
+	}
+}
+
+namespace OPWall
+{
+	void Reset() { GItems.Reset(); GSigns.Reset(); GFixed.Reset(); GMap = nullptr; GDrop = GMoved = 0; GDropBy.Reset(); }
+
+	void AddSign(const FBox& Box, const FVector& Nrm)
+	{
+		FIt S; S.Name = FString::Printf(TEXT("arrow%d"), GSigns.Num()); S.Kind = KSign; S.Box = Box;
+		for (int32 i = 0; i < 4; ++i) if (FVector::DotProduct(Nrm, Dirs[i]) > 0.9f) S.N = i;
+		GSigns.Add(S);
+	}
+
+	void AddFixed(const FBox& Box, const FVector& Nrm, const TCHAR* Name)
+	{
+		FIt S; S.Name = Name; S.Kind = KMural; S.Box = Box;
+		for (int32 i = 0; i < 4; ++i) if (FVector::DotProduct(Nrm, Dirs[i]) > 0.9f) S.N = i;
+		GFixed.Add(S);
+	}
+
+	void Begin(AOPMap* Map)
+	{
+		GMap = Map; GFix = !FParse::Param(FCommandLine::Get(), TEXT("OPNoWallFix"));
+		for (FIt& S : GFixed) { const FBox B = S.Box; if (S.N >= 0 && Anchor(S, Dirs[S.N])) GItems.Add(S); S.Box = B; }
+		for (FIt& S : GSigns)
+		{
+			const FBox B = S.Box; const FVector Out = S.N >= 0 ? Dirs[S.N] : FVector(1, 0, 0);
+			if (Anchor(S, Out)) GItems.Add(S);
+			S.Box = B;
+		}
+	}
+
+	int32 Priority(const FString& Name)
+	{
+		const EKind K = KindOf(Name);
+		if (Name.StartsWith(TEXT("arch_"))) return (int32)KLine;   // arches before the signs: a sign gives way to an arch in front of it
+		return K == KNone ? -1 : (K == KNever ? 0 : (int32)K);
+	}
+
+	bool Claim(const FString& Name, const FBox& Box, const FVector& Out, FVector& Move, float& ScaleZ)
+	{
+		Move = FVector::ZeroVector; ScaleZ = 1.f;
+		const EKind K = KindOf(Name);
+		if (!GMap || K == KNone) return true;
+		FIt It; It.Name = Name; It.Kind = K; It.Box = Box;
+		if (K == KNever)
+		{
+			if (GFix) return Drop(It, TEXT("this piece is not used any more"));
+			It.Kind = KNever;
+		}
+		const bool bAnchored = K != KRope && Anchor(It, Out);
+		if (K == KWindow || K == KStruct || K == KBalcony || K == KSign)
+			if (bAnchored && K == KSign) { FIt S = It; S.Box = Box; GSigns.Add(S); }
+		if (GFix && K == KSign)                 // a medallion behind an arch is not read: the painted arrow carries the direction there
+			for (const FIt& O : GItems)
+				if (O.Name.StartsWith(TEXT("arch_")) && bAnchored && O.Box.Intersect(FBox(Box) += Box.ShiftBy(Dirs[It.N] * 220.f))) { GSigns.Pop(); return Drop(It, TEXT("behind an arch")); }
+		if (GFix && K == KMural && bAnchored)   // a painting stays whole below the eaves
+		{
+			float Down = 0.f;
+			for (const FIt& O : GItems)
+				if (O.Kind == KLine && SameWall(It, O) && It.U0 < O.U1 && O.U0 < It.U1 && O.Z0 > (It.Z0 + It.Z1) * 0.5f && O.Z0 < It.Z1 - 2.f) Down = FMath::Max(Down, It.Z1 - O.Z0 + 2.f);
+			if (Down > 0.f && It.Z0 - Down > It.Floor + 40.f) { Move.Z = -Down; It.Z0 -= Down; It.Z1 -= Down; It.Box = It.Box.ShiftBy(Move); ++GMoved; }
+		}
+		if (!GFix || K == KLine || K == KSign || K == KMural) { GItems.Add(It); return true; }
+		if (K == KStruct)                       // doors, gates and arches are the building: they stay unless a sign is painted there
+		{
+			if (bAnchored) if (const FIt* S = BlocksSign(It)) if (!Name.StartsWith(TEXT("arch_"))) return Drop(It, TEXT("covers a sign"));
+			if (bAnchored && (Name.StartsWith(TEXT("door_")) || Name.StartsWith(TEXT("shopfront"))))
+				for (const FIt& O : GItems) if (O.Kind == KMural && Overlap(It, O)) return Drop(It, TEXT("over a painting"));
+			GItems.Add(It); return true;
+		}
+		if (K == KRope)
+		{
+			const FString Why = Fault(It, GItems, -1);
+			if (!Why.IsEmpty()) return Drop(It, Why);
+			GItems.Add(It); return true;
+		}
+		if (!bAnchored) { const FIt* S = BlocksSign(It); if (S) return Drop(It, TEXT("covers a sign")); GItems.Add(It); return true; }
+
+		if (K == KAttach)                       // shutters, curtains and bars follow their window; one pair of shutters per window
+		{
+			bool bHasWindow = false;
+			for (const FIt& O : GItems)
+			{
+				if (O.Kind == KWindow && OnWindow(It, O)) bHasWindow = true;
+				if (O.Kind == KAttach && Name.StartsWith(TEXT("shutters")) && O.Name.StartsWith(TEXT("shutters")) && Overlap(It, O, 25.f)) return Drop(It, TEXT("second pair of shutters on one window"));
+			}
+			if (!bHasWindow) return Drop(It, TEXT("shutters or curtain without a window"));
+		}
+		if (K == KPipe && Name.StartsWith(TEXT("drain_pipe")))
+		{
+			float Eave = 1e9f;
+			for (const FIt& O : GItems) if (O.Kind == KLine && SameWall(It, O) && It.U0 < O.U1 && O.U0 < It.U1 && O.Z0 > It.Z1 - 40.f && O.Z1 - O.Z0 > 20.f) Eave = FMath::Min(Eave, O.Z0);
+			if (Eave > 1e8f || Eave - It.Z0 > 900.f) return Drop(It, TEXT("no eaves to run from"));
+			const float NewTop = Eave + 6.f, H = It.Z1 - It.Z0;
+			if (H > 1.f && NewTop > It.Z1) { ScaleZ = (NewTop - It.Z0) / H; It.Z1 = NewTop; It.Box.Max.Z = NewTop; }
+		}
+		FString Why = Fault(It, GItems, -1);
+		if (Why.IsEmpty()) { GItems.Add(It); return true; }
+		const bool bMovable = K == KLamp || K == KBanner || K == KEmblem || K == KFest || K == KBoard || K == KPipe || (K == KPlant && !Name.StartsWith(TEXT("FlowerBox")));
+		if (bMovable)
+		{
+			const float Reach = K == KPipe ? 120.f : 260.f;
+			for (float Step = 20.f; Step <= Reach; Step += 20.f)
+				for (const float Du : { Step, -Step })
+				{
+					const FIt M = Shifted(It, Du);
+					if (M.U0 < M.FaceA || M.U1 > M.FaceB || !Fault(M, GItems, -1).IsEmpty()) continue;
+					Move = Tangent(It.N) * Du; ++GMoved;
+					UE_LOG(LogTemp, Verbose, TEXT("OPWALLFIX move %s at %.0f,%.0f,%.0f by %.0f: %s"), *Name, Box.GetCenter().X, Box.GetCenter().Y, Box.GetCenter().Z, Du, *Why);
+					GItems.Add(M); return true;
+				}
+		}
+		return Drop(It, Why);
+	}
+
+	int32 Report()
+	{
+		if (!GMap || !FParse::Param(FCommandLine::Get(), TEXT("OPWallCheck"))) return -1;
+		TMap<FString, int32> By; int32 NBad = 0, NPairs = 0;
+		TSet<uint64> Seen;
+		auto Say = [&](const FIt& It, const FString& Why)
+		{
+			const FVector C = It.Box.GetCenter(); int32 X = 0, Y = 0; GMap->WorldToCell(C, X, Y);
+			++NBad; FString Kind = Why; int32 Cut; if (Kind.FindChar(TEXT('('), Cut)) Kind.LeftInline(Cut);
+			if (Why.StartsWith(TEXT("overlaps"))) Kind = TEXT("overlap"); else if (Why.StartsWith(TEXT("covers the sign"))) Kind = TEXT("covers a sign");
+			else if (Why.StartsWith(TEXT("cut by a corner"))) Kind = TEXT("cut by a corner"); else if (Why.StartsWith(TEXT("cut by"))) Kind = TEXT("cut by a cornice or band");
+			else if (Why.StartsWith(TEXT("floats"))) Kind = TEXT("floats off the wall"); else if (Why.StartsWith(TEXT("hangs through"))) Kind = TEXT("laundry through a window or balcony");
+			++By.FindOrAdd(Kind + TEXT(" / ") + KindName[It.Kind]);
+			UE_LOG(LogTemp, Display, TEXT("OPWALL %s | %s | cell %d,%d z %.0f | face %d | %s"), *It.Name, KindName[It.Kind], X, Y, C.Z, It.N, *Why);
+		};
+		for (int32 i = 0; i < GItems.Num(); ++i)
+		{
+			const FIt& It = GItems[i];
+			if (It.Kind == KLine || It.Kind == KSign) continue;
+			if (It.Kind == KNever) { Say(It, TEXT("piece that reads as an error (blade awning, empty bracket, stump)")); continue; }
+			if (It.Kind == KAttach && It.Name.StartsWith(TEXT("shutters")))
+				for (int32 j = 0; j < i; ++j) if (GItems[j].Kind == KAttach && GItems[j].Name.StartsWith(TEXT("shutters")) && Overlap(It, GItems[j], 25.f)) { Say(It, TEXT("second pair of shutters on one window")); break; }
+			// an overlapping pair is one fault: reported by the lower priority piece
+			FIt Probe = It;
+			TArray<FIt> Above; Above.Reserve(GItems.Num());
+			for (int32 j = 0; j < GItems.Num(); ++j) if (j != i && (GItems[j].Kind < It.Kind || (GItems[j].Kind == It.Kind && j < i) || GItems[j].Kind == KLine)) Above.Add(GItems[j]);
+			FString Why = Fault(Probe, Above, -1);
+			// support may come from a lower priority piece: check again against everything
+			if (Why.StartsWith(TEXT("flower box")) || Why.StartsWith(TEXT("awning over")) || Why.StartsWith(TEXT("pipe ends")) || Why.StartsWith(TEXT("stump"))) Why = Fault(Probe, GItems, i);
+			if (!Why.IsEmpty()) Say(It, Why);
+		}
+		By.ValueSort([](int32 A, int32 B) { return A > B; });
+		for (const auto& P : By) UE_LOG(LogTemp, Display, TEXT("OPWALLSUM %d x %s"), P.Value, *P.Key);
+		for (const auto& P : GDropBy) UE_LOG(LogTemp, Display, TEXT("OPWALLDROPPED %d %s"), P.Value, *P.Key);
+		UE_LOG(LogTemp, Display, TEXT("OPWALLCHECK %d pieces on walls, %d signs, moved %d, dropped %d, faults %d => %s"), GItems.Num(), GSigns.Num(), GMoved, GDrop, NBad, NBad ? TEXT("FAIL") : TEXT("PASS"));
+		return NBad;
+	}
+}

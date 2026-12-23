@@ -685,6 +685,7 @@ namespace OPDressDetail
 			const bool bWall = (Op == TEXT("K") || Op == TEXT("N") || Op == TEXT("R"));
 			int32 CX, CY; M->WorldToCell(bWall ? W + Nrm * 30.f : W, CX, CY);
 			const float Fz = M->FloorZ(CX, CY);
+			{ const FString Nt(L.Note); if ((Nt == TEXT("arch3") || Nt == TEXT("paving") || Nt == TEXT("drain")) && FParse::Param(FCommandLine::Get(), TEXT("OPNoRound3"))) continue; }
 			if (Op == TEXT("R")) { NRem += RemovePlaced(L.Piece, W.X, W.Y, L.Sx, Fz + L.Z, Fz + L.Yaw); continue; }
 			const FVector Pos(W.X, W.Y, Fz + L.Z);
 			if (Op == TEXT("K") || Op == TEXT("KF"))

@@ -1,4 +1,5 @@
 #include "OPLanterns.h"
+#include "OPWall.h"
 #include "OPMap.h"
 #include "OPCover.h"
 #include "OPKit.h"
@@ -147,6 +148,12 @@ namespace
 		void Bracket(const FVector& Face0, const FVector& N, int32 Kind, float Power = 2.4f)
 		{ FVector Face = Face0; if (!Beside(Face, N, 49.f, 38.f, 30.f, 40.f)) return;
 		  if (FParse::Param(FCommandLine::Get(), TEXT("OPFacadeDump"))) UE_LOG(LogTemp, Display, TEXT("OPFD B %.0f %.0f %.0f %.0f %.0f"), Face.X, Face.Y, Face.Z, N.X, N.Y);
+			{   // the bracket with its lantern: a clear place on the wall (only while the walls are being resolved)
+				const FVector T(FMath::Abs(N.Y), FMath::Abs(N.X), 0.f);
+				FBox W(ForceInit); W += Face - T * 30.f - FVector(0, 0, 78.f); W += Face + T * 30.f + N * 78.f + FVector(0, 0, 14.f);
+				FVector Move; float Sz; if (!OPWall::Claim(TEXT("lan_bracket"), W, N, Move, Sz)) return;
+				Face += Move;
+			}
 			const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y));   // local +Y = out of the wall
 			Item(TEXT("lan_bracket"), Face, Yaw);
 			Hang(Face + N * 49.f + FVector(0, 0, 0.f), Kind, 1.f, Yaw);
@@ -155,6 +162,13 @@ namespace
 		void Banner(const FVector& Face0, const FVector& N, bool bWarm)
 		{ FVector Face = Face0; if (!Beside(Face, N, 9.f, 90.f, 45.f, 95.f)) return;
 		  if (FParse::Param(FCommandLine::Get(), TEXT("OPFacadeDump"))) UE_LOG(LogTemp, Display, TEXT("OPFD A %.0f %.0f %.0f %.0f %.0f"), Face.X, Face.Y, Face.Z, N.X, N.Y);
+			if (const FOPKitPiece* Bk = FOPKit::Find(TEXT("banner_fest")))
+			{
+				const float Yw = FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y));
+				const FBox W = FBox(Bk->BMin, Bk->BMax).TransformBy(FTransform(FRotator(0.f, Yw, 0.f), Face + N * 9.f));
+				FVector Move; float Sz; if (!OPWall::Claim(TEXT("banner_fest"), W, N, Move, Sz)) return;
+				Face += Move;
+			}
 			Item(TEXT("banner_fest"), Face + N * 9.f, FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y)), 1.f, bWarm ? FName(TEXT("BannerWarm")) : FName(TEXT("Banner")));
 		}
 		void Candles(const FVector& P, float Yaw)
@@ -311,20 +325,31 @@ namespace
 	}
 }
 
+namespace
+{
+	FLayout GLayout; const AOPMap* GLayoutFor = nullptr;
+	/** The layout is made once per dressing: brackets and banners claim their wall places only once, and the lamps follow them. */
+	const FLayout& Layout(AOPMap* Map)
+	{
+		if (GLayoutFor != Map) { GLayout = FLayout(); MakeLayout(Map, GLayout); GLayoutFor = Map; }
+		return GLayout;
+	}
+}
+
 namespace OPLanterns
 {
-	void ResetKeepClear() { GKeep.Reset(); }
+	void ResetKeepClear() { GKeep.Reset(); GLayoutFor = nullptr; }
 	void KeepClear(const FVector& Face, const FVector& N, float HalfW, float Z0, float Z1) { GKeep.Add({ Face, N, HalfW, Z0, Z1 }); }
 
 	void Lamps(AOPMap* Map, TArray<FOPLampDesc>& Out)
 	{
-		FLayout L; MakeLayout(Map, L); Out = MoveTemp(L.Lamps);
+		Out = Layout(Map).Lamps;
 	}
 
 	void Build(AActor* Owner, USceneComponent* Root, AOPMap* Map)
 	{
 		if (!Owner || !Map) return;
-		FLayout L; MakeLayout(Map, L);
+		const FLayout& L = Layout(Map);
 		const bool bExtras = OPLookLevel() >= 1;
 		FOPKitPlacer P(Owner, Root, false), PShadow(Owner, Root, true);
 		P.ChunkCm = PShadow.ChunkCm = 1000.f;   // groups behind walls are skipped as a whole, so small groups are cheaper than one per type for the whole map
@@ -358,5 +383,6 @@ namespace OPLanterns
 			Cord->AddInstance(FTransform(FRotationMatrix::MakeFromX(D.GetSafeNormal()).ToQuat(), (C.A + C.B) * 0.5f, FVector(D.Size() / 100.f, 0.011f, 0.011f)), true);
 		}
 		UE_LOG(LogTemp, Display, TEXT("OPLANTERNS %d pieces, %d cords, %d lamps"), L.Items.Num(), L.Cords.Num(), L.Lamps.Num());
+		if (OPWall::Report() >= 0) FPlatformMisc::RequestExit(false);
 	}
 }
