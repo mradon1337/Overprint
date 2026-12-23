@@ -77,7 +77,7 @@ namespace OPDressNature
 		if (FParse::Param(CL, TEXT("OPNoNature"))) return true;
 
 		FOPKitScatter G(Owner, Root);
-		G.ChunkCm = 5000.f;
+		G.ChunkCm = 2000.f;
 		const TArray<FOPMapSlot>& S = Map->GetSlots();
 		auto Put = [&](const TCHAR* Name, const FVector& Pos, float Yaw, const FVector& Sc, uint8 Cls, uint8 Kind, int32 Var = 0)
 		{

@@ -66,7 +66,8 @@ void FOPKit::WorldCollision(const FOPKitPiece& P, const FTransform& T, TArray<TT
 bool FOPKitPlacer::Add(FName Piece, const FTransform& T, const FLinearColor& Tint, FName Slot1)
 {
 	if (!FOPKit::Find(Piece)) { UE_LOG(LogTemp, Warning, TEXT("OPKIT unknown piece %s"), *Piece.ToString()); return false; }
-	const FString Key = Piece.ToString() + TEXT("|") + Slot1.ToString();
+	FString Key = Piece.ToString() + TEXT("|") + Slot1.ToString();
+	if (ChunkCm > 0.f) Key += FString::Printf(TEXT("|%d_%d"), (int32)FMath::FloorToInt(T.GetLocation().X / ChunkCm), (int32)FMath::FloorToInt(T.GetLocation().Y / ChunkCm));
 	Inst.FindOrAdd(Key).Add(T); Tints.FindOrAdd(Key).Add(Tint); ++Count; return true;
 }
 
@@ -74,11 +75,13 @@ void FOPKitPlacer::Flush()
 {
 	for (auto& KV : Inst)
 	{
-		FString PName, SName; KV.Key.Split(TEXT("|"), &PName, &SName);
+		TArray<FString> Part; KV.Key.ParseIntoArray(Part, TEXT("|"), false);
+		const FString PName = Part[0], SName = Part.Num() > 1 ? Part[1] : FString();
 		const FOPKitPiece* P = FOPKit::Find(FName(*PName)); UStaticMesh* Mesh = P ? FOPKit::LoadMesh(*P) : nullptr;
 		if (!Mesh) { UE_LOG(LogTemp, Warning, TEXT("OPKIT mesh missing for %s"), *PName); continue; }
 		UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(Owner);
 		I->SetStaticMesh(Mesh);
+		I->SetLODDistanceScale(0.5f);   // simpler models from half the distance: no visible difference on buildings (plants keep theirs), 0.15 ms GPU in the market
 		if (!SName.IsEmpty() && SName != TEXT("None")) I->SetMaterial(1, FOPKit::Material(FName(*SName)));
 		I->SetMobility(EComponentMobility::Static);
 		I->SetCollisionEnabled(ECollisionEnabled::NoCollision);

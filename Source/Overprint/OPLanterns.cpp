@@ -233,11 +233,13 @@ namespace OPLanterns
 		FLayout L; MakeLayout(Map, L);
 		const bool bExtras = OPLookLevel() >= 1;
 		FOPKitPlacer P(Owner, Root, false), PShadow(Owner, Root, true);
+		P.ChunkCm = PShadow.ChunkCm = 1000.f;   // groups behind walls are skipped as a whole, so small groups are cheaper than one per type for the whole map
 		for (const FItem& I : L.Items)
 		{
 			if (I.bExtra && !bExtras) continue;
 			(I.bShadow ? PShadow : P).Add(I.Piece, FTransform(FRotator(0.f, I.Yaw, 0.f), I.Loc, FVector(I.Scale)), FLinearColor::White, I.Paper);
 		}
+		P.Flush(); P.ChunkCm = 0.f;
 		// sky lanterns drifting far above the town: few, small, never near head height, so they cannot be confused with players
 		FRandomStream R(4321);
 		for (int32 i = 0; i < (bExtras ? 260 : 80); ++i)

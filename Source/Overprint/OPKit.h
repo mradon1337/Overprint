@@ -44,6 +44,7 @@ class OVERPRINT_API FOPKitPlacer
 {
 public:
 	FOPKitPlacer(AActor* InOwner, USceneComponent* InRoot, bool bInCastShadow = true) : Owner(InOwner), Root(InRoot), bCastShadow(bInCastShadow) {}
+	float ChunkCm = 0.f;   // > 0: one component per piece and map square of this size (hidden squares are not drawn at all)
 	/** Slot1 (optional) replaces material slot 1 (e.g. the plaster fill of arches) with /Game/Kit/Materials/MI_Kit_<Slot1>. */
 	bool Add(FName Piece, const FTransform& T, const FLinearColor& Tint = FLinearColor::White, FName Slot1 = NAME_None);
 	void Flush();
