@@ -87,21 +87,27 @@ for x, y in ((10.0, 50.0), (29.5, 35.5), (70.0, 54.5)):
 
 # ---------------------------------------------------------------- round 3: architecture on the long blank walls (face, wall line, u along it)
 def w3(piece, face, line, u, z=0.0, s=1.0, sz=None):
-    k(piece, face, line, u, z, s, sz=sz, cls=1, note="arch3")
+    k(piece, face, line, u, z, s, sz=sz, cls=1, note="arch3", tint="dark" if piece == "wa_timber" else "")
 # Plac: south wall seen from the middle (s2_h) and the end wall (v_plac). Free spans were found by probing (windows stay).
-w3("wa_buttress", -90, 59, 51.0); w3("wa_arch", -90, 59, 54.7); w3("wa_shrine", -90, 59, 59.5, 112)
-w3("wa_arch", -90, 59, 63.2); w3("wa_shrine", -90, 59, 67.6, 112); w3("wa_buttress", -90, 59, 71.1)
+w3("wa_arch", -90, 59, 54.8, sz=0.9); w3("wa_shrine", -90, 59, 59.4, 112)
+w3("wa_arch", -90, 59, 63.0, sz=0.9); w3("wa_shrine", -90, 59, 67.0, 112); w3("wa_buttress", -90, 59, 71.0)
 # Zaulek: walls close to the player
-w3("wa_shrine", -90, 44, 35.0, 112); w3("wa_buttress", -90, 44, 36.3)
-w3("wa_shrine", -90, 46, 40.0, 112); w3("wa_buttress", -90, 46, 46.1); w3("wa_shrine", -90, 46, 49.0, 112)
-w3("wa_arch", 90, 41, 35.9); w3("wa_buttress", 90, 41, 39.9); w3("wa_shrine", 90, 41, 43.5, 112)
+w3("wa_shrine", -90, 44, 35.2, 112); w3("wa_buttress", -90, 44, 36.3)
+w3("wa_buttress", -90, 46, 39.7); w3("wa_shrine", -90, 46, 49.2, 112)
+w3("wa_arch", 90, 41, 35.8, sz=0.9); w3("wa_buttress", 90, 41, 39.7)
 # short lane, east wall
-w3("wa_shrine", 180, 78, 33.0, 112); w3("wa_buttress", 180, 78, 39.3)
+w3("wa_shrine", 180, 78, 33.0, 112); w3("wa_buttress", 180, 78, 39.1)
 # passage
-w3("wa_arch", 90, 45, 84.0); w3("wa_timber", 90, 45, 89.3); w3("wa_arch", 90, 45, 94.2); w3("wa_shrine", 90, 45, 98.6, 112)
-w3("wa_buttress", -90, 49, 76.0); w3("wa_shrine", -90, 49, 78.4, 112); w3("wa_arch", -90, 49, 85.5); w3("wa_timber", -90, 49, 91.5)
+w3("wa_arch", 90, 45, 84.5, sz=0.9); w3("wa_timber", 90, 45, 89.3, sz=0.85); w3("wa_buttress", 90, 45, 95.0); w3("wa_shrine", 90, 45, 97.8, 112)
+w3("wa_arch", -90, 49, 77.4, sz=0.9); w3("wa_shrine", -90, 49, 86.3, 112); w3("wa_timber", -90, 49, 91.5, sz=0.85)
 # Podworze A
-w3("wa_ladder", 180, 105, 30.8); w3("wa_buttress", 180, 105, 34.8); w3("wa_arch", 180, 105, 39.6); w3("wa_shrine", 180, 105, 43.0, 112)
+w3("wa_ladder", 180, 105, 31.6); w3("wa_buttress", 180, 105, 35.0); w3("wa_arch", 180, 105, 36.7, sz=0.9); w3("wa_shrine", 180, 105, 43.0, 112)
+
+# festival being set up where nobody fights (the attackers' spawn): ladders with lanterns, a net left to be mended
+w3("wa_ladder", -90, 53, 22.4); w3("wa_ladder", 90, 47, 27.5)
+k("na_net", -90, 53, 25.6, 110, 0.8, cls=1, note="net being mended")
+# the plac: a border on either side of the stall
+for x in (65.0, 69.0, 73.0): g("gd_inlay", x, 55.4, 0, note="paving")
 
 # wide bare ground: borders with arrow stones toward the sites, drain channels
 for x, y, yaw in ((12.0, 45.5, -90), (12.0, 41.5, -90), (12.0, 54.5, 90), (12.0, 58.0, 90), (15.5, 50.0, 0), (20.0, 50.0, 0)):

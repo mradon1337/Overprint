@@ -563,14 +563,14 @@ def p_timber():
         for z in (41, 190, 322): prism(m, circ(cx, z, 3.2, 3.2, 8), 10.0, 12.5, 1, 0.1)               # pegs
     return m
 
-@mpiece("wa_shrine", ["Stone", "WoodDark", "MuralOchre"], "wall shrine: stone niche with a little roof, shelf, jar and candles 104 x 160, origin bottom centre of the shelf", lods=(1.0, 0.5, 0.25))
+@mpiece("wa_shrine", ["Stone", "MuralNavy", "MuralOchre"], "wall shrine: stone niche with a little roof, shelf, jar and candles 104 x 160, origin bottom centre of the shelf", lods=(1.0, 0.5, 0.25))
 def p_shrine():
     m = Mesh(); rnd = random.Random(21)
-    prism(m, rect(-34, 10, 34, 96), 2.0, 4.4, 1, 0.1); prism(m, circ(0, 96, 34, 34, 14, 0, 180), 2.0, 4.4, 1, 0.1)
+    prism(m, rect(-34, 10, 34, 96), 2.0, 4.4, 1, 0.3); prism(m, circ(0, 96, 34, 34, 14, 0, 180), 2.0, 4.4, 1, 0.3)
     for s in (-1, 1): prism(m, rect(min(s * 34, s * 46), 8, max(s * 34, s * 46), 96), 2.0, 10.0, 0, rnd.random())
     ring(m, 0, 96, 34, 46, 10.5, 0, 7, seed=8)
     prism(m, rect(-52, -4, 52, 10), 2.0, 14.5, 0); prism(m, [(-30, -4), (30, -4), (10, -26), (-10, -26)], 2.0, 9.0, 0)
-    for s in (-1, 1): prism(m, [(0, 160), (s * 62, 128), (s * 60, 118), (0, 148)], 2.0, 14.5, 1, rnd.random())
+    for s in (-1, 1): prism(m, [(0, 160), (s * 62, 128), (s * 60, 118), (0, 148)], 2.0, 14.5, 0, rnd.random())
     prism(m, [(-6, 10), (6, 10), (13, 22), (13, 36), (6, 46), (6, 52), (-6, 52), (-6, 46), (-13, 36), (-13, 22)], 4.4, 12.0, 2, 0.2)
     for x, h in ((-24, 18), (-18, 11), (22, 24)):
         prism(m, rect(x - 2.5, 10, x + 2.5, 10 + h), 4.4, 10.0, 0, 1.0)

@@ -557,6 +557,7 @@ namespace OPDressDetail
 			if (N == TEXT("teal")) return FLinearColor(0.10f, 0.42f, 0.46f);
 			if (N == TEXT("navy")) return FLinearColor(0.07f, 0.14f, 0.36f);
 			if (N == TEXT("green")) return FLinearColor(0.10f, 0.36f, 0.20f);
+			if (N == TEXT("dark")) return FLinearColor(0.34f, 0.27f, 0.28f);   // old, weathered oak
 			if (N == TEXT("cream")) return FLinearColor(0.95f, 0.90f, 0.76f);
 			return FLinearColor::White;
 		}
@@ -570,7 +571,7 @@ namespace OPDressDetail
 	{
 		constexpr float Grow = 2000.f;
 		static const TCHAR* const Stop[] = { TEXT("door_"), TEXT("shopfront"), TEXT("shutters"), TEXT("window"), TEXT("wall_niche"), TEXT("pilaster"), TEXT("buttress"), TEXT("na_noren"), TEXT("na_boat"), TEXT("na_mon"),
-			TEXT("na_net"), TEXT("arch_"), TEXT("bridge_"), TEXT("sign_"), TEXT("wall_letter"), TEXT("bars_"), TEXT("dt_"), TEXT("mu_") };
+			TEXT("na_net"), TEXT("arch_"), TEXT("bridge_"), TEXT("sign_"), TEXT("wall_letter"), TEXT("bars_"), TEXT("dt_"), TEXT("mu_"), TEXT("wa_"), TEXT("arcade") };
 		int32 NPut = 0;
 		TArray<bool> Done; Done.Init(false, In.Num());
 		for (int32 g = 0; g < In.Num(); ++g)
@@ -703,6 +704,21 @@ namespace OPDressDetail
 					FBox O(ForceInit); for (int32 k = 0; k < 8; ++k) O += R.T.TransformPosition(FVector((k & 1) ? A1.X : A0.X, (k & 2) ? A1.Y : A0.Y, (k & 4) ? A1.Z : A0.Z));
 					return O.Intersect(B.ExpandBy(FVector(-6.f)));
 				})) { ++NSkip; continue; }
+				// the wall architecture never crosses an arch, arcade, oriel, board or painting that already stands there
+				if (FString(L.Piece).StartsWith(TEXT("wa_")))
+				{
+					auto Crosses = [&](FName Piece, const FTransform& Pt)
+					{
+						const FString N = Piece.ToString();
+						if (!(N.StartsWith(TEXT("arcade")) || N.StartsWith(TEXT("gallery")) || N.StartsWith(TEXT("bay_")) || N.StartsWith(TEXT("door_")) || N.StartsWith(TEXT("shopfront")) || N.StartsWith(TEXT("shutters")) || N.StartsWith(TEXT("window")) || N.StartsWith(TEXT("pilaster")) || N.StartsWith(TEXT("poster")) || N.StartsWith(TEXT("mu_")) || N.StartsWith(TEXT("dt_notice")) || N.StartsWith(TEXT("dt_prices")) || N.StartsWith(TEXT("na_noren")) || N.StartsWith(TEXT("wall_letter")) || N.StartsWith(TEXT("sign_")))) return false;
+						FVector A0, A1; if (!PieceBounds(Piece, A0, A1)) return false;
+						FBox O(ForceInit); for (int32 k = 0; k < 8; ++k) O += Pt.TransformPosition(FVector((k & 1) ? A1.X : A0.X, (k & 2) ? A1.Y : A0.Y, (k & 4) ? A1.Z : A0.Z));
+						return O.Intersect(B.ExpandBy(FVector(-4.f)));
+					};
+					bool bCross = GSceneRecs.ContainsByPredicate([&](const FSceneRec& R) { return Crosses(R.Piece, R.T); });
+					ForEachPlaced([&](FName Piece, const FTransform& Pt) { if (!bCross && FVector::DistSquared2D(Pt.GetLocation(), Pos) < 500.f * 500.f && Crosses(Piece, Pt)) bCross = true; });
+					if (bCross) { ++NSkip; UE_LOG(LogTemp, Verbose, TEXT("OPSCENE line %d (%s): SKIPPED, crosses the facade"), li, L.Piece); continue; }
+				}
 				PutQ(FName(L.Piece), Pos, T.GetRotation(), T.GetScale3D(), SceneTint(L.Tint), NAME_None, NAME_None, (uint8)L.Cls, false, ARoof, GNone, -77, -1);
 				GSceneRecs.Add({ FName(L.Piece), T, L.Note, li }); ++NPut;
 				if (bMural || FString(L.Piece) == TEXT("dt_notice") || FString(L.Piece) == TEXT("dt_prices"))
