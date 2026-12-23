@@ -88,7 +88,7 @@ void AOPHUD::DemoWheel()
 	case 22: Check(!PC->bBuyMenu && Wc->GetAmmo() == Ammo, TEXT("button held across closing with B: no shot")); Up(EKeys::LeftMouseButton); break;
 	case 23: Tap(Buy); break;
 	case 24: Down(EKeys::LeftMouseButton); break;
-	case 25: GS->PhaseEnd = GS->GetServerWorldTimeSeconds() + AOPGameState::LiveTime - 120.0; break;
+	case 25: GS->PhaseEnd = GS->GetServerWorldTimeSeconds() + 60.0; break;
 	case 26: break;
 	case 27: Check(!PC->bBuyMenu && Wc->GetAmmo() == Ammo, TEXT("buy time ends with the button held: closed, no shot")); Up(EKeys::LeftMouseButton); break;
 	case 28: Check(Wc->GetAmmo() == Ammo && Same(), TEXT("release after that: no shot, view identical")); Send(EKeys::MouseX, IE_Axis, 100.f); break;
