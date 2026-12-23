@@ -76,6 +76,7 @@ namespace
 					FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), NewPsos, GFrame.GcMs, GFrame.Round, GFrame.Phase, *Sp, *FString::Join(GFrame.Notes, TEXT("; ")));
 			}
 		}
+		if (bCounting && GFrame.GcMs > 0) UE_LOG(LogTemp, Display, TEXT("OPFRAME gc %.1f ms (frame %.1f) round %d phase %d"), GFrame.GcMs, Ms, GFrame.Round, GFrame.Phase);
 		GFrame.Spawned.Reset(); GFrame.Notes.Reset(); GFrame.GcMs = 0;
 	}
 }

@@ -80,6 +80,8 @@ void AOPPlayerController::TickSounds()
 	if (P == SndPhase) return;
 	const EOPRoundPhase Old = SndPhase;
 	SndPhase = P;
+	// rubbish is collected while everybody is buying, not by the engine's own timer in the middle of a fight (8-22 ms in one frame)
+	if (P == EOPRoundPhase::Buy) CollectAt = GetWorld()->GetTimeSeconds() + 2.0;
 	if (P == EOPRoundPhase::Live && Old == EOPRoundPhase::Buy) OPPlaySound2D(this, EOPSound::RoundStart);
 	else if (P == EOPRoundPhase::Planted) OPPlaySound2D(this, EOPSound::BombPlanted);
 	else if (P == EOPRoundPhase::RoundEnd)
@@ -340,6 +342,7 @@ void AOPPlayerController::PlayerTick(float DeltaTime)
 	if (!bMenu && !OPNetMessage().IsEmpty() && !OPLoading::IsActive(GetWorld())) SetMenuOpen(true);
 	UpdateSpectate(DeltaTime);
 	TickSounds();
+	if (CollectAt > 0 && GetWorld()->GetTimeSeconds() >= CollectAt) { CollectAt = 0; if (GEngine) GEngine->ForceGarbageCollection(false); }
 #if !UE_BUILD_SHIPPING
 	TickDevTest(DeltaTime);
 	TickAuto(DeltaTime);
