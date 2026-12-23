@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
 #include "OPTypes.h"
+#include "OPBuyWheel.h"
 #include "OPPlayerController.generated.h"
 class AOPCharacter;
 
@@ -14,6 +15,10 @@ public:
 	AOPPlayerController();
 	float Sensitivity = 1.f;      // CS scale: 0.022 deg per count
 	bool bBuyMenu = false, bMenu = false, bScoreboard = false;
+	FOPBuyWheel Wheel;            // open while bBuyMenu
+	void SetBuyOpen(bool bOpen);
+	void WheelPick(int32 Sector);
+	void WheelBack();             // one level up, from the categories closes
 	UFUNCTION(Server, Reliable) void ServerBuy(EOPItem Item);
 	UFUNCTION(Client, Reliable) void ClientBuyOk();   // sound
 	void HostGame(bool bBots);    // open Entry?listen
@@ -40,7 +45,6 @@ protected:
 	void MouseY(float V);
 	AOPCharacter* GetOPChar() const;
 	void CycleSlot(int32 Dir);
-	void BuyKey(int32 Num);
 	void SpectateNext();
 	/** Living teammate to watch (not yourself); After = the one before it in the cycle, or null. */
 	AOPCharacter* NextMate(const AOPCharacter* After) const;

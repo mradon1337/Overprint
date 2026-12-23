@@ -30,10 +30,23 @@ void OPDrawCrosshair(AOPHUD* Hud, float Cx, float Cy, float SpreadPx, float Scal
 
 namespace
 {
-	const TCHAR* GNames[] = { TEXT("hud"), TEXT("low_health"), TEXT("bomb_planted"), TEXT("defusing"), TEXT("buy"), TEXT("scoreboard"),
-		TEXT("spectating"), TEXT("round_end_win"), TEXT("round_end_loss"), TEXT("loading") };
+	const TCHAR* GNames[] = { TEXT("hud"), TEXT("low_health"), TEXT("bomb_planted"), TEXT("defusing"), TEXT("wheel_categories"), TEXT("scoreboard"),
+		TEXT("spectating"), TEXT("round_end_win"), TEXT("round_end_loss"), TEXT("loading"),
+		TEXT("wheel_hover_rifles"), TEXT("wheel_hover_smg"), TEXT("wheel_pistols"), TEXT("wheel_rifles"), TEXT("wheel_grenades"), TEXT("wheel_expensive"), TEXT("wheel_owned") };
 	constexpr int32 GNum = UE_ARRAY_COUNT(GNames);
 	constexpr int32 GWarm = 240, GHold = 45;   // frames before the first picture and per picture
+	/** -OPUiOnly=<part of a name>: only those pictures. */
+	const TArray<int32>& Wanted()
+	{
+		static TArray<int32> L;
+		if (L.Num() == 0)
+		{
+			FString Only;
+			FParse::Value(FCommandLine::Get(), TEXT("OPUiOnly="), Only);
+			for (int32 i = 0; i < GNum; ++i) if (Only.IsEmpty() || FString(GNames[i]).Contains(Only)) L.Add(i);
+		}
+		return L;
+	}
 }
 
 void AOPHUD::DemoXhSheet()
@@ -181,7 +194,8 @@ void AOPHUD::DemoApply(AOPCharacter*& Own, AOPCharacter*& View, AOPPlayerState* 
 {
 	AOPGameState* GS = GetWorld()->GetGameState<AOPGameState>();
 	if (!GS || !PS || !Own || !Own->Weapon || DemoFrame < GWarm) return;
-	const FString Name = GNames[FMath::Min(DemoShot, GNum - 1)];
+	if (Wanted().Num() == 0) return;
+	const FString Name = GNames[Wanted()[FMath::Min(DemoShot, Wanted().Num() - 1)]];
 	auto Keep = [this](auto& Ref, auto Value)
 	{
 		auto Old = Ref;
@@ -237,7 +251,29 @@ void AOPHUD::DemoApply(AOPCharacter*& Own, AOPCharacter*& View, AOPPlayerState* 
 		Keep(GS->UseProgress, 0.58f); Keep(GS->UsePlayer, TObjectPtr<APlayerState>(PS));
 		Own->bWantsUse = true; DemoHint = TEXT("aby rozbroić bombę");
 	}
-	else if (Name == TEXT("buy")) { GS->Phase = EOPRoundPhase::Buy; GS->PhaseEnd = GS->GetServerWorldTimeSeconds() + 9.0; PC->bBuyMenu = true; }
+	else if (Name.StartsWith(TEXT("wheel_")))
+	{
+		GS->Phase = EOPRoundPhase::Buy; GS->PhaseEnd = GS->GetServerWorldTimeSeconds() + 9.0; PC->bBuyMenu = true;
+		Keep(PC->Wheel, FOPBuyWheel());
+		Keep(Wp->Primary, EOPWeaponId::None); Keep(Wp->Pistol, EOPWeaponId::Pistol);
+		auto Point = [this](int32 Cat, int32 Sector)
+		{
+			PC->Wheel.Cat = Cat;
+			if (Sector >= 0)
+			{
+				const float Ang = FMath::DegreesToRadians(FOPBuyWheel::Angle(Sector, PC->Wheel.Count()));
+				PC->Wheel.Ptr = FVector2D(FMath::Sin(Ang), -FMath::Cos(Ang)) * 80.f;
+			}
+		};
+		if (Name == TEXT("wheel_categories")) { Wp->Flashes = 1; }
+		else if (Name == TEXT("wheel_hover_rifles")) Point(-1, 2);
+		else if (Name == TEXT("wheel_hover_smg")) Point(-1, 1);
+		else if (Name == TEXT("wheel_pistols")) Point(0, 1);
+		else if (Name == TEXT("wheel_rifles")) Point(2, 1);
+		else if (Name == TEXT("wheel_grenades")) { Wp->Flashes = 1; Point(3, 1); }
+		else if (Name == TEXT("wheel_expensive")) { PS->Money = 800; Point(2, 2); }
+		else if (Name == TEXT("wheel_owned")) { Wp->Pistol = EOPWeaponId::HeavyPistol; Point(0, 0); }
+	}
 	else if (Name == TEXT("scoreboard")) { PC->bScoreboard = true; }
 	else if (Name == TEXT("spectating"))
 	{
@@ -272,9 +308,9 @@ void AOPHUD::DemoStep()
 	if (DemoFrame < GWarm) return;
 	const int32 F = (DemoFrame - GWarm) % GHold;
 	const int32 Shot = (DemoFrame - GWarm) / GHold;
-	if (Shot >= GNum) { if (F == 10) PC->ConsoleCommand(TEXT("quit")); return; }
+	if (Shot >= Wanted().Num()) { if (F == 10) PC->ConsoleCommand(TEXT("quit")); return; }
 	DemoShot = Shot;
 	if (F == GHold - 6)
-		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/ui_%dx%d_%s.png"), (int32)W, (int32)H, GNames[Shot]), true, false);
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/ui_%dx%d_%s.png"), (int32)W, (int32)H, GNames[Wanted()[Shot]]), true, false);
 }
 #endif

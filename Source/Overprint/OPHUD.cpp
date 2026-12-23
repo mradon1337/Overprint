@@ -292,8 +292,8 @@ void AOPHUD::DrawStatus(AOPCharacter* Ch, AOPPlayerState* PS)
 		Rect(X + Pad + i * Sw, By, Sw - 3.f * S, 7.f * S, OPUi::Track);
 		if (F > 0.f) Rect(X + Pad + i * Sw, By, (Sw - 3.f * S) * F, 7.f * S, Hc);
 	}
-	if (!PC->bBuyMenu) DrawMoney(PS, Y - 8.f * S);
-	if (Ch->bHasBomb && !PC->bBuyMenu)
+	DrawMoney(PS, Y - 8.f * S);
+	if (Ch->bHasBomb)
 	{
 		const float Cw = TextW(TEXT("NOSISZ BOMBĘ"), 20, EFace::Bold) + 62.f * S, Hh = 40.f * S, Cyy = Y - 56.f * S - Hh;
 		Panel(X, Cyy, Cw, Hh, OPUi::HudChip, OPUi::Amber);
@@ -551,53 +551,10 @@ void AOPHUD::DrawNames(AOPPlayerState* PS)
 	}
 }
 
-void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
+void AOPHUD::BeginPlay()
 {
-	const float Pw = 540.f * S, Rh = 44.f * S, Gp = 6.f * S, X = OPUi::Margin * S;
-	const float Head = 84.f * S, Sec = 32.f * S;
-	const float Ph = Head + 2.f * Sec + 8 * (Rh + Gp) + 44.f * S;
-	// stays clear of the money and health panels at any interface scale
-	const float Y0 = FMath::Max(84.f * S, FMath::Min(H * 0.5f - Ph * 0.5f, H - 150.f * S - Ph));
-	Panel(X, Y0, Pw, Ph, OPUi::Sheet, OPUi::Brass);
-	const float Ix = X + 20.f * S, Iw = Pw - 40.f * S;
-	const int32 MoneyNow = PS ? PS->Money : 0;
-	Lantern(Ix + 14.f * S, Y0 + 40.f * S, 40.f * S, OPUi::Amber, true, 0.24f);
-	TextBox(TEXT("SKLEP"), Ix + 40.f * S, Y0 + 14.f * S, 200.f * S, 56.f * S, OPUi::TDisplay, OPUi::Text, 0, EFace::Cond);
-	TextBox(Money(MoneyNow), Ix, Y0 + 14.f * S, Iw, 56.f * S, 46, OPUi::Amber, 2, EFace::Cond);
-	Rect(Ix, Y0 + Head - 8.f * S, Iw, FMath::Max(1.f, S), OPUi::BrassDim);
-	const UOPWeaponComponent* Wp = Own ? Own->Weapon.Get() : nullptr;
-	float Y = Y0 + Head;
-	for (int32 i = 1; i <= 8; ++i)
-	{
-		if (i == 1 || i == 6)
-		{
-			TextBox(i == 1 ? TEXT("BROŃ") : TEXT("WYPOSAŻENIE"), Ix, Y - 4.f * S, Iw, Sec, OPUi::TCaption, OPUi::Muted, 0, EFace::Bold);
-			Y += Sec;
-		}
-		const EOPItem It = static_cast<EOPItem>(static_cast<int32>(EOPItem::HeavyPistol) + i - 1);
-		const int32 Price = OPItemPrice(It);
-		// what the player already carries (1 smoke, 2 flash, 1 charge at most)
-		int32 Have = 0, Max = 1;
-		if (Wp)
-		{
-			if (It == EOPItem::Smoke) Have = Wp->Smokes;
-			else if (It == EOPItem::Flash) { Have = Wp->Flashes; Max = 2; }
-			else if (It == EOPItem::Charge) Have = Wp->Charges;
-			else Have = ((uint8)Wp->Primary == (uint8)It || (uint8)Wp->Pistol == (uint8)It) ? 1 : 0;
-		}
-		const bool bFull = Have >= Max;
-		const bool bOk = !bFull && MoneyNow >= Price;
-		Rect(Ix, Y, Iw, Rh, bFull ? OPUi::AmberDim : (bOk ? OPUi::RowAlt : OPUi::Row));
-		if (bFull) Rect(Ix, Y, 3.f * S, Rh, OPUi::Amber);
-		KeyCap(FString::Printf(TEXT("%d"), i), Ix + 10.f * S, Y + 8.f * S, Rh - 16.f * S, 18, bOk ? OPUi::Amber : OPUi::Faint);
-		TextBox(OPItemName(It), Ix + 52.f * S, Y, Iw - 200.f * S, Rh, OPUi::TBody, bOk || bFull ? OPUi::Text : OPUi::Faint, 0, EFace::Bold);
-		if (Have > 0) TextBox(Max > 1 ? FString::Printf(TEXT("MASZ %d/%d"), Have, Max) : FString(TEXT("MASZ")), Ix, Y, Iw - 100.f * S, Rh, OPUi::TCaption, OPUi::Amber, 2, EFace::Bold);
-		// too expensive: the price says so in the danger colour
-		TextBox(Money(Price), Ix, Y, Iw - 14.f * S, Rh, 24, bFull ? OPUi::Faint : (bOk ? OPUi::Amber : A(OPUi::Danger, 0.9f)), 2, EFace::Cond);
-		Y += Rh + Gp;
-	}
-	const FString Key = OPKeyName(OPS().Keys[(int32)EOPAction::Buy][0]);
-	TextBox(FString::Printf(TEXT("1–8 – kup   ·   %s – zamknij sklep"), *Key), Ix, Y + 4.f * S, Iw, 28.f * S, OPUi::TLabel, OPUi::Muted, 1);
+	Super::BeginPlay();
+	LoadBuyIcons();
 }
 
 void AOPHUD::DrawScoreboard(AOPPlayerState* PS)
@@ -857,7 +814,7 @@ void AOPHUD::DrawHUD()
 		else DrawSpectator(View, Own, PS);
 		// shop and scoreboard shrink as a whole when a small screen and a large interface scale leave too little height
 		const float HudS = S;
-		if (PC->bBuyMenu && !PC->bMenu) { S = FMath::Min(HudS, H / 880.f); DrawBuy(PS, Own); S = HudS; }
+		if (PC->bBuyMenu && !PC->bMenu) DrawBuy(PS, Own);
 		if (PC->bScoreboard && !PC->bMenu) { S = FMath::Min(HudS, H / 880.f); DrawScoreboard(PS); S = HudS; }
 	}
 
@@ -897,6 +854,7 @@ void AOPHUD::DrawHUD()
 #if !UE_BUILD_SHIPPING
 	if (Menu.TestRunning()) Menu.TestTick(this);
 	DemoLevels();
+	DemoWheel();
 	DemoHits();
 	DemoXhSheet();
 	if (bDemoShots) { DemoRestore(Own); DemoStep(); }

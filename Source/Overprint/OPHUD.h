@@ -44,7 +44,11 @@ protected:
 	void DrawKillFeed(class AOPPlayerState* PS);
 	void DrawHints(class AOPCharacter* Me, class AOPPlayerState* PS);
 	void DrawNames(class AOPPlayerState* PS);
-	void DrawBuy(class AOPPlayerState* PS, class AOPCharacter* Own);
+	void DrawBuy(class AOPPlayerState* PS, class AOPCharacter* Own);   // OPHUDBuy.cpp
+	UPROPERTY() TArray<TObjectPtr<class UTexture2D>> BuyIcons;
+	void LoadBuyIcons();
+	void BuyIcon(int32 Icon, float X, float Y, float Wd, const FLinearColor& C);
+	virtual void BeginPlay() override;
 	void DrawScoreboard(class AOPPlayerState* PS);
 	void DrawNet(class AOPPlayerState* PS);
 	void DrawArea(const class AOPCharacter* At);
@@ -81,6 +85,7 @@ protected:
 	void DemoRestore(class AOPCharacter* Own);
 	void DemoStep();
 	void DemoLevels();
+	void DemoWheel();
 	void DemoHits();
 	void DemoXhSheet();
 	TArray<TFunction<void()>> DemoUndo;
