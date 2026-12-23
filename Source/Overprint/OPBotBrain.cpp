@@ -206,24 +206,9 @@ void FOPTeamBrain::PlanRound(UWorld* W, AOPGameState* GS, double Now)
 			{
 				const int32 j = i - nM; const int32 s = j < nA ? 0 : 1; Ro.Site = s; Ro.Rank = Used[s]++;
 				const TArray<FOPSpot>& Sp = Nav.Sites[s].DefSpots;
-				// a spot whose target differs from the ones already taken, best one that can see what a mate watches or where
-				// he stands (crossfire: whoever kills him is in our sights); else the next free
-				int32 Pick = -1; float Close = 1e18f;
-				for (int32 k = 0; k < Sp.Num(); ++k)
-				{
-					if (Taken[s].Contains(k)) continue;
-					bool bSame = false, bCross = false;
-					for (int32 t : Taken[s])
-					{
-						if (Sp[t].Target == Sp[k].Target) bSame = true;
-						if (Nav.GridLOS(Sp[k].Cell, Sp[t].Cell) || (Sp[t].Target >= 0 && Nav.GridLOS(Sp[k].Cell, Sp[t].Target))) bCross = true;
-					}
-					if (bSame) continue;
-					if (Pick < 0) Pick = k;
-					// of the crossfire spots the nearest to a mate: help that is a room away comes too late
-					if (bCross && !Off(1024))
-						for (int32 t : Taken[s]) { const float d = FVector::DistSquared2D(Nav.CellPos(Sp[k].Cell), Nav.CellPos(Sp[t].Cell)); if (d < Close) { Close = d; Pick = k; } }
-				}
+				// first spot whose target differs from the ones already taken, else the next free
+				int32 Pick = -1;
+				for (int32 k = 0; k < Sp.Num() && Pick < 0; ++k) { if (Taken[s].Contains(k)) continue; bool bSame = false; for (int32 t : Taken[s]) if (Sp[t].Target == Sp[k].Target) bSame = true; if (!bSame) Pick = k; }
 				for (int32 k = 0; k < Sp.Num() && Pick < 0; ++k) if (!Taken[s].Contains(k)) Pick = k;
 				if (Pick >= 0) { Taken[s].Add(Pick); Ro.SpotCell = Sp[Pick].Cell; Ro.SpotTarget = Sp[Pick].Target; }
 			}
