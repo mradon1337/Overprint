@@ -76,7 +76,7 @@ void OPApplyLook(FPostProcessSettings& PP)
 	{
 		// warm highlights, cool shadows (split toning)
 		PP.bOverride_ColorGainHighlights = true; PP.ColorGainHighlights = FVector4(1.04, 1.0, 0.95, 1.0);
-		PP.bOverride_ColorGainShadows = true; PP.ColorGainShadows = FVector4(0.95, 0.98, 1.08, 1.0);
+		PP.bOverride_ColorGainShadows = true; PP.ColorGainShadows = FVector4(0.98, 0.99, 1.05, 1.0);
 	}
 	PP.bOverride_VignetteIntensity = true; PP.VignetteIntensity = Lv >= 1 ? 0.28f : 0.f;
 	PP.bOverride_MotionBlurAmount = true; PP.MotionBlurAmount = 0.f;

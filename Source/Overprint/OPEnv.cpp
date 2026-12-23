@@ -143,7 +143,7 @@ void AOPEnv::BuildLighting()
 {
 	// the moon: cool, low enough for long shadows and to stand in the sky over the rooftops; cascaded shadows fitted to the map
 	const FRotator SunRot(-30.f, 188.f, 0.f); SunLux = 1.15f;
-	const FLinearColor MoonColor(0.42f, 0.55f, 1.0f);
+	const FLinearColor MoonColor(0.50f, 0.62f, 1.0f);
 	UDirectionalLightComponent* Sun = NewObject<UDirectionalLightComponent>(this, TEXT("Sun"));
 	Sun->SetMobility(EComponentMobility::Movable);
 	Sun->SetupAttachment(Root);
@@ -218,7 +218,7 @@ void AOPEnv::BuildLighting()
 		FOPLightParams LP;
 		LP.ToSun = -SunRot.Vector();
 		LP.SunRadiometry = MoonColor * SunLux;
-		LP.SkyZenith = FLinearColor(0.068f, 0.084f, 0.180f); LP.SkyHorizon = FLinearColor(0.115f, 0.108f, 0.230f); LP.Gain = 1.5f; LP.EndFill = 0.3f;
+		LP.SkyZenith = FLinearColor(0.078f, 0.092f, 0.168f); LP.SkyHorizon = FLinearColor(0.135f, 0.120f, 0.215f); LP.Gain = 1.5f; LP.EndFill = 0.3f;
 		OPLanterns::Lamps(Map, LP.Lamps);
 		FParse::Value(FCommandLine::Get(), TEXT("-OPLSunBounce="), LP.SunBounce); FParse::Value(FCommandLine::Get(), TEXT("-OPLSat="), LP.AlbedoSat); FParse::Value(FCommandLine::Get(), TEXT("-OPLAlbMax="), LP.AlbedoMax);
 		FParse::Value(FCommandLine::Get(), TEXT("-OPLEndFill="), LP.EndFill); FParse::Value(FCommandLine::Get(), TEXT("-OPLRays="), LP.Rays); FParse::Value(FCommandLine::Get(), TEXT("-OPLBounces="), LP.Bounces);

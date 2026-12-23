@@ -23,7 +23,7 @@
 | window_b | arch | 111×18×198 | 1752/700/261 | - | wall,window | arched window 80x170 |
 | window_c | arch | 91×18×94 | 2000/799/299 | - | wall,window | small barred window 60x60 |
 | window_d | arch | 161×18×174 | 1838/734/274 | - | wall,window | double window 130x140 |
-| shutters_closed | arch | 91×7×140 | 2310/924/346 | - | wall,window | pair of louvred shutters closed over a 90x140 window, 6 proud |
+| shutters_closed | arch | 91×7×140 | 2220/888/333 | - | wall,window | pair of louvred shutters closed over a 90x140 window, 6 proud |
 | shutters_open | arch | 209×7×140 | 2580/1032/387 | - | wall,window | pair of louvred shutters open flat against the wall beside a 90 wide window |
 | door_arch | arch | 203×20×399 | 4640/1856/695 | - | wall,door | arched plank door 120 wide in stone ring with iron straps |
 | door_panel | arch | 180×20×250 | 1942/776/290 | - | wall,door | painted panel door 110x220 with stone pilasters and pediment |

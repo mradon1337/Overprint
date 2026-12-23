@@ -169,7 +169,7 @@ def irradiance(mat, wpos_expr, normal_expr, x=-1400, y=1500, wpos_out="", normal
     _lib.connect_material_expressions(inv, "", irr, "Inv")
     _lib.connect_material_expressions(prm, "", irr, "Prm")
     mn = _lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, x + 800, y + 800)
-    mn.set_editor_property("constant", unreal.LinearColor(0.092, 0.100, 0.200, 0.0))   # night blue floor: no corner may hide a player
+    mn.set_editor_property("constant", unreal.LinearColor(0.112, 0.108, 0.180, 0.0))   # night blue floor: no corner may hide a player
     _lib.connect_material_expressions(mn, "", irr, "MinE")
     return irr
 
