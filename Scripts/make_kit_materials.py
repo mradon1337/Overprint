@@ -401,7 +401,11 @@ def custom(mat, code, names, out_type, x, y):
 # soft knee: walls right next to a lantern stay coloured, never white
 KNEE = """
 float l = dot(E, float3(0.30, 0.59, 0.11));
-return Base * E / (1.0 + max(l - 0.40, 0.0) * 1.6);
+float3 r = Base * E / (1.0 + max(l - 0.40, 0.0) * 1.6);
+// pink belongs to the enemy: amber lamp light plus deep blue night mixes to rose on pale surfaces, so green is never left behind
+float low = min(r.r, r.b);   // only where red AND blue both lead green (rose, magenta); oranges and blues are untouched
+if (r.g < low) r.g = lerp(r.g, low, 0.75);
+return r;
 """
 # wet ground: the light volume sampled along the mirrored view ray (warm smears towards the lanterns), only where water stands or the stones are smooth
 WET = """
