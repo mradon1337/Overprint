@@ -173,6 +173,12 @@ h.bracket(85.6, 1, 2.0, 270.0); h.bracket(94.0, 0, 2.0, 270.0)
 h.candles(85.4); h.candles(94.6); h.candles(88.2); h.candles(91.4)
 lamp(89.5, 14.5, 260.0, "LAmber", 1.4, 6.5)
 Est(95.0).candles(11.6)
+# the front of Heaven: the two retaining faces get crests, candles along the foot and a warm light each (nothing above the deck)
+hf, hw = N(17.0), Est(85.0)
+for u in (86.4, 88.6): hf.mon(u, 62.0, 0.8)
+for u in (12.6, 15.4): hw.mon(u, 62.0, 0.8)
+hf.candles(85.5); hf.candles(87.5); hf.candles(89.4); hw.candles(11.6); hw.candles(14.0); hw.candles(16.5)
+lamp(87.5, 17.9, 110.0, "LAmber", 1.7, 5.0); lamp(84.1, 14.0, 110.0, "LAmber", 1.7, 5.0); lamp(84.1, 17.4, 140.0, "LCream", 1.0, 4.5)
 
 # =====================================================================================================================
 # A SHORT - "umbrella passage": paper parasols over the ramp, lanterns alternating, crests
@@ -358,6 +364,10 @@ kn, kw, ke = N(12.0), Wst(36.0), Est(45.0)
 kn.noren(40.5); kn.k("sign_key", 39.0, 345.0, note="sign", cls=1); kn.mon(42.0, 340.0, 0.9); kn.banner(38.8, 520.0, True); kn.banner(42.2, 520.0, False)
 ke.banner(16.0, 440.0, True); ke.k("poster_b", 15.0, 110.0, note="poster", cls=1)
 for wl_, u, kd in ((kn, 37.0, 0), (kn, 44.2, 1), (ke, 17.0, 0), (kw, 12.6, 2)): wl_.bracket(u, kd, 2.2)
+# the long bare east wall of the room: a shuttered window, a round window over the banner, a plank door, one more lamp
+ke.bay(13.5, 0, 0.0, True); ke.k("window_e", 16.0, 620.0, 1.2, 1.0, 1.2, note="kantor high round window", cls=1)
+ke.bay(17.3, 1, 0.0, False); ke.bracket(14.8, 1, 2.4)
+lamp(43.6, 15.0, 300.0, "LAmber", 1.6, 6.0)
 kn.candles(36.6); ke.candles(12.6)
 pws, pn = Wst(24.0), N(33.0)
 pws.bracket(33.8, 0, 1.8); pws.bracket(37.6, 2, 1.8); pws.candles(35.4)

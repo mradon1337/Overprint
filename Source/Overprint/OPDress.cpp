@@ -134,9 +134,16 @@ namespace OPDr
 	{
 		FFlushStats St; TMap<FName, FIntVector> CompStat;
 		TMap<FBKey, TArray<int32>> B;
+		TArray<FVector> Niches;   // one wall niche within 5 m, whoever placed it: twins side by side read as a copy
 		for (int32 i = 0; i < GPlaced.Num(); ++i)
 		{
 			const FPlaced& P = GPlaced[i];
+			if (P.Piece == FName(TEXT("wall_niche_a")))
+			{
+				const FVector At = P.T.GetLocation();
+				if (Niches.ContainsByPredicate([&](const FVector& O) { return FVector::Dist2D(O, At) < 500.f && FMath::Abs(O.Z - At.Z) < 250.f; })) continue;
+				Niches.Add(At);
+			}
 			FBKey K; K.P = P.Piece; K.S0 = P.S0; K.S1 = P.S1; K.Cls = P.Cls; K.bSh = P.bShadow;
 			// Small squares: the CPU skips whole groups that stand behind walls, and that saves more than the extra components cost
 			// (measured 23.12.2026 at 2560x1440: 28 m squares 2.70 ms GPU and 1213 draw calls, 8-11 m squares 2.47 ms and 1063).
@@ -265,7 +272,20 @@ namespace OPDr
 		{ false, 74.f,   0.f, 30.f, 41.f, { 33.8f, 36.5f }, 2, { 0, 3, 1 } },           // a_short, west
 		{ false, 78.f, 180.f, 30.f, 41.f, { 33.1f, 36.5f }, 2, { 1, 3, 2 } },           // a_short, east
 		{ true,  47.f,  90.f, 18.f, 31.f, { 21.2f, 27.7f }, 2, { 1, 3, 2 } },           // zjazd, north side
-		{ true,  53.f, -90.f, 18.f, 31.f, { 22.25f, 28.7f }, 2, { 2, 0, 3 } } };        // zjazd, south side
+		{ true,  53.f, -90.f, 18.f, 31.f, { 22.25f, 28.7f }, 2, { 2, 0, 3 } },          // zjazd, south side
+		// the dim places of the south half and the kantor (cream boxes hang here, so the fronts keep to cool and ochre tones)
+		{ true,  45.f,  90.f, 78.f, 95.f, { 82.f, 86.f, 91.f }, 3, { 1, 3, 0, 2 } },      // przejazd, north side
+		{ true,  49.f, -90.f, 78.f, 95.f, { 84.f, 88.f, 93.f }, 3, { 3, 2, 1, 0 } },      // przejazd, south side
+		{ false, 100.f,  0.f, 58.f, 76.f, { 64.f, 71.f }, 2, { 1, 3, 0 } },               // podworze_b, west
+		{ false, 105.f,  0.f, 55.f, 63.f, { 59.f }, 1, { 3, 1 } },                        // podworze_b, north pocket
+		{ false, 109.f, 180.f, 55.f, 76.f, { 62.f, 69.f }, 2, { 3, 0, 1 } },              // podworze_b, east
+		{ true,  75.f, -90.f, 100.f, 109.f, { 104.f }, 1, { 2, 3 } },                     // podworze_b, south
+		{ false, 18.f,   0.f, 55.f, 70.f, { 63.f, 67.f }, 2, { 3, 1, 2 } },               // pasaz_b, west
+		{ false, 22.f, 180.f, 55.f, 71.f, { 59.f, 64.f }, 2, { 1, 3, 0 } },               // pasaz_b, east
+		{ false, 73.f,   0.f, 44.f, 53.f, { 47.f }, 1, { 3, 1 } },                        // plac, the corner with the A sign
+		{ true,  53.f,  90.f, 69.f, 73.f, {}, 0, { 3 } },                                 // plac, south face of the same house
+		{ false, 45.f, 180.f, 12.f, 19.f, { 14.f, 16.f }, 2, { 1, 3, 2 } },               // kantor, east
+		{ true,  12.f,  90.f, 35.f, 46.f, { 39.f, 43.f }, 2, { 2, 3, 1 } } };             // kantor, north
 	FCol PassageColour(int32 C)
 	{
 		static const float T[4][3] = { { .36f, .47f, .70f }, { .28f, .58f, .58f }, { .43f, .37f, .63f }, { .66f, .50f, .33f } };
@@ -1323,6 +1343,7 @@ namespace OPDress
 			{ TEXT("v_arkady"), 56.f, 71.5f, 0.f, -2.f }, { TEXT("v_siteB_att"), 71.f, 71.5f, 20.f, -3.f }, { TEXT("v_siteB_def"), 85.f, 82.f, 215.f, -4.f }, { TEXT("v_studnia"), 76.f, 80.f, 40.f, -8.f },
 			{ TEXT("v_kreta"), 40.f, 88.5f, 0.f, -1.f }, { TEXT("v_szewska"), 30.f, 75.5f, 0.f, -2.f }, { TEXT("v_sklad_b"), 12.f, 74.f, 0.f, -2.f }, { TEXT("v_pasaz_a"), 20.5f, 29.f, 90.f, -2.f },
 			{ TEXT("v_plac"), 64.f, 52.f, 90.f, -2.f }, { TEXT("v_garaz"), 106.f, 49.5f, 180.f, -2.f }, { TEXT("v_przejazd"), 80.f, 46.f, 180.f, -2.f },
+			{ TEXT("c_prz_e"), 85.f, 47.f, 0.f, 0.f }, { TEXT("c_podw"), 104.f, 73.f, -90.f, 0.f }, { TEXT("c_pasaz"), 19.5f, 57.f, 90.f, 0.f }, { TEXT("c_plac"), 76.f, 54.f, 200.f, 2.f },
 			// scene views (hand-placed scenes, OPDressScenes.inc)
 			{ TEXT("s1_b"), 53.5f, 15.3f, 63.f, -2.f }, { TEXT("s1_c"), 61.f, 14.f, 112.f, -2.f }, { TEXT("s1_d"), 53.f, 23.f, -22.f, -2.f }, { TEXT("s1_e"), 58.f, 22.f, 170.f, -2.f }, { TEXT("s1_f"), 62.f, 17.f, 150.f, -2.f }, { TEXT("s1_g"), 55.5f, 22.3f, 5.f, -2.f }, { TEXT("s1_h"), 57.f, 14.f, 40.f, -2.f },
 			// north half views (OPDressScenes_A.inc)

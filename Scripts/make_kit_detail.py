@@ -268,8 +268,8 @@ dpiece("flue_top", "detail", ["wall", "chimney"], ["Stone", "Terracotta"], note=
 def p_oculus():
     m = Mesh()
     ring = Mesh(); ring.revolve([(30, 0), (44, 0), (44, 5), (40, 8), (34, 8), (30, 5)], seg=24, closed=True, mat=0, crease=50)
-    ring.xform(rot(90, 0, 0)); m.add(ring, t=(0, 0, 50))
-    g = Mesh(); g.revolve([(0, 0), (31, 0), (31, 1.2), (0, 1.2)], seg=24, closed=True, mat=2); g.xform(rot(90, 0, 0)); m.add(g, t=(0, 2.0, 50))
+    ring.xform(rot(-90, 0, 0)); m.add(ring, t=(0, 0, 50))
+    g = Mesh(); g.revolve([(0, 0), (31, 0), (31, 1.2), (0, 1.2)], seg=24, closed=True, mat=2); g.xform(rot(-90, 0, 0)); m.add(g, t=(0, 3.2, 50))
     m.box((0, 4.5, 50), (62, 3, 3.4), r=0.6, mat=3, faces="YZzxX"); m.box((0, 4.5, 50), (3.4, 3, 62), r=0.6, mat=3, faces="YxX")
     for k in range(4): m.box((math.cos(k * 1.5708 + .78) * 40, 3.5, 50 + math.sin(k * 1.5708 + .78) * 40), (9, 6.4, 9), r=1.0, mat=0, faces="YxXZz", rotz=0, var=hash01(k, 4))
     return m
@@ -279,12 +279,12 @@ def p_twin():
     m = Mesh(); z0 = 8
     for sx in (-1, 1):
         cx = sx * 28
-        m.box((cx, 2.0, z0 + 56), (36, 1.4, 112), mat=2, faces="Y")
-        g = Mesh(); g.revolve([(0, 0), (18, 0), (18, 1.4), (0, 1.4)], seg=10, a0=0, a1=180, closed=True, mat=2); g.xform(rot(90, 0, 0)); m.add(g, t=(cx, 2.0, z0 + 112))
+        m.box((cx, 3.8, z0 + 56), (36, 1.4, 112), mat=2, faces="Y")
+        g = Mesh(); g.revolve([(0, 0), (18, 0), (18, 1.4), (0, 1.4)], seg=10, a0=180, a1=360, closed=True, mat=2); g.xform(rot(-90, 0, 0)); m.add(g, t=(cx, 3.2, z0 + 112))
         for k in range(8):
             a0 = math.radians(180 * k / 8); a1 = math.radians(180 * (k + 1) / 8); am = (a0 + a1) / 2
             m.box((cx + math.cos(am) * 25, 4.0, z0 + 112 + math.sin(am) * 25), (13, 7, 12), r=0.8, mat=0, faces="YZzxX", rotz=0, var=hash01(k, sx)) if False else None
-        o = Mesh(); o.revolve([(18, 0), (26, 0), (26, 6), (18, 6)], seg=10, a0=0, a1=180, closed=True, mat=0, crease=50, var=0.4); o.xform(rot(90, 0, 0)); m.add(o, t=(cx, 0, z0 + 112))
+        o = Mesh(); o.revolve([(18, 0), (26, 0), (26, 6), (18, 6)], seg=10, a0=180, a1=360, closed=True, mat=0, crease=50, var=0.4); o.xform(rot(-90, 0, 0)); m.add(o, t=(cx, 0, z0 + 112))
         m.box((cx - 22, 3.2, z0 + 56), (9, 6.4, 112), r=1.0, mat=0, faces="YZxX"); m.box((cx + 22, 3.2, z0 + 56), (9, 6.4, 112), r=1.0, mat=0, faces="YZxX")
         m.box((cx, 4.6, z0 + 62), (36, 3, 3), r=0.5, mat=1, faces="YZzxX"); m.box((cx, 4.6, z0 + 50), (3, 3, 100), r=0.5, mat=1, faces="YxX")
     m.box((0, 5.6, z0 + 56), (14, 11, 128), r=1.4, mat=0, faces="YZxX", var=0.55)
