@@ -143,7 +143,7 @@ void AOPEnv::BuildLighting()
 {
 	// the moon: cool, low enough for long shadows and to stand in the sky over the rooftops; cascaded shadows fitted to the map
 	const FRotator SunRot(-30.f, 188.f, 0.f); SunLux = 1.15f;
-	const FLinearColor MoonColor(0.36f, 0.54f, 1.0f);
+	const FLinearColor MoonColor(0.42f, 0.55f, 1.0f);
 	UDirectionalLightComponent* Sun = NewObject<UDirectionalLightComponent>(this, TEXT("Sun"));
 	Sun->SetMobility(EComponentMobility::Movable);
 	Sun->SetupAttachment(Root);
@@ -218,7 +218,7 @@ void AOPEnv::BuildLighting()
 		FOPLightParams LP;
 		LP.ToSun = -SunRot.Vector();
 		LP.SunRadiometry = MoonColor * SunLux;
-		LP.SkyZenith = OPNight::SkyLin; LP.SkyHorizon = FLinearColor(0.11f, 0.12f, 0.27f); LP.Gain = 1.5f; LP.EndFill = 0.3f;
+		LP.SkyZenith = FLinearColor(0.068f, 0.084f, 0.180f); LP.SkyHorizon = FLinearColor(0.115f, 0.108f, 0.230f); LP.Gain = 1.5f; LP.EndFill = 0.3f;
 		OPLanterns::Lamps(Map, LP.Lamps);
 		FParse::Value(FCommandLine::Get(), TEXT("-OPLSunBounce="), LP.SunBounce); FParse::Value(FCommandLine::Get(), TEXT("-OPLSat="), LP.AlbedoSat); FParse::Value(FCommandLine::Get(), TEXT("-OPLAlbMax="), LP.AlbedoMax);
 		FParse::Value(FCommandLine::Get(), TEXT("-OPLEndFill="), LP.EndFill); FParse::Value(FCommandLine::Get(), TEXT("-OPLRays="), LP.Rays); FParse::Value(FCommandLine::Get(), TEXT("-OPLBounces="), LP.Bounces);
@@ -249,12 +249,12 @@ void AOPEnv::BuildLighting()
 	Fog->SetupAttachment(Root);
 	Fog->SetFogDensity(0.0045f);
 	Fog->SetFogHeightFalloff(0.08f);
-	Fog->SetFogInscatteringColor(FLinearColor(0.030f, 0.045f, 0.125f));
+	Fog->SetFogInscatteringColor(FLinearColor(0.032f, 0.044f, 0.110f));
 	Fog->SetStartDistance(1800.f);
 	Fog->SetFogMaxOpacity(0.6f);
 	Fog->SetFogCutoffDistance(30000.f);
 	Fog->SetVolumetricFog(false);
-	Fog->SetDirectionalInscatteringColor(FLinearColor(0.07f, 0.11f, 0.24f)); Fog->SetDirectionalInscatteringExponent(8.f); Fog->SetDirectionalInscatteringStartDistance(1500.f);
+	Fog->SetDirectionalInscatteringColor(FLinearColor(0.075f, 0.110f, 0.230f)); Fog->SetDirectionalInscatteringExponent(8.f); Fog->SetDirectionalInscatteringStartDistance(1500.f);
 	Fog->RegisterComponent();
 	Keep.Add(Fog);
 

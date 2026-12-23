@@ -166,7 +166,7 @@ namespace
 		{
 			if (!Open(x, y) || InCourt(x + 0.5f, y + 0.5f) || InLane(x + 0.5f, y + 0.5f) || InHandA(x + 0.5f, y + 0.5f) || InHandB(x + 0.5f, y + 0.5f)) continue;
 			const FVector C = Map->CellCenter(x, y);
-			if (!Far(C, 680.f)) continue;
+			if (!Far(C, 560.f)) continue;
 			for (int32 Ax = 0; Ax < 2; ++Ax)
 			{
 				const int32 dx = Ax == 0 ? 1 : 0, dy = Ax == 1 ? 1 : 0;
@@ -175,7 +175,7 @@ namespace
 				while (b < 11 && !Wall(x + dx * b, y + dy * b)) ++b;
 				if (a >= 11 || b >= 11 || a + b - 1 < 2 || a + b - 1 > 11) continue;
 				const FVector D(dx, dy, 0);
-				M.String(C - D * (a * 100.f - 52.f) + FVector(0, 0, 440.f), C + D * (b * 100.f - 52.f) + FVector(0, 0, 440.f), 55.f, 175.f, Hs(x, y), 1 + (a + b > 7 ? 1 : 0), 1.5f, 6.f);
+				M.String(C - D * (a * 100.f - 52.f) + FVector(0, 0, 440.f), C + D * (b * 100.f - 52.f) + FVector(0, 0, 440.f), 55.f, 175.f, Hs(x, y), 1 + (a + b > 7 ? 1 : 0), 1.7f, 6.5f);
 				Used.Add(C);
 				break;
 			}
@@ -184,12 +184,12 @@ namespace
 		{
 			if (!Open(x, y) || InCourt(x + 0.5f, y + 0.5f) || InLane(x + 0.5f, y + 0.5f) || InHandA(x + 0.5f, y + 0.5f) || InHandB(x + 0.5f, y + 0.5f)) continue;
 			const FVector C = Map->CellCenter(x, y);
-			if (!Far(C, 720.f)) continue;
+			if (!Far(C, 600.f)) continue;
 			static const int32 D4[4][2] = { {1,0},{-1,0},{0,1},{0,-1} };
 			for (auto& d : D4)
 				if (Wall(x + d[0], y + d[1]))
 				{
-					M.Bracket(C + FVector(d[0] * 50.f, d[1] * 50.f, 285.f), FVector(-d[0], -d[1], 0.f), Hs(x, y) % 3);
+					M.Bracket(C + FVector(d[0] * 50.f, d[1] * 50.f, 285.f), FVector(-d[0], -d[1], 0.f), Hs(x, y) % 3, 2.7f);
 					Used.Add(C); break;
 				}
 		}

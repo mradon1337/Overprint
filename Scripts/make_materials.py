@@ -238,7 +238,7 @@ else if (st == 2) {
   float lw = min(S.x, S.y) * 50.0;
   float lane = (lw < 450.0) ? smoothstep(0.30, 0.80, de / max(lw, 1.0)) : 0.0;
   col = lerp(col, col * 1.16 + 0.03, lane * (0.55 + 0.40 * lerp(0.5, NB(q * (1.0 / 60.0) + sd).g, saturate(1.0 - aa / 20.0))));
-  float2 tuv = (P.xy + float2(3000.0, 2400.0)) / float2(6000.0, 4800.0);
+  float2 tuv = (P.xy + float2(5600.0, 5000.0)) / float2(11200.0, 10000.0);   // the whole 112 x 100 m map
   float wallAO = Texture2DSample(AOTex, AOTexSampler, tuv).r;
   col = lerp(col, col * float3(0.76, 0.73, 0.62), (1.0 - wallAO) * 0.85);
   if (Detail > 0.5) {
