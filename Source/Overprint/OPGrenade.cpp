@@ -108,7 +108,7 @@ void AOPGrenade::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 void AOPGrenade::ApplyLook()
 {
 	const bool bSmoke = Item == EOPItem::Smoke;
-	if (!SetupItemMesh(Brick, bSmoke ? TEXT("smoke") : TEXT("flash"), bSmoke ? FLinearColor(0.55f, 0.75f, 1.f) : FLinearColor(1.f, 0.85f, 0.2f)))
+	if (!SetupItemMesh(Brick, bSmoke ? TEXT("smoke") : TEXT("flash"), bSmoke ? FLinearColor(1.f, 0.80f, 0.50f) : FLinearColor(1.f, 0.85f, 0.2f)))
 		SetupVisual(Brick, bSmoke ? OPCube() : OPSphere(), bSmoke ? OPColor::Smoke : FLinearColor(1.f, 0.95f, 0.5f));
 }
 

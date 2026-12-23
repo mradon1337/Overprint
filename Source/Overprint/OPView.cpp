@@ -165,6 +165,7 @@ void UOPWeaponModel::SetModel(EOPModel M, bool bFirstPerson)
 	const FWeapRow* R = OPRow(M);
 	if (!R) return;
 	TArray<UMaterialInstanceDynamic*> Mats; OPWeaponMaterials(GetOwner(), R->Accent, Mats);
+	for (UMaterialInstanceDynamic* D : Mats) if (D) D->SetScalarParameterValue(TEXT("Key"), bFirstPerson ? 1.f : 0.f);
 	AddWeaponPart(OPWeaponMesh(R->Name), Mats);
 	if (R->bMag) MagComp = AddWeaponPart(OPWeaponMesh(R->Name, TEXT("Mag")), Mats);
 	if (R->bSlide) SlideComp = AddWeaponPart(OPWeaponMesh(R->Name, TEXT("Slide")), Mats);
@@ -285,6 +286,10 @@ void UOPWeaponModel::TickComponent(float DeltaTime, ELevelTick TickType, FActorC
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/PointLight.h"
+#include "Components/PointLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "GameFramework/HUD.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "UnrealClient.h"
@@ -298,6 +303,28 @@ namespace
 	TArray<FStep> Steps; int32 StepIdx = -1; double StepAt = 0, T0 = -1; int32 ShotNo = 0;
 	TWeakObjectPtr<AOPCharacter> StudioDummy; TWeakObjectPtr<ACameraActor> CamActor;
 	FVector DummyPos = FVector::ZeroVector; float DummyYaw = 0.f;
+
+	// -OPNight (dev only, never shipped): this branch still has the day town, so for night pictures the sun becomes a dim moon, the sky dome is hidden
+	// and the haze darkened. Use together with -OPLightGain=0.2 (baked ambient). Amber point lights stand in for the lanterns of branch `styl`.
+	bool Night() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OPNight")); return b; }
+	void ApplyNight(UWorld* W)
+	{
+		static bool bDone = false; if (bDone || !Night()) return; bDone = true;
+		for (TObjectIterator<UDirectionalLightComponent> It; It; ++It) if (It->GetWorld() == W) { It->SetIntensity(It->Intensity * 0.16f); It->SetLightColor(FLinearColor(0.42f, 0.55f, 1.0f)); }
+		for (TObjectIterator<UStaticMeshComponent> It; It; ++It) if (It->GetWorld() == W && It->GetName() == TEXT("SkyDome")) It->SetVisibility(false);
+		for (TObjectIterator<UExponentialHeightFogComponent> It; It; ++It) if (It->GetWorld() == W)
+		{ It->SetFogInscatteringColor(FLinearColor(0.030f, 0.032f, 0.090f)); It->SetDirectionalInscatteringColor(FLinearColor(0.06f, 0.04f, 0.09f)); }
+	}
+	TArray<TWeakObjectPtr<APointLight>> Lamps;
+	void Lamp(UWorld* W, const FVector& P, float Candela = 30.f, float Radius = 700.f)
+	{
+		APointLight* L = W->SpawnActor<APointLight>(P, FRotator::ZeroRotator); if (!L) return;
+		UPointLightComponent* C = L->PointLightComponent; C->SetMobility(EComponentMobility::Movable); C->SetIntensityUnits(ELightUnits::Candelas);
+		C->SetIntensity(Candela); C->SetLightColor(FLinearColor(1.0f, 0.50f, 0.16f)); C->SetAttenuationRadius(Radius); C->SetCastShadows(false);
+		Lamps.Add(L);
+	}
+	void NoLamps() { for (auto& L : Lamps) if (L.IsValid()) L->Destroy(); Lamps.Reset(); }
+	void HideHud(UWorld* W, bool bHide) { if (APlayerController* PC = W->GetFirstPlayerController()) if (AHUD* H = PC->GetHUD()) H->bShowHUD = !bHide; }
 
 	AOPCharacter* GetDummy(AOPCharacter* Local)
 	{
@@ -322,49 +349,6 @@ namespace
 		if (APlayerController* PC = W->GetFirstPlayerController()) PC->SetViewTarget(CamActor.Get());
 	}
 	void FPView(AOPCharacter* Local) { Local->SetActorHiddenInGame(false); if (APlayerController* PC = Local->GetWorld()->GetFirstPlayerController()) PC->SetViewTarget(Local); }
-
-	void BuildMap(AOPCharacter* Local)
-	{
-		UWorld* W = Local->GetWorld(); AOPMap* Map = AOPMap::Get(W); if (!Map) return;
-		FVector SunDir(-0.4f, -0.3f, -0.8f);
-		for (TObjectIterator<UDirectionalLightComponent> It; It; ++It) if (It->GetWorld() == W && It->GetForwardVector().Z < -0.1f) { SunDir = It->GetForwardVector(); break; }
-		struct FSpot { FVector P, Dir; bool bSun; };
-		TArray<FSpot> Sun, Shade;
-		const FVector Dirs[4] = { FVector(1, 0, 0), FVector(-1, 0, 0), FVector(0, 1, 0), FVector(0, -1, 0) };
-		for (int32 y = 2; y < AOPMap::GH - 2; ++y) for (int32 x = 2; x < AOPMap::GW - 2; ++x)
-		{
-			const FVector P = AOPMap::GetCellCenter(x, y);
-			if (!Map->IsWalkable(P)) continue;
-			for (const FVector& Dv : Dirs)
-			{
-				bool bFree = true;
-				for (int32 d = 1; d <= 36 && bFree; ++d) bFree = Map->IsWalkable(P + Dv * (d * 100.f));
-				if (!bFree) continue;
-				FHitResult H; const bool bBlocked = W->LineTraceSingleByChannel(H, P + FVector(0, 0, 150), P + FVector(0, 0, 150) - SunDir * 4000.f, ECC_Visibility);
-				TArray<FSpot>& L = bBlocked ? Shade : Sun;
-				bool bFar = true; for (const FSpot& S : L) if (FVector::Dist2D(S.P, P) < 1500.f) bFar = false;
-				if (bFar && L.Num() < 2) L.Add({ P, Dv, !bBlocked });
-				break;
-			}
-		}
-		UE_LOG(LogTemp, Display, TEXT("OPMODEL map spots sun=%d shade=%d"), Sun.Num(), Shade.Num());
-		TArray<FSpot> All = Sun; All.Append(Shade);
-		for (const FSpot& S : All)
-			for (int32 Dist : { 5, 15, 35 })
-				for (int32 En = 0; En < 2; ++En)
-				{
-					const FSpot Sc = S;
-					Steps.Add({ FString::Printf(TEXT("MAP %s %dm %s (%.0f,%.0f)"), Sc.bSun ? TEXT("sun") : TEXT("shade"), Dist, En ? TEXT("enemy") : TEXT("ally"), Sc.P.X, Sc.P.Y), [Sc, Dist, En](AOPCharacter* L)
-					{
-						L->SetActorHiddenInGame(true);
-						DummyPos = Sc.P + FVector(0, 0, 90.f); DummyYaw = Sc.Dir.Rotation().Yaw;
-						AOPCharacter* D = GetDummy(L); if (!D) return;
-						D->SetActorLocationAndRotation(DummyPos, FRotator(0, DummyYaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
-						D->Dbg.bOn = true; D->Dbg.W = EOPWeaponId::HeavyRifle; D->Dbg.bEnemy = En == 1; D->Dbg.bCrouch = false; D->Dbg.bDead = false; D->Dbg.Speed = 0; D->Dbg.Pitch = 0; D->Dbg.Angle = 0;
-						Cam(L, 0.f, Dist * 100.f, 160.f, 90.f);
-					}, 1.4f });
-				}
-	}
 
 	// -OPStudioPerf=N: N running / standing dummies in front of the camera, frame times sampled (compare with N=0)
 	int32 PerfN() { int32 N = -1; FParse::Value(FCommandLine::Get(), TEXT("OPStudioPerf="), N); return N; }
@@ -479,6 +463,65 @@ namespace
 				Steps.Add({ TEXT("pause"), [](AOPCharacter*) {}, 0.4f, false });
 			}
 	}
+	void BuildMap(AOPCharacter* Local)
+	{
+		UWorld* W = Local->GetWorld(); AOPMap* Map = AOPMap::Get(W); if (!Map) return;
+		FVector SunDir(-0.4f, -0.3f, -0.8f);
+		for (TObjectIterator<UDirectionalLightComponent> It; It; ++It) if (It->GetWorld() == W && It->GetForwardVector().Z < -0.1f) { SunDir = It->GetForwardVector(); break; }
+		struct FSpot { FVector P, Dir; bool bSun; };
+		TArray<FSpot> Sun, Shade;
+		const FVector Dirs[4] = { FVector(1, 0, 0), FVector(-1, 0, 0), FVector(0, 1, 0), FVector(0, -1, 0) };
+		for (int32 y = 2; y < AOPMap::GH - 2; ++y) for (int32 x = 2; x < AOPMap::GW - 2; ++x)
+		{
+			const FVector P = AOPMap::GetCellCenter(x, y);
+			if (!Map->IsWalkable(P)) continue;
+			for (const FVector& Dv : Dirs)
+			{
+				bool bFree = true;
+				for (int32 d = 1; d <= 36 && bFree; ++d) bFree = Map->IsWalkable(P + Dv * (d * 100.f));
+				if (!bFree) continue;
+				FHitResult H; const bool bBlocked = W->LineTraceSingleByChannel(H, P + FVector(0, 0, 150), P + FVector(0, 0, 150) - SunDir * 4000.f, ECC_Visibility);
+				TArray<FSpot>& L = bBlocked ? Shade : Sun;
+				bool bFar = true; for (const FSpot& S : L) if (FVector::Dist2D(S.P, P) < 1500.f) bFar = false;
+				if (bFar && L.Num() < 2) L.Add({ P, Dv, !bBlocked });
+				break;
+			}
+		}
+		UE_LOG(LogTemp, Display, TEXT("OPMODEL map spots sun=%d shade=%d"), Sun.Num(), Shade.Num());
+		TArray<FSpot> All = Shade; All.Append(Sun);
+		if (All.Num() == 0) return;
+		int32 SpotNo = 0;
+		for (const FSpot& S : All)
+		{
+			if (SpotNo++ >= 2) break;
+			for (int32 Lit = 0; Lit < 2; ++Lit)
+				for (int32 Dist : { 5, 15, 25, 35 })
+					for (int32 Sw = 0; Sw < 2; ++Sw)
+					{
+						const FSpot Sc = S;
+						Steps.Add({ FString::Printf(TEXT("MAP spot%d %s %dm attack=%s (%.0f,%.0f)"), SpotNo, Lit ? TEXT("lit") : TEXT("dark"), Dist, Sw ? TEXT("enemy") : TEXT("ally"), Sc.P.X, Sc.P.Y), [Sc, Dist, Lit, Sw](AOPCharacter* L)
+						{
+							UWorld* Wo = L->GetWorld(); ApplyNight(Wo); HideHud(Wo, true); NoLamps();
+							L->SetActorHiddenInGame(true);
+							const FVector Side(-Sc.Dir.Y, Sc.Dir.X, 0.f);
+							const FVector Mid = Sc.P + Sc.Dir * (Dist * 100.f) + FVector(0, 0, 90.f);
+							DummyPos = Sc.P + FVector(0, 0, 90.f); DummyYaw = Sc.Dir.Rotation().Yaw;
+							AOPCharacter* A = GetDummy(L); if (!A) return;
+							if (!Dummy2.IsValid()) Dummy2 = SpawnDummy(Wo, true, true);
+							AOPCharacter* B = Dummy2.Get(); if (!B) return;
+							const float Yaw = (-Sc.Dir).Rotation().Yaw + 20.f;
+							A->Dbg.bOn = true; A->Dbg.bDefend = false; A->Dbg.bEnemy = Sw != 0; A->Dbg.W = EOPWeaponId::HeavyRifle; A->Dbg.bDead = false; A->Dbg.Speed = 0;
+							B->Dbg.bOn = true; B->Dbg.bDefend = true; B->Dbg.bEnemy = Sw == 0; B->Dbg.W = EOPWeaponId::HeavyRifle; B->Dbg.bDead = false; B->Dbg.Speed = 0;
+							A->SetActorLocationAndRotation(Mid - Side * 60.f, FRotator(0, Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
+							B->SetActorLocationAndRotation(Mid + Side * 60.f, FRotator(0, Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
+							if (Lit) { Lamp(Wo, Mid - Sc.Dir * 120.f + Side * 150.f + FVector(0, 0, 170.f), 40.f); Lamp(Wo, Mid + Sc.Dir * 130.f - Side * 120.f + FVector(0, 0, 190.f), 30.f); }
+							CamAt(Wo, Sc.P + FVector(0, 0, 162.f), FVector(Mid.X, Mid.Y, Sc.P.Z + 120.f), 90.f);
+						}, 1.6f });
+						Steps.Add({ TEXT("pause"), [](AOPCharacter*) {}, 0.4f, false });
+					}
+		}
+	}
+
 	void BuildHeadTable()
 	{
 		// every set x (idle, 8 walk, 8 jog directions, air): settle, then 14 samples over about one cycle
@@ -544,38 +587,47 @@ namespace
 		Steps.Add({ TEXT("FP run rifle"), [](AOPCharacter* L) { L->Dbg.Item = EOPItem::None; L->Dbg.W = EOPWeaponId::HeavyRifle; }, 1.0f });
 		}
 		if (bFPOnly) return;
-		struct FPose { const TCHAR* N; EOPWeaponId W; bool bEnemy, bCrouch, bDead; float Speed, Pitch, Angle; int32 Var; };
-		const FPose Poses[] = {
-			{ TEXT("idle ally rifle"), EOPWeaponId::HeavyRifle, false, false, false, 0, 0, 0, 0 },
-			{ TEXT("idle ally smg"), EOPWeaponId::SMG, false, false, false, 0, 0, 0, 0 },
-			{ TEXT("idle enemy pistol"), EOPWeaponId::Pistol, true, false, false, 0, 0, 0, 0 },
-			{ TEXT("idle ally sniper"), EOPWeaponId::Sniper, false, false, false, 0, 0, 0, 0 },
-			{ TEXT("run enemy rifle"), EOPWeaponId::QuietRifle, true, false, false, 600, 0, 0, 0 },
-			{ TEXT("crouch ally rifle"), EOPWeaponId::HeavyRifle, false, true, false, 0, 0, 0, 0 },
-			{ TEXT("aimup enemy sniper"), EOPWeaponId::Sniper, true, false, false, 0, 60, 0, 0 },
-			{ TEXT("aimdown ally rifle"), EOPWeaponId::HeavyRifle, false, false, false, 0, -50, 0, 0 },
-			{ TEXT("strafe ally smg"), EOPWeaponId::SMG, false, false, false, 312, 0, 90, 0 },
-			{ TEXT("crouch-walk enemy pistol"), EOPWeaponId::HeavyPistol, true, true, false, 204, 0, 0, 0 },
-			{ TEXT("walk enemy smg"), EOPWeaponId::SMG, true, false, false, 250, 0, 0, 0 },
-			{ TEXT("run ally smg"), EOPWeaponId::SMG, false, false, false, 600, 0, 0, 0 },
-			{ TEXT("dead enemy front"), EOPWeaponId::HeavyRifle, true, false, true, 0, 0, 0, 0 },
-			{ TEXT("dead ally back"), EOPWeaponId::Pistol, false, false, true, 0, 0, 0, 3 },
-			{ TEXT("dead enemy left"), EOPWeaponId::SMG, true, false, true, 0, 0, 0, 4 },
-		};
-		const float Views[3] = { 0.f, 90.f, 180.f };
-		const TCHAR* VN[3] = { TEXT("front"), TEXT("side"), TEXT("back") };
-		for (const FPose& P : Poses)
-			for (int32 v = 0; v < 3; ++v)
-			{
-				const FPose Pc = P; const float Vd = Views[v];
-				Steps.Add({ FString::Printf(TEXT("TP %s %s"), P.N, VN[v]), [Pc, Vd](AOPCharacter* L)
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioProfiles")))
+		{
+			for (int32 i = 0; i < 10; ++i)
+				Steps.Add({ FString::Printf(TEXT("PROFILE %d"), i), [i](AOPCharacter* L)
 				{
-					L->SetActorHiddenInGame(true); AOPCharacter* D = GetDummy(L); if (!D) return;
-					D->Dbg.bOn = true; D->Dbg.W = Pc.W; D->Dbg.bEnemy = Pc.bEnemy; D->Dbg.bCrouch = Pc.bCrouch; D->Dbg.bDead = Pc.bDead; D->Dbg.Speed = Pc.Speed; D->Dbg.Pitch = Pc.Pitch; D->Dbg.Angle = Pc.Angle; D->Dbg.Variant = Pc.Var;
-					if (Pc.bCrouch) D->GetCharacterMovement()->Crouch(true); else D->GetCharacterMovement()->UnCrouch(true);
-					Cam(L, Vd);
-				}, Pc.bDead ? 2.0f : 1.5f });
-			}
+					UWorld* Wo = L->GetWorld(); ApplyNight(Wo); HideHud(Wo, true); L->SetActorHiddenInGame(true); NoLamps();
+					static TWeakObjectPtr<AActor> Holder; if (Holder.IsValid()) Holder->Destroy();
+					AActor* H = Wo->SpawnActor<AActor>(); Holder = H;
+					UOPWeaponModel* Mdl = NewObject<UOPWeaponModel>(H); H->SetRootComponent(Mdl); Mdl->RegisterComponent();
+					const FVector At = DummyPos + FVector(0, 0, 30.f);
+					H->SetActorLocation(At); Mdl->SetModel((EOPModel)(i + 1), false);
+					const float Len[10] = { 30.f, 40.f, 72.f, 108.f, 104.f, 146.f, 18.f, 16.f, 22.f, 44.f };
+					const float Mid[10] = { 4.f, 8.f, 4.f, 20.f, 12.f, 30.f, 0.f, 0.f, 0.f, 0.f };
+					Lamp(Wo, At + FVector(-60.f, 40.f, 50.f), 3.f, 300.f);
+					const FVector Tg = At + FVector(0, Mid[i], 0);
+					CamAt(Wo, Tg + FVector(-Len[i] * 2.3f, 0, Len[i] * 0.12f), Tg, 30.f);
+				}, 1.0f });
+			for (int32 k = Steps.Num() - 1; k > 0; --k) Steps.Insert(FStep{ TEXT("pause"), [](AOPCharacter*) {}, 0.3f, false }, k);
+
+			return;
+		}
+		struct FPose { const TCHAR* N; bool bCrouch, bDead; float Speed, ViewDeg; int32 Var; };
+		const FPose Poses[] = { { TEXT("front"), false, false, 0, 0, 0 }, { TEXT("side"), false, false, 0, 90, 0 }, { TEXT("back"), false, false, 0, 180, 0 },
+			{ TEXT("crouch"), true, false, 0, 35, 0 }, { TEXT("run"), false, false, 600, 55, 0 }, { TEXT("dead"), false, true, 0, 50, 0 } };
+		for (int32 Fac = 0; Fac < 2; ++Fac)
+			for (int32 En = 0; En < 2; ++En)
+				for (const FPose& P : Poses)
+				{
+					const FPose Pc = P;
+					Steps.Add({ FString::Printf(TEXT("TP %s %s %s"), Fac ? TEXT("defend") : TEXT("attack"), En ? TEXT("enemy") : TEXT("ally"), P.N), [Pc, Fac, En](AOPCharacter* L)
+					{
+						UWorld* Wo = L->GetWorld(); ApplyNight(Wo); HideHud(Wo, true); NoLamps();
+						L->SetActorHiddenInGame(true); AOPCharacter* D = GetDummy(L); if (!D) return;
+						D->Dbg.bOn = true; D->Dbg.W = EOPWeaponId::HeavyRifle; D->Dbg.bDefend = Fac == 1; D->Dbg.bEnemy = En == 1; D->Dbg.bCrouch = Pc.bCrouch; D->Dbg.bDead = Pc.bDead; D->Dbg.Speed = Pc.Speed; D->Dbg.Variant = Pc.Var;
+						if (Pc.bCrouch) D->GetCharacterMovement()->Crouch(true); else D->GetCharacterMovement()->UnCrouch(true);
+						if (Night()) { Lamp(Wo, DummyPos + FVector(-150.f, 190.f, 100.f), 14.f, 500.f); }
+						if (Pc.bDead) CamAt(Wo, DummyPos + FRotator(0, DummyYaw + Pc.ViewDeg, 0).Vector() * 330.f + FVector(0, 0, 90.f), DummyPos + FVector(0, 0, -80.f), 58.f);
+						else Cam(L, Pc.ViewDeg, 540.f, 125.f, 40.f);
+					}, Pc.bDead ? 2.4f : 1.4f });
+					Steps.Add({ TEXT("pause"), [](AOPCharacter*) {}, 0.4f, false });   // the screenshot is taken after the next Do
+				}
 	}
 }
 
@@ -597,9 +649,10 @@ void OPStudioTick(AOPCharacter* Local)
 			A->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
 			A->GetStaticMeshComponent()->SetStaticMesh(OPCube());
 			A->SetActorScale3D(Size / 100.f);
-			A->GetStaticMeshComponent()->SetMaterial(0, OPPropMaterial(A, Col, 0.f, 0.8f, 0.f));
+			A->GetStaticMeshComponent()->SetMaterial(0, OPPropMaterial(A, Night() ? Col * FLinearColor(0.16f, 0.17f, 0.30f) : Col, 0.f, 0.8f, 0.f, Night() ? 0.15f : -1.f));
 		};
 		if (!bMapMode && FParse::Param(FCommandLine::Get(), TEXT("OPStudioShade"))) Slab(FVector(-700, 0, Z0 + 330.f), FVector(900, 900, 20), FLinearColor(0.5f, 0.5f, 0.5f));
+		ApplyNight(W);
 		if (!bMapMode) {
 		Slab(FVector(0, 0, Z0 - 50.f), FVector(6000, 6000, 100), FLinearColor(0.62f, 0.60f, 0.55f));
 		Slab(FVector(1800, 0, Z0 + 300.f), FVector(100, 4000, 600), FLinearColor(0.85f, 0.80f, 0.70f));
@@ -615,7 +668,11 @@ void OPStudioTick(AOPCharacter* Local)
 		Steps[0].Do(Local);
 		return;
 	}
-	if (StepIdx >= Steps.Num()) return;
+	if (StepIdx >= Steps.Num())
+	{
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioQuit")) && Now > StepAt + 2.0) FPlatformMisc::RequestExit(false);
+		return;
+	}
 	if (PerfN() >= 0) PerfTick(Local, W->GetDeltaSeconds());
 	if (Now < StepAt + Steps[StepIdx].Wait) return;
 	if (Steps[StepIdx].bShot)

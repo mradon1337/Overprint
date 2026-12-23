@@ -22,13 +22,13 @@ def pistol():
     bx(sl, (0, -3.6 + 0, 11.0), (1.2, 0.9, 0.7), r=0.15, mat=BODY)                                                    # rear sight
     bx(sl, (0, 14.8, 11.1), (0.7, 0.8, 0.8), r=0.15, mat=ACC)                                                         # front sight (accent dot)
     bx(sl, (1.32, 4.0, 8.6), (0.14, 5.5, 1.9), r=0.1, mat=BODY, var=0.02, wear=0.0)                                   # ejection port
-    ext(sl, [(1.0, 10.8), (8.0, 10.8), (8.0, 11.3), (1.0, 11.3)], -0.25, 0.25, mat=ACC, rad=0.1)                      # accent strip
+    ext(sl, [(1.0, 10.8), (8.0, 10.8), (8.0, 11.3), (1.0, 11.3)], -0.3, 0.3, mat=ACC, rad=0.1, var=1.0)                      # lit strip
     tube(sl, 15.6, 16.4, 8.0, 0.65, mat=STEEL, seg=12)                                                                # barrel tip
     screws(sl, [(1.4, -3.0, 8.5), (-1.4, -3.0, 8.5)])
     # magazine
     ext(mg, [(-3.0, 1.4), (2.5, 1.4), (2.6, -9.2), (-2.8, -9.2)], -1.0, 1.0, mat=BODY, rad=0.4, var=0.3)
     ext(mg, [(-3.2, -9.0), (2.8, -9.0), (2.8, -10.2), (-3.2, -10.2)], -1.35, 1.35, mat=ACC, rad=0.4, var=0.5)
-    meta = dict(muzzle=(0, 16.6, 8.0), lgrip=None, magdir=(0, 0.12, -1), magtravel=14.0, slidetravel=3.2, eject=(1.5, 4.0, 9.0), accent=(0.10, 0.80, 0.85), left=(0, 4.0, -2.0))
+    meta = dict(muzzle=(0, 16.6, 8.0), lgrip=None, magdir=(0, 0.12, -1), magtravel=14.0, slidetravel=3.2, eject=(1.5, 4.0, 9.0), accent=(1.0, 0.52, 0.10), left=(0, 4.0, -2.0))
     return p, meta
 
 # ------------------------------------------------------------------------------------------------ HEAVY PISTOL
@@ -49,15 +49,15 @@ def heavy_pistol():
     bx(sl, (0, -4.5, 13.2), (1.8, 1.1, 1.2), r=0.2, mat=BODY)
     bx(sl, (0, 21.2, 13.4), (0.9, 1.1, 1.3), r=0.2, mat=ACC)
     ext(sl, [(12.0, 6.6), (21.0, 6.6), (21.0, 6.0), (12.0, 6.0)], -1.75, 1.75, mat=ACC, rad=0.1)
-    for i in range(4): bx(sl, (1.72, 8.0 + i * 3.0, 9.4), (0.14, 2.0, 0.55), r=0.05, mat=ACC, var=0.6)             # gold chevrons
-    for i in range(4): bx(sl, (-1.72, 8.0 + i * 3.0, 9.4), (0.14, 2.0, 0.55), r=0.05, mat=ACC, var=0.6)
+    for i in range(4): bx(sl, (1.72, 8.0 + i * 3.0, 9.4), (0.14, 2.0, 0.55), r=0.05, mat=ACC, var=1.0)             # lit chevrons
+    for i in range(4): bx(sl, (-1.72, 8.0 + i * 3.0, 9.4), (0.14, 2.0, 0.55), r=0.05, mat=ACC, var=1.0)
     bx(sl, (1.75, 5.0, 10.2), (0.12, 6.0, 2.2), r=0.1, mat=BODY, var=0.02, wear=0.0)
     tube(sl, 22.4, 24.6, 8.8, 1.1, mat=STEEL, seg=14)
     tube(sl, 23.4, 24.2, 8.8, 1.28, mat=ACC, seg=14)
     screws(sl, [(1.75, -3.0, 9.0), (-1.75, -3.0, 9.0), (1.75, 16.0, 9.0), (-1.75, 16.0, 9.0)])
     ext(mg, [(-3.4, 1.8), (3.0, 1.8), (3.1, -10.6), (-3.2, -10.6)], -1.25, 1.25, mat=BODY, rad=0.4, var=0.3)
     ext(mg, [(-3.6, -10.4), (3.3, -10.4), (3.3, -11.8), (-3.6, -11.8)], -1.7, 1.7, mat=ACC, rad=0.4, var=0.5)
-    meta = dict(muzzle=(0, 24.8, 8.8), lgrip=None, magdir=(0, 0.1, -1), magtravel=16.0, slidetravel=4.2, eject=(1.8, 5.0, 10.0), accent=(0.95, 0.70, 0.18), left=(0, 4.0, -2.0))
+    meta = dict(muzzle=(0, 24.8, 8.8), lgrip=None, magdir=(0, 0.1, -1), magtravel=16.0, slidetravel=4.2, eject=(1.8, 5.0, 10.0), accent=(1.0, 0.70, 0.16), left=(0, 4.0, -2.0))
     return p, meta
 
 # ------------------------------------------------------------------------------------------------ SMG
@@ -79,6 +79,7 @@ def smg():
             a = math.radians(ang); bx(b, (math.cos(a) * 2.5, 23.4 + i * 1.9, 8.3 + math.sin(a) * 2.5), (0.5 if abs(math.cos(a)) > 0.5 else 1.0, 0.9, 1.0 if abs(math.cos(a)) > 0.5 else 0.5), r=0.05, mat=BODY, var=0.02, wear=0.0)
     tube(b, 34.0, 36.4, 8.3, 1.2, mat=STEEL, seg=14)
     tube(b, 34.6, 35.4, 8.3, 1.7, mat=ACC, seg=14)
+    for sg in (1, -1): bx(b, (sg * 2.25, 9.0, 8.4), (0.16, 8.0, 0.8), r=0.07, mat=ACC, var=1.0, wear=0.0)      # lit slit
     # vertical foregrip + underside
     ext(b, [(18.0, 0.0), (22.0, 0.0), (22.0, -1.6), (18.6, -1.6)], -1.8, 1.8, mat=BODY, rad=0.4)
     ext(b, [(18.4, -1.2), (21.6, -1.2), (21.2, -9.6), (18.6, -9.6)], -1.5, 1.5, mat=ACC, rad=0.7, var=0.4)
@@ -96,7 +97,7 @@ def smg():
     bx(sl, (2.9, 4.5, 9.2), (0.9, 1.4, 1.6), r=0.25, mat=STEEL, var=0.9)                                              # charging knob
     mag_curved(mg, 5.0, 0.0, 17.0, 3.5, 3.4, var=0.35)
     mag_curved_h = None
-    meta = dict(muzzle=(0, 36.6, 8.3), lgrip=(0, 20.0, -5.0), magdir=(0, 0.2, -1), magtravel=18.0, slidetravel=3.5, eject=(2.3, 4.0, 9.0), accent=(0.86, 0.80, 0.55), left=(0, 20.0, -4.0))
+    meta = dict(muzzle=(0, 36.6, 8.3), lgrip=(0, 20.0, -5.0), magdir=(0, 0.2, -1), magtravel=18.0, slidetravel=3.5, eject=(2.3, 4.0, 9.0), accent=(1.0, 0.33, 0.05), left=(0, 20.0, -4.0))
     return p, meta
 
 # ------------------------------------------------------------------------------------------------ QUIET RIFLE (carbine + long suppressor)
@@ -120,7 +121,7 @@ def quiet_rifle():
     # barrel + suppressor (long, banded)
     tube(b, 38.0, 42.0, 8.0, 1.0, mat=STEEL, seg=12)
     tube(b, 40.0, 70.0, 8.0, 2.6, mat=BODY, seg=22, r=0.5, var=0.25)
-    for y in (42.0, 50.0, 58.0, 66.0): tube(b, y, y + 0.9, 8.0, 2.78, mat=ACC, seg=22, r=0.2)
+    for y in (42.0, 50.0, 58.0, 66.0): tube(b, y, y + 0.9, 8.0, 2.78, mat=ACC, seg=22, r=0.2, var=1.0 if y in (50.0, 58.0) else 0.5)
     for i in range(8): tube(b, 43.0 + i * 3.4, 43.4 + i * 3.4, 8.0, 2.66, mat=STEEL, seg=22, r=0.05, var=0.8)
     tube(b, 70.0, 70.6, 8.0, 1.2, mat=BODY, seg=16)
     # stock
@@ -133,7 +134,7 @@ def quiet_rifle():
     ext(sl, [(-6.0, 10.8), (6.0, 10.8), (6.0, 8.4), (-6.0, 8.4)], 2.1, 2.45, mat=STEEL, rad=0.15)
     bx(sl, (0, -13.2, 11.2), (3.0, 2.6, 1.6), r=0.4, mat=BODY)                                                                                    # charging handle
     mag_curved(mg, 5.5, -0.5, 18.0, 4.0, 3.2, var=0.35)
-    meta = dict(muzzle=(0, 70.8, 8.0), lgrip=(0, 28.0, 5.5), magdir=(0, 0.2, -1), magtravel=20.0, slidetravel=3.0, eject=(2.3, 6.0, 9.0), accent=(0.15, 0.85, 0.65), left=(0, 26.0, 2.0))
+    meta = dict(muzzle=(0, 70.8, 8.0), lgrip=(0, 28.0, 5.5), magdir=(0, 0.2, -1), magtravel=20.0, slidetravel=3.0, eject=(2.3, 6.0, 9.0), accent=(1.0, 0.80, 0.30), left=(0, 26.0, 2.0))
     return p, meta
 
 # ------------------------------------------------------------------------------------------------ HEAVY RIFLE
@@ -153,6 +154,8 @@ def heavy_rifle():
     ext(b, [(46.0, 8.0), (46.0, 14.8), (48.0, 14.8), (48.0, 8.0)], -0.5, 0.5, mat=BODY, rad=0.2)
     bx(b, (0, 47.0, 15.0), (0.5, 1.0, 1.4), r=0.1, mat=ACC)
     dot_sight(b, 4.0, 14.2, w=3.6, l=7.0, h=5.0)
+    for sg in (1, -1):
+        for k in range(3): bx(b, (sg * 2.65, -8.0 + k * 3.2, 7.6), (0.16, 2.2, 1.1), r=0.07, mat=ACC, var=1.0, wear=0.0)   # lit ammo windows
     # big handguard
     ext(b, [(14.0, 4.2), (14.0, 12.4), (44.0, 12.4), (44.0, 4.2)], -3.0, 3.0, mat=BODY, rad=1.2, var=0.3)
     ext(b, [(16.0, 12.4), (42.0, 12.4), (42.0, 13.4), (16.0, 13.4)], -1.4, 1.4, mat=BODY, rad=0.3)
@@ -210,7 +213,7 @@ def sniper():
     tube(b, 22.0, 34.0, 20.0, 3.3, mat=BODY, seg=24, r=0.5, taper=1.0, var=0.3)
     tube(b, 33.6, 36.2, 20.0, 3.55, mat=BODY, seg=24, r=0.3)
     tube(b, -5.4, -2.0, 20.0, 2.7, mat=BODY, seg=22, r=0.4, taper=0.85)
-    tube(b, 9.0, 11.0, 20.0, 2.6, mat=ACC, seg=22, r=0.3)
+    tube(b, 9.0, 11.0, 20.0, 2.6, mat=ACC, seg=22, r=0.3, var=1.0)
     cy(b, (0, 34.6, 20.0), 3.0, 0.4, (0, 1, 0), mat=GLASS, seg=24, r=0.05, var=0.2)           # objective lens
     cy(b, (0, -5.2, 20.0), 2.3, 0.4, (0, 1, 0), mat=GLASS, seg=22, r=0.05, var=0.2)          # eyepiece lens
     cy(b, (0, 12.0, 23.0), 1.0, 2.2, (0, 0, 1), mat=BODY, seg=14, r=0.2)                      # elevation turret
@@ -224,7 +227,7 @@ def sniper():
     # box magazine
     ext(mg, [(5.0, -0.6), (12.0, -0.6), (12.0, -8.5), (5.0, -8.5)], -1.6, 1.6, mat=BODY, rad=0.5, var=0.3)
     ext(mg, [(4.6, -8.4), (12.4, -8.4), (12.4, -9.6), (4.6, -9.6)], -1.9, 1.9, mat=ACC, rad=0.4, var=0.5)
-    meta = dict(muzzle=(0, 99.6, 8.0), lgrip=(0, 36.0, 5.0), magdir=(0, 0, -1), magtravel=12.0, slidetravel=7.0, eject=(2.5, 4.0, 10.0), accent=(0.70, 0.95, 0.20), left=(0, 30.0, 1.0))
+    meta = dict(muzzle=(0, 99.6, 8.0), lgrip=(0, 36.0, 5.0), magdir=(0, 0, -1), magtravel=12.0, slidetravel=7.0, eject=(2.5, 4.0, 10.0), accent=(1.0, 0.88, 0.55), left=(0, 30.0, 1.0))
     return p, meta
 
 # ------------------------------------------------------------------------------------------------ ITEMS
@@ -233,21 +236,21 @@ def smoke():
     prof = [(0, -6.0), (2.4, -6.0), (3.2, -5.2), (3.4, -3.0), (3.4, 2.4), (3.0, 4.0), (2.0, 4.8), (1.7, 5.4), (1.7, 6.6), (0, 6.6)]
     b.revolve(prof, seg=22, closed=True, mat=BODY, crease=40, var=0.3)
     for z in (-4.2, 3.2): tube(b, z - 0.0, z, 0.0, 0.0, mat=BODY) if False else None
-    b.revolve([(3.36, -1.2), (3.48, -1.2), (3.48, 0.8), (3.36, 0.8)], seg=22, closed=True, mat=ACC, crease=40, var=0.6)       # accent band
+    b.revolve([(3.36, -1.2), (3.48, -1.2), (3.48, 0.8), (3.36, 0.8)], seg=22, closed=True, mat=ACC, crease=40, var=1.0)       # accent band
     b.revolve([(3.36, 1.6), (3.44, 1.6), (3.44, 2.1), (3.36, 2.1)], seg=22, closed=True, mat=STEEL, crease=40, var=0.9)
     b.revolve([(1.9, 4.4), (2.3, 4.4), (2.3, 5.2), (1.9, 5.2)], seg=18, closed=True, mat=STEEL, crease=40, var=0.8)           # fuze ring
     ext(b, [(2.6, 5.4), (4.2, 5.2), (4.2, 3.4), (3.4, 3.4), (3.4, 4.6), (2.6, 4.6)], -0.5, 0.5, mat=STEEL, rad=0.3, var=0.8)    # spoon
     b.sweep([(0.0, 0.0), (0.35, 0.0), (0.35, 0.35), (0.0, 0.35)], [(math.cos(t) * 1.3, 0.0, 7.0 + math.sin(t) * 1.3) for t in [i * math.pi * 2 / 14 for i in range(15)]], up=(0, 1, 0), mat=STEEL, closed=True, crease=60) if False else None
     cy(b, (0, 0, 7.1), 1.2, 0.35, (0, 1, 0), mat=STEEL, seg=16, r=0.1, var=0.9)                                              # pin ring (disc read)
     cy(b, (0, 0, 7.1), 0.55, 0.5, (0, 1, 0), mat=BODY, seg=12, r=0.05)
-    meta = dict(muzzle=None, accent=(0.55, 0.75, 1.0), grasp=(0, 0, 0))
+    meta = dict(muzzle=None, accent=(1.0, 0.80, 0.50), grasp=(0, 0, 0))
     return p, meta
 
 def flash():
     p = new(); b = p["body"]
     prof = [(0, -5.0), (2.3, -5.0), (3.0, -4.4), (3.1, -3.0), (3.1, 3.4), (2.8, 4.2), (1.9, 4.8), (0, 4.8)]
     b.revolve(prof, seg=22, closed=True, mat=BODY, crease=40, var=0.3)
-    b.revolve([(3.06, -2.0), (3.2, -2.0), (3.2, 1.2), (3.06, 1.2)], seg=22, closed=True, mat=ACC, crease=40, var=0.6)
+    b.revolve([(3.06, -2.0), (3.2, -2.0), (3.2, -0.6), (3.06, -0.6)], seg=22, closed=True, mat=ACC, crease=40, var=1.0)
     for i in range(10):
         a = i * 36.0; ar = math.radians(a)
         bx(b, (math.cos(ar) * 2.0, math.sin(ar) * 2.0, 4.6), (0.55, 0.55, 0.9), r=0.15, mat=STEEL, var=0.4)                  # vent ring
@@ -268,7 +271,7 @@ def charge():
     bx(b, (-1.2, 3.28, 1.4), (6.2, 0.2, 2.6), r=0.12, mat=GLASS, var=0.9)
     for r_ in range(2):
         for c_ in range(3): bx(b, (-3.0 + c_ * 1.9, 3.1, -2.2 - r_ * 1.6 + 0.4), (1.4, 0.35, 1.0), r=0.2, mat=STEEL, var=0.6)       # keypad
-    bx(b, (4.2, 3.1, 0.4), (1.6, 0.4, 1.6), r=0.3, mat=ACC, var=0.9)                                                                  # arm button
+    bx(b, (4.2, 3.1, 0.4), (1.6, 0.4, 1.6), r=0.3, mat=ACC, var=1.0)                                                                  # arm button
     cy(b, (-5.4, 0.5, 5.4), 0.35, 5.0, (0, 0, 1), mat=STEEL, seg=8, r=0.1, var=0.7)                                                   # antenna
     b.sweep([(0.0, 0.0), (0.3, 0.0), (0.3, 0.3), (0.0, 0.3)], [(3.0 + 0.0, 2.6, 4.5), (4.0, 3.6, 6.0), (5.6, 3.8, 6.4), (6.6, 2.4, 5.4), (7.0, 0.0, 4.6)], up=(0, 0, 1), mat=ACC, crease=60) if False else None
     for i, (c0, c1) in enumerate((((3.0, 0.0, 4.5), (6.0, 4.4, 4.5)), ((4.2, 0.0, 4.5), (7.4, 5.2, 3.5)))):
@@ -290,20 +293,20 @@ def bomb():
     for i in range(4): bx(b, (-4.5 + i * 3.0, 9.2, 0.8), (2.0, 0.2, 2.8), r=0.1, mat=STEEL, var=0.1)                                  # digit blocks (dark, lit by the glass emissive)
     for r_ in range(3):
         for c_ in range(4): bx(b, (-5.0 + c_ * 3.3, 8.9, -3.8 - r_ * 0 + 0.0 - 0.0 + (-0.0)), (2.2, 0.5, 1.1), r=0.25, mat=STEEL, var=0.6) if r_ == 0 else None
-    bx(b, (10.0, 8.9, -2.6), (3.0, 0.5, 3.0), r=0.4, mat=ACC, var=0.9)
+    bx(b, (10.0, 8.9, -2.6), (3.0, 0.5, 3.0), r=0.4, mat=ACC, var=1.0)
     ext(b, [(-5.0, 5.4), (-4.0, 8.4), (4.0, 8.4), (5.0, 5.4), (3.6, 5.4), (3.0, 7.0), (-3.0, 7.0), (-3.6, 5.4)], -1.0, 1.0, mat=BODY, rad=0.5) if False else None
     ext(b, shift([(-7.0, 0.0), (-6.0, 3.6), (6.0, 3.6), (7.0, 0.0), (5.6, 0.0), (5.0, 2.2), (-5.0, 2.2), (-5.6, 0.0)], 0.0, 5.4), -1.1, 1.1, mat=BODY, rad=0.6)
     # battery pack on the back + antenna
     bx(b, (0, -10.6, 0), (22.0, 2.6, 8.0), r=0.7, mat=STEEL, var=0.6)
     cy(b, (11.0, -3.0, 9.8), 0.45, 9.0, (0, 0, 1), mat=STEEL, seg=8, r=0.1, var=0.7)
-    cy(b, (11.0, -3.0, 14.4), 0.9, 0.9, (0, 0, 1), mat=ACC, seg=10, r=0.2, var=0.8)
+    cy(b, (11.0, -3.0, 14.4), 0.9, 0.9, (0, 0, 1), mat=ACC, seg=10, r=0.2, var=1.0)
     for i, (c0, c1) in enumerate((((-9.0, -9.5, 2.0), (-14.0, 0.0, 6.0)), ((-6.0, -9.5, 3.0), (-10.0, 2.0, 7.4)), ((4.0, -9.5, 2.0), (12.0, 4.0, 5.8)))):
         pts = []
         for t in range(10):
             u = t / 9.0; q = lerp3(c0, c1, u); pts.append((q[0], q[1] + math.sin(u * math.pi) * 3.0, q[2] + math.sin(u * math.pi) * 2.2 * (1 if i != 1 else -0.0) + 0.0))
         b.sweep([(-0.45, -0.45), (0.45, -0.45), (0.45, 0.45), (-0.45, 0.45)], pts, up=(0, 0, 1), mat=(ACC, STEEL, ACC)[i], crease=60, wear=0.2)
     screws(b, [(-14.0, 7.0, 5.6), (14.0, 7.0, 5.6), (-14.0, -7.0, 5.6), (14.0, -7.0, 5.6)], r=0.5, axis=(0, 0, 1))
-    meta = dict(muzzle=None, accent=(1.0, 0.3, 0.25), grasp=(0, 0, 0))
+    meta = dict(muzzle=None, accent=(1.0, 0.38, 0.04), grasp=(0, 0, 0))
     return p, meta
 
 WEAPONS = dict(pistol=pistol, heavypistol=heavy_pistol, smg=smg, quietrifle=quiet_rifle, heavyrifle=heavy_rifle, sniper=sniper, smoke=smoke, flash=flash, charge=charge, bomb=bomb)

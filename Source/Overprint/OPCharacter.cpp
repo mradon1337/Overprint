@@ -1,5 +1,6 @@
 #include "OPCharacter.h"
 #include "OPHeadModel.h"
+#include "OPFaction.h"
 #include "OPLight.h"
 #include "OPSettings.h"
 #include "OPFx.h"
@@ -137,8 +138,6 @@ void AOPCharacter::ApplyTeamMeshes(EOPTeam T)
 			if (D)
 			{
 				D->SetScalarParameterValue(TEXT("Style"), (float)i);
-				if (i == 0) { D->SetVectorParameterValue(TEXT("C1"), FLinearColor(0.23f, 0.21f, 0.18f)); D->SetVectorParameterValue(TEXT("C2"), FLinearColor(0.31f, 0.28f, 0.23f)); }
-				if (i == 1) D->SetVectorParameterValue(TEXT("C1"), FLinearColor(0.38f, 0.38f, 0.37f));
 			}
 		}
 	};
@@ -658,19 +657,21 @@ void AOPCharacter::RefreshColors()
 	if (bDirty)
 	{
 		bColorInit = true; bLastEnemy = bEnemy;
-		// the enemy / ally colour is the viewer's: big painted plates plus a thin rim
-		const FLinearColor Team = bEnemy ? OPColor::Enemy : OPColor::Ally;
-		const FLinearColor Rim = bEnemy ? FLinearColor(1.f, 0.2f, 0.35f) : FLinearColor(0.35f, 0.75f, 1.f);
-		// the armour plates (helmet, shoulders, chest) carry the viewer's team colour, so a character reads from far away even in shade
-		if (BodyMats.IsValidIndex(1) && BodyMats[1]) BodyMats[1]->SetVectorParameterValue(TEXT("C1"), OPLinear(Team) * 0.85f);
-		for (TArray<TObjectPtr<UMaterialInstanceDynamic>>* Arr : { &BodyMats, &ArmsMats })
-			for (UMaterialInstanceDynamic* Mat : *Arr)
+		// the enemy / ally glow is the viewer's: panels on chest, head and limbs plus a rim around the whole body
+		const FLinearColor Team = bEnemy ? OPFaction::Enemy : OPFaction::Ally;
+		auto Apply = [&](const TArray<TObjectPtr<UMaterialInstanceDynamic>>& Arr, float Glow, float Rim, float Key)
+		{
+			for (UMaterialInstanceDynamic* Mat : Arr)
 			{
 				if (!Mat) continue;
-				Mat->SetVectorParameterValue(TEXT("TeamColor"), OPLinear(Team));
-				Mat->SetVectorParameterValue(TEXT("RimColor"), OPLinear(Rim));
-				Mat->SetScalarParameterValue(TEXT("RimStrength"), bEnemy ? 1.3f : 0.45f);
+				Mat->SetVectorParameterValue(TEXT("TeamColor"), Team);
+				Mat->SetScalarParameterValue(TEXT("Glow"), Glow);
+				Mat->SetScalarParameterValue(TEXT("RimStrength"), Rim);
+				Mat->SetScalarParameterValue(TEXT("Key"), Key);
 			}
+		};
+		Apply(BodyMats, bEnemy ? OPFaction::EnemyGlow : OPFaction::AllyGlow, bEnemy ? OPFaction::EnemyRim : OPFaction::AllyRim, 0.f);
+		Apply(ArmsMats, OPFaction::OwnArmsGlow, OPFaction::OwnArmsRim, 1.f);
 	}
 	// a team mate (no collision between mates) closer than 60 cm to the camera must not show the inside of its mesh
 	if (PC && PC->PlayerCameraManager && PC->GetViewTarget() != this)

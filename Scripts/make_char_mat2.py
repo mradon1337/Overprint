@@ -31,80 +31,75 @@ float ao = saturate(VC.g);
 float vr = VC.b;
 """
 COL = r"""
+// painted night look: broad brush mottling, a top-down gradient and hand-painted light edges on every bevel
 float3 col = 0.5; float rough = 0.7;
+float broad = lerp(0.5, VN(UV * 11.0 + vr * 7.0), saturate(1.0 - aa * 11.0 / 1.2));
+float brush = lerp(0.5, VN(float2(UV.x * 55.0, UV.y * 13.0) + 3.0), saturate(1.0 - aa * 55.0 / 1.2));
+float weave = lerp(0.5, VN(UV * 620.0), saturate(1.0 - aa * 620.0 / 1.2));
+float edge = smoothstep(0.25, 0.95, wearM);
 if (st == 0) {
-  // fabric under-suit: weave, soft folds, panel tone per body part; leather gloves (R), rubber boots (G)
-  float2 q = UV * 900.0;
-  float weave = lerp(0.5, VN(q), saturate(1.0 - aa * 900.0 / 1.2));
-  float fold = lerp(0.5, VN(float2(UV.x * 60.0, UV.y * 14.0)), saturate(1.0 - aa * 60.0 / 1.5)) * 0.6 + lerp(0.5, VN(float2(UV.x * 150.0, UV.y * 30.0) + 7.0), saturate(1.0 - aa * 150.0 / 1.5)) * 0.4;
-  float3 cloth = lerp(C1, C2, vr) * (0.90 + 0.14 * fold) * (0.95 + 0.08 * weave);
-  float3 leather = float3(0.045, 0.040, 0.038) * (0.85 + 0.3 * fold);
-  float3 rubber = float3(0.030, 0.032, 0.036) * (0.9 + 0.2 * weave);
-  col = lerp(cloth, leather, saturate(VC.r * 1.4));
-  col = lerp(col, rubber, saturate(VC.g * 1.4));
-  rough = lerp(0.88, 0.55, saturate(VC.r)) ;
-  // seam lines along the limbs
-  float seam = 1.0 - smoothstep(0.0, 0.0016 + aa, abs(frac(UV.x * 40.0) - 0.5) - 0.495 + 0.5 * 0.0);
-  col *= 1.0 - 0.0 * seam;
+  // under-suit (only seen at the joints): indigo cloth, leather gloves (R) and boots (G)
+  float3 cloth = lerp(C1, C2, vr) * (0.82 + 0.36 * broad) * (0.94 + 0.12 * weave);
+  col = lerp(cloth, float3(0.050, 0.032, 0.028) * (0.8 + 0.4 * brush), saturate((VC.r + VC.g) * 1.4));
+  rough = 0.85;
 }
 else if (st == 1) {
-  // neutral armour kit: var < .2 rubber/strap, .2-.4 gunmetal plate, .4-.6 olive canvas, .6-.8 sand leather, > .8 bright metal
-  float2 q = UV * 100.0;
-  float grain = lerp(0.5, VN(q * 1.7), saturate(1.0 - aa * 170.0 / 1.2));
-  float mot = lerp(0.5, VN(q * 0.31 + 3.0), saturate(1.0 - aa * 31.0 / 1.2));
-  float3 rubber = float3(0.045, 0.048, 0.054);
-  float3 plate = C1 * (0.88 + 0.22 * mot);
-  float3 canvas = float3(0.18, 0.20, 0.15) * (0.9 + 0.2 * grain);
-  float3 leath = float3(0.30, 0.22, 0.14) * (0.85 + 0.3 * mot);
-  float3 metal = float3(0.55, 0.57, 0.60);
+  // gear, finish by vertex colour B: < .2 leather, .3 slate lacquered plate, .5 indigo cloth, .68 slate-blue cloth, .84 brass, 1 paper lantern
   float t = vr;
-  col = rubber;
-  col = lerp(col, plate, smoothstep(0.17, 0.23, t));
-  col = lerp(col, canvas, smoothstep(0.37, 0.43, t));
-  col = lerp(col, leath, smoothstep(0.57, 0.63, t));
-  col = lerp(col, metal, smoothstep(0.77, 0.83, t));
-  float edge = smoothstep(0.2, 0.9, wearM);
-  col = lerp(col, metal * 0.9, edge * 0.8 * step(0.17, t) * step(t, 0.37));
-  rough = lerp(0.62, 0.38, smoothstep(0.17, 0.23, t) * (1.0 - smoothstep(0.37, 0.43, t)));
-  rough = lerp(rough, 0.9, smoothstep(0.37, 0.43, t) * (1.0 - smoothstep(0.77, 0.83, t)));
-  rough = lerp(rough, 0.28, smoothstep(0.77, 0.83, t));
-}
-else if (st == 2) {
-  // team paint: satin enamel with fine speckle, edge chips down to bare metal
-  float2 q = UV * 100.0;
-  float mot = lerp(0.5, VN(q * 0.5), saturate(1.0 - aa * 50.0 / 1.2));
-  float chip = lerp(0.5, VN(q * 5.0 + 11.0), saturate(1.0 - aa * 500.0 / 1.2));
-  col = Team * (0.90 + 0.16 * mot);
-  float ex = smoothstep(0.45, 0.8, wearM * 1.3 + (chip - 0.5) * 0.7) * saturate(wearM * 2.0);
-  col = lerp(col, float3(0.50, 0.52, 0.55), ex);
-  rough = lerp(0.36, 0.45, ex);
+  float3 leather = float3(0.055, 0.033, 0.028);
+  float3 plate = float3(0.075, 0.095, 0.150);
+  float3 cloth = float3(0.040, 0.046, 0.125);
+  float3 cloth2 = float3(0.095, 0.115, 0.215);
+  float3 brass = float3(0.62, 0.34, 0.07);
+  float3 lamp = float3(0.90, 0.42, 0.07);
+  col = leather; rough = 0.62;
+  col = lerp(col, plate, step(0.2, t));   col = lerp(col, cloth, step(0.4, t)); col = lerp(col, cloth2, step(0.59, t));
+  col = lerp(col, brass, step(0.76, t));  col = lerp(col, lamp, step(0.93, t));
+  float isCloth = step(0.4, t) * (1.0 - step(0.76, t));
+  col *= (0.78 + 0.44 * broad) * lerp(1.0, 0.86 + 0.28 * brush, isCloth) * lerp(1.0, 0.92 + 0.16 * weave, isCloth);
+  // painted edge light: cold on plates, soft on cloth, warm on brass and leather
+  float3 hi = col * 2.1 + float3(0.020, 0.028, 0.060);
+  col = lerp(col, hi, edge * lerp(0.75, 0.35, isCloth));
+  rough = lerp(rough, 0.36, step(0.2, t) * (1.0 - step(0.4, t)));
+  rough = lerp(rough, 0.88, isCloth);
+  rough = lerp(rough, 0.32, step(0.76, t) * (1.0 - step(0.93, t)));
 }
 else {
-  // visor: dark tinted glass with a bright strip at the top
-  col = float3(0.010, 0.014, 0.020) * (0.8 + 0.4 * ao); rough = 0.12;
+  // faction glow (2 panels, 3 eyes): the colour comes out of the emissive, the albedo stays low so light does not wash it out
+  col = Team * 0.10; rough = 0.55;
 }
-col *= lerp(0.55, 1.0, ao);
+col *= lerp(0.55, 1.12, saturate(N.z * 0.5 + 0.5)) * lerp(0.60, 1.0, ao);
 return float4(col, rough);
 """
 EMI = r"""
 float3 N = normalize(Nrm); float3 V = normalize(Cam);
-float f = pow(1.0 - saturate(dot(N, V)), 3.0);
-// ONE ambient swap point: replace this line by the shared lighting function (branch swiatlo, Scripts/mat_light.py)
-float3 amb = max(Amb * 1.2, lerp(float3(0.30, 0.25, 0.20), float3(0.30, 0.38, 0.52), N.z * 0.5 + 0.5));   // Amb = shared irradiance (mat_light.irradiance); hemisphere stays as the readable minimum
+float NdV = saturate(dot(N, V));
+float f = pow(1.0 - NdV, 3.2);
+int st = (int)(Style + 0.5);
+float ao = saturate(VC.g);
 float3 b = Base.rgb;
-float ao = saturate(VC.g); int st = (int)(Style + 0.5);
+// shared irradiance (mat_light) with a cool night floor, so the darkest corner still shows the form
+float3 amb = max(Amb * 1.2, lerp(float3(0.11, 0.09, 0.13), float3(0.16, 0.22, 0.40), N.z * 0.5 + 0.5));
 float3 e = b * amb * 1.5 * lerp(0.6, 1.0, ao) + b * Lift * 0.3;
-e = max(e, b * 0.42);   // never below ~8-10 % of albedo brightness, even in full shade
-e += Rim * RimStr * f * 1.1 + Rim * RimStr * 0.012;
-e += float3(0.55, 0.65, 0.85) * 0.12 * pow(1.0 - saturate(dot(N, V)), 2.0) * saturate(0.5 - N.z * 0.5);   // cool rim on the shaded underside
-if (st == 3) { float s = smoothstep(0.55, 0.9, UV.y * 0.0 + (1.0 - saturate(abs(VC.g - 0.5) * 2.0))); e += Team * (0.35 + 0.35 * f) * Glow; }
+// painted two-tone: a warm lantern bounce from one side
+e += b * float3(1.00, 0.52, 0.18) * 0.55 * saturate(dot(N, float3(0.64, 0.48, -0.20)));
+// view model only (Key = 1): a key light that travels with the camera, the hands stay readable at night
+float3 K = normalize(V + float3(0.0, 0.0, 1.1));
+e += b * float3(1.00, 0.80, 0.58) * Key * 1.3 * pow(saturate(dot(N, K)), 2.0);
+if (st >= 2) {
+  float grad = 0.86 + 0.28 * saturate(N.z * 0.5 + 0.5);
+  e = Team * Glow * grad * (st == 3 ? 1.30 : 1.0) * lerp(0.75, 1.0, ao);
+  e *= 1.0 - 0.35 * smoothstep(0.55, 0.95, saturate(1.0 - VC.r));   // darker lip: reads as a set-in panel, not a flat sticker
+}
+else if (st == 1 && VC.b > 0.93) e = float3(1.00, 0.50, 0.09) * (0.85 + 0.3 * NdV);   // paper lantern on the belt
+// faction rim: every part of the body carries the outline colour, strongest at grazing angles
+e += Team * RimStr * f;
 return e;
 """
 MET = r"""
 int st = (int)(Style + 0.5); float t = VC.b;
 float m = 0.0;
-if (st == 1) m = smoothstep(0.17, 0.23, t) * (1.0 - smoothstep(0.37, 0.43, t)) * 0.55 + smoothstep(0.77, 0.83, t) * 0.6;
-if (st == 3) m = 0.2;
+if (st == 1) m = step(0.2, t) * (1.0 - step(0.4, t)) * 0.25 + step(0.76, t) * (1.0 - step(0.93, t)) * 0.65;
 return m;
 """
 try:
@@ -116,13 +111,13 @@ try:
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
     m.set_editor_property("used_with_skeletal_mesh", True)
     st = sparam(m, "Style", 0.0, -900, 0)
-    team = vparam(m, "TeamColor", (0.05, 0.45, 1.0, 1), -900, 100)
-    rim = vparam(m, "RimColor", (0.2, 0.7, 1.0, 1), -900, 200)
-    rims = sparam(m, "RimStrength", 0.35, -900, 300)
+    team = vparam(m, "TeamColor", (0.05, 0.85, 1.0, 1), -900, 100)
+    rims = sparam(m, "RimStrength", 0.8, -900, 300)
     lift = sparam(m, "Lift", 0.25, -900, 400)
     glow = sparam(m, "Glow", 1.0, -900, 450)
-    c1 = vparam(m, "C1", (0.05, 0.055, 0.065, 1), -900, 500)
-    c2 = vparam(m, "C2", (0.09, 0.095, 0.105, 1), -900, 600)
+    key = sparam(m, "Key", 0.0, -900, 480)
+    c1 = vparam(m, "C1", (0.040, 0.046, 0.125, 1), -900, 500)
+    c2 = vparam(m, "C2", (0.070, 0.085, 0.170, 1), -900, 600)
     nrm = lib.create_material_expression(m, unreal.MaterialExpressionPixelNormalWS, -900, 700)
     cam = lib.create_material_expression(m, unreal.MaterialExpressionCameraVectorWS, -900, 800)
     vc = lib.create_material_expression(m, unreal.MaterialExpressionVertexColor, -900, 900)
@@ -131,8 +126,8 @@ try:
     for k, n in (("Nrm", nrm), ("UV", uv), ("VC", vc), ("Style", st), ("C1", c1), ("C2", c2), ("Team", team)): lib.connect_material_expressions(n, "", col, k)
     wp = lib.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -1400, 1300)
     irr = mat_light.irradiance(m, wp, nrm, -1400, 1500)
-    emi = custom(m, EMI, ["Nrm", "Cam", "Base", "VC", "Style", "Lift", "Rim", "RimStr", "Team", "Glow", "UV", "Amb"], -400, 800, unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    for k, n in (("Nrm", nrm), ("Cam", cam), ("Base", col), ("VC", vc), ("Style", st), ("Lift", lift), ("Rim", rim), ("RimStr", rims), ("Team", team), ("Glow", glow), ("UV", uv), ("Amb", irr)): lib.connect_material_expressions(n, "", emi, k)
+    emi = custom(m, EMI, ["Nrm", "Cam", "Base", "VC", "Style", "Lift", "RimStr", "Team", "Glow", "Key", "Amb"], -400, 800, unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    for k, n in (("Nrm", nrm), ("Cam", cam), ("Base", col), ("VC", vc), ("Style", st), ("Lift", lift), ("RimStr", rims), ("Team", team), ("Glow", glow), ("Key", key), ("Amb", irr)): lib.connect_material_expressions(n, "", emi, k)
     met = custom(m, MET, ["VC", "Style"], -400, 1100, unreal.CustomMaterialOutputType.CMOT_FLOAT1)
     lib.connect_material_expressions(vc, "", met, "VC"); lib.connect_material_expressions(st, "", met, "Style")
     mrgb = lib.create_material_expression(m, unreal.MaterialExpressionComponentMask, -100, 250)
@@ -149,7 +144,7 @@ try:
     try: lib.get_statistics(m); print("PY: OK M_Char compiled")
     except Exception as ex: print("PY: ERROR shader " + " | ".join(l.strip()[:200] for l in str(ex).split("\n") if "error" in l.lower())[:1500])
     f = unreal.MaterialInstanceConstantFactoryNew()
-    for nm, sv, c1v, c2v in (("Suit", 0, (0.06, 0.065, 0.075), (0.10, 0.105, 0.115)), ("Armor", 1, (0.17, 0.18, 0.20), (0.1, 0.1, 0.1)), ("Team", 2, (0.1, 0.1, 0.1), (0.1, 0.1, 0.1)), ("Visor", 3, (0.1, 0.1, 0.1), (0.1, 0.1, 0.1))):
+    for nm, sv, c1v, c2v in (("Suit", 0, (0.040, 0.046, 0.125), (0.070, 0.085, 0.170)), ("Armor", 1, (0.1, 0.1, 0.1), (0.1, 0.1, 0.1)), ("Team", 2, (0.1, 0.1, 0.1), (0.1, 0.1, 0.1)), ("Visor", 3, (0.1, 0.1, 0.1), (0.1, 0.1, 0.1))):
         fn = PATH + "/MI_Char_" + nm
         mi = unreal.EditorAssetLibrary.load_asset(fn) if unreal.EditorAssetLibrary.does_asset_exist(fn) else tools.create_asset("MI_Char_" + nm, PATH, unreal.MaterialInstanceConstant, f)
         mi.set_editor_property("parent", m)

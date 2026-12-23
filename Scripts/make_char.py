@@ -115,6 +115,7 @@ def build_arms(team):
 def make_asset(name, sm, lods):
     skel = sm.get_editor_property("skeleton")
     opt = unreal.GeometryScriptCreateNewSkeletalMeshAssetOptions()
+    opt.set_editor_property("materials", slot_materials())
     full = OUT + "/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(full): unreal.EditorAssetLibrary.delete_asset(full)
     res = unreal.GeometryScript_NewAssetUtils.create_new_skeletal_mesh_asset_from_mesh_lods(lods, skel, full, opt)
@@ -127,20 +128,15 @@ def build(team):
         sm, dm = merged(team, 0 if not lods else t); lods.append(dm)
     return sm, lods, None
 
-mats = {}
-def mat(name):
-    return unreal.EditorAssetLibrary.load_asset("/Game/Materials/" + name)
+def slot_materials():
+    # all four slots need a material here, otherwise the builder folds every triangle into one section
+    return {k: unreal.EditorAssetLibrary.load_asset("/Game/Materials/MI_Char_" + v) for k, v in (("Suit", "Suit"), ("Armor", "Armor"), ("Team", "Team"), ("Visor", "Visor"))}
 
 def save(team):
     sm, lods, gm = build(team)
     skel = sm.get_editor_property("skeleton")
     opt = unreal.GeometryScriptCreateNewSkeletalMeshAssetOptions()
-    slots = {"Suit": "M_CharSuit", "Armor": "M_CharArmor", "Team": "M_CharTeam", "Visor": "M_CharVisor"}
-    mm = {}
-    for k, v in slots.items():
-        mi = mat(v)
-        if mi: mm[k] = mi
-    opt.set_editor_property("materials", mm)
+    opt.set_editor_property("materials", slot_materials())
     name = "SKM_Char_" + team
     full = OUT + "/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(full): unreal.EditorAssetLibrary.delete_asset(full)
