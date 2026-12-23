@@ -5,7 +5,7 @@
 #include "OPTypes.h"
 #include "OPView.h"
 #include "OPCharacter.generated.h"
-struct FOPAnimInput; class UOPWeaponModel; class USkeletalMeshComponent; class UOPWeaponComponent; class UOPLagCompComponent; class UOPMovementComponent; class UCameraComponent; class USceneComponent; class UStaticMeshComponent; class UMaterialInstanceDynamic;
+struct FOPAnimInput; class UOPWeaponModel; class USkeletalMeshComponent; class UOPWeaponComponent; class UOPLagCompComponent; class UOPMovementComponent; class UCameraComponent; class USceneComponent; class UStaticMeshComponent; class UMaterialInstanceDynamic; class USkeletalMesh;
 
 UCLASS()
 class OVERPRINT_API AOPCharacter : public ACharacter
@@ -26,6 +26,8 @@ public:
 	bool IsAlive() const { return Health > 0; }
 	EOPTeam GetTeam() const;                       // from AOPPlayerState
 	FVector GetEye() const;                        // world eye position (also crouched)
+	/** Simulated proxies: crouch and aim pitch interpolated to the render time with the position (OPLagCompComponent::UpdateVisual), used by the animation. */
+	float VisHalfHeight = 90.f, VisAimPitch = 0.f; bool bVisState = false, bVisAir = false;
 	/** Where the local camera is: the eye plus what is left of the crouch easing. A player's shot starts here, at what is on screen. */
 	FVector GetViewEye() const { return GetEye() + FVector(0, 0, CamSmooth); }
 	/** Owning machine, once per frame before the weapon fires. */
@@ -63,9 +65,10 @@ public:
 	UPROPERTY(Replicated) uint8 DeathVariant = 0;   // index of the death clip, chosen by the server from the hit direction
 #if !UE_BUILD_SHIPPING
 	/** Test studio (-OPModelShots): forced look of a dummy character. */
-	struct FDbgView { bool bOn = false, bEnemy = false, bCrouch = false, bDead = false, bReload = false; float Speed = 0, Angle = 0, Pitch = 0; int32 Variant = 0; EOPWeaponId W = EOPWeaponId::Pistol; EOPItem Item = EOPItem::None; };
+	struct FDbgView { bool bOn = false, bDefend = false, bEnemy = false, bCrouch = false, bDead = false, bReload = false, bAir = false; float Speed = 0, Angle = 0, Pitch = 0; int32 Variant = 0; EOPWeaponId W = EOPWeaponId::Pistol; EOPItem Item = EOPItem::None; };
 	FDbgView Dbg;
 	void LogVisible(const FString& Tag);
+	void LogHeadTable(const FString& Tag);   // -OPHeadTable: drawn head centre in the capsule frame
 	void LogFPNear(const FString& Tag);
 #endif
 	virtual void Tick(float DeltaSeconds) override;
@@ -89,10 +92,20 @@ protected:
 	UPROPERTY() TObjectPtr<USkeletalMeshComponent> FPArms;
 	UPROPERTY() TObjectPtr<UOPWeaponModel> TPModel;
 	UPROPERTY() TObjectPtr<UOPWeaponModel> FPModel;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> HelmetComp;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> VestComp;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SuitMat;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> ArmsMat;
+	UPROPERTY() TObjectPtr<USkeletalMesh> BodyAtk;
+	UPROPERTY() TObjectPtr<USkeletalMesh> BodyDef;
+	UPROPERTY() TObjectPtr<USkeletalMesh> ArmsAtk;
+	UPROPERTY() TObjectPtr<USkeletalMesh> ArmsDef;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> BodyMats;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> ArmsMats;
+	EOPTeam MeshTeam = EOPTeam::None;
+	bool bMateHidden = false;
+	float ModelReloadAge = 0.f;
+	float LiveMeasT = 0.f;
+	float CorpseT = 0.f; bool bCorpseDone = false, bWeaponDropped = false; FVector CorpseMeshRel0 = FVector::ZeroVector;
+	bool bCorpseInit = false; FRotator CorpseMeshRot0 = FRotator::ZeroRotator; float CorpseYaw = 0.f;   // fall direction chosen by free space at the moment of death
+	void UpdateCorpse(float DT);
+	void ApplyTeamMeshes(EOPTeam T);
 	bool bDeathStarted = false;
 	float CamSmooth = 0.f, BobTime = 0.f, LastHH = -1.f;
 	EOPTeam CachedMyTeam = EOPTeam::None, CachedViewTeam = EOPTeam::None;
@@ -110,9 +123,7 @@ protected:
 	uint32 FireCounter = 0, EquipCounter = 0; uint8 ModelShown = 255;
 	// first person procedural motion
 	FVector2D PrevLook = FVector2D::ZeroVector, Sway = FVector2D::ZeroVector;
-	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> GearTeam;
-	void BuildGear(bool bFirstPerson);
-	float FPReloadAge = 0.f; FVector FPLeftExtra = FVector::ZeroVector; FTransform GripSocketRel = FTransform::Identity; bool bGripInit = false;
+	float FPReloadAge = 0.f; FVector FPLeftExtra = FVector::ZeroVector; FTransform GripSocketRel = FTransform::Identity; bool bGripInit = false; FTransform GripSocketL = FTransform::Identity; bool bLGripInit = false;
 	FVector AnchorHand = FVector::ZeroVector; FQuat AnchorRot = FQuat::Identity; bool bAnchor = false; double LastShotVisual = -10, LastEquipVisual = -10;
 	float Kick = 0.f, KickVel = 0.f, DipZ = 0.f, DipVel = 0.f, PrevVZ = 0.f;
 };

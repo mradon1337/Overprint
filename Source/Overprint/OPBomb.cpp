@@ -1,4 +1,5 @@
 #include "OPBomb.h"
+#include "OPView.h"
 #include "OPFx.h"
 #include "OPBreakable.h"
 #include "OPVisuals.h"
@@ -48,7 +49,17 @@ void AOPBomb::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeP
 void AOPBomb::BeginPlay()
 {
 	Super::BeginPlay();
-	if (Body) Body->SetMaterial(0, OPFlat(this, OPColor::Bomb));
+	if (Body)
+	{
+		if (UStaticMesh* SM = OPWeaponMesh(TEXT("bomb")))
+		{
+			Body->SetStaticMesh(SM); Body->SetRelativeScale3D(FVector(1.f)); Body->SetRelativeLocation(FVector(0, 0, 5.5f));
+			TArray<UMaterialInstanceDynamic*> Mats; OPWeaponMaterials(this, FLinearColor(1.f, 0.55f, 0.15f), Mats);
+			for (int32 i = 0; i < Mats.Num(); ++i) if (Mats[i]) Body->SetMaterial(i, Mats[i]);
+			if (Light) { Light->SetRelativeScale3D(FVector(0.05f, 0.03f, 0.05f)); Light->SetRelativeLocation(FVector(10.f, 9.6f, 3.f)); }
+		}
+		else Body->SetMaterial(0, OPFlat(this, OPColor::Bomb));
+	}
 	LightMat = OPFlat(this, FLinearColor(0.25f, 0.02f, 0.02f));
 	if (Light && LightMat) Light->SetMaterial(0, LightMat);
 }

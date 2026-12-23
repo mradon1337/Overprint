@@ -1,5 +1,6 @@
 #include "OPAnim.h"
 #include "OPCharacter.h"
+#include "OPHeadModel.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimNodeBase.h"
 #include "AnimationRuntime.h"
@@ -90,25 +91,29 @@ void UOPAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		C->FillAnimInput(GetProxyOnGameThread<FOPAnimProxy>().In, bFirstPerson, DeltaSeconds);
 }
 
+FOPLocoW OPComputeLoco(const FOPAnimSetData& S, float Speed, float AngleDeg)
+{
+	FOPLocoW R;
+	float A = FMath::Fmod(AngleDeg + 360.f, 360.f);
+	const float Sec = A / 45.f;
+	R.D0 = FMath::Clamp(FMath::FloorToInt(Sec), 0, 7); R.D1 = (R.D0 + 1) & 7; R.F = Sec - R.D0;
+	R.VWalk = FMath::Lerp(S.Walk.Speed[R.D0], S.Walk.Speed[R.D1], R.F);
+	R.VJog = FMath::Lerp(S.Jog.Speed[R.D0], S.Jog.Speed[R.D1], R.F);
+	R.WI = FMath::Clamp(1.f - (Speed - 8.f) / FMath::Max(1.f, 0.55f * R.VWalk), 0.f, 1.f);
+	R.WJ = FMath::Clamp((Speed - R.VWalk) / FMath::Max(1.f, R.VJog - R.VWalk), 0.f, 1.f);
+	return R;
+}
+
+void UOPAnimInstance::GetSmoothed(float& Speed, float& Angle, float& Drop, float& Pitch)
+{
+	const FOPAnimProxy& P = GetProxyOnGameThread<FOPAnimProxy>();
+	Speed = P.SmSpeed; Angle = FMath::Fmod(P.SmAngle + 360.f, 360.f); Drop = P.SmDrop; Pitch = P.SmPitch;
+}
+
 // ---------------------------------------------------------------- proxy
 
 namespace
 {
-	struct FLocoW { float WI = 1.f, WJ = 0.f; int32 D0 = 0, D1 = 1; float F = 0.f, VWalk = 150.f, VJog = 400.f; };
-
-	FLocoW ComputeLoco(const FOPAnimSetData& S, float Speed, float AngleDeg)
-	{
-		FLocoW R;
-		float A = FMath::Fmod(AngleDeg + 360.f, 360.f);
-		const float Sec = A / 45.f;
-		R.D0 = FMath::Clamp(FMath::FloorToInt(Sec), 0, 7); R.D1 = (R.D0 + 1) & 7; R.F = Sec - R.D0;
-		R.VWalk = FMath::Lerp(S.Walk.Speed[R.D0], S.Walk.Speed[R.D1], R.F);
-		R.VJog = FMath::Lerp(S.Jog.Speed[R.D0], S.Jog.Speed[R.D1], R.F);
-		R.WI = FMath::Clamp(1.f - (Speed - 8.f) / FMath::Max(1.f, 0.55f * R.VWalk), 0.f, 1.f);
-		R.WJ = FMath::Clamp((Speed - R.VWalk) / FMath::Max(1.f, R.VJog - R.VWalk), 0.f, 1.f);
-		return R;
-	}
-
 	void Samp(const UAnimSequence* S, double T, FPoseContext& Dst, bool bLoop)
 	{
 		Dst.ResetToRefPose();
@@ -168,7 +173,7 @@ void FOPAnimProxy::RebuildCache(const FBoneContainer& BC)
 	BThigh[0] = Find(TEXT("thigh_l")); BThigh[1] = Find(TEXT("thigh_r"));
 	BCalf[0] = Find(TEXT("calf_l")); BCalf[1] = Find(TEXT("calf_r"));
 	BFoot[0] = Find(TEXT("foot_l")); BFoot[1] = Find(TEXT("foot_r"));
-	BUpL = Find(TEXT("upperarm_l")); BLoL = Find(TEXT("lowerarm_l")); BHandL = Find(TEXT("hand_l")); BHandR = Find(TEXT("hand_r"));
+	BUpL = Find(TEXT("upperarm_l")); BLoL = Find(TEXT("lowerarm_l")); BHandL = Find(TEXT("hand_l")); BHandR = Find(TEXT("hand_r")); BUpR = Find(TEXT("upperarm_r")); BLoR = Find(TEXT("lowerarm_r"));
 	BClav[0] = Find(TEXT("clavicle_l")); BClav[1] = Find(TEXT("clavicle_r"));
 	BNeck[0] = Find(TEXT("neck_01")); BNeck[1] = Find(TEXT("neck_02")); BNeck[2] = Find(TEXT("head"));
 	const int32 Spine1 = Find(TEXT("spine_01"));
@@ -188,10 +193,10 @@ void FOPAnimProxy::UpdateAnimationNode(const FAnimationUpdateContext& Ctx)
 		LastEquip = In.EquipCounter; LastFire = In.FireCounter; LastSet = In.Set;
 	}
 	// smoothing
-	SmSpeed = FMath::FInterpTo(SmSpeed, In.Speed, Dt, 18.f);
-	if (In.Speed > 20.f) SmAngle = FMath::Fmod(SmAngle + FMath::FindDeltaAngleDegrees(SmAngle, In.MoveAngle) * FMath::Min(1.f, Dt * 14.f) + 360.f, 360.f);
-	SmDrop = FMath::FInterpTo(SmDrop, In.CrouchDrop, Dt, 20.f);
-	SmPitch = FMath::FInterpTo(SmPitch, In.AimPitch, Dt, 30.f);
+	SmSpeed = OPHead::StepSpeed(SmSpeed, In.Speed, Dt);
+	SmAngle = OPHead::StepAngle(SmAngle, In.MoveAngle, In.Speed, Dt);
+	SmDrop = OPHead::StepDrop(SmDrop, In.CrouchDrop, Dt);
+	SmPitch = OPHead::StepPitch(SmPitch, In.AimPitch, Dt);
 	SmIK = FMath::FInterpConstantTo(SmIK, In.bLeftIK ? In.LeftIKW : 0.f, Dt, 8.f);
 
 	// events
@@ -211,7 +216,7 @@ void FOPAnimProxy::UpdateAnimationNode(const FAnimationUpdateContext& Ctx)
 	// locomotion phase: one normalised cycle shared by all directions, advanced by distance travelled
 	if (!In.bFalling && !In.bDead && SmSpeed > 8.f)
 	{
-		const FLocoW W = ComputeLoco(S, SmSpeed, SmAngle);
+		const FOPLocoW W = OPComputeLoco(S, SmSpeed, SmAngle);
 		const float Stride = FMath::Lerp(S.Walk.Stride, S.Jog.Stride, W.WJ);
 		const float Cycles = FMath::Min(SmSpeed / FMath::Max(40.f, Stride), 2.0f);
 		Phase = FMath::Frac(Phase + Dt * Cycles);
@@ -239,13 +244,23 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 			// then the whole body tips over its feet onto the floor (direction by variant), is laid flat and held.
 			const float Len = D->GetPlayLength();
 			Samp(D, FMath::Min(DeathT, 0.06f * Len), Out, false);
+			// the clip starts with an arm raised: take the arms (clavicle to hand) from the idle pose instead, so the body lies relaxed
+			if (const UAnimSequence* Rest = L.Set[(int32)EOPAnimSet::Unarmed].Idle)
+			{
+				Samp(Rest, 0.0, Tmp, false);   // arms hanging, legs standing: lying down they rest along the body
+				for (int32 B : { BClav[0], BClav[1], BUpL, BLoL, BHandL, BUpR, BLoR, BHandR })
+					if (B != INDEX_NONE) Out.Pose[FCompactPoseBoneIndex(B)].BlendWith(Tmp.Pose[FCompactPoseBoneIndex(B)], 1.f);
+				for (int32 B : { BThigh[0], BThigh[1], BCalf[0], BCalf[1] })
+					if (B != INDEX_NONE) Out.Pose[FCompactPoseBoneIndex(B)].BlendWith(Tmp.Pose[FCompactPoseBoneIndex(B)], 0.8f);
+			}
 			const float T = FMath::Clamp(DeathT / 0.75f, 0.f, 1.f);
 			const float W = T * T * (3.f - 2.f * T);
 			if (W > 0.001f && BPelvis != INDEX_NONE)
 			{
 				FCompactPose& P = Out.Pose;
 				const int32 V = FMath::Clamp(In.DeathVariant, 0, 5);
-				const FVector Fd = V <= 2 ? FVector(0, -1, 0) : (V == 3 ? FVector(0, 1, 0) : (V == 4 ? FVector(-1, 0, 0) : FVector(1, 0, 0)));
+				// the front clips start with the arms raised and the weight forward: tipping forward leaves the body propped on its arms, so every front/back variant falls onto its back
+				const FVector Fd = V <= 3 ? FVector(0, -1, 0) : (V == 4 ? FVector(-1, 0, 0) : FVector(1, 0, 0));
 				const FVector Axis = FVector::CrossProduct(FVector(0, 0, 1), Fd).GetSafeNormal();
 				const FQuat Q(Axis, HALF_PI * W);
 				float MinZ = 1e9f;
@@ -278,7 +293,7 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 			goto BaseDone;
 		}
 		const float Spd = In.bFirstPerson ? 0.f : SmSpeed;
-		const FLocoW W = ComputeLoco(S, Spd, SmAngle);
+		const FOPLocoW W = OPComputeLoco(S, Spd, SmAngle);
 		const float Wd[2] = { 1.f - W.F, W.F }; const int32 Di[2] = { W.D0, W.D1 };
 		if (W.WI > 0.01f || !S.Walk.Clip[0]) E[N++] = { S.Idle, (double)IdleT, FMath::Max(W.WI, 0.01f) };
 		const float Move = 1.f - W.WI;
@@ -333,7 +348,7 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 	if (!bFP && FMath::Abs(SmPitch) > 0.3f)
 	{
 		const float Pt = SmPitch * PitchSign;
-		const FQuat QS(FVector(1, 0, 0), FMath::DegreesToRadians(Pt * 0.10f));
+		const FQuat QS(FVector(1, 0, 0), FMath::DegreesToRadians(Pt * 0.05f));
 		for (int32 i = 0; i < 4; ++i) if (BSpine[i] != INDEX_NONE) RotateCS(Out.Pose, FCompactPoseBoneIndex(BSpine[i]), QS);
 		const FQuat QC(FVector(1, 0, 0), FMath::DegreesToRadians(Pt * 0.5f));
 		for (int32 i = 0; i < 2; ++i) if (BClav[i] != INDEX_NONE) RotateCS(Out.Pose, FCompactPoseBoneIndex(BClav[i]), QC);
@@ -382,9 +397,16 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 		const FCompactPoseBoneIndex Up(BUpL), Lo(BLoL), Ha(BHandL);
 		const FTransform HR = CSOf(P, FCompactPoseBoneIndex(BHandR));
 		FTransform TU = CSOf(P, Up), TL = CSOf(P, Lo), TH = CSOf(P, Ha);
-		const FVector Goal = FMath::Lerp(TH.GetLocation(), HR.TransformPosition(In.LeftGrip + In.LeftExtra), SmIK);
+		FVector Goal = FMath::Lerp(TH.GetLocation(), HR.TransformPosition(In.LeftGrip + In.LeftExtra), SmIK);
+		FQuat HandRot = TH.GetRotation();
+		if (In.bLeftRot)
+		{
+			const FTransform Grip(HR.GetRotation() * In.LeftRot, HR.TransformPosition(In.LeftGrip + In.LeftExtra));
+			const FTransform Want = In.LeftSockInv * Grip;   // hand_l such that its socket lands on the grip frame
+			Goal = FMath::Lerp(TH.GetLocation(), Want.GetLocation(), SmIK);
+			HandRot = FQuat::Slerp(TH.GetRotation(), Want.GetRotation(), SmIK);
+		}
 		const FVector Pole = TL.GetLocation();
-		const FQuat HandRot = TH.GetRotation();
 		AnimationCore::SolveTwoBoneIK(TU, TL, TH, Pole, Goal, false, 1.0, 1.0);
 		TH.SetRotation(HandRot);
 		P[Up] = TU.GetRelativeTransform(CSOf(P, P.GetParentBoneIndex(Up)));

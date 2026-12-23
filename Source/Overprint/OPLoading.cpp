@@ -120,19 +120,24 @@ namespace
 			}
 		}
 		if (UOPDebrisSubsystem* Deb = W->GetSubsystem<UOPDebrisSubsystem>()) Deb->WarmUp(Loc);
-		// the third person body of other players (skinned mannequin with the suit material, with shadow): first seen mid round otherwise
-		if (USkeletalMesh* Man = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"), nullptr, LOAD_NoWarn | LOAD_Quiet))
-			if (UMaterialInterface* Suit = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Suit.M_Suit"), nullptr, LOAD_NoWarn | LOAD_Quiet))
-				for (int32 v = 0; v < 2; ++v)
-				{
-					USkeletalMeshComponent* Sk = NewObject<USkeletalMeshComponent>(A);
-					Sk->SetSkeletalMesh(Man);
-					UMaterialInstanceDynamic* SM = UMaterialInstanceDynamic::Create(Suit, A);
-					OPLightBind(W, SM);
-					for (int32 i = 0; i < Sk->GetNumMaterials(); ++i) Sk->SetMaterial(i, SM);
-					Common(Sk, true); Place(Sk, 0.12f);
-					Sk->RegisterComponent();
-				}
+		// the third person bodies of other players (both team meshes with their four character materials, with shadow): first seen mid round otherwise
+		for (const TCHAR* Body : { TEXT("/Game/Characters/Team/SKM_Char_Attack.SKM_Char_Attack"), TEXT("/Game/Characters/Team/SKM_Char_Defend.SKM_Char_Defend") })
+			if (USkeletalMesh* Man = LoadObject<USkeletalMesh>(nullptr, Body, nullptr, LOAD_NoWarn | LOAD_Quiet))
+			{
+				USkeletalMeshComponent* Sk = NewObject<USkeletalMeshComponent>(A);
+				Sk->SetSkeletalMesh(Man);
+				static const TCHAR* MatNames[4] = { TEXT("Suit"), TEXT("Armor"), TEXT("Team"), TEXT("Visor") };
+				for (int32 i = 0; i < Sk->GetNumMaterials() && i < 4; ++i)
+					if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Materials/MI_Char_%s.MI_Char_%s"), MatNames[i], MatNames[i]), nullptr, LOAD_NoWarn | LOAD_Quiet))
+					{
+						UMaterialInstanceDynamic* SM = UMaterialInstanceDynamic::Create(Base, A);
+						SM->SetScalarParameterValue(TEXT("Style"), (float)i);
+						OPLightBind(W, SM);
+						Sk->SetMaterial(i, SM);
+					}
+				Common(Sk, true); Place(Sk, 0.12f);
+				Sk->RegisterComponent();
+			}
 		OPFx::WarmUp(W, Loc);   // creates the effect pools now (no hitch at the first shot) and draws every sprite kind once
 		// the real weapon / grenade models, first and third person
 		for (int32 fp = 0; fp < 2; ++fp)

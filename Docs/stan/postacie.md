@@ -62,3 +62,45 @@ Ambient w materialach (M_Suit, M_Prop): DONE; M_Flash addytywny nie wymaga. Zdje
 
 ## Zdjecia
 - D:\Overprint\Saved\Wk_postacie\Saved\Keep\ (sheetF.png FP+TP, sheetMap.png mapa, map_sun_15m_enemy.png, map_sun_35m_enemy.png, map_shade_5m.png, model_3/12/24/27/36/42.png)
+
+## Stan 22.12 (agent postacie): wlasne postacie i bronie
+- Postacie: `SKM_Char_Attack/Defend` (jedna siatka skorna na szkielecie Manny, 4 sloty: kombinezon, pancerz, farba druzyny, wizjer), rece FP `SKM_Arms_*`. Generator: `Scripts/make_char.py` (+ `char_design.py`, `char_lib.py`, `char_body.py`), materialy `Scripts/make_char_mat2.py`. Kolor druzyny/wroga ustawia `RefreshColors` (widz decyduje), kolega blizej niz 60 cm od kamery jest ukrywany.
+- Bronie i przedmioty: `Scripts/make_weapons.py` (+ `weapon_design.py`, `weapon_lib.py`) -> `/Game/Weapons/Models/SM_W_*` (korpus, `_Mag`, `_Slide`), tabela `Source/Overprint/OPWeaponTable.inc` (luf, lewa dlon, kierunek magazynka, skok zamka, akcent). Material `M_Weapon` (`Scripts/make_weapon_mat.py`). Magazynek wysuwa sie przy przeladowaniu, zamek cofa sie przy strzale (`UOPWeaponModel::SetAnimState`).
+- Zdjecia: `Saved/Keep` (bronie 1. osoba, profile broni, obrona w gierze).
+- Koszt (perfchars, 1080p, maszyna zaszumiona innymi agentami): n0 gpu 1.10 / game 1.24 ms; 10 postaci gpu 1.39 / game 1.23 ms (min z przebiegow).
+- Hitboksy (OPMeasure, pomiar nie zalezy od pozy - patrz nizej): glowa X w ramach 2 cm, tulow X w ramach 2 cm. Glowa wystaje w gore ok. 9 cm ponad box (Z 92 vs 83): to wysokosc samej glowy Manny, nie hełmu - do decyzji: podniesc box glowy o ok. 6 cm.
+- Niesprawdzone: standalone `Overprint` zbudowany, ale nie uruchomiony; pomiar hitboxow w skosie/kucaniu daje te same liczby co idle (CPU-skinning w trybie offscreen nie odswieza pozy); trup z bronia obok nie poprawiony; lewa dlon IK dla dwurecznych w biegu/kucaniu nie poprawiana.
+
+## Runda 2 (22.12, wieczor)
+- Scalono `scalanie` (ruch, AO_Pistol usuniety) i `swiatlo` (M_Char i M_Weapon czytaja `mat_light.irradiance`, polkula jako minimum; punkt podmiany ambientu = linia `amb` w EMI).
+- Pomiar hitboxow (`-OPMeasure`) liczy wlasny skinning CPU z kosci (poprzedni wynik byl nieaktualny). Box glowy: X -9..23, Y -6..22, gora 88 nad srodkiem kapsuly, przesuwa sie z pitchem (`FOPHitShapes::Make(HH, Pitch)`, pitch zapisywany w `FOPHitPose`). Tulow tez przesuniety (X -27..17). Przechylanie tulowia przy celowaniu zmniejszone (OPAnim 0.10 -> 0.05 na kosc).
+- Lewa dlon: obrot z gniazda `HandGrip_L` ustawiany na ramke chwytu broni (`OPLeftRoll`: 0 pm/pistolety, 90 karabiny).
+- Trup: po 1.1 s mesh opuszczany na podloge (najnizszy wierzcholek), bron odpiety i lezy obok.
+- Modele smoke/flash/ladunek/bomba wpiete w `OPGrenade`/`OPBomb`. Kolory akcentow: bez fioletu/rozu/czerwieni.
+- Znane: pozy twarza do ziemi (wariant "back") nadal leza na rekach i lekko "wisza"; `OPLight` wywala sie asercja `UpdateTexture3D` (DestX+Width) po zniszczeniu sciany w meczu botow (kod z galezi swiatlo).
+
+## Siec: korekta (22.12, wieczor)
+- Commit fd64417 NIE jest poprawka gry. Zmienia tylko dziennik diagnostyczny (blok w `FireOne` pod `#if !UE_BUILD_SHIPPING` i `OPNetLogOn()`): klient liczy tam pitch i predkosc ofiary jak `GetHitPose`. Decyzje o trafieniu podejmuje jak dotad `ServerFire` na wlasnej pozie.
+- Wyniki sieci z biegow r1-r7 (-PktLag=30 po obu stronach) nie dowodza niczego o grze: biegi r3-r5 byly przy obciazonej maszynie, r1/r6/r7 wybrane po fakcie. Prawdziwy pomiar jest nadal do zrobienia: widoczna kosc glowy/klatki ofiary na kliencie vs ksztalty serwera z `GetPoseAt(Time)` dla tego samego strzalu.
+- Podejrzenie do sprawdzenia: na kliencie pitch i predkosc zdalnego gracza to ostatnie zreplikowane wartosci, a pozycja/yaw z migawki w RenderT; serwer cofa pitch i speed do RenderT. Jesli to widac w liczbach: dodac pitch i speed do bufora migawek i uzywac ich i do animacji, i do logu.
+- Korekcje 158-175 cm (r3, r6): nie wyjasnione, brak analizy po czasach z logu.
+
+## Glowa: wspolny model (22.12, noc), commit 4bac61f
+Przyczyny z pomiaru koordynatora: (a) kierunek ruchu, (b) wygladzanie animacji vs skok pola na serwerze, (c) crouch/pitch klienta = najnowszy stan, serwer cofa je do czasu renderu.
+- `OPHeadModel.h/.cpp`: stale i funkcje wygladzania wspolne dla `OPAnim.cpp` i serwera (`OPHead::StepSpeed/StepAngle/StepDrop/StepPitch`), `OPHead::FSmoother` = lancuch filtrow rysowania liczony co tik serwera, `OPHead::Centre(pose)` = srodek glowy z tabeli `OPHeadTable.inc` (srednia po cyklu klipu, osobno zestaw Unarmed/Rifle/Pistol, 8 kierunkow marsz/trucht, powietrze), wagi z jednej funkcji `OPComputeLoco` (OPAnim.cpp).
+- Tabela powstaje z klipow: `bash Scripts/run.sh 170 100 -OPModelShots -OPHeadTable`, potem `python Scripts/headtable.py`.
+- Migawka `FOPLagSnap`: + `Pitch` (uint8) + `Flags` (bit 0 = w powietrzu). Klient interpoluje HH, pitch i flage w `UpdateVisual` i uzywa ich w `FillAnimInput` TYLKO dla SimulatedProxy (gracz lokalny bez zmian: zadnego opoznienia ani wygladzania kamery/myszy/ruchu).
+- KOREKTA: wczesniejszy wniosek, ze stara gra rysuje kucajacych graczy jako stojacych, byl BLEDNY. Dryl wolal CMC->Crouch(true) zamiast ACharacter::Crouch i dawal inny stan; test koordynatora na prawdziwej sciezce: kapsula proxy ma 65 przy kazdym kucnieciu (284/284). Dryl uzywa teraz Me->Crouch()/UnCrouch(). Tabela 'przed' (hb9) odrzucona.
+- Narzedzia: `-OPHeadLog`, `-OPHeadDrill` (skrypt zamiast AI: kucanie, pitch gora/dol, skok, stop-start, 8 kierunkow), `-OPHeadOld` (poprzedni model do porownania), `Scripts/headbox_an.py|headbox_out.py|headbox_dir.py|headbox_pfit.py`.
+- Nie osiagniete: cele p95 dla ruchu (patrz raport). Ogony wynikaja z przyspieszania/zatrzymywania i kucania w ruchu.
+
+## Noc lampionow (23.12, agent postacie)
+- Postacie: napastnicy = kaptur, polmaska, krotka peleryna, szarfa, dluga tunika; obroncy = kapalin, duze naramienniki, napiersnik z rombem, fartuch. Generator `Scripts/char_design.py` -> `bash Scripts/pyrun.sh Scripts/make_char.py`. Material `make_char_mat2.py` (M_Char): sloty Suit/Armor/Team/Visor, kolor druzyny z `OPNight::EnemyLin/AllyLin`, sila swiecenia i obrysu w `OPCharacter.cpp` (przed RefreshColors).
+  Uwaga: gdy `make_char_mat2.py` wywala asercje `!IsRooted()` na istniejacym M_Char, usunac `Content/Materials/M_Char.uasset` i `MI_Char_*.uasset` i uruchomic ponownie.
+- Bronie: `weapon_design.py` (ciemny lak, mosiadz, jeden cieply swiecacy akcent), `M_Weapon` z parametrem Key (kamera oswietla bron w widoku z oczu).
+- Studio (tylko nie-shipping): `-OPNight` (przyciemnia dzienne miasto, do zdjec), `-OPStudioFP`, `-OPStudioSeries`, `-OPStudioProfiles`, `-OPStudioHands`, `-OPStudioCorpse` (z rzutem z gory), `-OPStudioVis` (5/15/25/35 m), `-OPStudioQuit`. Zdjecia uruchamiac z mapa `/Engine/Maps/Entry?Bots=0`, inaczej runda przestawia kamere (MSYS_NO_PATHCONV=1).
+- Zwloki: miejsce sprawdzane w obie strony (glowa 100 cm, stopy 105 cm od bioder).
+- Zdjecia: `D:/Overprint/Saved/Podglad/noc_postacie/`.
+- Pomiary 23.12: koszt 10 postaci (paczka Development, 1080p, minima z 4 przebiegow na przemian z v0.4.0): GPU 1.04 vs 1.30 ms, game 0.73 vs 0.74 ms.
+  Siec (PktLag=60): 44/46 trafien potwierdzonych (2 odrzucone: blok sciany), 8 wpisow OPNET corr (max 22.7 cm; kod ruchu nie zmieniany, bez biegu porownawczego z v0.4.0). Glowa: ogolem 0.7/4.3 cm (mediana/p95), w biegu 3.0/14.2 cm - cel p95 8 cm NIESPELNIONY.
+

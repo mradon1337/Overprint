@@ -1,6 +1,7 @@
 #include "OPWeaponComponent.h"
 #include "OPBotController.h"
 #include "OPCharacter.h"
+#include "OPAnim.h"
 #include "OPMovementComponent.h"
 #include "OPGameState.h"
 #include "OPGrenade.h"
@@ -171,6 +172,11 @@ static bool OPDrawnPose(const AOPCharacter* V, FOPHitPose& Out)
 	Out.Yaw = V->VisualRoot->GetComponentRotation().Yaw;
 	Out.HalfHeight = V->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	Out.bAlive = V->IsAlive();
+	// the smoothed animation state the frame really draws (the head box follows it, see OPHeadModel.h)
+	const FOPHitPose G = V->GetHitPose();
+	Out.AnimSet = G.AnimSet; Out.bAir = G.bAir; Out.Pitch = G.Pitch; Out.Speed = G.Speed;
+	if (const UOPAnimInstance* AI = V->GetMesh() ? Cast<UOPAnimInstance>(V->GetMesh()->GetAnimInstance()) : nullptr)
+		const_cast<UOPAnimInstance*>(AI)->GetSmoothed(Out.Speed, Out.Angle, Out.Drop, Out.Pitch);
 	return true;
 }
 
@@ -738,7 +744,7 @@ void UOPWeaponComponent::FireOne(double Now)
 		const bool bBody = Hit.Kind == EOPHit::Player;
 		const FString WorldName = Hit.Kind == EOPHit::World ? FString::Printf(TEXT("%s@%.0f,%.0f,%.0f"), *GetNameSafe(Hit.World.GetComponent()), Hit.Point.X, Hit.Point.Y, Hit.Point.Z)
 			: (Hit.Kind == EOPHit::Wall ? GetNameSafe(Hit.Wall) : FString(TEXT("-")));
-		const FString VPose = bBody ? FString::Printf(TEXT("%.0f,%.0f,%.0f,y%.0f,h%.0f"), Hit.Pose.Location.X, Hit.Pose.Location.Y, Hit.Pose.Location.Z, Hit.Pose.Yaw, Hit.Pose.HalfHeight) : FString();
+		const FString VPose = bBody ? FString::Printf(TEXT("%.0f,%.0f,%.0f,y%.0f,h%.0f,p%.0f,s%.0f"), Hit.Pose.Location.X, Hit.Pose.Location.Y, Hit.Pose.Location.Z, Hit.Pose.Yaw, Hit.Pose.HalfHeight, Hit.Pose.Pitch, Hit.Pose.Speed) : FString();
 		UE_LOG(LogTemp, Display, TEXT("OPNET cspd n=%u spd=%.1f crouch=%d spread=%.2f dir=%.2f,%.2f"), (uint32)ShotCounter, C->GetVelocity().Size2D(), C->bIsCrouched ? 1 : 0, Spread, Dir.Rotation().Pitch, Dir.Rotation().Yaw);
 		UE_LOG(LogTemp, Display, TEXT("OPNET shot n=%u clientHit=%d head=%d victim=%s dist=%.0f block=%s renderT=%.3f offset=%.3f gsServerT=%.3f now=%.3f org=%.1f,%.1f,%.1f aim=%.2f,%.2f vpose=%s"), (uint32)ShotCounter, bBody ? 1 : 0, Hit.bHead ? 1 : 0, *GetNameSafe(Hit.Victim), Hit.Dist,
 			*WorldName, RenderT, UOPLagCompComponent::DebugOffset(W), W->GetGameState() ? W->GetGameState()->GetServerWorldTimeSeconds() : 0.0, Now, Origin.X, Origin.Y, Origin.Z, Aim.Pitch, Aim.Yaw, *VPose);
@@ -830,7 +836,9 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 			if (V2 == C) continue;
 			if (!V2->IsAlive() || !V2->LagComp || (MyTeam != EOPTeam::None && V2->GetTeam() == MyTeam) || !V2->LagComp->GetPoseAt(Time, P2))
 			{ SvPoses += FString::Printf(TEXT(" %s=SKIP(alive%d,team%d/%d,hp%d@%.0f,%.0f,%.0f)"), *V2->GetName(), V2->IsAlive() ? 1 : 0, (int32)V2->GetTeam(), (int32)MyTeam, V2->Health, V2->GetActorLocation().X, V2->GetActorLocation().Y, V2->GetActorLocation().Z); continue; }
-			SvPoses += FString::Printf(TEXT(" %s=%.0f,%.0f,%.0f,y%.0f,h%.0f"), *V2->GetName(), P2.Location.X, P2.Location.Y, P2.Location.Z, P2.Yaw, P2.HalfHeight);
+			const FOPHitShapes Sh2 = FOPHitShapes::MakeFromPose(P2);
+			const FVector HC = P2.Location + FRotator(0.f, P2.Yaw, 0.f).RotateVector(Sh2.HeadCenter);
+			SvPoses += FString::Printf(TEXT(" %s=%.1f,%.1f,%.1f,y%.1f,h%.0f,p%.0f,s%.0f,c%.1f/%.1f/%.1f"), *V2->GetName(), P2.Location.X, P2.Location.Y, P2.Location.Z, P2.Yaw, P2.HalfHeight, P2.Pitch, P2.Speed, HC.X, HC.Y, HC.Z);
 		}
 		const FString SvBlock = Hit.Kind == EOPHit::World ? FString::Printf(TEXT("%s@%.0f,%.0f,%.0f"), *GetNameSafe(Hit.World.GetComponent()), Hit.Point.X, Hit.Point.Y, Hit.Point.Z)
 			: (Hit.Kind == EOPHit::Wall ? GetNameSafe(Hit.Wall) : FString(TEXT("-")));

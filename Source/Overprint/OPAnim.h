@@ -35,6 +35,10 @@ struct FOPAnimLib
 
 OVERPRINT_API EOPAnimSet OPAnimSetFor(EOPWeaponId Id);
 
+/** Blend weights of the locomotion state (idle / walk / jog and the two neighbouring directions): used by the animation and by the head model. */
+struct FOPLocoW { float WI = 1.f, WJ = 0.f; int32 D0 = 0, D1 = 1; float F = 0.f, VWalk = 150.f, VJog = 400.f; };
+OVERPRINT_API FOPLocoW OPComputeLoco(const FOPAnimSetData& S, float Speed, float AngleDeg);
+
 /** State copied from the character every frame (game thread) and used by the animation proxy. */
 struct FOPAnimInput
 {
@@ -52,6 +56,9 @@ struct FOPAnimInput
 	FVector LeftGrip = FVector::ZeroVector;   // in hand_r space
 	FVector LeftExtra = FVector::ZeroVector;  // extra offset (reload), hand_r space
 	float LeftIKW = 1.f;
+	bool bLeftRot = false;                    // also rotate the hand so that its HandGrip_L socket frame sits on the grip frame
+	FQuat LeftRot = FQuat::Identity;          // grip frame orientation in hand_r space
+	FTransform LeftSockInv = FTransform::Identity; // inverse of the HandGrip_L socket (hand_l space)
 };
 
 struct FOPAnimProxy : public FAnimInstanceProxy
@@ -70,7 +77,7 @@ struct FOPAnimProxy : public FAnimInstanceProxy
 	// bone cache (rebuilt when the bone container changes)
 	uint16 CacheSerial = 0xFFFF; const FBoneContainer* CacheBC = nullptr;
 	TArray<float> UpperW;
-	int32 BPelvis = INDEX_NONE, BSpine[4] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE }, BThigh[2] = { INDEX_NONE, INDEX_NONE }, BCalf[2] = { INDEX_NONE, INDEX_NONE }, BFoot[2] = { INDEX_NONE, INDEX_NONE }, BRoot = 0, BUpL = INDEX_NONE, BLoL = INDEX_NONE, BHandL = INDEX_NONE, BHandR = INDEX_NONE, BClav[2] = { INDEX_NONE, INDEX_NONE }, BNeck[3] = { INDEX_NONE, INDEX_NONE, INDEX_NONE };
+	int32 BPelvis = INDEX_NONE, BSpine[4] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE }, BThigh[2] = { INDEX_NONE, INDEX_NONE }, BCalf[2] = { INDEX_NONE, INDEX_NONE }, BFoot[2] = { INDEX_NONE, INDEX_NONE }, BRoot = 0, BUpL = INDEX_NONE, BLoL = INDEX_NONE, BHandL = INDEX_NONE, BHandR = INDEX_NONE, BUpR = INDEX_NONE, BLoR = INDEX_NONE, BClav[2] = { INDEX_NONE, INDEX_NONE }, BNeck[3] = { INDEX_NONE, INDEX_NONE, INDEX_NONE };
 	float SmIK = 0.f;
 
 	virtual void UpdateAnimationNode(const FAnimationUpdateContext& InContext) override;
@@ -89,4 +96,6 @@ public:
 	bool bFirstPerson = false;
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FOPAnimProxy(this); }
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
+	/** The smoothed state the pose is built from (what is drawn). */
+	void GetSmoothed(float& Speed, float& Angle, float& Drop, float& Pitch);
 };

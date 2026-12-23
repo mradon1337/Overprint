@@ -1,4 +1,5 @@
 #include "OPPlayerController.h"
+#include "OPView.h"
 #include "OPCharacter.h"
 #include "OPWeaponComponent.h"
 #include "OPMovementComponent.h"
@@ -268,7 +269,7 @@ void AOPPlayerController::UpdateSpectate(float DeltaTime)
 	{
 		DeadTime = 0.f;
 		SpecTarget = nullptr;
-		if (GetViewTarget() != Me) SetViewTarget(Me);
+		if (GetViewTarget() != Me && !OPStudioActive()) SetViewTarget(Me);   // the studio drives its own camera
 		return;
 	}
 	AOPGameState* GS = W->GetGameState<AOPGameState>();

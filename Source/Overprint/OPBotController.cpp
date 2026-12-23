@@ -911,6 +911,41 @@ void AOPBotController::Tick(float DeltaSeconds)
 		UpdateUse(Me, false);
 		return;
 	}
+#if !UE_BUILD_SHIPPING
+	{
+		// -OPHeadDrill: a test script instead of the AI, so that crouching, looking up and down, jumping, stopping and running in all eight directions are all covered
+		static const bool bDrill = FParse::Param(FCommandLine::Get(), TEXT("OPHeadDrill"));
+		if (bDrill && Ph == EOPRoundPhase::Live)
+		{
+			const int32 Id = (int32)(Me->GetUniqueID() % 8u);
+			const double T = Now - RoundStartAt;
+			const int32 Seg = (int32)(T / 3.0), Kind = Seg % 8;
+			const double Lt = T - Seg * 3.0;
+			const float H = FRotator::NormalizeAxis(45.f * ((Seg / 8) * 3 + Id));   // facing for this stretch
+			const int32 K = (Seg * 3 + Id) % 8;                                      // movement direction against the facing, in 45 degree steps
+			const FVector Dir = FRotator(0.f, H + K * 45.f, 0.f).Vector();
+			float Pitch = 0.f, Scale = 0.f; bool bCrouch = false;
+			switch (Kind)
+			{
+			case 0: Scale = 1.f; break;
+			case 1: Scale = 0.45f; break;
+			case 2: Scale = 1.f; Pitch = 60.f * FMath::Sin(Lt * 3.f); break;
+			case 3: Pitch = 70.f * FMath::Sin(Lt * 4.f); break;
+			case 4: bCrouch = true; Scale = Lt > 1.5 ? 0.4f : 0.f; break;
+			case 5: bCrouch = FMath::Frac(Lt * 0.5) < 0.5; Scale = 0.5f; break;
+			case 6: Scale = 1.f; if (Lt < 0.1 && Me->GetCharacterMovement()->IsMovingOnGround()) Me->Jump(); break;
+			default: Scale = FMath::Frac(Lt * 2.0) < 0.5 ? 1.f : 0.f; break;
+			}
+			if (bCrouch) Me->Crouch(); else Me->UnCrouch();   // the real input path (ACharacter::Crouch sets bWantsToCrouch), not the movement component directly
+			// turns like a player (540 deg/s) instead of jumping to the new heading in one frame
+			const float Yaw = GetControlRotation().Yaw + FMath::Clamp(FMath::FindDeltaAngleDegrees(GetControlRotation().Yaw, H), -540.f * DeltaSeconds, 540.f * DeltaSeconds);
+			const FRotator N(Pitch, Yaw, 0.f);
+			SetControlRotation(N); Me->FaceRotation(N, DeltaSeconds);
+			if (Scale > 0.f) Me->AddMovementInput(Dir, Scale);
+			return;
+		}
+	}
+#endif
 
 	Sense(Me, GS, Now);
 	UpdateOrder(Me, Now);

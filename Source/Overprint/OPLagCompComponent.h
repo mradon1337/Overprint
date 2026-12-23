@@ -3,6 +3,7 @@
 #include "Components/ActorComponent.h"
 #include "Engine/NetSerialization.h"
 #include "OPTypes.h"
+#include "OPHeadModel.h"
 #include "OPLagCompComponent.generated.h"
 
 /** One replicated snapshot of a player, stamped with server time. */
@@ -13,6 +14,8 @@ struct FOPLagSnap
 	UPROPERTY() FVector_NetQuantize100 Loc = FVector_NetQuantize100(0, 0, 0);
 	UPROPERTY() uint16 Yaw = 0;
 	UPROPERTY() uint8 HalfH = 90;
+	UPROPERTY() uint8 Pitch = 128;   // aim pitch, (p + 90) * 255 / 180
+	UPROPERTY() uint8 Flags = 0;     // bit 0: in the air
 	UPROPERTY() double Time = 0;
 };
 
@@ -70,8 +73,12 @@ protected:
 	UFUNCTION() void OnRep_Snap();
 
 private:
-	struct FRec { double T = 0; FVector L = FVector::ZeroVector; float Yaw = 0, HH = 90; };
+	struct FRec { double T = 0; FVector L = FVector::ZeroVector; float Yaw = 0, HH = 90, Pitch = 0; bool bAir = false; };
 	FOPPoseRing History;
+	OPHead::FSmoother Smooth;   // server: animation state filtered like the drawing
+#if !UE_BUILD_SHIPPING
+	double LastHeadLog = -10;
+#endif
 	TArray<FRec> Snaps;
 	double LastSnapSend = -10;
 	/** Places VisualRoot from Snaps at time RT (in the clock the snaps are stamped with). */
