@@ -156,6 +156,58 @@ namespace OPDr
 	}
 
 	/** Everything that hangs on a wall claims its place in one registry (OPWall), highest priority first; losers move or go. */
+	/** A plinth never runs across a door or a gate: it is cut at the jambs, whoever hung the door there. */
+	void CutPlinths()
+	{
+		struct FDoor { FVector C, Out; float Half, Z0, Z1; };
+		TArray<FDoor> Doors;
+		for (const FPlaced& P : GPlaced)
+		{
+			const FString Nm = P.Piece.ToString();
+			if (!(Nm.StartsWith(TEXT("door_")) || Nm.StartsWith(TEXT("shopfront")) || Nm.StartsWith(TEXT("gate_"))) || Nm.StartsWith(TEXT("door_canopy"))) continue;
+			FVector Mn, Mx; if (!LocalBounds(P.Piece, Mn, Mx)) continue;
+			const FVector T = P.T.GetRotation().RotateVector(FVector::XAxisVector);
+			const FVector C = P.T.TransformPosition((Mn + Mx) * 0.5f);
+			Doors.Add({ C, P.T.GetRotation().RotateVector(FVector::YAxisVector), (float)((Mx.X - Mn.X) * 0.5 * FMath::Abs(P.T.GetScale3D().X)),
+				(float)P.T.TransformPosition(Mn).Z, (float)P.T.TransformPosition(Mx).Z });
+		}
+		const int32 Count = GPlaced.Num();
+		TArray<bool> Gone; Gone.Init(false, Count);
+		for (int32 i = 0; i < Count; ++i)
+		{
+			const FPlaced P = GPlaced[i];
+			if (!P.Piece.ToString().StartsWith(TEXT("plinth"))) continue;
+			const FVector T = P.T.GetRotation().RotateVector(FVector::XAxisVector), Out = P.T.GetRotation().RotateVector(FVector::YAxisVector), At = P.T.GetLocation();
+			const float Half = 50.f * FMath::Abs(P.T.GetScale3D().X);
+			TArray<FVector2D> Seg = { FVector2D(-Half, Half) };      // what is left of the piece, along its own run
+			bool bCut = false;
+			for (const FDoor& D : Doors)
+			{
+				if (FVector::DotProduct(D.Out, Out) < 0.9f || FMath::Abs(FVector::DotProduct(D.C - At, Out)) > 30.f || D.Z0 > At.Z + 40.f || D.Z1 < At.Z + 10.f) continue;
+				const float U = FVector::DotProduct(D.C - At, T), A = U - D.Half + 3.f, B = U + D.Half - 3.f;
+				for (int32 k = Seg.Num() - 1; k >= 0; --k)
+				{
+					const FVector2D S = Seg[k];
+					if (B <= S.X || A >= S.Y) continue;
+					bCut = true; Seg.RemoveAtSwap(k);
+					if (A - S.X > 8.f) Seg.Add(FVector2D(S.X, A));
+					if (S.Y - B > 8.f) Seg.Add(FVector2D(B, S.Y));
+				}
+			}
+			if (!bCut) continue;
+			Gone[i] = Seg.Num() == 0;
+			for (int32 k = 0; k < Seg.Num(); ++k)
+			{
+				FPlaced Q = P; FVector S = Q.T.GetScale3D(); S.X = (Seg[k].Y - Seg[k].X) / 100.f; Q.T.SetScale3D(S);
+				Q.T.SetLocation(At + T * ((Seg[k].X + Seg[k].Y) * 0.5f));
+				if (k == 0) GPlaced[i] = Q; else GPlaced.Add(Q);
+			}
+		}
+		int32 n = 0;
+		for (int32 i = 0; i < GPlaced.Num(); ++i) if (i >= Count || !Gone[i]) { if (n != i) GPlaced[n] = GPlaced[i]; ++n; }
+		GPlaced.SetNum(n);
+	}
+
 	void ResolveWalls(AOPMap* Map)
 	{
 		OPWall::Begin(Map);
@@ -182,6 +234,7 @@ namespace OPDr
 		int32 n = 0;
 		for (int32 i = 0; i < GPlaced.Num(); ++i) if (!Gone[i]) { if (n != i) GPlaced[n] = GPlaced[i]; ++n; }
 		GPlaced.SetNum(n);
+		if (!FParse::Param(FCommandLine::Get(), TEXT("OPNoWallFix"))) CutPlinths();
 		GProtDirty = true;
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPWallDump")))
 			for (const FPlaced& P : GPlaced)

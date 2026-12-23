@@ -15,7 +15,7 @@ namespace
 		{ TEXT("wall_letter"), KSign }, { TEXT("mu_"), KMural },
 		{ TEXT("door_canopy"), KNever }, { TEXT("door_"), KStruct }, { TEXT("shopfront"), KStruct }, { TEXT("gate_"), KStruct }, { TEXT("arch_"), KStruct }, { TEXT("arcade"), KStruct }, { TEXT("na_fest_gate"), KStruct },
 		{ TEXT("window_"), KWindow }, { TEXT("shutters"), KAttach }, { TEXT("curtain"), KAttach }, { TEXT("bars_"), KAttach }, { TEXT("balcony"), KBalcony },
-		{ TEXT("awning_b"), KNever }, { TEXT("cable_run"), KNever }, { TEXT("bracket_pot"), KNever }, { TEXT("buttress_a"), KNever }, { TEXT("awning"), KAwning }, { TEXT("na_noren"), KNoren },
+		{ TEXT("awning_b"), KNever }, { TEXT("cable_run"), KNever }, { TEXT("bracket_pot"), KNever }, { TEXT("buttress_a"), KNever }, { TEXT("wa_timber"), KNever }, { TEXT("awning"), KAwning }, { TEXT("na_noren"), KNoren },
 		{ TEXT("wall_lamp"), KLamp }, { TEXT("lan_bracket"), KLamp }, { TEXT("banner"), KBanner },
 		{ TEXT("na_mon"), KEmblem }, { TEXT("nb_clock"), KEmblem }, { TEXT("nb_bell"), KEmblem }, { TEXT("nb_sign"), KEmblem }, { TEXT("sign_"), KEmblem },
 		{ TEXT("na_boat"), KFest }, { TEXT("na_oars"), KFest }, { TEXT("na_net"), KFest },
