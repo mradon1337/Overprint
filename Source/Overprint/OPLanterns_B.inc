@@ -5,6 +5,7 @@ bool NoB() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OPNo
 bool InHandB(float X, float Y)
 {
 	if (NoB()) return false;
+	if ((X >= 2.f && X < 18.f && Y >= 40.f && Y < 60.f) || (X >= 18.f && X < 31.f && Y >= 47.f && Y < 53.f) || (X >= 36.f && X < 68.f && Y >= 41.f && Y < 46.f)) return false;   // side A (attack base, Zjazd ramp)
 	return Y >= 50.f || (X >= 67.f && X < 79.f && Y >= 41.f) || (X >= 78.f && Y >= 44.f);
 }
 
