@@ -61,14 +61,14 @@ namespace
 		}
 		/** Wall bracket with a lantern. Face = point on the wall, N = out of the wall. */
 		void Bracket(const FVector& Face, const FVector& N, int32 Kind, float Power = 2.4f)
-		{
+		{ if (FParse::Param(FCommandLine::Get(), TEXT("OPFacadeDump"))) UE_LOG(LogTemp, Display, TEXT("OPFD B %.0f %.0f %.0f %.0f %.0f"), Face.X, Face.Y, Face.Z, N.X, N.Y);
 			const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y));   // local +Y = out of the wall
 			Item(TEXT("lan_bracket"), Face, Yaw);
 			Hang(Face + N * 49.f + FVector(0, 0, 0.f), Kind, 1.f, Yaw);
 			Lamp(Face + N * 62.f - FVector(0, 0, 40.f), Kind % 3 == 2 ? LCream : LAmber, Power, 6.5f);
 		}
 		void Banner(const FVector& Face, const FVector& N, bool bWarm)
-		{
+		{ if (FParse::Param(FCommandLine::Get(), TEXT("OPFacadeDump"))) UE_LOG(LogTemp, Display, TEXT("OPFD A %.0f %.0f %.0f %.0f %.0f"), Face.X, Face.Y, Face.Z, N.X, N.Y);
 			Item(TEXT("banner_fest"), Face + N * 9.f, FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y)), 1.f, bWarm ? FName(TEXT("BannerWarm")) : FName(TEXT("Banner")));
 		}
 		void Candles(const FVector& P, float Yaw)

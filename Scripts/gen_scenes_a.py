@@ -5,6 +5,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCN = []   # table lines
 LAN = []   # C++ lines of HandA
 
+import json
+# lanterns and banners that would cover a window, shutter or sign: key "B|A x y" -> new position along the wall (null = leave it out).
+# Made from a dump of the placed facade pieces.
+NUDGE = json.load(open(os.path.join(ROOT, "Scripts", "scenes_a_nudge.json")))
+def nudged(s, t, u):
+    """-> the position to use, or None"""
+    x, y = s.xy(u); k = "%s %.2f %.2f" % (t, x, y)
+    return NUDGE[k] if k in NUDGE else u
 def q(s): return 'TEXT("%s")' % s
 def f(v): return ("%.2ff" % v)
 
@@ -60,16 +68,19 @@ class Wall:
         for u, kd in zip(us, kinds): s.bay(u, kd, 0.0, high)
         for i in range(len(us) - 1):
             m = (us[i] + us[i + 1]) * 0.5
-            if i % 2 == 0: s.k("pilaster_b", m, 0.0, 1.7, 0.8, 0.82, note="pilaster", cls=1)
             if high:     # upper storey between the bays: alternating lit window, shutters or a flower balcony
                 if (i + len(us)) % 3 == 0: s.balcony(m, 420.0)
                 elif (i + len(us)) % 3 == 1: s.k("window_a", m, 405.0, 0.9, 0.8, 0.9, note="upper window over", cls=1); s.k("shutters_open", m, 411.0, 0.9, 1.0, 0.9, note="upper shutters over", cls=1); s.nat("FlowerBox", m, 388.0, 0.9)
                 else: s.k("window_e", m, 420.0, 1.2, 1.0, 1.2, note="upper round window", cls=1)
     # lantern layer (baked light)
     def bracket(s, u, kind, power=2.4, z=285.0):
+        u = nudged(s, "B", u)
+        if u is None: return
         x, y = s.xy(u)
         LAN.append("M.Bracket(M.W(%s, %s, %s), %s, %d, %s);" % (f(x), f(y), f(z), s.nv(), kind, f(power)))
     def banner(s, u, z, warm):
+        u = nudged(s, "A", u)
+        if u is None: return
         x, y = s.xy(u)
         LAN.append("M.Banner(M.W(%s, %s, %s), %s, %s);" % (f(x), f(y), f(z), s.nv(), "true" if warm else "false"))
     def candles(s, u):
@@ -114,11 +125,11 @@ lamp(93.6, 14.5, 260.0, "LAmber", 2.0, 7.0)
 comment("east wall below Heaven")
 e.k("string_course", 17.5, 300.0, cls=1); e.course(18, 26, 300.0)
 e.shutters(18.5, 120, False); e.awning(18.5, 0.75, "teal", 345.0)
-e.banner(20.0, 500.0, False); e.banner(21.1, 500.0, True)
-e.mon(20.55, 610.0, 1.0)
+e.banner(20.0, 500.0, False)
+e.mon(20.55, 600.0, 0.7)
 e.balcony(22.5, 336.0)
 e.noren(22.5, 268.0) if False else None
-e.bracket(20.5, 1); e.bracket(24.2, 2); e.banner(24.9, 510.0, True)
+e.bracket(20.5, 1); e.bracket(24.2, 2)
 e.k("sign_fish", 25.6, 340.0, note="sign", cls=1)
 e.candles(17.4); e.candles(21.0); e.candles(25.7)
 comment("west wall: shop row (seen by the defenders)")
@@ -130,7 +141,7 @@ w.shutters(22.5, 120, False); w.balcony(22.5)
 w.noren(25.5); w.awning(25.5, 1.0, "navy")
 w.k("sign_bread", 18.2, 345.0, note="sign", cls=1)
 w.k("sign_key", 24.1, 345.0, note="sign", cls=1)
-w.banner(18.0, 500.0, True); w.banner(24.0, 500.0, False); w.banner(29.1, 480.0, True)
+w.banner(18.0, 500.0, True); w.banner(29.1, 480.0, True)
 w.bracket(17.9, 0); w.bracket(21.0, 1); w.bracket(24.0, 0); w.bracket(28.0, 2)
 w.k("poster_b", 27.6, 120.0, note="poster", cls=1)
 w.candles(15.4); w.candles(21.0); w.candles(29.4)
@@ -140,7 +151,7 @@ s.course(78, 95)
 s.balcony(80.5, 336.0); s.awning(85.5, 1.0, "teal"); s.shutters(85.5, 120, False)
 s.noren(88.5); s.awning(88.5, 1.1, "navy"); s.balcony(92.5, 336.0)
 s.k("sign_scissors", 87.0, 345.0, note="sign", cls=1)
-s.banner(82.6, 500.0, False); s.banner(83.6, 500.0, True); s.mon(87.0, 520.0, 1.0); s.banner(90.4, 500.0, True); s.banner(91.2, 500.0, False); 
+s.banner(82.6, 500.0, False); s.mon(87.0, 540.0, 1.35); s.banner(90.4, 500.0, True); 
 s.balcony(83.5, 420.0, False) if False else None
 s.bracket(79.3, 0); s.bracket(83.2, 1); s.bracket(90.3, 0); s.bracket(94.0, 2)
 s.k("window_e", 82.9, 330.0, note="round window", cls=1)
@@ -149,13 +160,13 @@ s.candles(79.0); s.candles(86.9); s.candles(94.3)
 comment("north wall: banners and crests each side of the garden entrance")
 n = N(11.0)
 n.course(74, 77); n.course(81, 85)
-n.banner(75.0, 520.0, True); n.banner(81.6, 500.0, False); n.mon(83.0, 440.0); n.banner(84.4, 500.0, True)
+n.banner(75.0, 520.0, True); n.mon(83.0, 440.0, 0.75); n.banner(84.4, 500.0, True)
 n.bracket(75.8, 2); n.bracket(82.0, 0); n.bracket(84.6, 1)
 n.k("window_e", 82.9, 330.0, note="round window", cls=1)
 n.candles(74.6); n.candles(84.4)
 comment("north wall of Heaven")
 h = N(11.0)
-h.mon(88.0, 440.0, 1.0); h.banner(87.2, 420.0, False); h.banner(91.0, 420.0, True)
+h.mon(88.0, 440.0, 1.0); h.banner(91.0, 420.0, True)
 h.shutters(86.5, 120, False); h.shutters(92.5, 120, False)
 h.noren(89.5); h.awning(89.5, 0.9, "teal", 325.0)
 h.bracket(85.6, 1, 2.0, 270.0); h.bracket(94.0, 0, 2.0, 270.0)
@@ -354,6 +365,9 @@ S(40.0).bracket(27.6, 1, 1.8); S(40.0).k("sign_bread", 31.6, 345.0, note="sign",
 
 # =====================================================================================================================
 def write():
+    # lines the game would skip anyway (they overlap a window, door or sign): not written
+    drop = set(open(os.path.join(ROOT, "Scripts", "scenes_a_drop.txt")).read().split("\n"))
+    SCN[:] = [l for l in SCN if l not in drop]
     head = ["// Scene lines of the north half of the map (cell y < 50) and the attack base. Same format as OPDressScenes.inc; included inside its table.",
             "// GENERATED by Scripts/gen_scenes_a.py (the composition is written by hand there, wall by wall) - edit the script, then run it."]
     open(os.path.join(ROOT, "Source", "Overprint", "OPDressScenes_A.inc"), "w", encoding="utf-8", newline="\n").write("\n".join(head + ["\t" + l for l in SCN]) + "\n")
@@ -373,7 +387,7 @@ def write():
            "\tconst FVector A = M.W(X0, Y0, Z0), B = M.W(X1, Y1, Z1); const int32 NSeg = 10; const float Sag = 70.f;",
            "\tauto At = [&](float T) { return A + (B - A) * T - FVector(0, 0, Sag * 4.f * T * (1.f - T)); };",
            "\tfor (int32 i = 0; i < NSeg; ++i) M.L.Cords.Add({ At((float)i / NSeg), At((float)(i + 1) / NSeg) });",
-           "\tconst float Len = FVector::Dist(A, B); const int32 N = FMath::Max(2, FMath::FloorToInt(Len / 190.f));",
+           "\tconst float Len = FVector::Dist(A, B); const int32 N = FMath::Max(2, FMath::FloorToInt(Len / 260.f));",
            "\tfor (int32 i = 1; i <= N; ++i)",
            "\t{",
            "\t\tconst float T = 0.16f + 0.80f * (i - 0.5f) / N, S = T * NSeg; const int32 I0 = FMath::Min((int32)S, NSeg - 1);",
