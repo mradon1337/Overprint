@@ -1,6 +1,5 @@
 #include "OPCharacter.h"
 #include "OPHeadModel.h"
-#include "OPFaction.h"
 #include "OPLight.h"
 #include "OPSettings.h"
 #include "OPFx.h"
@@ -642,6 +641,14 @@ void AOPCharacter::UpdateTeamCollision()
 	Cap->SetCollisionResponseToChannel(OP_PAWN_DEFEND, My == EOPTeam::Defend ? ECR_Ignore : ECR_Block);
 }
 
+// Team glow strength (the colours are OPNight::EnemyLin / AllyLin). Gains stay under the bloom threshold, so nothing bleeds round cover.
+namespace
+{
+	constexpr float EnemyGlow = 1.55f, AllyGlow = 0.95f;
+	constexpr float EnemyRim = 0.90f, AllyRim = 0.50f;
+	constexpr float OwnArmsGlow = 0.35f, OwnArmsRim = 0.10f;
+}
+
 void AOPCharacter::RefreshColors()
 {
 	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
@@ -658,7 +665,7 @@ void AOPCharacter::RefreshColors()
 	{
 		bColorInit = true; bLastEnemy = bEnemy;
 		// the enemy / ally glow is the viewer's: panels on chest, head and limbs plus a rim around the whole body
-		const FLinearColor Team = bEnemy ? OPFaction::Enemy : OPFaction::Ally;
+		const FLinearColor Team = bEnemy ? OPNight::EnemyLin : OPNight::AllyLin;
 		auto Apply = [&](const TArray<TObjectPtr<UMaterialInstanceDynamic>>& Arr, float Glow, float Rim, float Key)
 		{
 			for (UMaterialInstanceDynamic* Mat : Arr)
@@ -670,8 +677,8 @@ void AOPCharacter::RefreshColors()
 				Mat->SetScalarParameterValue(TEXT("Key"), Key);
 			}
 		};
-		Apply(BodyMats, bEnemy ? OPFaction::EnemyGlow : OPFaction::AllyGlow, bEnemy ? OPFaction::EnemyRim : OPFaction::AllyRim, 0.f);
-		Apply(ArmsMats, OPFaction::OwnArmsGlow, OPFaction::OwnArmsRim, 1.f);
+		Apply(BodyMats, bEnemy ? EnemyGlow : AllyGlow, bEnemy ? EnemyRim : AllyRim, 0.f);
+		Apply(ArmsMats, OwnArmsGlow, OwnArmsRim, 1.f);
 	}
 	// a team mate (no collision between mates) closer than 60 cm to the camera must not show the inside of its mesh
 	if (PC && PC->PlayerCameraManager && PC->GetViewTarget() != this)
