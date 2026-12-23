@@ -4,6 +4,7 @@
 //  - no piece touches a breakable (w / k) below 4.2 m, nothing overlaps windows/doors/niches of the base dressing;
 //  - everything is a fixed function of the grid and the slots: same on every machine, no randomness, no tick.
 #include "OPDressMarks.h"
+#include "OPLanterns.h"
 #include "OPMap.h"
 #include "OPKit.h"
 #include "Engine/World.h"
@@ -302,6 +303,10 @@ namespace OPMarksNS
 		Bar(82.f, 0.f, 38.f, -34.f, 18.f);
 		FSignRec Rec; Rec.Name = Sp.Name; Rec.Site = Sp.Site; Rec.Centre = F.P(Um, 0.f, BestZ + 80.f * K); Rec.X = F.X; Rec.N = F.N; Rec.S = S; Rec.Dir = D;
 		GSigns.Add(Rec);
+		{
+			const float U0 = FMath::Min(Um - 85.f * K, Um + S * 345.f * K), U1 = FMath::Max(Um + 85.f * K, Um + S * 345.f * K);
+			OPLanterns::KeepClear(F.P((U0 + U1) * 0.5f, 0.f, BestZ), F.N, (U1 - U0) * 0.5f, BestZ - 2.f, BestZ + 164.f * K);
+		}
 		if (bRelax) GMsgs.Add(FString::Printf(TEXT("OPMARKS sign %s: second try, at (%.0f,%.0f,%.0f) facing (%.0f,%.0f) size %.2f"), Sp.Name, Rec.Centre.X, Rec.Centre.Y, Rec.Centre.Z, Rec.N.X, Rec.N.Y, K));
 	}
 

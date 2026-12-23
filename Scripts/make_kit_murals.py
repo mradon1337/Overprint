@@ -371,12 +371,11 @@ def p_tiles():
     box(m, (0, 4.2, 122), (200, 4.0, 7), 2, r=1.2)
     return m
 
-@mpiece("dt_panel", ["Wood", "WoodDark"], "half height wood panelling 200 x 40..134", lods=(1.0, 0.5, 0.25))
-def p_panel():
-    m = Mesh(); rnd = random.Random(12)
-    for i in range(10): box(m, (-90 + 20 * i, 4.2, 86), (19.2, 2.6, 88), 0, r=0.7, var=0.25 + 0.5 * rnd.random())
-    for z, h in ((45, 10), (128, 9)): box(m, (0, 5.4, z), (200, 4.0, h), 1, r=1.0)
-    box(m, (0, 6.0, 134), (200, 5.4, 3.5), 1, r=0.8)
+@mpiece("dt_end", ["MuralCream"], "painted end motif of a dado band: upright stripe with a diamond")
+def p_end():
+    m = Mesh()
+    poly(m, [(-5, 42), (1, 42), (1, 116), (-5, 116)], L2, 0)
+    poly(m, [(-11, 80), (-2, 94), (7, 80), (-2, 66)], L2, 0)
     return m
 
 def paper(m, x, z, w, h, mat, tilt, seed):
@@ -413,7 +412,6 @@ def p_prices():
     stroke(m, [(-26, 110), (0, 122), (26, 110)], 1.2, 6.0, 0, 840, 0.1)
     return m
 
-@mpiece("dt_tools", ["WoodDark", "Iron", "Sack", "Wood"], "rail with hanging harbour tools: rope coil, hook, oar, lantern pole, bucket; 180 x 200, origin on the ground line", lods=(1.0, 0.5, 0.25))
 def p_tools():
     m = Mesh()
     box(m, (0, 4.6, 190), (184, 3.4, 9), 0, r=1.0)
@@ -431,7 +429,6 @@ def p_tools():
     rod_(m, (56, 9.4, 158), (68, 9.4, 158), 0.9, 1)
     return m
 
-@mpiece("dt_shutters", ["PaintTeal", "Iron"], "three spare shutters stood against the wall 150 x 190", lods=(1.0, 0.5, 0.25))
 def p_shutters():
     m = Mesh()
     for k, (x, h, y) in enumerate(((-48, 188, 4.6), (2, 172, 6.0), (38, 160, 8.6))):

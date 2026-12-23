@@ -82,7 +82,13 @@ namespace OPDressNature
 		auto Put = [&](const TCHAR* Name, const FVector& Pos, float Yaw, const FVector& Sc, uint8 Cls, uint8 Kind, int32 Var = 0)
 		{
 			const FOPNatPiece* P = OPKitFind(Name); if (!P) return;
-			{ const FString Nm(Name); if ((Nm.StartsWith(TEXT("FlowerBox")) || Nm.Contains(TEXT("Ivy")) || Nm.Contains(TEXT("Vine")) || Nm.Contains(TEXT("Bougain"))) && OPDressDetail::GMurals.ContainsByPredicate([&](const FBox& B) { return B.IsInsideOrOn(Pos); })) return; }
+			{ const FString Nm(Name); if ((Nm.StartsWith(TEXT("FlowerBox")) || Nm.Contains(TEXT("Ivy")) || Nm.Contains(TEXT("Vine")) || Nm.Contains(TEXT("Bougain"))) && OPDressDetail::GMurals.ContainsByPredicate([&](const FBox& B)
+			{
+				// the whole leafy panel, not only its origin, stays off a painting
+				FBox L(ForceInit); const FTransform Tp(FRotator(0.f, Yaw, 0.f), Pos, Sc);
+				for (int32 k = 0; k < 8; ++k) L += Tp.TransformPosition(P->BoundsMin + FVector((k & 1) ? P->Size.X : 0.f, (k & 2) ? P->Size.Y : 0.f, (k & 4) ? P->Size.Z : 0.f));
+				return B.Intersect(L);
+			})) return; }
 			const FTransform T(FRotator(0.f, Yaw, 0.f), Pos, Sc);
 			if (G.Add(Name, T, Var, Cls)) GRec.Add({ P, T, Cls, Kind });
 		};

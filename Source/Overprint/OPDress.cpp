@@ -1,6 +1,7 @@
 // OPDress: automatic dressing of the big map from the grid and the slots (see OPDress.h, Docs/stan/ubranie.md).
 // Everything here is decoration: instanced static meshes (chunked, culled), no collision, no tick. Fixed hashes only, so every machine builds the same town.
 #include "OPDress.h"
+#include "OPLanterns.h"
 #include "OPDressInternal.h"
 #include "OPMap.h"
 #include "OPKit.h"
@@ -69,6 +70,7 @@ namespace OPDr
 		if (N > 0) GProtDirty = true;
 		return N;
 	}
+	void ForEachPlaced(TFunctionRef<void(FName, const FTransform&)> Fn) { for (const FPlaced& P : GPlaced) Fn(P.Piece, P.T); }
 	/** A painted mural takes the wall over: whatever small fitting stood inside its box goes (openings without a door, bands, cables, rods, lamps). */
 	int32 ClearForMural(const FBox& B0, TArray<FVector>& Openings, TArray<FBox>* Removed)
 	{
@@ -1230,6 +1232,7 @@ namespace OPDress
 		using namespace OPDr;
 		if (!Owner || !Root || !Map || FParse::Param(FCommandLine::Get(), TEXT("OPNoDress"))) return false;
 		const double T0 = FPlatformTime::Seconds();
+		OPLanterns::ResetKeepClear();
 		GPlaced.Reset(); GProtDirty = true; GArches.Reset(); for (auto& A : GComps) A.Reset(); GLink = 0;
 		FCtx C; C.Map = Map; const TArray<FOPMapSlot>& S = Map->GetSlots(); C.Slots = &S;
 		for (const FOPMapSlot& K : S) if (K.Kind == TEXT("cut")) { int32 X, Y; if (Map->WorldToCell(K.Loc, X, Y)) C.CutCells.Add(Y * AOPMap::GW + X); }

@@ -31,6 +31,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UActorComponent>> Keep;
 	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> DecorDetail;
 	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> DecorSky;
+	TFunction<void()> PendingLightBake;   // run by Decorate, after the dressing told the lanterns what must stay uncovered
 	void BuildLighting();
 	UPROPERTY() TObjectPtr<class UDirectionalLightComponent> SunComp;
 	UPROPERTY() TObjectPtr<class APostProcessVolume> PPVol;

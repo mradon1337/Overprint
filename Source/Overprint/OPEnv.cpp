@@ -213,6 +213,8 @@ void AOPEnv::BuildLighting()
 	}
 
 	// baked irradiance volume (own bounce light); the sun above stays dynamic
+	PendingLightBake = [this, SunRot, MoonColor]()
+	{
 	if (UOPLightSubsystem* LS = UOPLightSubsystem::Get(GetWorld()))
 	{
 		FOPLightParams LP;
@@ -243,6 +245,7 @@ void AOPEnv::BuildLighting()
 			}
 		});
 	}
+	};
 
 	// night haze: thin blue air towards the far end of the map and the town
 	UExponentialHeightFogComponent* Fog = NewObject<UExponentialHeightFogComponent>(this, TEXT("Fog"));
@@ -283,6 +286,7 @@ void AOPEnv::Decorate()
 	if (!W || !Map) return;
 	const bool bSky = true; (void)bSky;
 	const bool bDressed = OPDress::Build(this, Root, Map);   // town dressing (OPDress.cpp): replaces the simple crates and site letters below
+	if (PendingLightBake) { PendingLightBake(); PendingLightBake = nullptr; }
 	UStaticMesh* Meshes[5] = { OPCube(), nullptr, OPCylinder(), OPSphere(), LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone")) };
 	Meshes[1] = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/LevelPrototyping/Meshes/SM_ChamferCube.SM_ChamferCube"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Meshes[1]) Meshes[1] = Meshes[0];

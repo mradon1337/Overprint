@@ -27,52 +27,48 @@ mural("teapot",     180, 31, 63.6, 112, 0.95)     # Magazyn: tea store
 
 # ---------------------------------------------------------------- eye level: dado in sections with quiet stretches, a few boards and tools
 MURALS = [("mu", l) for l in []]
-def dado(piece, face, line, a, b, skip=(), every=0):
+def dado(piece, face, line, a, b, skip=()):
     """2 m sections between cells a and b; 'skip' = (from, to) ranges left bare (murals); every = leave each n-th section out"""
-    u = a + 1.0; i = 0
+    u = a + 1.0
     while u + 1.0 <= b + 0.01:
-        i += 1
-        if not any(u + 1.0 > s0 and u - 1.0 < s1 for s0, s1 in skip) and not (every and i % every == 0):
+        if not any(u + 1.0 > s0 and u - 1.0 < s1 for s0, s1 in skip):
             k("dt_" + piece, face, line, u, 0.0, note="dado", cls=1, sz=0.78 if piece in ("tiles", "panel") else None)
         u += 2.0
 
 # defence side: the grey walls get colour below eye height
-dado("band_sea",   -90, 55, 95.0, 105.0, every=4)
+dado("band_sea",   -90, 55, 95.0, 105.0)
 dado("band_sea",    90, 45, 92.0, 100.0)
 dado("band_sea",    90, 45, 105.0, 109.0)
-dado("band_sea",   180, 109, 45.0, 55.0, skip=((48.0, 52.0),))
-dado("band_sea",     0, 100, 30.0, 45.0, skip=((33.5, 37.5),), every=4)
-dado("band_rust",  180, 109, 55.0, 75.0, skip=((63.8, 68.2),), every=4)
-dado("band_navy",   90, 47, 21.0, 31.0, every=3)
+dado("band_sea",   180, 109, 45.0, 55.0)
+dado("band_sea",     0, 100, 30.0, 45.0)
+dado("band_rust",  180, 109, 55.0, 75.0)
+dado("band_navy",   90, 47, 21.0, 31.0)
 dado("band_navy",  180, 34, 32.0, 40.0)
-dado("band_navy",   90, 32, 24.0, 34.0, skip=((29.0, 32.0),))
+dado("band_navy",   90, 32, 24.0, 34.0)
 dado("band_navy",    0, 24, 37.0, 40.0)
-dado("band_navy",  -90, 40, 24.0, 31.0, every=3)
+dado("band_navy",  -90, 40, 24.0, 31.0)
 # zjazd end wall and the garden walls
 dado("band_teal",    0, 31, 40.0, 47.0)
 dado("band_teal",    0, 31, 53.0, 59.0)
 dado("band_teal",  180, 34, 44.0, 56.0)
-dado("band_teal",   90, 4, 56.0, 80.0, every=3)
+dado("band_teal",   90, 4, 56.0, 80.0)
 dado("band_teal",  -90, 10, 59.0, 64.0)
 # shop lanes: tiles
-dado("tiles",       90, 14, 22.0, 35.0, every=4)
-dado("tiles",      -90, 28, 24.0, 35.0, every=3)
-dado("tiles",       90, 50, 36.0, 48.0, every=3)
-# workshops and stores: panelling
-dado("panel",       90, 12, 36.0, 45.0)
-dado("panel",       90, 66, 35.0, 41.0)
-dado("panel",       90, 61, 23.0, 31.0, every=3)
-dado("panel",      180, 31, 61.0, 67.0, skip=((62.0, 65.2),))
+dado("tiles",       90, 14, 22.0, 35.0)
+dado("tiles",      -90, 28, 24.0, 35.0)
+dado("tiles",       90, 50, 36.0, 48.0)
 # boards, price lists
 for face, line, u, z in ((-90, 59, 66.0, 122), (90, 4, 61.0, 122), (90, 4, 73.0, 122), (90, 40, 5.0, 108), (90, 40, 14.5, 108), (-90, 25, 57.5, 108), (90, 70, 72.5, 108), (90, 50, 49.0, 108), (-90, 55, 101.0, 122), (180, 105, 38.0, 122)):
     k("dt_notice", face, line, u, z, note="notice board")
 for face, line, u in ((90, 14, 33.5), (90, 68, 53.5), (90, 66, 39.0), (-90, 28, 27.0), (90, 50, 46.0), (-90, 59, 34.5)):
     k("dt_prices", face, line, u, 112, note="price board")
-# hanging tools and spare shutters
-for face, line, u in ((0, 18, 72.0), (0, 18, 81.0), (90, 82, 56.0), (-90, 55, 98.0), (180, 105, 30.0), (180, 109, 58.5), (90, 63, 102.0)):
-    k("dt_tools", face, line, u, 0, note="harbour tools")
-for face, line, u in ((180, 63, 17.0), (90, 68, 46.0), (-90, 25, 54.0), (180, 105, 42.0), (0, 18, 34.0), (90, 4, 67.0), (-90, 59, 71.0)):
-    k("dt_shutters", face, line, u, 0, note="spare shutters")
+# attack lane to site A: the near part of the right wall below the wave
+dado("band_rust",  -90, 15, 66.0, 70.0)
+k("dt_notice", -90, 15, 69.5, 132, s=0.8, note="notice board")
+k("window_a", -90, 15, 68.0, 290, note="window")
+# cellar: gear hung above the dado
+k("na_net", -90, 40, 27.0, 175, note="net")
+k("na_oars", 0, 24, 38.5, 185, note="oars")
 
 # Heaven: the deck edge above site A gets stone courses with a coping (west face x = 85, south face y = 17)
 for u in (86.0, 88.0): k("dt_retain", 90, 17, u, 0.0, note="retaining wall")
