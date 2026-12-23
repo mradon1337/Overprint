@@ -572,6 +572,7 @@ namespace OPDressDetail
 		for (int32 li = 0; li < UE_ARRAY_COUNT(GSceneLines); ++li)
 		{
 			const FSceneLine& L = GSceneLines[li]; const FString Op = L.Op;
+			if (Op == TEXT("MARK_B")) { if (FParse::Param(FCommandLine::Get(), TEXT("OPNoB"))) break; continue; }   // side B lines follow (-OPNoB: A-B measurements)
 			const FVector W((L.X - GW * 0.5f) * 100.f, (L.Y - GH * 0.5f) * 100.f, 0.f);
 			const float Th = FMath::DegreesToRadians(L.Face);
 			const FVector Nrm(FMath::Cos(Th), FMath::Sin(Th), 0.f);

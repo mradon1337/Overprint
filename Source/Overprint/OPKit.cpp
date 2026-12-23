@@ -22,6 +22,7 @@ namespace
 #include "OPKitTable_props.inc"
 #include "OPKitTable_detail.inc"
 #include "OPKitTable_noc_a.inc"
+#include "OPKitTable_noc_b.inc"
 			});
 		}
 		return T;
