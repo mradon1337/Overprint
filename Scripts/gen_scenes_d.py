@@ -58,14 +58,13 @@ dado("tiles",       90, 14, 22.0, 35.0)
 dado("tiles",      -90, 28, 24.0, 35.0)
 dado("tiles",       90, 50, 36.0, 48.0)
 # boards, price lists
-for face, line, u, z in ((-90, 59, 66.0, 122), (90, 4, 61.0, 122), (90, 4, 73.0, 122), (90, 40, 5.0, 108), (90, 40, 14.5, 108), (-90, 25, 57.5, 108), (90, 70, 72.5, 108), (90, 50, 49.0, 108), (-90, 55, 101.0, 122), (180, 105, 38.0, 122)):
+for face, line, u, z in ((-90, 59, 66.0, 122), (90, 4, 61.0, 122), (90, 40, 5.0, 108), (90, 40, 14.5, 108), (-90, 25, 57.5, 108), (90, 70, 72.5, 108), (90, 50, 49.0, 108), (-90, 55, 101.0, 122), (180, 105, 38.0, 122)):
     k("dt_notice", face, line, u, z, note="notice board")
 for face, line, u in ((90, 14, 33.5), (90, 68, 53.5), (90, 66, 39.0), (-90, 28, 27.0), (90, 50, 46.0), (-90, 59, 34.5)):
     k("dt_prices", face, line, u, 112, note="price board")
 # attack lane to site A: the near part of the right wall below the wave
 dado("band_rust",  -90, 15, 66.0, 70.0)
 k("dt_notice", -90, 15, 69.5, 132, s=0.8, note="notice board")
-k("window_a", -90, 15, 68.0, 290, note="window")
 # cellar: gear hung above the dado
 k("na_net", -90, 40, 27.0, 175, note="net")
 k("na_oars", 0, 24, 38.5, 185, note="oars")
