@@ -318,7 +318,8 @@ tnn, tss = N(11.0), S(15.0)
 for i, x in enumerate((65.3, 69.6, 73.2)):
     string(x, 11.05, 420.0, x, 14.95, 420.0, 40.0, 150.0, 460 + i, 1, 1.5, 5.5)
 tss.bracket(64.4, 0, 2.2); tnn.bracket(72.4, 1, 2.2); tss.bracket(68.4, 2, 2.0)
-tss.banner(66.0, 440.0, True); tss.banner(70.8, 440.0, False); tss.mon(72.6, 330.0, 0.8); 
+tss.banner(66.0, 440.0, True); # the great wave is painted here (gen_scenes_d.py): no banner or crest over it
+
 tss.k("poster_b", 67.0, 110.0, note="poster", cls=1)
 
 # =====================================================================================================================

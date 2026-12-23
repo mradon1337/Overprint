@@ -36,6 +36,8 @@ namespace OPDr
 	FFace MakeFace(const FOPMapSlot& S);
 	float WallTopAt(const AOPMap* M, int32 X, int32 Y);
 	bool PieceBounds(FName P, FVector& Mn, FVector& Mx);
+	void ForEachPlaced(TFunctionRef<void(FName, const FTransform&)> Fn);
+	int32 ClearForMural(const FBox& Box, TArray<FVector>& Openings, TArray<FBox>* Removed = nullptr);
 	int32 RemovePlaced(const FString& Prefix, float X, float Y, float R, float Z0, float Z1);
 	bool HitsProtected(const FBox& B, FString& Hit, bool bAllowOpenings = false);
 	FName Pick(std::initializer_list<const ANSICHAR*> Names);

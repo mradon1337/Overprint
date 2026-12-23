@@ -354,7 +354,6 @@
 	{ TEXT("K"), TEXT("sign_bread"), 38.90f, 25.00f, -90.00f, 345.00f, 0.f, 1.00f, 1.00f, 1.00f, TEXT(""), 1, TEXT("sign") },
 	{ TEXT("K"), TEXT("sign_scissors"), 48.30f, 25.00f, -90.00f, 345.00f, 0.f, 1.00f, 1.00f, 1.00f, TEXT(""), 1, TEXT("sign") },
 	// TUNNEL A
-	{ TEXT("K"), TEXT("na_mon"), 72.60f, 15.00f, -90.00f, 330.00f, 0.f, 0.80f, 1.00f, 0.80f, TEXT(""), 0, TEXT("crest over") },
 	{ TEXT("K"), TEXT("poster_b"), 67.00f, 15.00f, -90.00f, 110.00f, 0.f, 1.00f, 1.00f, 1.00f, TEXT(""), 1, TEXT("poster") },
 	// OGROD
 	{ TEXT("N"), TEXT("BougainWall"), 56.00f, 4.00f, 90.00f, 0.00f, 0.f, 0.75f, 0.50f, 0.75f, TEXT(""), 1, TEXT("BougainWall") },

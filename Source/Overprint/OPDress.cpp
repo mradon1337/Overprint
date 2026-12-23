@@ -1,6 +1,7 @@
 // OPDress: automatic dressing of the big map from the grid and the slots (see OPDress.h, Docs/stan/ubranie.md).
 // Everything here is decoration: instanced static meshes (chunked, culled), no collision, no tick. Fixed hashes only, so every machine builds the same town.
 #include "OPDress.h"
+#include "OPLanterns.h"
 #include "OPDressInternal.h"
 #include "OPMap.h"
 #include "OPKit.h"
@@ -65,6 +66,28 @@ namespace OPDr
 		{
 			const FVector L = P.T.GetLocation();   // the cheap test first: the names are strings
 			return L.Z >= Z0 && L.Z <= Z1 && FVector2D::Distance(FVector2D(L.X, L.Y), FVector2D(X, Y)) <= R && P.Piece.ToString().StartsWith(Prefix);
+		});
+		if (N > 0) GProtDirty = true;
+		return N;
+	}
+	void ForEachPlaced(TFunctionRef<void(FName, const FTransform&)> Fn) { for (const FPlaced& P : GPlaced) Fn(P.Piece, P.T); }
+	/** A painted mural takes the wall over: whatever small fitting stood inside its box goes (openings without a door, bands, cables, rods, lamps). */
+	int32 ClearForMural(const FBox& B0, TArray<FVector>& Openings, TArray<FBox>* Removed)
+	{
+		static const TCHAR* const Pr[] = { TEXT("window"), TEXT("shutters"), TEXT("wall_niche"), TEXT("string_course"), TEXT("cable"), TEXT("tie_rod"), TEXT("drain_pipe"), TEXT("plaque"), TEXT("vent"), TEXT("meter_box"),
+			TEXT("conduit"), TEXT("pipe_"), TEXT("flue_"), TEXT("pilaster"), TEXT("buttress"), TEXT("awning"), TEXT("flower"), TEXT("bracket"), TEXT("banner"), TEXT("wall_lamp"), TEXT("$cube"), TEXT("$cyl"),
+			TEXT("na_mon"), TEXT("na_noren") };
+		const FBox B = B0.ExpandBy(FVector(-4.f));
+		const int32 N = GPlaced.RemoveAll([&](const FPlaced& P)
+		{
+			FVector Mn, Mx; if (FVector::DistSquared(P.T.GetLocation(), B.GetCenter()) > 900.f * 900.f || !LocalBounds(P.Piece, Mn, Mx)) return false;
+			FBox W(ForceInit); for (int32 k = 0; k < 8; ++k) W += P.T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
+			if (!W.Intersect(B)) return false;
+			const FString Nm = P.Piece.ToString();
+			if (Nm.StartsWith(TEXT("$")) && W.GetSize().GetMax() > 130.f) return false;   // large cubes are the painted house fronts themselves
+			if (Nm.StartsWith(TEXT("window"))) Openings.Add(P.T.GetLocation());
+			for (const TCHAR* Q : Pr) if (Nm.StartsWith(Q)) { if (Removed) Removed->Add(W); UE_LOG(LogTemp, Verbose, TEXT("OPMURAL removed %s at %.0f,%.0f,%.0f"), *Nm, P.T.GetLocation().X, P.T.GetLocation().Y, P.T.GetLocation().Z); return true; }
+			return false;
 		});
 		if (N > 0) GProtDirty = true;
 		return N;
@@ -1209,6 +1232,7 @@ namespace OPDress
 		using namespace OPDr;
 		if (!Owner || !Root || !Map || FParse::Param(FCommandLine::Get(), TEXT("OPNoDress"))) return false;
 		const double T0 = FPlatformTime::Seconds();
+		OPLanterns::ResetKeepClear();
 		GPlaced.Reset(); GProtDirty = true; GArches.Reset(); for (auto& A : GComps) A.Reset(); GLink = 0;
 		FCtx C; C.Map = Map; const TArray<FOPMapSlot>& S = Map->GetSlots(); C.Slots = &S;
 		for (const FOPMapSlot& K : S) if (K.Kind == TEXT("cut")) { int32 X, Y; if (Map->WorldToCell(K.Loc, X, Y)) C.CutCells.Add(Y * AOPMap::GW + X); }
@@ -1278,6 +1302,12 @@ namespace OPDress
 					for (int32 gx = FMath::FloorToInt(B.Min.X / 500.f); gx <= FMath::FloorToInt(B.Max.X / 500.f); ++gx) for (int32 gy = FMath::FloorToInt(B.Min.Y / 500.f); gy <= FMath::FloorToInt(B.Max.Y / 500.f); ++gy)
 						Cache.Grid.FindOrAdd(((int64)gx << 32) ^ (int64)(uint32)gy).Add(Id);
 				}
+			};
+			Sk.CanClear = [](const FBox& B) { FString Hit; return !HitsProtected(B, Hit); };
+			Sk.Clear = [](const FBox& B)
+			{
+				TArray<FVector> Openings; TArray<FBox> Gone; ClearForMural(B, Openings, &Gone);
+				for (FBox& C0 : Cache.Boxes) if (Gone.ContainsByPredicate([&](const FBox& G) { return G.Min.Equals(C0.Min, 0.5f) && G.Max.Equals(C0.Max, 0.5f); })) C0 = FBox(FVector(-1e7f), FVector(-1e7f));
 			};
 			Sk.Overlaps = [Prep](const FBox& B) -> bool
 			{

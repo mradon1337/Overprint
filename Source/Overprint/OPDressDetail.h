@@ -19,6 +19,7 @@ namespace OPDressDetail
 	void Scenes(OPDr::FCtx& C);
 	struct FSceneNat { FString Name; FVector Pos; float Yaw; FVector Sc; int32 Var; uint8 Cls; uint8 Kind; };
 	extern TArray<FSceneNat> GSceneNat;
+	extern TArray<FBox> GMurals;   // painted wall areas: no window boxes or climbing plants over them
 	/** depth / height rules for the scene pieces (called from -OPDressCheck); returns the number of violations */
 	int32 SceneCheck(AOPMap* M);
 	/** pitched roof of a house run: dormers and an aerial on the ridge (R slopes, ridge at V = 30 - 176.6 R) */
