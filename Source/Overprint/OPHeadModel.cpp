@@ -8,7 +8,14 @@ FVector OPHead::Centre(const FOPHitPose& P)
 {
 	const int32 Set = FMath::Clamp((int32)P.AnimSet, 0, 2);
 	FVector H;
-	if (P.bAir) H = FVector(GHeadAir[Set][0], GHeadAir[Set][1], GHeadAir[Set][2]);
+	// a table over time: GHeadStep apart, the last entry held
+	auto Over = [](const float (*T)[3], float Time)
+	{
+		const float X = FMath::Clamp(Time / GHeadStep, 0.f, (float)(GHeadSteps - 1));
+		const int32 I = FMath::Min((int32)X, GHeadSteps - 2);
+		return FMath::Lerp(FVector(T[I][0], T[I][1], T[I][2]), FVector(T[I + 1][0], T[I + 1][1], T[I + 1][2]), X - I);
+	};
+	if (P.bAir) H = P.AirT < GHeadStep * (GHeadSteps - 1) ? Over(GHeadTakeoff[Set], P.AirT) : FVector(GHeadAir[Set][0], GHeadAir[Set][1], GHeadAir[Set][2]);
 	else
 	{
 		const FOPLocoW W = OPComputeLoco(FOPAnimLib::Get().Set[Set], P.Speed, P.Angle);
@@ -18,6 +25,8 @@ FVector OPHead::Centre(const FOPHitPose& P)
 		const FVector Jog = FMath::Lerp(V(GHeadJog[Set][W.D0]), V(GHeadJog[Set][W.D1]), W.F);
 		const float Move = 1.f - W.WI;
 		H = Idle * W.WI + (Walk * (1.f - W.WJ) + Jog * W.WJ) * Move;
+		// landing: an additive dip on whatever the legs do
+		if (P.LandT < GHeadStep * (GHeadSteps - 1)) H += Over(GHeadLand[Set], P.LandT);
 	}
 	// crouching: ACharacter::OnStartCrouch lifts the mesh by the capsule shrink, so the feet stay on the floor (the capsule centre goes down by 90 - HH). The head then only goes
 	// down with the smoothed pelvis drop (fitted: 1.005, forward -0.045 per cm, Scripts/headbox_pfit.py). Measured with the real input path (ACharacter::Crouch), hb10..hb13.

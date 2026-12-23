@@ -21,16 +21,19 @@ for tag in sys.argv[1:]:
         if i < 0: continue
         w = l[i+5:].split()
         if len(w) == 13: srv[w[0]].append([float(x) for x in w[1:]])
+        elif len(w) == 14: srv['#' + w[13]].append([float(x) for x in w[1:13]])   # by player id: exact pairing
     T = {k: [r[0] for r in v] for k, v in srv.items()}
     for l in open(f'{L}/netclient_{tag}.log', encoding='utf-8', errors='ignore'):
         i = l.find('OPHC ')
         if i < 0: continue
         w = l[i+5:].split()
-        if len(w) not in (15, 17, 20): continue
-        c = [float(x) for x in w[1:]]; c.append(w[0])   # the name goes last
+        if len(w) not in (15, 17, 20, 21): continue
+        pid = '#' + w[20] if len(w) == 21 else None
+        c = [float(x) for x in w[1:20]]; c.append(w[0])   # the name goes last
         if c[13] > 34: continue   # frame slower than 30 fps: measures the busy machine, not the game
         best = None
-        for k, v in srv.items():
+        for k, v in ([(pid, srv.get(pid, []))] if pid else srv.items()):
+            if not v: continue
             j = bisect.bisect_right(T[k], c[0])
             if j < 40 or j >= len(v): continue
             o, nw = v[j-1], v[j]
@@ -38,13 +41,13 @@ for tag in sys.argv[1:]:
             A = (c[0]-o[0])/max(1e-6, nw[0]-o[0])
             s_ = [x+(y-x)*A for x, y in zip(o, nw)]; s_[4] = o[4]+((nw[4]-o[4]+180) % 360-180)*A
             d = ln(sub(c[8:11], s_[1:4]))
-            if abs((c[11]-s_[4]+180) % 360-180) > 40: continue   # drawn facing differs by more than 40 degrees: another character at (nearly) the same place, not this one
+            if not pid and abs((c[11]-s_[4]+180) % 360-180) > 40: continue   # drawn facing differs by more than 40 degrees: another character at (nearly) the same place, not this one
             if best is None or d < best[0]:
                 b = v[bisect.bisect_right(T[k], c[0]-0.15)-1]
                 b2 = v[max(0, bisect.bisect_right(T[k], c[0]-1.0)-1)]   # one second earlier: a jump of more than 3 m is a respawn / spawn, not walking
                 tele = ln(sub(s_[1:4], b2[1:4])) > 300
                 best = (d, s_, abs(s_[6]-b[6]) if c[0]-b[0] < 0.25 else 0, abs(s_[7]-b[7]), abs(s_[5]-b[5]), tele)
-        if best is None or best[0] > 60: far += 1; continue
+        if best is None or (not pid and best[0] > 60): far += 1; continue   # with ids a large offset is a real error and is counted
         if best[5]: tele_n += 1; continue
         raw.append((c,)+best[:5])
     print(tag, 'server records', sum(map(len, srv.values())), 'drawn heads compared', len(raw)-n0, 'without a partner', far, 'dropped within 1 s after a respawn/teleport', tele_n)

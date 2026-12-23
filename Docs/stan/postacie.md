@@ -112,3 +112,20 @@ Przyczyny z pomiaru koordynatora: (a) kierunek ruchu, (b) wygladzanie animacji v
 - Studio: nowe `-OPStudioReloadTP` (przeladowanie widziane z 5 i 15 m).
 - Glowa (nettest `rel`, PktLag=60): ogolem 0.8/4.1 cm; w rownym biegu 5.1/14.3 cm (40 probek) - cel 3/7 w biegu nadal niespelniony (w poprzedniej rundzie 3.0/14.2).
 - Zdjecia: `D:/Overprint/Saved/Podglad/postacie2/zestaw.png`.
+
+## Glowa przy kucaniu i skoku (23.12, galaz glowa)
+- Pomiar: `OPHS`/`OPHC` maja teraz na koncu identyfikator sieciowy postaci; `Scripts/headbox_an.py` paruje po nim (dopasowanie "najblizsza postac" mylilo sie w ok. 10% probek).
+- Przyczyna 1: ekstrapolacja przez skok wysokosci kapsuly przy kucnieciu (-25 cm w jednym tiku = -3200 cm/s). Teraz pion nie jest ekstrapolowany przez zmiane HH i ladowanie.
+- Przyczyna 2: `HalfH` kapsuly (replikowane od razu) i narysowane HH z migawek rozjezdzaly siatke o 25 cm. Siatka jest ustawiana z narysowanego HH i od razu przeliczana.
+- Przyczyna 3: migawka po bezruchu byla interpolowana przez cala przerwe (bit bFromRest w Flags).
+- Przyczyna 4: klipy ladowania i wybicia ruszaja glowa (do 28-35 cm), a serwer mial jedna wartosc. Tabele w czasie `GHeadTakeoff/GHeadLand` (co 50 ms), `FOPHitPose::AirT/LandT`.
+- `bEnableUpdateRateOptimizations` wylaczone na ciele: daleka postac rysowala pose sprzed kilku klatek.
+- Przelaczenie broni w trakcie przeladowania: rece u innych wygaszaja sie z zachowana faza (studio `-OPStudioReloadTP`, sekwencja "cut").
+- `-OPHeadNoFix` (tylko nie-shipping) wraca do starego zachowania klienta (bez poprawek 1-3).
+- `headtable.py`: studio czasem pomija jedna konfiguracje (set2 walk dir7); skrypt zostawia wtedy poprzednia wartosc.
+
+Wyniki (nettest, ten sam drill, PktLag=60, mediana/p95 cm, przed = `-OPHeadNoFix` i stare parowanie z identyfikatorami, po = koncowy build):
+ogolem 1.4/28.8 -> 1.0/11.9; zmiana kucania 4.6/78.8 -> 2.9/14.8 (cel mediany spelniony, p95 <= 10 NIE); w powietrzu 3.6/49.7 -> 2.6/32.5 (cel NIE).
+"Po" liczy tylko postacie narysowane w ostatnich 30 ms (przed: 100 ms), wiec czesc roznicy moze byc z pomiaru.
+Zwykly mecz (bez drilla): 0.6/1.4 cm; 12/12 strzalow potwierdzonych, 0 odrzuconych, 4 `OPNET corr` (max 9.4 cm).
+Zostaje: wybicie ma w animacji przeskok ok. 26 cm przy 0.22 s (klip JumpStart -> Fall), tabela co 50 ms go rozmywa; w biegu tabela to srednia po cyklu.

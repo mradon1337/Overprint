@@ -90,7 +90,8 @@ AOPCharacter::AOPCharacter(const FObjectInitializer& OI)
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Body->SetGenerateOverlapEvents(false);
 	Body->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::WorldSpaceRepresentation; // invisible to its owner, still casts the shadow
-	Body->bEnableUpdateRateOptimizations = true;
+	// no update rate optimisation: it draws a pose a few frames old on small (distant) characters, and the server rewinds the current one
+	Body->bEnableUpdateRateOptimizations = false;
 	Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 	Body->bCastDynamicShadow = true;
 
@@ -549,7 +550,8 @@ void AOPCharacter::UpdateModels()
 	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	const bool bViewed = PC && PC->GetViewTarget() == this && IsAlive();
 	const EOPModel M = CurrentModel();
-	if ((uint8)M != ModelShown) { if (ModelShown != 255) { ++EquipCounter; LastEquipVisual = GetWorld()->GetTimeSeconds(); } ModelShown = (uint8)M; }
+	if ((uint8)M != ModelShown) { ModelReloadAge = 0.f;   // another weapon: its reload (if any) starts from the beginning
+		if (ModelShown != 255) { ++EquipCounter; LastEquipVisual = GetWorld()->GetTimeSeconds(); } ModelShown = (uint8)M; }
 	TPModel->SetModel(M, false);
 	FPModel->SetModel(bViewed ? M : EOPModel::None, true);
 	{
@@ -726,7 +728,7 @@ bool AOPCharacter::UpdateSpectatorCamera()
 		Camera->SetWorldRotation(FRotator(0.f, VisualRoot->GetComponentRotation().Yaw, 0.f));
 	}
 	if (!IsAlive()) return true;   // keep looking from where he fell
-	Camera->SetRelativeLocation(FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - EyeBelowTop));
+	Camera->SetRelativeLocation(FVector(0, 0, (bVisState ? VisHalfHeight : GetCapsuleComponent()->GetScaledCapsuleHalfHeight()) - EyeBelowTop));
 	const float Pitch = FRotator::NormalizeAxis(Controller ? Controller->GetControlRotation().Pitch : GetBaseAimRotation().Pitch);
 	Camera->SetWorldRotation(FRotator(Pitch, VisualRoot->GetComponentRotation().Yaw, 0.f));
 	return true;
@@ -888,7 +890,9 @@ void AOPCharacter::LogHeadTable(const FString& Tag)
 	M->RefreshBoneTransforms();
 	const FTransform CT(FRotator(0.f, GetActorRotation().Yaw, 0.f), GetCapsuleComponent()->GetComponentLocation());
 	const FVector P = CT.InverseTransformPosition(M->GetSocketTransform(TEXT("head")).TransformPosition(OPHead::BoneLocal()));
-	UE_LOG(LogTemp, Display, TEXT("OPHT %s | %.2f %.2f %.2f"), *Tag, P.X, P.Y, P.Z);
+	float AirT = 0.f, LandT = 99.f;
+	if (UOPAnimInstance* AI = Cast<UOPAnimInstance>(M->GetAnimInstance())) AI->GetAirLand(AirT, LandT);
+	UE_LOG(LogTemp, Display, TEXT("OPHT %s | %.2f %.2f %.2f | %.4f %.4f"), *Tag, P.X, P.Y, P.Z, AirT, LandT);
 }
 
 void AOPCharacter::LogVisible(const FString& Tag)

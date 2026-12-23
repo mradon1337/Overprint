@@ -2,11 +2,23 @@
 import re, sys, collections
 log = sys.argv[1] if len(sys.argv) > 1 else 'Saved/Logs/chr.log'
 d = collections.defaultdict(list)
+series = collections.defaultdict(list)
+STEP, STEPS = 0.05, 17   # the jump and landing tables: 0 .. 0.8 s
 for l in open(log, encoding='utf-8', errors='ignore'):
     m = re.search(r'OPHT set(\d) (\w+) dir(\d) \| (\S+) (\S+) (\S+)', l)
     if m: d[(int(m[1]), m[2], int(m[3]))].append([float(m[4]), float(m[5]), float(m[6])])
+    t = re.search(r'OPHT set(\d) (takeoff|landing) dir0 \| (\S+) (\S+) (\S+) \| (\S+) (\S+)', l)
+    if t: series[(int(t[1]), t[2])].append((float(t[6] if t[2] == 'takeoff' else t[7]), [float(t[3]), float(t[4]), float(t[5])]))
+def previous(k):
+    name = 'GHeadWalk' if k[1] == 'walk' else 'GHeadJog'
+    line = next(l for l in open('Source/Overprint/OPHeadTable.inc') if name + '[3]' in l)
+    v = [float(x) for x in re.findall(r'(-?\d+\.\d)f', line)]
+    i = (k[0] * 8 + k[2]) * 3
+    print('kept the previous value for', k); return v[i:i + 3]
 def mean(k):
-    a = d[k]; assert len(a) >= 6, (k, len(a))
+    a = d[k]
+    if not a and k[1] in ('walk', 'jog'): return previous(k)   # the studio now and then skips one configuration: keep the old value
+    assert len(a) >= 6, (k, len(a))
     n = len(a); return [sum(x[i] for x in a)/n for i in range(3)]
 def spread(k):
     a = d[k]; return max(max(x[i] for x in a)-min(x[i] for x in a) for i in range(3))
@@ -17,8 +29,23 @@ out.append('static const float GHeadIdle[3][3] = {' + ','.join(f(mean((s, 'idle'
 for nm, key in (('GHeadWalk', 'walk'), ('GHeadJog', 'jog')):
     out.append('static const float %s[3][8][3] = {' % nm + ','.join('{' + ','.join(f(mean((s, key, k))) for k in range(8)) + '}' for s in range(3)) + '};')
 out.append('static const float GHeadAir[3][3] = {' + ','.join(f(mean((s, 'air', 0))) for s in range(3)) + '};')
+def table(s, kind, base):
+    a = sorted(x for x in series[(s, kind)] if x[0] < 1.0)
+    assert len(a) >= 20 and a[0][0] < 0.04, (s, kind, len(a), a[:2])
+    out = []
+    for i in range(STEPS):
+        t = i * STEP
+        lo = max((x for x in a if x[0] <= t), default=a[0], key=lambda x: x[0]); hi = min((x for x in a if x[0] >= t), default=a[-1], key=lambda x: x[0])
+        w = 0 if hi[0] == lo[0] else (t - lo[0]) / (hi[0] - lo[0])
+        out.append([lo[1][k] + (hi[1][k] - lo[1][k]) * w - base[k] for k in range(3)])
+    return out
+out.append('static constexpr int32 GHeadSteps = %d;' % STEPS)
+out.append('static constexpr float GHeadStep = %.3ff;' % STEP)
+out.append('// head after leaving the ground, and what the landing clip adds to the ground pose, over time')
+for nm, kind in (('GHeadTakeoff', 'takeoff'), ('GHeadLand', 'landing')):
+    out.append('static const float %s[3][%d][3] = {' % (nm, STEPS) + ','.join('{' + ','.join(f(v) for v in table(s, kind, [0, 0, 0] if kind == 'takeoff' else mean((s, 'idle', 0)))) + '}' for s in range(3)) + '};')
 open('Source/Overprint/OPHeadTable.inc', 'w').write('\n'.join(out) + '\n')
 print('\n'.join(out))
-print('largest in-cycle spread (cm):', max(spread(k) for k in d))
+print('largest in-cycle spread (cm):', max(spread(k) for k in d if d[k]))
 for s in range(3):
     print('set', s, 'idle', f(mean((s, 'idle', 0))), 'air', f(mean((s, 'air', 0))), 'spread air %.1f' % spread((s, 'air', 0)))
