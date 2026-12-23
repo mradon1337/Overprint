@@ -77,6 +77,8 @@ void AOPHUD::DemoHits()
 		if (N < 3) return;
 	}
 	Me->Health = 100;
+	static int32 Warm = 0;
+	if (++Warm < 900) return;
 	auto Shot = [this](const TCHAR* Name)
 	{
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/hit_%dx%d_%s.png"), (int32)W, (int32)H, Name), true, false);
