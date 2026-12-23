@@ -645,7 +645,7 @@ void AOPCharacter::UpdateTeamCollision()
 namespace
 {
 	constexpr float EnemyGlow = 1.55f, AllyGlow = 0.95f;
-	constexpr float EnemyRim = 0.90f, AllyRim = 0.50f;
+	constexpr float EnemyRim = 0.70f, AllyRim = 0.38f;
 	constexpr float OwnArmsGlow = 0.35f, OwnArmsRim = 0.10f;
 }
 

@@ -674,6 +674,9 @@ void OPStudioTick(AOPCharacter* Local)
 		return;
 	}
 	if (PerfN() >= 0) PerfTick(Local, W->GetDeltaSeconds());
+	static bool bShotPending = false;   // the request is served at the end of this frame: change nothing until the next one
+	if (!bShotPending)
+	{
 	if (Now < StepAt + Steps[StepIdx].Wait) return;
 	if (Steps[StepIdx].bShot)
 	{
@@ -682,7 +685,11 @@ void OPStudioTick(AOPCharacter* Local)
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/model_%03d.png"), ShotNo), true, false);
 		UE_LOG(LogTemp, Display, TEXT("OPMODEL shot %d: %s"), ShotNo, *Steps[StepIdx].Name);
 		++ShotNo;
+		bShotPending = true;
+		return;
 	}
+	}
+	bShotPending = false;
 	++StepIdx; StepAt = Now;
 	if (StepIdx < Steps.Num()) Steps[StepIdx].Do(Local);
 	else UE_LOG(LogTemp, Display, TEXT("OPMODEL done"));

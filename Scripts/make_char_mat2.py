@@ -74,7 +74,7 @@ return float4(col, rough);
 EMI = r"""
 float3 N = normalize(Nrm); float3 V = normalize(Cam);
 float NdV = saturate(dot(N, V));
-float f = pow(1.0 - NdV, 3.2);
+float f = pow(1.0 - NdV, 4.0);
 int st = (int)(Style + 0.5);
 float ao = saturate(VC.g);
 float3 b = Base.rgb;
@@ -136,6 +136,9 @@ try:
     ma = lib.create_material_expression(m, unreal.MaterialExpressionComponentMask, -100, 400)
     ma.set_editor_property("r", False); ma.set_editor_property("g", False); ma.set_editor_property("b", False); ma.set_editor_property("a", True)
     lib.connect_material_expressions(col, "", ma, "")
+    spec = lib.create_material_expression(m, unreal.MaterialExpressionConstant, -100, 550)
+    spec.set_editor_property("r", 0.15)   # matte painted cloth, no plastic highlight
+    lib.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
     lib.connect_material_property(mrgb, "", unreal.MaterialProperty.MP_BASE_COLOR)
     lib.connect_material_property(ma, "", unreal.MaterialProperty.MP_ROUGHNESS)
     lib.connect_material_property(met, "", unreal.MaterialProperty.MP_METALLIC)

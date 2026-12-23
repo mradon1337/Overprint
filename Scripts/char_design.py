@@ -104,27 +104,26 @@ def build_attack(E):
     # ---- head: deep hood with a pointed tip, dark half mask, glowing eyes
     face_core(m); eyes(m, 9.8, 11.2)
     m.cur = [("head", 1.0)]
-    def peak(u, v):                                  # pointed top of the hood, leaning back
-        a = u * 2 * math.pi; r = 8.6 * (1 - v) ** 0.8 + 0.4
-        return (r * math.sin(a), 1.0 - 12.0 * v * v + r * math.cos(a), 177.0 + 12.0 * v - 3.0 * v * v), norm((math.sin(a), math.cos(a), 0.7))
-    grid_patch(m, peak, 42.0, 13.0, off=0.2, th=0.6, bevel=0.0, mat=M_ARM, var=CLOTH2, closed=True, skirt=0)
-    def beak(u, v):                                  # the hood edge hanging over the eyes
-        a = (u - 0.5) * 2 * math.radians(80)
-        r = 11.4 + 4.0 * (1 - v) * math.cos(a) ** 4
-        return (r * math.sin(a), 3.6 + r * 1.08 * math.cos(a), 176.0 + 3.6 * v - 2.4 * (1 - v) * math.cos(a) ** 6 - 3.0 * abs(math.sin(a)) * (1 - v)), norm((0.3 * math.sin(a), 0.3 * math.cos(a), 1.0))
-    two_sided(m, beak, 30.0, 5.0, CLOTH2, th=0.8)
-    grid_patch(m, ellipsoid_F((0, 3.4, 169.6), 11.6, 12.6, 13.6, 62, 298, -38, 62), 52.0, 27.0, off=0.3, th=1.2, bevel=0.8, mat=M_ARM, var=CLOTH2, skirt=1.0)      # sides and back
-    grid_patch(m, ellipsoid_F((0, 3.4, 169.6), 11.6, 12.6, 13.6, -180, 180, 36, 90), 72.0, 13.0, off=0.6, th=1.2, bevel=0.0, mat=M_ARM, var=CLOTH2, closed=True, skirt=1.2)   # crown, peak over the eyes
-    for sg in (1, -1):                                                                                                                                              # hood edges beside the face
-        a, b = (57, 68) if sg > 0 else (292, 303)
-        grid_patch(m, ellipsoid_F((0, 3.4, 169.6), 11.8, 12.9, 13.7, a, b, -38, 38), 2.6, 17.0, off=0.9, th=0.9, bevel=0.6, mat=M_ARM, var=BRASS)
+    def cowl(u, v):                                  # u: round the face opening (chin - top - chin), v: 0 = opening .. 1 = tip behind the head
+        a = math.radians(-146 + 292 * u)
+        k = 1.0 - 0.80 * v ** 2.2
+        swell = 1.0 + 0.16 * math.sin(math.pi * min(1.0, v * 1.3))
+        rx, rz = 11.6 * k * swell, 13.2 * k * swell
+        fold = 0.55 * math.sin(a * 7.0) * math.sin(math.pi * v)
+        y = 14.0 - 34.0 * v - 3.0 * max(0.0, -math.cos(a)) * (1 - v)
+        z = 169.0 - 9.0 * v ** 2.5 + (rz + fold) * math.cos(a) + 2.6 * math.cos(a) ** 8 * (1 - v) * (1 if math.cos(a) > 0 else 0)
+        return ((rx + fold) * math.sin(a), y, z), norm((math.sin(a), 0.6 * v - 0.15, math.cos(a)))
+    two_sided(m, cowl, 66.0, 36.0, CLOTH2, th=0.9)
+    def lip(u, v): return cowl(u, v * 0.10)
+    grid_patch(m, lip, 66.0, 3.2, off=1.3, th=0.8, bevel=0.5, mat=M_ARM, var=BRASS, skirt=0)
     grid_patch(m, ellipsoid_F((0, 5.0, 164.2), 8.8, 11.4, 9.4, -82, 82, -62, -10), 24.0, 9.0, off=0.9, th=1.2, bevel=0.9, mat=M_ARM, var=LEATHER)                   # half mask
     grid_patch(m, ellipsoid_F((0, 5.0, 164.2), 8.8, 11.4, 9.4, -82, 82, -18, -10), 24.0, 1.6, off=1.9, th=0.5, bevel=0.3, mat=M_ARM, var=BRASS)
     # ---- mantle: hood cloth spreading over the shoulders (wide, soft outline)
     m.cur = [("neck_01", 1.0)]
     env_patch(m, E["neck"], (-180, 180), (148, 160), off=1.6, th=1.4, bevel=0.6, mat=M_ARM, closed=True, var=CLOTH)
     m.cur = [("spine_05", 1.0)]
-    env_patch(m, t, (-180, 180), (136, 149.5), off=2.1, th=1.2, bevel=0.8, mat=M_ARM, closed=True, var=CLOTH2, hfun=lambda u, v: 1.3 * (1 - v) * abs(math.sin(u * math.pi * 7)))
+    env_patch(m, t, (-180, 180), (133, 149.5), off=2.1, th=1.2, bevel=0.8, mat=M_ARM, closed=True, var=LEATHER, hfun=lambda u, v: 3.6 * (1 - v) ** 1.5 * (0.6 + 0.4 * abs(math.sin(u * math.pi * 7))))
+    env_patch(m, t, (-180, 180), (133, 135.4), off=5.0, th=0.6, bevel=0.3, mat=M_ARM, closed=True, var=BRASS)
     torso_path(m, E, lambda v: -180 + 360 * v, 135.2, 137.4, 0.1, 0, 0, M_ARM) if False else None
     # ---- body: wrapped tunic (two crossed layers), glowing sash from the left shoulder to the right hip, front and back
     m.cur = [("spine_03", 1.0)]
@@ -154,21 +153,26 @@ def build_attack(E):
             return [("pelvis", 1.0 - k), ("thigh_" + ("l" if sg > 0 else "r"), k)]
         return f
     for sg, a, b in ((1, 8, 84), (1, 96, 168), (-1, -84, -8), (-1, 192, 264)):
-        F = sheet_F(E, a, b, 99.0, 78.0, 2.2, 4.4, 94.0, wave=0.5, waves=1.0, hem=2.0)
-        two_sided(m, F, 24.0, 22.0, CLOTH2, weights=wtail(sg))
-        def Fh(u, v, F=F): return F(u, v * 0.13)
-        grid_patch(m, Fh, 24.0, 2.6, off=1.0, th=0.4, bevel=0.3, mat=M_TEAM, var=0.5, weights=(lambda u, v, w=wtail(sg): w(u, v * 0.13)), skirt=0, step=3.0)
+        F = sheet_F(E, a, b, 99.0, 64.0, 2.6, 7.4, 92.0, wave=1.0, waves=1.0, hem=4.0)
+        two_sided(m, F, 26.0, 36.0, CLOTH2, weights=wtail(sg))
+        def Fh(u, v, F=F): return F(u, v * 0.09)
+        grid_patch(m, Fh, 26.0, 3.2, off=1.0, th=0.4, bevel=0.3, mat=M_TEAM, var=0.5, weights=(lambda u, v, w=wtail(sg): w(u, v * 0.09)), skirt=0, step=3.0)
     # ---- short cape on the back, to the waist, ragged hem
     def wcape(u, v):
         k = clamp((1.0 - v) * 1.1)
         return [("spine_05", 1.0 - k), ("spine_03", k)]
-    F = sheet_F(E, 128, 232, 148.0, 108.0, 3.6, 8.0, 118.0, wave=1.1, waves=2.0, hem=6.0)
-    two_sided(m, F, 40.0, 40.0, CLOTH, weights=wcape)
+    F = sheet_F(E, 112, 248, 148.0, 96.0, 3.8, 14.0, 124.0, wave=2.2, waves=2.0, hem=9.0)
+    two_sided(m, F, 56.0, 54.0, CLOTH, weights=wcape)
     def Fh(u, v): return F(u, v * 0.09)
-    grid_patch(m, Fh, 40.0, 3.6, off=0.9, th=0.4, bevel=0.3, mat=M_TEAM, var=0.5, weights=(lambda u, v: wcape(u, v * 0.09)), skirt=0, step=2.5)
+    grid_patch(m, Fh, 56.0, 4.8, off=0.9, th=0.4, bevel=0.3, mat=M_TEAM, var=0.5, weights=(lambda u, v: wcape(u, v * 0.09)), skirt=0, step=2.5)
     # ---- scarf tail over the left shoulder
     m.curf = lambda p: [("spine_05", clamp((p[2] - 122) / 24.0)), ("spine_03", 1.0 - clamp((p[2] - 122) / 24.0))]
-    two_sided(m, sheet_F(E, 26, 52, 147.0, 120.0, 4.4, 5.6, 122.0, wave=0.4, waves=1.0, hem=3.0), 8.0, 27.0, BRASS if False else CLOTH2)
+    two_sided(m, sheet_F(E, 26, 52, 147.0, 116.0, 4.4, 7.0, 122.0, wave=0.6, waves=1.0, hem=4.0), 9.0, 32.0, LEATHER)
+    for dx, zl, back in ((6.0, 118.0, 26.0), (-1.0, 128.0, 20.0)):
+        def scarf(u, v, dx=dx, zl=zl, back=back):   # v: 0 = loose end, 1 = at the neck
+            w = 3.0 + 1.6 * (1 - v)
+            return (dx + (1 - v) * 5.0 + (u - 0.5) * 2 * w, -9.0 - back * (1 - v), zl + (150.0 - zl) * v + 2.2 * math.sin((1 - v) * 7.0)), norm((0.0, -0.6, 0.8))
+        two_sided(m, scarf, 9.0, 36.0, LEATHER, th=0.7)
     m.curf = None
     # ---- arms: loose upper sleeve, wrapped forearm, glowing bands
     for sd in ("l", "r"):
@@ -185,8 +189,8 @@ def build_attack(E):
     for sd in ("l", "r"):
         sg = 1 if sd == "l" else -1
         th = E["thigh_" + sd]; m.cur = [("thigh_" + sd, 1.0)]
-        shell(m, E, "thigh_" + sd, 2, th.s1 - 2, 1.4, CLOTH, hfun=lambda u, v: 1.3 * math.sin(v * math.pi) * v + 0.15 * math.sin(v * 20 + u * 11))
-        env_patch(m, th, (sg * 90 - 13, sg * 90 + 13), (14, th.s1 - 12), off=3.2, th=0.7, bevel=0.6, mat=M_TEAM, var=0.5)
+        shell(m, E, "thigh_" + sd, 2, th.s1 - 1, 1.8, LEATHER, hfun=lambda u, v: 3.4 * math.sin(v * math.pi * 0.9) * v + 0.3 * math.sin(v * 12 + u * 11))
+        env_patch(m, th, (sg * 90 - 13, sg * 90 + 13), (14, th.s1 - 12), off=4.6, th=0.7, bevel=0.6, mat=M_TEAM, var=0.5, hfun=lambda u, v: 3.0 * math.sin(v * math.pi * 0.9) * v)
         ca = E["calf_" + sd]; m.cur = [("calf_" + sd, 1.0)]
         shell(m, E, "calf_" + sd, -1, ca.s1 - 8, 1.0, CLOTH2, hfun=lambda u, v: 1.4 * max(0.0, 1 - v * 3.5) + 0.3 * abs(math.sin(v * 30 + u * 6)))
         env_patch(m, ca, (sg * 45 - 24, sg * 45 + 24), (9, ca.s1 - 15), off=2.0, th=0.9, bevel=0.8, mat=M_TEAM, var=0.5)
