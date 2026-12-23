@@ -67,6 +67,7 @@ protected:
 	void TickSounds();            // round jingles from the replicated phase
 	EOPRoundPhase SndPhase = EOPRoundPhase::Warmup;
 	bool bSndInit = false;
+	double CollectAt = 0;         // garbage collection asked for in the buy time (see TickSounds)
 	float DeadTime = 0.f;
 	TWeakObjectPtr<AOPCharacter> SpecTarget;
 };

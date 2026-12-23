@@ -14,7 +14,14 @@ git filter-branch -f --index-filter "git rm -rq --cached --ignore-unmatch $EPIC"
 # check the whole history before anything leaves the computer
 BAD=$(git log main $(git tag -l 'v*') --format= --name-only | sort -u | grep -E "^($(echo $EPIC | tr ' ' '|'))(/|$)" | wc -l)
 SEC=$(git log main --format= --name-only | sort -u | grep -ciE "\.env$|credential|\.pem$|\.pfx$|\.key$|GameUserSettings" || true)
-echo "epic files in history: $BAD, suspicious files: $SEC, commits: $(git rev-list --count main)"
-[ "$BAD" = 0 ] && [ "$SEC" = 0 ] || { echo "STOP: nothing sent"; exit 1; }
+# allow-list (Scripts/publish_lista.txt, on top of the deny-list above): every file of the history to be sent must be covered by it
+LISTA=$(cd "$ROOT" && pwd)/Scripts/publish_lista.txt
+[ -s "$LISTA" ] || { echo "STOP: no $LISTA, nothing sent"; exit 1; }
+OUTSIDE=$(git -c core.quotepath=false log main $(git tag -l 'v*') --format= --name-only | sort -u | awk 'NR==FNR { sub(/\r$/, ""); if ($0 != "" && substr($0,1,1) != "#") a[$0]=1; next }
+  $0 != "" { ok = ($0 in a); for (k in a) if (substr(k, length(k)) == "/" && index($0, k) == 1) ok = 1; if (!ok) print }' "$LISTA" -)
+NOUT=$(printf '%s' "$OUTSIDE" | grep -c . || true)
+echo "epic files in history: $BAD, suspicious files: $SEC, outside the allow-list: $NOUT, commits: $(git rev-list --count main)"
+[ "$NOUT" = 0 ] || printf '%s\n' "$OUTSIDE" | head -20
+[ "$BAD" = 0 ] && [ "$SEC" = 0 ] && [ "$NOUT" = 0 ] || { echo "STOP: nothing sent"; exit 1; }
 [ -n "$DRY" ] && exit 0
 git push $URL main --tags

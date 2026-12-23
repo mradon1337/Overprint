@@ -27,6 +27,9 @@ V-Sync, limit FPS gra/menu (t.MaxFPS 120 w menu, limit gry po zamknięciu), wła
 Reflex = plugin `Runtime/Nvidia/Reflex` (ClientOnly), sterowany komendą `ReflexMode=0/1/2`. `r.OneFrameThreadLag=0` / `r.GTSyncType` istnieją, ale nie włączone w menu (bez pomiaru).
 
 ## Ekran ładowania grafiki (zrobione, 22.12.2026) – `OPLoading.h/.cpp`
+- Rozgrzewka stawia ciała i modele broni także 15 i 40 m od kamery: dalekie kaskady cieni mają własne PSO (23.12.2026). Po załadowaniu w meczu botów (2 rundy) powstaje już tylko jeden stan, compute `MemcpyResource` przy powiększeniu bufora sceny (0,6 ms).
+- Sterowniki testów są poza plikami gry: `OPDevDrivers.cpp` (`-OPShots`, `-OPWatch`, `-OPAuto`, `-OPKillProbe`), `OPMenuTest.cpp`, `OPEnvDev.cpp` (`-OPTour`, `-OPPerf`), `OPLagSelfTest.cpp`, `OPFrameLog.cpp`.
+- GC: gra prosi o sprzątanie 2 s po rozpoczęciu kupowania (`OPPlayerController::TickSounds`/`PlayerTick`), zegar silnika to 240 s (`DefaultEngine.ini`).
 - `OPLoading::Tick(PC)` z `PlayerTick` lokalnego gracza. Liczniki: `PipelineStateCache::NumActivePrecacheRequests` (PSO precache zarejestrowanych komponentów),
   `GetNumActivePipelinePrecompileTasks` (zadania kompilacji w locie), `FShaderPipelineCache::NumPrecompilesRemaining` (precompile z pliku + precache),
   `GetPSORuntimeCreationStats().TotalPSOCreations` (PSO tworzone przez renderer „na żądanie”, czyli to, czego precache nie złapał: globalne, postprocess, wszystko niezarejestrowane),
