@@ -38,6 +38,15 @@ void FOPTeamBrain::ResetAll()
 	for (int32 i = 0; i < 3; ++i) { FOPTeamBrain& B = Get((EOPTeam)i); B = FOPTeamBrain(); B.Team = (EOPTeam)i; B.Rnd.GenerateNewSeed(); }
 }
 
+// dev: -OPBotOff=<bits> turns behaviours off to measure what each is worth
+// 1 attackers' mid, 2 defender in mid, 4 trade, 16 regroup, 32 saving
+static bool Off(int32 Bit)
+{
+	static int32 Mask = -1;
+	if (Mask < 0) { Mask = 0; FParse::Value(FCommandLine::Get(), TEXT("OPBotOff="), Mask); }
+	return (Mask & Bit) != 0;
+}
+
 static int32 SiteOfCell(const FOPNav& Nav, int32 C, float MaxCells = 34.f)
 {
 	if (C < 0 || Nav.DistSite[0].Num() == 0) return -1;
@@ -106,12 +115,12 @@ void FOPTeamBrain::PlanRound(UWorld* W, AOPGameState* GS, double Now)
 	if (Team == EOPTeam::Attack)
 	{
 		const float R = Rnd.FRand();
-		Plan = R < 0.24f ? 1 : (R < 0.48f ? 2 : (R < 0.64f ? 3 : (R < 0.78f ? 0 : 4)));
+		Plan = R < 0.25f ? 1 : (R < 0.54f ? 2 : (R < 0.66f ? 3 : (R < 0.76f ? 0 : 4)));
 		if (Plan == 3 && N < 3) Plan = 1;
-		if (Plan == 4 && (N < 4 || !Nav.MidAtk.Num())) Plan = 0;
+		if (Plan == 4 && (N < 4 || !Nav.MidAtk.Num() || Off(1))) Plan = Rnd.RandRange(1, 2);
 		PlanSite = Plan == 2 ? 1 : (Plan == 1 ? 0 : Rnd.RandRange(0, 1));
 		if (Plan == 1 || Plan == 2) { if (PlanSite == LastPlanSite && ++SiteRepeat >= 3) { PlanSite = 1 - PlanSite; SiteRepeat = 0; } else if (PlanSite != LastPlanSite) SiteRepeat = 0; LastPlanSite = PlanSite; }
-		GoAt = Plan == 0 ? Rnd.FRandRange(34.f, 46.f) : Rnd.FRandRange(7.f, 14.f);
+		GoAt = Plan == 0 ? Rnd.FRandRange(24.f, 34.f) : Rnd.FRandRange(7.f, 14.f);
 		if (Plan == 3) GoAt = Rnd.FRandRange(9.f, 16.f);
 		if (Plan == 4) GoAt = Rnd.FRandRange(22.f, 32.f);
 		// who carries: dynamic. Lurker: last bot that is not the carrier
@@ -133,11 +142,14 @@ void FOPTeamBrain::PlanRound(UWorld* W, AOPGameState* GS, double Now)
 		}
 		int32 Idx[2] = { 0, 0 }, Cnt[2] = { 0, 0 };
 		TArray<int32> SiteOf; SiteOf.Init(0, N);
+		// default: the team works one side, a single man listens on the other
+		int32 Probe = -1;
+		for (int32 i = N - 1; i >= 0 && Probe < 0; --i) { AOPCharacter* C = Cast<AOPCharacter>(M[i]->GetPawn()); if (Plan == 0 && N >= 4 && C && !C->bHasBomb && i != Breacher) Probe = i; }
 		for (int32 i = 0; i < N; ++i)
 		{
 			int32 s = PlanSite;
 			if (Plan == 3) s = (i < (N * 3 + 4) / 5) ? PlanSite : 1 - PlanSite;
-			if (Plan == 0) s = i & 1;
+			if (i == Probe) s = 1 - PlanSite;
 			if (i == Lurk) s = 1 - PlanSite;
 			if (i == Breacher) s = BreachSite;
 			SiteOf[i] = s; Cnt[s]++;
@@ -151,7 +163,7 @@ void FOPTeamBrain::PlanRound(UWorld* W, AOPGameState* GS, double Now)
 		}
 		// mid control: three men take the middle and later come in from there; in the default one man holds it
 		const int32 WantMid = Plan == 4 ? FMath::Min(3, N - 2) : (Plan == 0 && N >= 4 ? 1 : 0);
-		if (WantMid > 0 && Nav.MidAtk.Num())
+		if (WantMid > 0 && Nav.MidAtk.Num() && !Off(1))
 		{
 			int32 Mid = 0; const int32 First = Rnd.RandRange(0, Nav.MidAtk.Num() - 1);
 			for (int32 i = 0; i < N && Mid < WantMid; ++i)
@@ -171,7 +183,7 @@ void FOPTeamBrain::PlanRound(UWorld* W, AOPGameState* GS, double Now)
 	}
 	else
 	{
-		const int32 nM = (N >= 3 && Rnd.FRand() < 0.8f && Nav.MidDef.Num()) ? 1 : 0;
+		const int32 nM = (N >= 3 && Rnd.FRand() < 0.8f && Nav.MidDef.Num() && !Off(2)) ? 1 : 0;
 		const int32 Rm = N - nM; int32 nA = Rm / 2 + ((Rm & 1) ? Rnd.RandRange(0, 1) : 0), nB = Rm - nA;
 		if (Rm >= 4 && Rnd.FRand() < 0.2f) { if (nA <= nB) { ++nA; --nB; } else { --nA; ++nB; } }
 		int32 Used[2] = { 0, 0 }; TArray<int32> Taken[2]; const int32 MidFirst = Nav.MidDef.Num() ? Rnd.RandRange(0, Nav.MidDef.Num() - 1) : 0;
@@ -260,7 +272,7 @@ void FOPTeamBrain::Update(UWorld* W, AOPGameState* GS, double Now)
 			{
 				// choose the site where we heard less
 				int32 C[2] = { 0, 0 }; for (const FIntel& I : Intel) if (I.Site >= 0 && Now - I.Seen < 25.0) C[I.Site] += I.bSound ? 1 : 2;
-				CommitSite = C[0] == C[1] ? Rnd.RandRange(0, 1) : (C[0] < C[1] ? 0 : 1);
+				CommitSite = C[PlanSite] >= C[1 - PlanSite] + 3 ? 1 - PlanSite : PlanSite; // walking across costs time: only for a clear reason
 				int32 Idx = 0, Cnt = 0; for (FRole& R : Roles) if (R.Kind != 1) ++Cnt;
 				PlanSite = CommitSite;
 				for (FRole& R : Roles)
@@ -385,7 +397,7 @@ void FOPTeamBrain::Watch(UWorld* W, AOPGameState* GS, double Now)
 			if (Dd < BestD) { BestD = Dd; Best = B; }
 		}
 		static const float Chance[3] = { 0.35f, 0.75f, 0.9f };
-		if (!Best || Rnd.FRand() > Chance[FMath::Clamp(Best->GetLevel(), 0, 2)]) continue;
+		if (!Best || Off(4) || Rnd.FRand() > Chance[FMath::Clamp(Best->GetLevel(), 0, 2)]) continue;
 		Trader = Best->GetUniqueID(); TradePos = At; TradeUntil = Now + 3.5; TradeLook = FVector::ZeroVector;
 		double Newest = -100;
 		for (const FIntel& I : Intel) if (I.Avail <= Now && Now - I.Seen < 6.0 && I.Seen > Newest && FVector::DistSquared2D(I.Pos, At) < 2500.f * 2500.f) { Newest = I.Seen; TradeLook = I.Pos; }
@@ -400,7 +412,7 @@ void FOPTeamBrain::Watch(UWorld* W, AOPGameState* GS, double Now)
 void FOPTeamBrain::Regroup(AOPGameState* GS, double Now)
 {
 	FOPNav& Nav = FOPNav::Get();
-	if (bRegroupRolled) return;
+	if (bRegroupRolled || Off(16)) return;
 	if (Plan == 3 && CommitSite < 0) return; // a split is on both sites already
 	const int32 Tgt = CommitSite >= 0 ? CommitSite : PlanSite, Other = 1 - Tgt;
 	TSet<int32> Seen;
@@ -557,7 +569,7 @@ bool FOPTeamBrain::SaveOrder(AOPBotController* Bot, AOPCharacter* Me, const AOPB
 		}
 		else if (Level > 0 && !bHumanMate && OwnAlive == 1 && EnemyAlive >= 4 && Left < 45.0) Why = TEXT("outnumbered");
 	}
-	if (!Why || Threat < 0) return false;
+	if (!Why || Threat < 0 || Off(32)) return false;
 	const int32 Cell = Nav.HideCell(MyCell, Threat, MinDist);
 	if (Cell < 0) return false;
 	Savers.Add(Id, TPair<int32, FVector>(Cell, Nav.CellPos(Threat)));
@@ -755,7 +767,11 @@ FOPOrder FOPTeamBrain::ThinkAttack(AOPBotController* Bot, AOPCharacter* Me, cons
 			const int32 Fails = Bot->GetGiveUps();
 			const FOPSpot& Pl = S.PlantSpots[Fails % S.PlantSpots.Num()];
 			const bool bHere = bInSite && Fails >= 2;
-			if (bPressure || Now - Bot->LastEnemySeen > 1.6)
+			// with a mate already on the site a shorter quiet is enough
+			bool bCovered = false;
+			for (int32 i = 0; i < NumBots; ++i)
+				if (AOPBotController* B = Bots[i].Get()) if (B != Bot) if (AOPCharacter* C = Cast<AOPCharacter>(B->GetPawn())) if (C->IsAlive()) { const int32 c = Nav.CellOf(C->GetActorLocation()); if (c >= 0 && Nav.SiteId[c] == Site) bCovered = true; }
+			if (bPressure || Now - Bot->LastEnemySeen > (bCovered ? 0.7 : 1.6))
 			{
 				O.Kind = EOPOrderKind::Plant; O.Pos = bHere ? My : Nav.CellPos(Pl.Cell); O.Radius = 60.f; O.Look = LookPoint(Nav, Pl.Target); O.Tag = 400; return O;
 			}
