@@ -124,6 +124,9 @@ namespace
 		for (const TCHAR* Body : { TEXT("/Game/Characters/Team/SKM_Char_Attack.SKM_Char_Attack"), TEXT("/Game/Characters/Team/SKM_Char_Defend.SKM_Char_Defend") })
 			if (USkeletalMesh* Man = LoadObject<USkeletalMesh>(nullptr, Body, nullptr, LOAD_NoWarn | LOAD_Quiet))
 			{
+				// near, and again far away: the far shadow cascades have pipelines of their own, which the near copy does not reach
+				for (float Back : { 0.f, 1500.f, 4000.f })
+				{
 				USkeletalMeshComponent* Sk = NewObject<USkeletalMeshComponent>(A);
 				Sk->SetSkeletalMesh(Man);
 				static const TCHAR* MatNames[4] = { TEXT("Suit"), TEXT("Armor"), TEXT("Team"), TEXT("Visor") };
@@ -135,8 +138,10 @@ namespace
 						OPLightBind(W, SM);
 						Sk->SetMaterial(i, SM);
 					}
-				Common(Sk, true); Place(Sk, 0.12f);
+				Common(Sk, true); Place(Sk, Back > 0.f ? 1.f : 0.12f);
+				if (Back > 0.f) Sk->AddRelativeLocation(FVector(-Back, 0.f, 0.f));
 				Sk->RegisterComponent();
+				}
 			}
 		OPFx::WarmUp(W, Loc);   // creates the effect pools now (no hitch at the first shot) and draws every sprite kind once
 		// the real weapon / grenade models, first and third person
@@ -149,6 +154,15 @@ namespace
 				Mo->SetRelativeScale3D(FVector(0.3f));
 				Mo->RegisterComponent();
 				Mo->SetModel((EOPModel)m, fp == 1);
+				if (fp == 0)
+					for (float Back : { 1500.f, 4000.f })
+					{
+						UOPWeaponModel* Far = NewObject<UOPWeaponModel>(A);
+						Far->SetupAttachment(Root);
+						Far->SetRelativeLocation(Mo->GetRelativeLocation() + FVector(-Back, 0.f, 0.f));
+						Far->RegisterComponent();
+						Far->SetModel((EOPModel)m, false);
+					}
 			}
 		return A;
 	}
