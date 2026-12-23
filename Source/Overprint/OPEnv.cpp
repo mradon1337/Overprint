@@ -453,7 +453,15 @@ namespace
 	const TArray<FOPMapCam>& TourViews(AOPMap* Map)
 	{
 		static TArray<FOPMapCam> V;
-		if (V.Num() == 0 && Map) { V = Map->GetCams(); OPDress::AppendTourViews(Map, V); }
+		if (V.Num() == 0 && Map) { V = Map->GetCams(); OPDress::AppendTourViews(Map, V);
+		{
+			FString Only; if (FParse::Value(FCommandLine::Get(), TEXT("OPTourOnly="), Only))   // -OPTourOnly=s1_+s2_ keeps only the views whose name contains one of the parts
+			{
+				TArray<FString> Parts; Only.ParseIntoArray(Parts, TEXT("+"));
+				V.RemoveAll([&](const FOPMapCam& C) { for (const FString& P : Parts) if (C.Name.ToString().Contains(P)) return false; return true; });
+			}
+		}
+		}
 		return V;
 	}
 }

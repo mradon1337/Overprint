@@ -3,6 +3,7 @@
 #include "OPMap.h"
 #include "OPKitNature.h"
 #include "OPDressMarks.h"
+#include "OPDressDetail.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Misc/CommandLine.h"
 #include "HAL/PlatformTime.h"
@@ -211,6 +212,8 @@ namespace OPDressNature
 				}
 			}
 		}
+
+		for (const OPDressDetail::FSceneNat& E : OPDressDetail::GSceneNat) Put(*E.Name, E.Pos, E.Yaw, E.Sc, E.Cls, E.Kind, E.Var);   // hand-placed scenes (OPDressScenes.inc)
 
 		// ------------------------------------------------------------------ planters: lemon pots and olive trees (trunk inside the cover cells)
 		int32 PlIdx = 0;

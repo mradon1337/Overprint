@@ -701,11 +701,11 @@ namespace OPMarksNS
 				else if (Rn < 0.69f && bEyeOk) { const uint32 Cnt = GItems.Num(); Pipe(F, U); if ((uint32)GItems.Num() > Cnt) { LastEye = U; ++NE; } U += 400.f; }
 				else if (Rn < 0.80f && R.Top - R.Floor >= 500.f)
 				{
-					// chimney rising out of the roof behind the facade
+					// chimney rising out of the roof behind the facade (SurfaceZ is the top of the roof's bounding box, the sloped roof is up to 1.5 m lower: the chimney is sunk into the roof so it never floats)
 					const FVector Cp = F.P(U, -230.f, 0.f);
 					const float Sz = GS.SurfaceZ ? GS.SurfaceZ(FBox2D(FVector2D(Cp.X - 36.f, Cp.Y - 36.f), FVector2D(Cp.X + 36.f, Cp.Y + 36.f))) : -1.f;
 					int32 CX, CY;
-					if (Sz > R.Top - 150.f && M->WorldToCell(Cp, CX, CY) && M->GetCell(CX, CY) == '#') { PutQ(FName("chimney_a"), FVector(Cp.X, Cp.Y, Sz - 20.f), F.Q(), FVector(1.f), NAME_None, NAME_None, CMid, false, KRoof); ++NCh; }
+					if (Sz > R.Top - 150.f && M->WorldToCell(Cp, CX, CY) && M->GetCell(CX, CY) == '#') { PutQ(FName("chimney_a"), FVector(Cp.X, Cp.Y, Sz - 150.f), F.Q(), FVector(1.f, 1.f, 1.5f), NAME_None, NAME_None, CMid, false, KRoof); ++NCh; }
 					U += 900.f + H01(Hs, Step, 8) * 700.f;
 				}
 				else U += 300.f;
