@@ -185,6 +185,17 @@ def p_sign_boot():
     b.xform(R=rot_z(90)); m.add(b, t=(0, 51, -50))
     return m
 
+@npiece("nb_boot", ["Iron", "PaintTeal", "Clay", "EnamelGold"], "giant boot shop emblem 130 long on two chains from the origin, hangs to -130 (side B shoemakers' landmark)")
+def p_boot():
+    m = Mesh()
+    b = Mesh(); outline_prism(b, [(x * 2.8, z * 2.8) for x, z in BOOT], -13, 13, 2)
+    outline_prism(b, [(x * 2.8, z * 2.8) for x, z in ((-23, 27), (-1, 27), (-1.5, 19), (-22.5, 19))], -15, 15, 3)
+    outline_prism(b, [(x * 2.8, z * 2.8) for x, z in ((-25, -22), (26, -22), (26, -28), (-25, -28))], -15, 15, 1)
+    for k in range(3): outline_prism(b, [(x * 2.8, z * 2.8) for x, z in ((-4, 14 - 7 * k), (-1, 14 - 7 * k), (0, 11 - 7 * k), (-3.5, 11 - 7 * k))], -14.5, 14.5, 3)
+    m.add(b, t=(0, 0, -112))
+    for x in (-52, -8): rod(m, (0, 0, 0), (x, 0, -44), 1.4, 0, 5)
+    return m
+
 @npiece("nb_shoes", ["WoodDark", "Clay", "Iron"], "a pair of shoes hung by their laces over a wire, hangs 48 below the origin")
 def p_shoes():
     m = Mesh()

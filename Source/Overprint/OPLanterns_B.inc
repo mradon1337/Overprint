@@ -37,7 +37,7 @@ struct FB
 			const float T = (i - 0.5f) / N; const uint32 H = Hs(Seed, i);
 			const float S = T * NSeg; const int32 I0 = FMath::Min((int32)S, NSeg - 1); const FVector At0 = FMath::Lerp(P((float)I0 / NSeg), P((float)(I0 + 1) / NSeg), S - I0);
 			const float Sc = 0.8f + (H >> 8 & 255) / 900.f;
-			if (Kind == 2) { M.Item(TEXT("nb_shoes"), At0, (float)(H % 360), 1.1f); continue; }
+			if (Kind == 2) { M.Item(TEXT("nb_shoes"), At0, 90.f + (float)(H % 40) - 20.f, 1.15f); continue; }
 			if (Kind == 1) M.Hang(At0, (H % 5 < 2) ? 0 : (H % 5 == 2 ? 2 : 1), Sc, (float)(H % 360));
 			else if (H % 4) Box(At0, Sc * 0.95f, (float)(H % 90));
 			else M.Item(TEXT("lan_round"), At0, (float)(H % 360), Sc * 0.85f, PCream);
@@ -120,6 +120,7 @@ void SiteB(FB& B)
 void BShort(FB& B)
 {
 	B.Str(B.On(74.1f, 64.f, 470.f, 76.f, 64.f), B.On(85.9f, 63.6f, 480.f, 76.f, 64.f), 70.f, 200.f, 211, 3, 1.3f, 6.f);
+	B.Banner(78.f, 61.5f, 440.f, B.MX, TEXT("FabricSand")); B.Banner(74.f, 61.5f, 440.f, B.PX, TEXT("Banner")); B.Banner(86.f, 64.f, 470.f, B.MX, TEXT("BannerWarm"));
 	B.Br(78.f, 59.5f, B.MX, 300.f); B.Br(74.f, 62.f, B.PX, 300.f); B.Br(86.f, 66.2f, B.MX); B.Br(76.6f, 67.f, B.MY); B.Br(83.6f, 63.f, B.PY);
 	B.Candle(74.18f, 66.5f, 90.f); B.Candle(85.82f, 66.6f, 86.f);
 }
@@ -174,10 +175,16 @@ void Lanes(FB& B)
 	B.Br(34.5f, 82.f, B.PY); B.Br(37.f, 87.7f, B.PX); B.Br(41.f, 85.f, B.MX); B.Br(48.f, 87.f, B.PY); B.Br(52.f, 82.f, B.PY); B.Br(62.f, 86.f, B.MY); B.Br(70.f, 82.f, B.PY); B.Br(49.f, 91.f, B.MY);
 	B.Candle(35.f, 85.82f, 2.f); B.Candle(55.f, 82.18f, 180.f); B.Candle(65.5f, 85.82f, -3.f);
 	// ---- shoemakers' lane: shoes on wires between the roofs, box lanterns below the signs
-	B.Str(B.At(33.6f, 74.08f, 450.f), B.At(34.6f, 79.92f, 440.f), 50.f, 120.f, 231, 0, 0.f, 1.f, 2);
-	B.Str(B.At(38.4f, 74.08f, 440.f), B.At(37.2f, 79.92f, 465.f), 60.f, 180.f, 232, 2, 1.3f, 5.5f);
-	B.Str(B.At(41.8f, 74.08f, 470.f), B.At(42.4f, 79.92f, 450.f), 50.f, 120.f, 233, 0, 0.f, 1.f, 2);
+	B.Str(B.At(39.4f, 74.08f, 520.f), B.At(40.2f, 79.92f, 510.f), 50.f, 110.f, 231, 0, 0.f, 1.f, 2);
+	B.Str(B.At(36.6f, 74.08f, 500.f), B.At(35.8f, 79.92f, 520.f), 60.f, 180.f, 232, 2, 1.3f, 5.5f);
+	B.Str(B.At(41.8f, 74.08f, 470.f), B.At(42.4f, 79.92f, 450.f), 50.f, 110.f, 233, 0, 0.f, 1.f, 2);
 	B.Str(B.At(32.f, 79.92f, 500.f), B.At(36.f, 74.08f, 520.f), 60.f, 220.f, 234, 1, 1.0f, 5.f);
+	{
+		const FVector Boot = B.At(37.6f, 77.f, 660.f);
+		B.M.Item(TEXT("nb_boot"), Boot, 90.f, 1.15f);
+		B.Cord(B.At(37.f, 74.1f, 690.f), Boot); B.Cord(Boot, B.At(37.f, 79.9f, 690.f));
+		B.M.Lamp(Boot - FVector(120.f, 0, 120.f), LAmber, 1.3f, 5.f); B.M.Lamp(Boot + FVector(120.f, 0, -120.f), LAmber, 1.3f, 5.f);
+	}
 	B.Br(32.2f, 74.f, B.PY); B.Br(41.f, 74.f, B.PY); B.Br(34.6f, 80.f, B.MY); B.Br(41.4f, 80.f, B.MY);
 	B.Candle(35.f, 74.18f, 180.f); B.Candle(31.8f, 79.82f, 2.f);
 	// ---- the elbow
