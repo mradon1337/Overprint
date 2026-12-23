@@ -93,3 +93,12 @@ Przyczyny z pomiaru koordynatora: (a) kierunek ruchu, (b) wygladzanie animacji v
 - KOREKTA: wczesniejszy wniosek, ze stara gra rysuje kucajacych graczy jako stojacych, byl BLEDNY. Dryl wolal CMC->Crouch(true) zamiast ACharacter::Crouch i dawal inny stan; test koordynatora na prawdziwej sciezce: kapsula proxy ma 65 przy kazdym kucnieciu (284/284). Dryl uzywa teraz Me->Crouch()/UnCrouch(). Tabela 'przed' (hb9) odrzucona.
 - Narzedzia: `-OPHeadLog`, `-OPHeadDrill` (skrypt zamiast AI: kucanie, pitch gora/dol, skok, stop-start, 8 kierunkow), `-OPHeadOld` (poprzedni model do porownania), `Scripts/headbox_an.py|headbox_out.py|headbox_dir.py|headbox_pfit.py`.
 - Nie osiagniete: cele p95 dla ruchu (patrz raport). Ogony wynikaja z przyspieszania/zatrzymywania i kucania w ruchu.
+
+## Noc lampionow (23.12, agent postacie)
+- Postacie: napastnicy = kaptur, polmaska, krotka peleryna, szarfa, dluga tunika; obroncy = kapalin, duze naramienniki, napiersnik z rombem, fartuch. Generator `Scripts/char_design.py` -> `bash Scripts/pyrun.sh Scripts/make_char.py`. Material `make_char_mat2.py` (M_Char): sloty Suit/Armor/Team/Visor, kolor druzyny z `OPNight::EnemyLin/AllyLin`, sila swiecenia i obrysu w `OPCharacter.cpp` (przed RefreshColors).
+  Uwaga: gdy `make_char_mat2.py` wywala asercje `!IsRooted()` na istniejacym M_Char, usunac `Content/Materials/M_Char.uasset` i `MI_Char_*.uasset` i uruchomic ponownie.
+- Bronie: `weapon_design.py` (ciemny lak, mosiadz, jeden cieply swiecacy akcent), `M_Weapon` z parametrem Key (kamera oswietla bron w widoku z oczu).
+- Studio (tylko nie-shipping): `-OPNight` (przyciemnia dzienne miasto, do zdjec), `-OPStudioFP`, `-OPStudioSeries`, `-OPStudioProfiles`, `-OPStudioHands`, `-OPStudioCorpse` (z rzutem z gory), `-OPStudioVis` (5/15/25/35 m), `-OPStudioQuit`. Zdjecia uruchamiac z mapa `/Engine/Maps/Entry?Bots=0`, inaczej runda przestawia kamere (MSYS_NO_PATHCONV=1).
+- Zwloki: miejsce sprawdzane w obie strony (glowa 100 cm, stopy 105 cm od bioder).
+- Zdjecia: `D:/Overprint/Saved/Podglad/noc_postacie/`.
+
