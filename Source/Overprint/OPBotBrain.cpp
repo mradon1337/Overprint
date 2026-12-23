@@ -125,7 +125,7 @@ void FOPTeamBrain::PlanRound(UWorld* W, AOPGameState* GS, double Now)
 	if (Team == EOPTeam::Attack)
 	{
 		const float R = Rnd.FRand();
-		Plan = R < 0.27f ? 1 : (R < 0.60f ? 2 : (R < 0.67f ? 3 : (R < 0.74f ? 0 : 4)));
+		Plan = R < 0.28f ? 1 : (R < 0.60f ? 2 : (R < 0.67f ? 3 : (R < 0.70f ? 0 : 4))); // the slow default plants least often: rare
 		if (Plan == 3 && N < 3) Plan = 1;
 		if (Plan == 4 && (N < 4 || !Nav.MidAtk.Num() || Off(1))) Plan = Rnd.RandRange(1, 2);
 		PlanSite = Plan == 2 ? 1 : (Plan == 1 ? 0 : Rnd.RandRange(0, 1));
