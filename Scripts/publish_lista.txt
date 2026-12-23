@@ -1,0 +1,20 @@
+# What may go to the public repository: one path per line, a folder ends with "/". Scripts/publish.sh refuses to send anything when
+# any file in the history to be sent is not covered by this list. The deny-list of Epic's files in publish.sh works as before, on top of it.
+# Add a line only for files that are ours (or free to publish). Content/Characters is deliberately absent: it holds Epic's bodies.
+.gitattributes
+.gitignore
+CLAUDE.md
+README.md
+Overprint.uproject
+.claude/agents/
+Config/
+Content/Kit/
+Content/Light/
+# removed since: the three style prototypes (still in the published history)
+Content/Style/
+Content/Materials/
+Content/UI/
+Content/Weapons/Models/
+Docs/
+Scripts/
+Source/
