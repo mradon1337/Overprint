@@ -120,6 +120,7 @@ void AOPPlayerController::SetupInputComponent()
 void AOPPlayerController::MouseX(float V)
 {
 	if (bMenu || V == 0.f || OPLoading::IsActive(GetWorld())) return;
+	if (bBuyMenu) { Wheel.Move(V, 0.f); return; }   // the mouse steers the wheel, the view stays where it is
 	AOPCharacter* C = GetOPChar();
 	const float Mul = (C && C->Weapon && C->Weapon->IsScoped()) ? OPS().ScopeMul : 1.f;
 	FRotator R = GetControlRotation();
@@ -130,6 +131,7 @@ void AOPPlayerController::MouseX(float V)
 void AOPPlayerController::MouseY(float V)
 {
 	if (bMenu || V == 0.f || OPLoading::IsActive(GetWorld())) return;
+	if (bBuyMenu) { Wheel.Move(0.f, V); return; }
 	AOPCharacter* C = GetOPChar();
 	const float Mul = (C && C->Weapon && C->Weapon->IsScoped()) ? OPS().ScopeMul : 1.f;
 	FRotator R = GetControlRotation();
@@ -141,6 +143,7 @@ void AOPPlayerController::SetMenuOpen(bool bOpen)
 {
 	if (bMenu == bOpen) return;
 	bMenu = bOpen;
+	if (bOpen) SetBuyOpen(false);
 	if (!bOpen) OPNetMessage().Empty(); // read and closed (also by joining or starting a game again)
 	if (bOpen)
 	{
@@ -208,10 +211,39 @@ void AOPPlayerController::ClientBuyOk_Implementation()
 	OPPlaySound2D(this, EOPSound::Buy);
 }
 
-void AOPPlayerController::BuyKey(int32 Num)
+void AOPPlayerController::SetBuyOpen(bool bOpen)
 {
-	if (Num < 1 || Num > 8) return;
-	ServerBuy(static_cast<EOPItem>(static_cast<int32>(EOPItem::HeavyPistol) + Num - 1));
+	if (bBuyMenu == bOpen) return;
+	if (bOpen)
+	{
+		const AOPCharacter* C = GetOPChar();
+		const AOPGameState* G = GetWorld()->GetGameState<AOPGameState>();
+		if (!C || !C->IsAlive() || !G || !G->IsBuyTime()) return;
+		// whatever was held for the weapon is let go; while the wheel is open the buttons belong to it
+		if (C->Weapon) { C->Weapon->SetTrigger(false); C->Weapon->SetScope(false); }
+		Wheel.Level(-1);
+		Wheel.OpenedAt = GetWorld()->GetRealTimeSeconds();
+	}
+	bBuyMenu = bOpen;
+}
+
+void AOPPlayerController::WheelPick(int32 Sector)
+{
+	if (!bBuyMenu || Sector < 0 || Sector >= Wheel.Count()) return;
+	if (Wheel.Cat < 0 && FOPBuyWheel::Items(Sector).Num() > 1) { Wheel.Level(Sector); return; }
+	const int32 Cat = Wheel.Cat < 0 ? Sector : Wheel.Cat;
+	const EOPItem Item = FOPBuyWheel::Items(Cat)[Wheel.Cat < 0 ? 0 : Sector];
+	const AOPCharacter* C = GetOPChar();
+	const AOPPlayerState* PS = GetPlayerState<AOPPlayerState>();
+	if (!C || !PS || !FOPBuyWheel::CanBuy(C->Weapon, Item, PS->Money)) return;
+	ServerBuy(Item);
+	// after a weapon back to the categories; grenades stay, so a second flash is one more press
+	if (Wheel.Cat >= 0 && Item < EOPItem::Smoke) Wheel.Level(-1);
+}
+
+void AOPPlayerController::WheelBack()
+{
+	if (Wheel.Cat >= 0) Wheel.Level(-1); else SetBuyOpen(false);
 }
 
 void AOPPlayerController::CycleSlot(int32 Dir)
@@ -558,7 +590,7 @@ void AOPPlayerController::PlayerTick(float DeltaTime)
 	if (bBuyMenu)
 	{
 		const AOPGameState* G = GetWorld()->GetGameState<AOPGameState>();
-		if (!C || !C->IsAlive() || !G || !G->IsBuyTime()) bBuyMenu = false;
+		if (!C || !C->IsAlive() || !G || !G->IsBuyTime()) SetBuyOpen(false);
 	}
 	if (!C || !C->IsAlive() || bMenu || OPLoading::IsActive(GetWorld())) return;
 
@@ -614,6 +646,7 @@ bool AOPPlayerController::InputKey(const FInputKeyEventArgs& P)
 	// menu toggle
 	AOPHUD* Hud = Cast<AOPHUD>(GetHUD());
 	if (bDown && K == EKeys::Escape && bMenu && Hud && Hud->Menu.Escape()) return true;
+	if (bDown && K == EKeys::Escape && bBuyMenu && !bMenu) { SetBuyOpen(false); return true; }
 	if (bDown && (K == EKeys::Escape || K == EKeys::F1)) { SetMenuOpen(!bMenu); return true; }
 
 	if (bMenu)
@@ -668,10 +701,16 @@ bool AOPPlayerController::InputKey(const FInputKeyEventArgs& P)
 	const EOPAction A = Cfg.ActionOf(K);
 	static const FKey Nums[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
 
-	// digits buy while the shop is open (fixed, whatever the slot keys are)
-	if (bDown && bBuyMenu)
+	// The open wheel owns the mouse buttons, the digits (fixed, whatever the slot keys are) and the weapon keys;
+	// everything else (walking, jumping, crouching) goes on as always. A press used here never reaches the weapon.
+	if (bBuyMenu)
+	{
 		for (int32 i = 0; i < 9; ++i)
-			if (K == Nums[i]) { BuyKey(i + 1); return true; }
+			if (K == Nums[i]) { if (bDown) WheelPick(i); return true; }
+		if (K == EKeys::LeftMouseButton || A == EOPAction::Fire) { if (bDown) WheelPick(Wheel.Hover()); return true; }
+		if (K == EKeys::RightMouseButton || A == EOPAction::Scope) { if (bDown) WheelBack(); return true; }
+		if (K == EKeys::MouseScrollUp || K == EKeys::MouseScrollDown || (A >= EOPAction::Slot1 && A <= EOPAction::Slot5)) return true;
+	}
 
 	if (A == EOPAction::Fire)
 	{
@@ -695,7 +734,7 @@ bool AOPPlayerController::InputKey(const FInputKeyEventArgs& P)
 		return Super::InputKey(P);
 	}
 	if (A == EOPAction::Reload) { if (bDown && bAlive && Wp) Wp->Reload(); return true; }
-	if (A == EOPAction::Buy) { if (bDown) bBuyMenu = !bBuyMenu; return true; }
+	if (A == EOPAction::Buy) { if (bDown) SetBuyOpen(!bBuyMenu); return true; }
 	if (A == EOPAction::Scoreboard) { if (bDown) bScoreboard = true; else if (bUp) bScoreboard = false; return true; }
 	if (A >= EOPAction::Slot1 && A <= EOPAction::Slot5)
 	{

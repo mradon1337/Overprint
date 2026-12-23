@@ -731,7 +731,7 @@ void FOPMenu::TabControls()
 	KeyRows(9, (int32)EOPAction::Count);
 	Cy += 8.f * S;
 	Note(TEXT("Kliknij pole i naciśnij klawisz lub przycisk myszy. Prawy przycisk myszy na polu usuwa klawisz."));
-	Note(TEXT("Na stałe: Esc / F1 – menu, kółko myszy – zmiana broni, cyfry 1–8 w sklepie – zakup."));
+	Note(TEXT("Na stałe: Esc / F1 – menu, kółko myszy – zmiana broni, cyfry w sklepie – wybór."));
 }
 
 // ---------------------------------------------------------------------------------------------------- draw
