@@ -29,6 +29,8 @@ public:
 	EOPModel GetModel() const { return Cur; }
 	/** Magazine out/in (reload phase 0..1, < 0 = none) and slide kick; call every frame for models that are shown. */
 	void SetAnimState(float ReloadU);
+	/** Where the left hand is in weapon space while it changes the magazine (follows the magazine of SetAnimState). */
+	FVector ReloadHandPoint(float ReloadU) const;
 	/** World position of the muzzle (or the model origin for utility items). */
 	FVector GetMuzzleWorld() const;
 	void FlashMuzzle();
@@ -40,6 +42,8 @@ private:
 	TArray<FVector> FlashScales;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> MagComp;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> SlideComp;
+	FVector MagCenter = FVector::ZeroVector;
+	FVector MagOffset(float ReloadU) const;
 	FVector MagDir = FVector(0, 0, -1); float MagTravel = 0.f, SlideTravel = 0.f; double SlideT0 = -10.0;
 	UStaticMeshComponent* AddWeaponPart(UStaticMesh* Mesh, const TArray<UMaterialInstanceDynamic*>& Mats);
 	EOPModel Cur = EOPModel::None;

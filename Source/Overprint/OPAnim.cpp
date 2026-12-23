@@ -1,4 +1,5 @@
 #include "OPAnim.h"
+#include "OPReload.h"
 #include "OPCharacter.h"
 #include "OPHeadModel.h"
 #include "Animation/AnimSequence.h"
@@ -409,6 +410,34 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 		const FVector Pole = TL.GetLocation();
 		AnimationCore::SolveTwoBoneIK(TU, TL, TH, Pole, Goal, false, 1.0, 1.0);
 		TH.SetRotation(HandRot);
+		P[Up] = TU.GetRelativeTransform(CSOf(P, P.GetParentBoneIndex(Up)));
+		P[Lo] = TL.GetRelativeTransform(TU);
+		P[Ha] = TH.GetRelativeTransform(TL);
+		P[Up].NormalizeRotation(); P[Lo].NormalizeRotation(); P[Ha].NormalizeRotation();
+	}
+
+	// ---- reload seen by others: gun muzzle up and canted, the left hand goes down to the belt and comes back with a magazine.
+	// Arm bones only: head, spine and legs (what the hit boxes follow) stay as they are.
+	if (!bFP && ReloadW > 0.01f && In.bReloading && In.Set != EOPAnimSet::Unarmed && BUpL != INDEX_NONE && BLoL != INDEX_NONE && BHandL != INDEX_NONE && BHandR != INDEX_NONE && BLoR != INDEX_NONE && BUpR != INDEX_NONE && BPelvis != INDEX_NONE)
+	{
+		FCompactPose& P = Out.Pose;
+		const float U = FMath::Clamp(ReloadT / FMath::Max(0.3f, In.ReloadTime), 0.f, 1.f);
+		const float W = OPReload::Window(U, 0.f, 0.12f, 0.86f, 1.f);
+		const float Jolt = OPReload::Click(U);
+		RotateCS(P, FCompactPoseBoneIndex(BUpR), FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(14.f * W)));
+		RotateCS(P, FCompactPoseBoneIndex(BLoR), FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(30.f * W + 9.f * Jolt)));
+		RotateCS(P, FCompactPoseBoneIndex(BHandR), FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(26.f * W)));
+
+		const FCompactPoseBoneIndex Up(BUpL), Lo(BLoL), Ha(BHandL);
+		FTransform TU = CSOf(P, Up), TL = CSOf(P, Lo), TH = CSOf(P, Ha);
+		const FVector AtGun = CSOf(P, FCompactPoseBoneIndex(BHandR)).GetLocation() + FVector(5.f, 6.f, -9.f);
+		const FVector AtBelt = CSOf(P, FCompactPoseBoneIndex(BPelvis)).GetLocation() + FVector(30.f, 12.f, -2.f);   // mesh space: +X left, +Y forward
+		const float Down = OPReload::Window(U, 0.16f, 0.38f, 0.48f, 0.68f);
+		FVector Goal = FMath::Lerp(AtGun, AtBelt, Down);
+		Goal.Z += 7.f * Jolt;
+		Goal = FMath::Lerp(TH.GetLocation(), Goal, W);
+		const FVector Pole = TL.GetLocation() + FVector(30.f * W, -5.f * W, 0.f);
+		AnimationCore::SolveTwoBoneIK(TU, TL, TH, Pole, Goal, false, 1.0, 1.0);
 		P[Up] = TU.GetRelativeTransform(CSOf(P, P.GetParentBoneIndex(Up)));
 		P[Lo] = TL.GetRelativeTransform(TU);
 		P[Ha] = TH.GetRelativeTransform(TL);

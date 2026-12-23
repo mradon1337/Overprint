@@ -1,4 +1,5 @@
 #include "OPCharacter.h"
+#include "OPReload.h"
 #include "OPHeadModel.h"
 #include "OPLight.h"
 #include "OPSettings.h"
@@ -502,7 +503,12 @@ void AOPCharacter::FillAnimInput(FOPAnimInput& Out, bool bFP, float Dt)
 	{
 		FVector G; Out.bLeftIK = false;
 		const USkeletalMeshComponent* M2 = bFP ? FPArms.Get() : GetMesh();
-		if (OPLeftGrip(OPModelFor(Id), G) && !Out.bDead && M2 && M2->GetSkeletalMeshAsset())
+		// view model: during a reload the left hand leaves the gun and carries the magazine (pistols too, they have no grip point)
+		const float RU = (bFP && Out.bReloading) ? FMath::Max(ReloadU, 0.f) : -1.f;
+		const float HandW = RU >= 0.f ? OPReload::Window(RU, 0.02f, 0.14f, 0.74f, 0.90f) : 0.f;
+		G = FVector::ZeroVector;
+		const bool bGrip = OPLeftGrip(OPModelFor(Id), G);
+		if ((bGrip || HandW > 0.f) && !Out.bDead && M2 && M2->GetSkeletalMeshAsset())
 		{
 			if (!bGripInit) { if (const USkeletalMeshSocket* So = M2->GetSkeletalMeshAsset()->FindSocket(TEXT("HandGrip_R"))) { GripSocketRel = So->GetSocketLocalTransform(); bGripInit = true; } }
 			if (!bLGripInit) { bLGripInit = true; if (const USkeletalMeshSocket* SL = M2->GetSkeletalMeshAsset()->FindSocket(TEXT("HandGrip_L"))) GripSocketL = SL->GetSocketLocalTransform(); else GripSocketL = FTransform(FRotator(0, 90, 180), FVector(7.52, -2.53, 0)); }
@@ -510,9 +516,9 @@ void AOPCharacter::FillAnimInput(FOPAnimInput& Out, bool bFP, float Dt)
 			Out.LeftRot = GripSocketRel.GetRotation() * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(OPLeftRoll(OPModelFor(Id))));
 			Out.LeftSockInv = GripSocketL.Inverse();
 			Out.bLeftIK = bGripInit;
+			if (HandW > 0.f && FPModel) { const FVector MagPt = OPReload::Cant(RU).RotateVector(FPModel->ReloadHandPoint(RU)); G = bGrip ? FMath::Lerp(G, MagPt, HandW) : MagPt; }
 			Out.LeftGrip = GripSocketRel.TransformPosition(G);
-			Out.LeftExtra = bFP ? GripSocketRel.TransformVector(FPLeftExtra) : FVector::ZeroVector;
-			Out.LeftIKW = (!bFP && (Out.bReloading || GetWorld()->GetTimeSeconds() - LastEquipVisual < 0.5)) ? 0.f : 1.f;
+			Out.LeftIKW = (!bFP && (Out.bReloading || GetWorld()->GetTimeSeconds() - LastEquipVisual < 0.5)) ? 0.f : (bGrip ? 1.f : HandW);
 		}
 	}
 	Out.ReloadTime = Id != EOPWeaponId::None ? OPWeapon(Id).ReloadTime : 2.2f;
@@ -550,11 +556,14 @@ void AOPCharacter::UpdateModels()
 		bool bRel = Weapon && Weapon->IsReloading();
 		float Len = Weapon ? FMath::Max(0.5f, OPWeapon(Weapon->GetCurrent()).ReloadTime) : 1.5f;
 #if !UE_BUILD_SHIPPING
-		if (Dbg.bOn) { bRel = Dbg.bReload; Len = 1.0f; }
+		if (Dbg.bOn) { bRel = Dbg.bReload; Len = FMath::Max(0.5f, OPWeapon(Dbg.W).ReloadTime); }
 #endif
 		ModelReloadAge = bRel ? ModelReloadAge + GetWorld()->GetDeltaSeconds() : 0.f;
 		const float U = bRel ? FMath::Clamp(ModelReloadAge / Len, 0.f, 1.f) : -1.f;
+		ReloadU = U;
 		TPModel->SetAnimState(U); FPModel->SetAnimState(U);
+		const FQuat Ct = OPReload::Cant(U);
+		if (!FPModel->GetRelativeRotation().Quaternion().Equals(Ct, 1e-4f) && (U >= 0.f || bCanted)) { FPModel->SetRelativeRotation(Ct); bCanted = U >= 0.f; }
 	}
 	const bool bScoped = Weapon && Weapon->IsScoped();
 	const bool bShowArms = bViewed && !bScoped;
@@ -614,23 +623,18 @@ void AOPCharacter::UpdateFirstPerson(float DT)
 		|| Dbg.bReload
 #endif
 		;
-	const float RelLen = FMath::Max(0.5f, Weapon ? OPWeapon(Weapon->GetCurrent()).ReloadTime : 1.5f);
-	FPReloadAge = bRel ? FPReloadAge + DT : 0.f;
-#if !UE_BUILD_SHIPPING
-	const float RelLenUse = Dbg.bOn ? 1.0f : RelLen;
-#else
-	const float RelLenUse = RelLen;
-#endif
-	const float Ru = FMath::Clamp(FPReloadAge / RelLenUse, 0.f, 1.f);
-	const float RelW = bRel ? FMath::SmoothStep(0.f, 0.15f, Ru) * (1.f - FMath::SmoothStep(0.85f, 1.f, Ru)) : 0.f;
+	// phase of the reload, the same one the magazine uses (UpdateModels)
+	const float Ru = bRel ? FMath::Max(ReloadU, 0.f) : 0.f;
+	const float RelW = OPReload::Window(Ru, 0.f, 0.14f, 0.84f, 1.f);
 	const float DrawLen = 0.35f;
 	const float DrawAge = FMath::Clamp((float)(GetWorld()->GetTimeSeconds() - LastEquipVisual) / DrawLen, 0.f, 1.f);
 	const float DrawW = 1.f - FMath::SmoothStep(0.f, 1.f, DrawAge);
-	FPLeftExtra = FVector(0, -15.f, -13.f) * RelW;
-	// reload / draw tilt is a rotation about the CAMERA (not about the hand): the torso of the arms mesh stays behind the near plane
-	const FQuat Qrel = FRotator(-12.f * DrawW + 5.f * RelW, 0.f, 18.f * RelW + 10.f * DrawW).Quaternion();
+	// reload: the gun comes up and toward the middle of the lower half (never near the crosshair); it is canted inside the hand (UpdateModels), the arms
+	// themselves only move. The draw tilt is a rotation about the CAMERA (not about the hand): the torso of the arms mesh stays behind the near plane
+	const FQuat Qrel = FRotator(-12.f * DrawW, 0.f, 10.f * DrawW).Quaternion();
+	const FVector RelPos = FVector(7.f, -4.f, bPistol ? 3.f : 6.f) * RelW + FVector(-1.f, 0.f, 1.6f) * (bRel ? OPReload::Click(Ru) : 0.f);
 	const FQuat Wanted2 = Qrel * Wanted;
-	const FVector Aim = Qrel.RotateVector(Target + FVector(0, 0, -6.f * RelW - 12.f * DrawW)) + FVector(Kick, FMath::Sin(BobTime) * 0.7f * Amp + Sway.X * -0.4f, FMath::Abs(FMath::Sin(BobTime)) * -0.9f * Amp + Breath + DipZ - Sway.Y * 0.4f);
+	const FVector Aim = Qrel.RotateVector(Target + FVector(0, 0, -12.f * DrawW)) + RelPos + FVector(Kick, FMath::Sin(BobTime) * 0.7f * Amp + Sway.X * -0.4f, FMath::Abs(FMath::Sin(BobTime)) * -0.9f * Amp + Breath + DipZ - Sway.Y * 0.4f);
 	const FQuat Rf = Wanted2;
 	FPArms->SetRelativeLocationAndRotation(Aim - Rf.RotateVector(Hand), Rf.Rotator());
 }
