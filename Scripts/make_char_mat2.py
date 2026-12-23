@@ -70,7 +70,7 @@ else {
 }
 col *= lerp(0.55, 1.12, saturate(N.z * 0.5 + 0.5)) * lerp(0.60, 1.0, ao);
 // own arms (Key = 1) sit right in front of the lens with a key light on them: darker cloth, or the sleeve draws the eye
-if (st < 2) col *= lerp(1.0, 0.42, Key);
+if (st < 2) col *= lerp(1.0, 0.55, Key);
 return float4(col, rough);
 """
 EMI = r"""
