@@ -114,8 +114,8 @@ _IRR = """
 float3 n = normalize(N);
 float3 E = float3(dot(TR.yzw, n) + TR.x, dot(TG.yzw, n) + TG.x, dot(TB.yzw, n) + TB.x);
 E = max(E, 0.0) * Prm.x;
-// fallback: plain hemisphere (cool sky from above, warm ground), used before the bake is ready and outside the volume
-float3 hemi = lerp(float3(0.20, 0.16, 0.13), float3(0.26, 0.36, 0.56), n.z * 0.5 + 0.5);
+// fallback: plain hemisphere (night), used before the bake is ready and outside the volume
+float3 hemi = lerp(float3(0.09, 0.07, 0.09), float3(0.10, 0.13, 0.30), n.z * 0.5 + 0.5);
 float2 o = max(max(-UVW.xy, UVW.xy - 1.0), 0.0) / max(Inv.xy, 1e-8);
 float w = saturate(1.0 - max(o.x, o.y) / 200.0) * Inv.w;
 E = lerp(hemi, max(E, hemi * 0.25), w);
@@ -159,7 +159,7 @@ def irradiance(mat, wpos_expr, normal_expr, x=-1400, y=1500, wpos_out="", normal
     _lib.connect_material_expressions(inv, "", irr, "Inv")
     _lib.connect_material_expressions(prm, "", irr, "Prm")
     mn = _lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, x + 800, y + 800)
-    mn.set_editor_property("constant", unreal.LinearColor(0.045, 0.05, 0.065, 0.0))   # cool, never pure black
+    mn.set_editor_property("constant", unreal.LinearColor(0.085, 0.10, 0.21, 0.0))   # night blue floor: no corner may hide a player
     _lib.connect_material_expressions(mn, "", irr, "MinE")
     return irr
 

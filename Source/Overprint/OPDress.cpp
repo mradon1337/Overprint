@@ -192,33 +192,14 @@ namespace OPDr
 	}
 	FCol HouseColour(int32 Grp, int32 K)
 	{
-		if (const int32 Pal = Palette())
-		{
-			static const float T[3][4][4][3] = {
-				{	// 1 limestone and white: bright stone town, few muted accents
-					{ { .90f, .86f, .78f }, { .84f, .76f, .62f }, { .93f, .91f, .86f }, { .80f, .74f, .66f } },
-					{ { .91f, .88f, .82f }, { .83f, .70f, .58f }, { .87f, .83f, .75f }, { .93f, .90f, .85f } },
-					{ { .90f, .89f, .86f }, { .74f, .79f, .80f }, { .85f, .82f, .75f }, { .93f, .91f, .87f } },
-					{ { .88f, .84f, .76f }, { .92f, .89f, .83f }, { .81f, .76f, .67f }, { .89f, .86f, .80f } } },
-				{	// 2 Tuscany, muted: sand, ochre, clay, grey-green
-					{ { .82f, .68f, .47f }, { .88f, .80f, .66f }, { .74f, .58f, .43f }, { .80f, .74f, .62f } },
-					{ { .76f, .56f, .44f }, { .87f, .78f, .65f }, { .80f, .67f, .50f }, { .72f, .66f, .57f } },
-					{ { .70f, .71f, .62f }, { .86f, .80f, .69f }, { .77f, .66f, .53f }, { .64f, .67f, .62f } },
-					{ { .84f, .77f, .64f }, { .77f, .69f, .56f }, { .88f, .82f, .71f }, { .72f, .67f, .58f } } },
-				{	// 3 cool coast: cream, sage, blue-grey, one warm house as contrast to the orange roofs
-					{ { .89f, .85f, .75f }, { .69f, .77f, .70f }, { .86f, .74f, .56f }, { .80f, .83f, .80f } },
-					{ { .67f, .75f, .79f }, { .90f, .86f, .78f }, { .84f, .70f, .58f }, { .76f, .80f, .75f } },
-					{ { .60f, .71f, .78f }, { .90f, .88f, .82f }, { .72f, .80f, .80f }, { .83f, .78f, .68f } },
-					{ { .88f, .85f, .77f }, { .74f, .80f, .79f }, { .90f, .87f, .80f }, { .79f, .79f, .72f } } } };
-			const float* V = T[Pal - 1][FMath::Clamp(Grp, 0, 3)][K & 3];
-			return ToPlaster(V[0], V[1], V[2]);
-		}
-		static const FCol Tab[4][4] = {
-			{ { TEXT("Plaster"), 0.98f, 0.96f, 1.12f }, { TEXT("PlasterTerra"), 1.10f, 1.06f, 1.08f }, { TEXT("Plaster"), 0.94f, 0.92f, 1.22f }, { TEXT("PlasterRose"), 1.06f, 1.04f, 1.04f } },
-			{ { TEXT("PlasterTerra"), 1.08f, 1.05f, 1.06f }, { TEXT("PlasterRose"), 1.04f, 1.03f, 1.03f }, { TEXT("Plaster"), 0.96f, 0.93f, 1.18f }, { TEXT("PlasterTerra"), 1.14f, 1.1f, 1.1f } },
-			{ { TEXT("Plaster"), 0.92f, 0.96f, 1.2f }, { TEXT("PlasterRose"), 0.98f, 1.03f, 1.05f }, { TEXT("PlasterTerra"), 1.1f, 1.12f, 1.16f }, { TEXT("Plaster"), 0.9f, 0.96f, 1.12f } },
-			{ { TEXT("Plaster"), 0.96f, 0.95f, 1.2f }, { TEXT("PlasterRose"), 1.02f, 1.02f, 1.03f }, { TEXT("Plaster"), 0.94f, 0.94f, 1.15f }, { TEXT("PlasterRose"), 1.04f, 1.04f, 1.05f } } };
-		return Tab[FMath::Clamp(Grp, 0, 3)][K & 3];
+		// night town: slate, blue-violet, sea green, some ochre that glows under the lanterns (screen colours); group x house
+		static const float T[4][4][3] = {
+			{ { .44f, .50f, .70f }, { .52f, .46f, .68f }, { .66f, .66f, .76f }, { .70f, .54f, .38f } },
+			{ { .36f, .55f, .60f }, { .66f, .64f, .74f }, { .50f, .46f, .68f }, { .44f, .52f, .70f } },
+			{ { .50f, .45f, .66f }, { .40f, .56f, .56f }, { .68f, .55f, .40f }, { .62f, .64f, .78f } },
+			{ { .46f, .52f, .70f }, { .62f, .60f, .72f }, { .38f, .53f, .60f }, { .52f, .48f, .66f } } };
+		const float* V = T[FMath::Clamp(Grp, 0, 3)][K & 3];
+		return ToPlaster(V[0], V[1], V[2]);
 	}
 	/** One accent (shutters, doors, floor border) per area: its identity colour. */
 	FName AccentOf(int32 AreaId, int32 Grp)
@@ -536,7 +517,7 @@ namespace OPDr
 			{
 				const bool bTall = H < 650.f;
 				Put(FName("door_panel"), F.P(K.U, 0.f, Fl), Psi, FVector(1.f, 0.7f, 1.f), White, FName("Stone"), Shut, CMid, false, AWall, GOpen, Idx, Link);
-				if (!bTall && !bAwn) Put(FName("wall_lamp"), F.P(K.U + 130.f, 0.f, Fl + 345.f), Psi, FVector(1.f), White, NAME_None, NAME_None, CSmall, false, AWall, GItem, Idx, Link);
+				(void)bTall; (void)bAwn;   // wall lanterns come from OPLanterns (with baked light)
 			}
 			else if (Ks.Kind == TEXT("balcony") && bGlass && H >= 760.f)
 			{
@@ -677,9 +658,10 @@ namespace OPDr
 				for (int32 k = 0; k < FMath::RoundToInt(Hc / 100.f); ++k)
 				{
 					const float R = H01(Hs, k, 1);
-					FName S0 = Tag == TEXT("cart") ? FName("WoodDark") : FName(Wd[(int32)(R * 3.f) % 3]);
-					if (R > 0.9f) S0 = FName("PaintTeal"); else if (R > 0.8f) S0 = FName("PaintCream");
-					const FLinearColor Tn(1.28f + 0.2f * H01(Hs, k, 2), 1.28f + 0.2f * H01(Hs, k, 3), 1.28f + 0.16f * H01(Hs, k, 4));
+					static const TCHAR* const Cr[6] = { TEXT("Wood"), TEXT("WoodDark"), TEXT("PaintTeal"), TEXT("WoodH"), TEXT("PaintBlue"), TEXT("WoodDark") };
+					const uint32 Mix = (uint32)(Idx * 5 + i * 3 + j + k * 2);
+					FName S0 = Tag == TEXT("cart") ? FName("WoodDark") : FName(Cr[(Mix + (uint32)(R * 2.f)) % 6]);
+					const FLinearColor Tn(0.90f + 0.2f * H01(Hs, k, 2), 0.90f + 0.2f * H01(Hs, k, 3), 0.92f + 0.16f * H01(Hs, k, 4));
 					Box(Cell(i, j) + FVector(0, 0, k * 100.f + 50.f), 0.f, FVector(94.f, 94.f, 96.f), FName("WoodDark"), White, CCore, false);   // solid core: the slatted crate must not look see-through
 					if (R < 0.6f) Put(FName("crate_d"), Cell(i, j) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Hs, k, 5) * 4.f), FVector(1.f), Tn, S0, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
 					else Put(FName("crate_a"), Cell(i, j) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Hs, k, 5) * 4.f), FVector(100.f / 99.f, 100.f / 101.f, 100.f / 102.5f), Tn, S0, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
@@ -768,10 +750,10 @@ namespace OPDr
 			const float Z = M->FloorZ(x, y);
 			static const TCHAR* const Slots[5] = { TEXT("Paving"), TEXT("Paving"), TEXT("Paving"), TEXT("WoodH"), TEXT("Paving") };
 			FLinearColor Tn(1.f, 1.f, 1.f);
-			if (St == 0) Tn = Grp == 2 ? FLinearColor(0.30f, 0.36f, 0.45f) : (Grp == 1 ? FLinearColor(0.34f, 0.37f, 0.42f) : FLinearColor(0.36f, 0.38f, 0.44f));   // grey cobble in lanes
-			else if (St == 1) Tn = Grp == 2 ? FLinearColor(0.58f, 0.64f, 0.72f) : FLinearColor(0.62f, 0.66f, 0.74f);   // light limestone on squares
-			else if (St == 4) Tn = FLinearColor(0.33f, 0.34f, 0.37f);
-			else if (St == 2) Tn = FLinearColor(0.82f, 0.46f, 0.32f);   // terracotta tiles with joints
+			if (St == 0) Tn = Grp == 2 ? FLinearColor(0.88f, 0.94f, 1.02f) : (Grp == 1 ? FLinearColor(0.96f, 0.96f, 0.96f) : FLinearColor(1.f, 0.98f, 0.98f));   // cobbles in lanes
+			else if (St == 1) Tn = Grp == 2 ? FLinearColor(1.14f, 1.16f, 1.20f) : FLinearColor(1.22f, 1.18f, 1.18f);   // a little lighter on squares
+			else if (St == 4) Tn = FLinearColor(0.70f, 0.70f, 0.72f);
+			else if (St == 2) Tn = FLinearColor(1.30f, 0.82f, 0.62f);   // clay tiles of the gardens
 			else if (St == 3) Tn = FLinearColor(0.9f, 0.85f, 0.8f);
 			Box(FVector((A.X + B.X) * 0.5f, (A.Y + B.Y) * 0.5f, Z + 0.3f), 0.f, FVector(W * 100.f, Hh * 100.f, 0.6f), FName(Slots[St]), Tn, CCore, false);
 		}
@@ -1067,10 +1049,9 @@ namespace OPDress
 	{
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPNoDress"))) return false;
 		const FString A = Area.ToString(); const int32 G = OPDr::GroupOf(A), St = OPDr::FloorStyle(A);
-		static const FLinearColor W[4] = { FLinearColor(0.72f, 0.62f, 0.46f), FLinearColor(0.74f, 0.58f, 0.46f), FLinearColor(0.70f, 0.68f, 0.62f), FLinearColor(0.72f, 0.68f, 0.60f) };
-		static const FLinearColor WCool[4] = { FLinearColor(0.60f, 0.58f, 0.46f), FLinearColor(0.58f, 0.57f, 0.49f), FLinearColor(0.53f, 0.58f, 0.55f), FLinearColor(0.60f, 0.60f, 0.52f) };   // averages of palette 3, linear
-		Wall = OPDr::Palette() == 3 ? WCool[FMath::Clamp(G, 0, 3)] : W[FMath::Clamp(G, 0, 3)];
-		switch (St) { case 1: Floor = G == 2 ? FLinearColor(0.42f, 0.44f, 0.46f) : FLinearColor(0.46f, 0.44f, 0.40f); break; case 2: Floor = FLinearColor(0.50f, 0.28f, 0.20f); break; case 3: Floor = FLinearColor(0.40f, 0.30f, 0.20f); break; case 4: Floor = FLinearColor(0.20f, 0.20f, 0.22f); break; default: Floor = FLinearColor(0.26f, 0.28f, 0.32f); }
+		static const FLinearColor W[4] = { FLinearColor(0.22f, 0.22f, 0.40f), FLinearColor(0.20f, 0.28f, 0.38f), FLinearColor(0.26f, 0.24f, 0.34f), FLinearColor(0.21f, 0.24f, 0.38f) };   // averages of the night palette, linear
+		Wall = W[FMath::Clamp(G, 0, 3)];
+		switch (St) { case 1: Floor = FLinearColor(0.30f, 0.30f, 0.40f); break; case 2: Floor = FLinearColor(0.32f, 0.20f, 0.20f); break; case 3: Floor = FLinearColor(0.30f, 0.20f, 0.16f); break; case 4: Floor = FLinearColor(0.14f, 0.14f, 0.18f); break; default: Floor = FLinearColor(0.20f, 0.21f, 0.30f); }
 		return true;
 	}
 }

@@ -1,0 +1,253 @@
+#include "OPLanterns.h"
+#include "OPMap.h"
+#include "OPKit.h"
+#include "OPVisuals.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/StaticMesh.h"
+#include "GameFramework/Actor.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+namespace
+{
+	struct FItem { FName Piece; FVector Loc; float Yaw; float Scale; FName Paper; bool bShadow; bool bExtra; };   // bExtra: skipped on the lowest effects setting
+	struct FCord { FVector A, B; };
+	struct FLayout { TArray<FItem> Items; TArray<FCord> Cords; TArray<FOPLampDesc> Lamps; };
+
+	const FName PAmber(TEXT("PaperAmber")), POrange(TEXT("PaperOrange")), PCream(TEXT("PaperCream"));
+	const FLinearColor LAmber(1.00f, 0.60f, 0.20f), LOrange(1.00f, 0.42f, 0.11f), LCream(1.00f, 0.74f, 0.42f);
+	uint32 Hs(uint32 A, uint32 B = 0) { uint32 H = A * 73856093u ^ B * 19349663u; H ^= H >> 13; H *= 0x5bd1e995u; return H ^ (H >> 15); }
+
+	struct FMaker
+	{
+		AOPMap* Map; FLayout& L;
+		FVector W(float Cx, float Cy, float Z) const   // cell coordinates (continuous) + height above that cell's floor
+		{
+			return FVector((Cx - AOPMap::GW * 0.5f) * 100.f, (Cy - AOPMap::GH * 0.5f) * 100.f, Map->FloorZ(FMath::FloorToInt(Cx), FMath::FloorToInt(Cy)) + Z);
+		}
+		void Item(const TCHAR* Piece, const FVector& P, float Yaw = 0.f, float Scale = 1.f, FName Paper = NAME_None, bool bExtra = false, bool bShadow = false)
+		{
+			L.Items.Add({ FName(Piece), P, Yaw, Scale, Paper, bShadow, bExtra });
+		}
+		void Lamp(const FVector& P, const FLinearColor& C, float Power, float Radius) { L.Lamps.Add({ FVector3f(P), C * Power, Radius }); }
+		/** A hanging lantern of kind 0 round, 1 tall, 2 box; P = hang point. */
+		void Hang(const FVector& P, int32 Kind, float Scale, float Yaw)
+		{
+			static const TCHAR* const N[3] = { TEXT("lan_round"), TEXT("lan_tall"), TEXT("lan_box") };
+			const int32 K = Kind % 3;
+			Item(N[K], P, Yaw, Scale, K == 0 ? PAmber : (K == 1 ? POrange : PCream));
+		}
+		/** Sagging cord from A to B with lanterns every Step cm and Lights baked lamps spread along it. */
+		void String(const FVector& A, const FVector& B, float Sag, float Step, uint32 Seed, int32 NLight, float Power, float Radius)
+		{
+			const FVector D = B - A; const float Len = D.Size(); const int32 N = FMath::Max(1, FMath::FloorToInt(Len / Step));
+			auto At = [&](float T) { return A + D * T - FVector(0, 0, Sag * 4.f * T * (1.f - T)); };
+			const int32 NSeg = FMath::Max(2, N + 1);
+			for (int32 i = 0; i < NSeg; ++i) L.Cords.Add({ At((float)i / NSeg), At((float)(i + 1) / NSeg) });
+			for (int32 i = 1; i <= N; ++i)
+			{
+				const float T = (i - 0.5f) / N; const uint32 H = Hs(Seed, i);
+				const int32 Kind = (H % 5 < 3) ? 0 : (H % 5 == 3 ? 1 : 2);
+				// the cord is a chain of straight pieces: hang from the chord, not from the ideal curve
+				const float S = T * NSeg; const int32 I0 = FMath::Min((int32)S, NSeg - 1); const FVector P = FMath::Lerp(At((float)I0 / NSeg), At((float)(I0 + 1) / NSeg), S - I0);
+				Hang(P, Kind, 0.82f + (H >> 8 & 255) / 900.f, (float)(H % 360));
+			}
+			for (int32 i = 0; i < NLight; ++i)
+			{
+				const float T = (i + 0.5f) / NLight;
+				Lamp(At(T) - FVector(0, 0, 50.f), Hs(Seed, 40 + i) % 3 ? LAmber : LOrange, Power, Radius);
+			}
+		}
+		/** Wall bracket with a lantern. Face = point on the wall, N = out of the wall. */
+		void Bracket(const FVector& Face, const FVector& N, int32 Kind, float Power = 2.4f)
+		{
+			const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y));   // local +Y = out of the wall
+			Item(TEXT("lan_bracket"), Face, Yaw);
+			Hang(Face + N * 49.f + FVector(0, 0, 0.f), Kind, 1.f, Yaw);
+			Lamp(Face + N * 62.f - FVector(0, 0, 40.f), Kind % 3 == 2 ? LCream : LAmber, Power, 6.5f);
+		}
+		void Banner(const FVector& Face, const FVector& N, bool bWarm)
+		{
+			Item(TEXT("banner_fest"), Face + N * 1.f, FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y)), 1.f, bWarm ? FName(TEXT("BannerWarm")) : FName(TEXT("Banner")));
+		}
+		void Candles(const FVector& P, float Yaw)
+		{
+			Item(TEXT("candles"), P, Yaw, 1.f, NAME_None, true);
+			Lamp(P + FVector(0, 0, 45.f), LOrange, 0.55f, 2.6f);
+		}
+	};
+
+	// hand-made areas, in cells: courtyard A and the lane towards it
+	bool InCourt(float X, float Y) { return X >= 52.f && X < 64.f && Y >= 12.f && Y < 25.f; }
+	bool InLane(float X, float Y) { return X >= 18.f && X < 45.f && Y >= 14.f && Y < 26.f; }
+
+	void Courtyard(FMaker& M)
+	{
+		const FVector PX(1, 0, 0), MX(-1, 0, 0), PY(0, 1, 0), MY(0, -1, 0);
+		// two long strings across the yard and two short ones: a canopy of light over the site entrance, dark corners in between stay readable by the moon
+		M.String(M.W(54.0f, 12.05f, 480.f), M.W(54.6f, 24.95f, 470.f), 75.f, 165.f, 11, 3, 1.5f, 6.f);
+		M.String(M.W(61.2f, 12.05f, 455.f), M.W(60.4f, 24.95f, 500.f), 80.f, 165.f, 12, 3, 1.5f, 6.f);
+		M.String(M.W(52.05f, 14.2f, 430.f), M.W(57.4f, 18.4f, 460.f), 45.f, 150.f, 13, 1, 1.3f, 5.5f);
+		M.String(M.W(57.6f, 18.6f, 460.f), M.W(62.95f, 23.4f, 420.f), 45.f, 150.f, 14, 1, 1.3f, 5.5f);
+		// wall lanterns
+		M.Bracket(M.W(52.0f, 14.6f, 285.f), PX, 0);
+		M.Bracket(M.W(52.0f, 17.9f, 285.f), PX, 1);
+		M.Bracket(M.W(63.0f, 17.8f, 290.f), MX, 2);
+		M.Bracket(M.W(63.0f, 21.0f, 290.f), MX, 0);
+		M.Bracket(M.W(54.9f, 25.0f, 285.f), MY, 0);
+		M.Bracket(M.W(58.1f, 25.0f, 290.f), MY, 1, 1.8f);
+		M.Bracket(M.W(54.6f, 12.0f, 285.f), PY, 2);
+		M.Bracket(M.W(60.2f, 12.0f, 285.f), PY, 0);
+		// banners high on the plain walls
+		M.Banner(M.W(56.4f, 12.0f, 500.f), PY, false);
+		M.Banner(M.W(58.4f, 12.0f, 500.f), PY, true);
+		M.Banner(M.W(52.0f, 16.4f, 470.f), PX, true);
+		M.Banner(M.W(63.0f, 20.9f, 460.f), MX, false);
+		// floor candles hugging the walls (never in the walking line)
+		M.Candles(M.W(52.18f, 13.4f, 0.f), 90.f);
+		M.Candles(M.W(52.18f, 18.7f, 0.f), 80.f);
+		M.Candles(M.W(62.82f, 15.3f, 0.f), 95.f);
+		M.Candles(M.W(62.82f, 23.6f, 0.f), 88.f);
+		M.Candles(M.W(57.7f, 24.8f, 0.f), 4.f);
+		M.Candles(M.W(53.2f, 24.8f, 0.f), -6.f);
+		// festival posts in the corners, arm towards the yard
+		M.Item(TEXT("lan_post"), M.W(52.2f, 12.35f, 0.f), -90.f, 1.f, NAME_None, false, true); M.Hang(M.W(52.65f, 12.35f, 300.f), 1, 0.9f, 0.f);
+		M.Item(TEXT("lan_post"), M.W(62.75f, 12.35f, 0.f), 90.f, 1.f, NAME_None, false, true); M.Hang(M.W(62.30f, 12.35f, 300.f), 0, 0.9f, 0.f);
+		M.Lamp(M.W(52.8f, 12.6f, 245.f), LOrange, 1.2f, 4.5f); M.Lamp(M.W(62.2f, 12.6f, 245.f), LAmber, 1.2f, 4.5f);
+		// the crates: cloths, seals and a small garland, so no two stacks look the same (all inside the crate's own footprint)
+		M.Item(TEXT("crate_cloth"), M.W(55.5f, 22.5f, 0.f), 0.f, 1.f, TEXT("Banner"));
+		M.Item(TEXT("crate_seal"), M.W(56.5f, 22.5f, 0.f), 0.f);
+		M.Item(TEXT("crate_cloth"), M.W(60.5f, 20.5f, 0.f), 90.f, 1.f, TEXT("BannerWarm"));
+		M.Item(TEXT("crate_seal"), M.W(54.5f, 14.5f, 0.f), 90.f);
+		M.Item(TEXT("crate_seal"), M.W(57.5f, 15.5f, 100.f), 90.f);
+		M.Item(TEXT("crate_cloth"), M.W(57.5f, 16.5f, 100.f), 0.f, 1.f, TEXT("FabricSand"));
+		M.Item(TEXT("crate_seal"), M.W(52.5f, 20.5f, 0.f), 90.f);
+		M.Item(TEXT("lan_string"), M.W(56.0f, 23.05f, 96.f), 0.f, 0.9f, NAME_None, true);
+	}
+
+	void Lane(FMaker& M)
+	{
+		const FVector PY(0, 1, 0), MY(0, -1, 0);
+		// strings across the lane, spaced so that pools of light alternate with darker stretches
+		auto Wall = [&](int32 X, int32 Y) { return M.Map->GetCell(X, Y) == '#'; };
+		int32 i = 0;
+		for (float X = 20.5f; X < 43.f; X += 4.6f, ++i)
+		{
+			const int32 Cx = (int32)X; int32 Y0 = 20, Y1 = 20;
+			while (Y0 > 8 && !Wall(Cx, Y0 - 1)) --Y0;
+			while (Y1 < 30 && !Wall(Cx, Y1 + 1)) ++Y1;
+			const FVector A = M.W(X, (float)Y0 + 0.05f, 0.f), B = M.W(X + ((i & 1) ? 1.2f : -1.2f), (float)Y1 + 0.95f, 0.f);
+			const float Fz = M.W(X, 20.f, 0.f).Z;
+			M.String(FVector(A.X, A.Y, Fz + 455.f), FVector(B.X, B.Y, Fz + 440.f), 65.f, 170.f, 100 + i, 2, 1.4f, 6.f);
+			// a bracket at alternating sides between the strings
+			const float Bx = X + 2.3f; if (Bx > 43.f) continue;
+			int32 By0 = 20, By1 = 20; const int32 Bc = (int32)Bx;
+			while (By0 > 8 && !Wall(Bc, By0 - 1)) --By0;
+			while (By1 < 30 && !Wall(Bc, By1 + 1)) ++By1;
+			const bool bNorth = (i & 1) != 0;
+			const FVector Face = M.W(Bx, bNorth ? (float)By0 : (float)By1 + 1.f, 0.f); const FVector Fz3(Face.X, Face.Y, Fz);
+			M.Bracket(Fz3 + FVector(0, 0, 285.f), bNorth ? PY : MY, i);
+			M.Candles(Fz3 + (bNorth ? PY : MY) * 18.f + FVector(70.f, 0, 0), bNorth ? 3.f : 183.f);
+			M.Banner(Fz3 + FVector(-90.f, 0, 520.f), bNorth ? PY : MY, (i % 3) == 1);
+		}
+	}
+
+	void Rules(FMaker& M)
+	{
+		AOPMap* Map = M.Map;
+		auto Wall = [&](int32 x, int32 y) { return Map->GetCell(x, y) == '#'; };
+		auto Open = [&](int32 x, int32 y) { const char C = Map->GetCell(x, y); return C == '.' || C == 'A' || C == 'B' || C == 'T' || C == 'D'; };
+		TArray<FVector> Used;
+		auto Far = [&](const FVector& P, float D) { for (const FVector& U : Used) if (FVector::Dist2D(U, P) < D) return false; return true; };
+		for (int32 y = 2; y < AOPMap::GH - 2; ++y) for (int32 x = 2; x < AOPMap::GW - 2; ++x)
+		{
+			if (!Open(x, y) || InCourt(x + 0.5f, y + 0.5f) || InLane(x + 0.5f, y + 0.5f)) continue;
+			const FVector C = Map->CellCenter(x, y);
+			if (!Far(C, 680.f)) continue;
+			for (int32 Ax = 0; Ax < 2; ++Ax)
+			{
+				const int32 dx = Ax == 0 ? 1 : 0, dy = Ax == 1 ? 1 : 0;
+				int32 a = 1, b = 1;
+				while (a < 11 && !Wall(x - dx * a, y - dy * a)) ++a;
+				while (b < 11 && !Wall(x + dx * b, y + dy * b)) ++b;
+				if (a >= 11 || b >= 11 || a + b - 1 < 2 || a + b - 1 > 11) continue;
+				const FVector D(dx, dy, 0);
+				M.String(C - D * (a * 100.f - 52.f) + FVector(0, 0, 440.f), C + D * (b * 100.f - 52.f) + FVector(0, 0, 440.f), 55.f, 175.f, Hs(x, y), 1 + (a + b > 7 ? 1 : 0), 1.5f, 6.f);
+				Used.Add(C);
+				break;
+			}
+		}
+		for (int32 y = 2; y < AOPMap::GH - 2; ++y) for (int32 x = 2; x < AOPMap::GW - 2; ++x)
+		{
+			if (!Open(x, y) || InCourt(x + 0.5f, y + 0.5f) || InLane(x + 0.5f, y + 0.5f)) continue;
+			const FVector C = Map->CellCenter(x, y);
+			if (!Far(C, 720.f)) continue;
+			static const int32 D4[4][2] = { {1,0},{-1,0},{0,1},{0,-1} };
+			for (auto& d : D4)
+				if (Wall(x + d[0], y + d[1]))
+				{
+					M.Bracket(C + FVector(d[0] * 50.f, d[1] * 50.f, 285.f), FVector(-d[0], -d[1], 0.f), Hs(x, y) % 3);
+					Used.Add(C); break;
+				}
+		}
+	}
+
+	void MakeLayout(AOPMap* Map, FLayout& L)
+	{
+		if (!Map) return;
+		FMaker M{ Map, L };
+		Courtyard(M); Lane(M); Rules(M);
+		// every market stall carries its own lanterns (modelled in the piece): light under the canopy
+		for (const FOPMapSlot& S : Map->GetSlots())
+			if (S.Kind == TEXT("prop") && S.Tag == TEXT("stall"))
+			{
+				M.Lamp(S.Loc + FVector(0, 0, 180.f), LAmber, 1.1f, 4.2f);
+			}
+	}
+}
+
+namespace OPLanterns
+{
+	void Lamps(AOPMap* Map, TArray<FOPLampDesc>& Out)
+	{
+		FLayout L; MakeLayout(Map, L); Out = MoveTemp(L.Lamps);
+	}
+
+	void Build(AActor* Owner, USceneComponent* Root, AOPMap* Map)
+	{
+		if (!Owner || !Map) return;
+		FLayout L; MakeLayout(Map, L);
+		const bool bExtras = OPLookLevel() >= 1;
+		FOPKitPlacer P(Owner, Root, false), PShadow(Owner, Root, true);
+		for (const FItem& I : L.Items)
+		{
+			if (I.bExtra && !bExtras) continue;
+			(I.bShadow ? PShadow : P).Add(I.Piece, FTransform(FRotator(0.f, I.Yaw, 0.f), I.Loc, FVector(I.Scale)), FLinearColor::White, I.Paper);
+		}
+		// sky lanterns drifting far above the town: few, small, never near head height, so they cannot be confused with players
+		FRandomStream R(4321);
+		for (int32 i = 0; i < (bExtras ? 260 : 80); ++i)
+		{
+			const float A = R.FRandRange(0.f, 2.f * PI), D = 6500.f + FMath::Sqrt(R.FRand()) * 24000.f;
+			const float Z = 2600.f + FMath::Pow(R.FRand(), 1.5f) * 6500.f + D * 0.10f;
+			P.Add(TEXT("sky_lantern"), FTransform(FRotator(R.FRandRange(-6.f, 6.f), R.FRandRange(0.f, 360.f), R.FRandRange(-6.f, 6.f)), FVector(FMath::Cos(A) * D, FMath::Sin(A) * D, Z), FVector(R.FRandRange(1.0f, 2.0f))),
+				FLinearColor::White, i % 3 ? PAmber : POrange);
+		}
+		P.Flush(); PShadow.Flush();
+		// cords
+		UInstancedStaticMeshComponent* Cord = NewObject<UInstancedStaticMeshComponent>(Owner);
+		Cord->SetStaticMesh(OPCube());
+		Cord->SetMaterial(0, OPFlat(Owner, FLinearColor(0.10f, 0.08f, 0.12f, 0.f)));
+		Cord->SetMobility(EComponentMobility::Static);
+		Cord->SetCollisionEnabled(ECollisionEnabled::NoCollision); Cord->bDisableCollision = true;
+		Cord->SetCastShadow(false); Cord->SetCanEverAffectNavigation(false);
+		Cord->SetupAttachment(Root); Cord->RegisterComponent();
+		for (const FCord& C : L.Cords)
+		{
+			const FVector D = C.B - C.A;
+			Cord->AddInstance(FTransform(FRotationMatrix::MakeFromX(D.GetSafeNormal()).ToQuat(), (C.A + C.B) * 0.5f, FVector(D.Size() / 100.f, 0.011f, 0.011f)), true);
+		}
+		UE_LOG(LogTemp, Display, TEXT("OPLANTERNS %d pieces, %d cords, %d lamps"), L.Items.Num(), L.Cords.Num(), L.Lamps.Num());
+	}
+}

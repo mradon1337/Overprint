@@ -1,11 +1,7 @@
 # Run: UnrealEditor-Cmd.exe Overprint.uproject -run=pythonscript -script=Scripts/make_materials.py -AllowCommandletRendering
 import unreal
 
-import os, sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import style_fx
-STYLE = style_fx.STYLE
-PATH = style_fx.DIR if STYLE else "/Game/Materials"
+PATH = "/Game/Materials"
 lib = unreal.MaterialEditingLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 
@@ -409,10 +405,6 @@ def make_paint(name="M_Paint", hemi=False, style_n=None):
         return d, r
     names = ["P", "N", "LP", "SX", "SY", "SZ", "C1", "C2"] + ([] if style_n is not None else ["Style"]) + ["Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Detail", "AOTex", "NBank"]
     code = "float3 S = float3(SX, SY, SZ);\n" + (PAINT if style_n is None else PAINT.replace("int st = (int)(Style + 0.5);", "int st = %d;" % style_n))
-    if STYLE:
-        mark = "col *= 1.0 + 0.16 * edgeHL;"
-        assert mark in code
-        code = code.replace(mark, style_fx.PAINT[STYLE] + mark)
     c = custom(mat, code, names, unreal.CustomMaterialOutputType.CMOT_FLOAT4, -300, 300)
     lib.connect_material_expressions(wpos, "", c, "P")
     lib.connect_material_expressions(vn, "", c, "N")
@@ -444,21 +436,20 @@ def make_paint(name="M_Paint", hemi=False, style_n=None):
     lib.connect_material_expressions(nz, "", m1, "A"); lib.connect_material_expressions(half, "", m1, "B")
     a1 = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -1000, 120)
     lib.connect_material_expressions(m1, "", a1, "A"); lib.connect_material_expressions(half, "", a1, "B")
-    gcol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 200); gcol.set_editor_property("constant", unreal.LinearColor(0.20, 0.16, 0.13, 0))
-    scol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 260); scol.set_editor_property("constant", unreal.LinearColor(0.26, 0.36, 0.56, 0))
+    gcol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 200); gcol.set_editor_property("constant", unreal.LinearColor(0.11, 0.08, 0.09, 0))
+    scol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 260); scol.set_editor_property("constant", unreal.LinearColor(0.10, 0.13, 0.30, 0))
     lp2 = lib.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -850, 200)
     lib.connect_material_expressions(gcol, "", lp2, "A"); lib.connect_material_expressions(scol, "", lp2, "B"); lib.connect_material_expressions(a1, "", lp2, "Alpha")
     if hemi:
         # A/B baseline only (M_PaintHemi): the old constant hemisphere ambient
-        gcol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 200); gcol.set_editor_property("constant", unreal.LinearColor(0.20, 0.16, 0.13, 0))
-        scol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 260); scol.set_editor_property("constant", unreal.LinearColor(0.26, 0.36, 0.56, 0))
+        gcol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 200); gcol.set_editor_property("constant", unreal.LinearColor(0.11, 0.08, 0.09, 0))
+        scol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 260); scol.set_editor_property("constant", unreal.LinearColor(0.10, 0.13, 0.30, 0))
         lp2 = lib.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -850, 200)
         lib.connect_material_expressions(gcol, "", lp2, "A"); lib.connect_material_expressions(scol, "", lp2, "B"); lib.connect_material_expressions(a1, "", lp2, "Alpha")
         amb = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -700, 220)
         lib.connect_material_expressions(mrgb, "", amb, "A"); lib.connect_material_expressions(lp2, "", amb, "B")
     else:
         amb = mat_light.lit_color(mat, mrgb, vn, wpos, "", -2200, 1500)
-        if STYLE: amb = style_fx.ambient_mod(mat, lib, mrgb, vn, wpos, nbk)
     tot = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -500, 600)
     lib.connect_material_expressions(amb, "", tot, "A"); lib.connect_material_expressions(mul, "", tot, "B")
     lib.connect_material_property(tot, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -472,30 +463,40 @@ def make_paint(name="M_Paint", hemi=False, style_n=None):
 SKY = r"""
 #define H2(p) frac(sin(dot((p), float2(127.1, 311.7))) * 43758.5453)
 #define VN(p) lerp(lerp(H2(floor((p))), H2(floor((p)) + float2(1,0)), smoothstep(0,1,frac((p)).x)), lerp(H2(floor((p)) + float2(0,1)), H2(floor((p)) + float2(1,1)), smoothstep(0,1,frac((p)).x)), smoothstep(0,1,frac((p)).y))
+#define FBM(p) (VN(p) * 0.55 + VN((p) * 2.1 + 7.0) * 0.30 + VN((p) * 4.3 + 3.0) * 0.15)
 float3 d = normalize(-V);
 float h = d.z;
-float3 horizon = float3(0.98, 0.86, 0.70);
-float3 mid = float3(0.50, 0.74, 0.97);
-float3 zen = float3(0.16, 0.42, 0.88);
-float3 col = lerp(horizon, mid, smoothstep(0.0, 0.22, h));
-col = lerp(col, zen, smoothstep(0.18, 0.85, h));
-float sunAmt = saturate(dot(d, normalize(SunDir)));
-col += float3(1.0, 0.75, 0.4) * pow(sunAmt, 6.0) * 0.28;
-float disc = smoothstep(0.9985, 0.9992, sunAmt);
-col = lerp(col, float3(1.6, 1.4, 1.0), disc);
+// deep blue night: a faint warm haze of the town at the horizon, dark zenith
+float3 col = lerp(float3(0.085, 0.085, 0.19), float3(0.034, 0.050, 0.155), smoothstep(0.0, 0.22, h));
+col = lerp(col, float3(0.0060, 0.0110, 0.052), smoothstep(0.16, 0.80, h));
+col += float3(0.10, 0.045, 0.012) * (1.0 - smoothstep(0.0, 0.10, abs(h)));
+float3 md = normalize(SunDir);
+float m = dot(d, md);
+float ang = acos(clamp(m, -1.0, 1.0));
+// stars
+float3 sp = d * 280.0; float3 ic = floor(sp);
+float hh = frac(sin(dot(ic, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+float st = step(0.993, hh) * (1.0 - smoothstep(0.12, 0.40, length(frac(sp) - 0.5)));
+col += st * smoothstep(0.10, 0.35, h) * (0.15 + 0.55 * frac(hh * 91.0)) * float3(0.8, 0.9, 1.15) * smoothstep(0.12, 0.35, ang);
+// the great moon
+float aaa = max(fwidth(ang), 1e-4);
+const float R = 0.062;
+float disc = 1.0 - smoothstep(R - aaa, R + aaa, ang);
+float3 t1 = normalize(cross(md, float3(0, 0, 1))), t2 = cross(t1, md);
+float2 mp = float2(dot(d, t1), dot(d, t2)) / R;
+float crat = FBM(mp * 2.3 + 4.0), fine = VN(mp * 9.0 + 2.0);
+float3 moon = float3(0.78, 0.82, 0.90) * (0.62 + 0.55 * smoothstep(0.34, 0.66, crat)) * (0.92 + 0.16 * fine) * (1.0 - 0.35 * pow(saturate(length(mp)), 4.0));
+col = lerp(col, moon * 1.25, disc);
+col += (float3(0.16, 0.20, 0.36) * exp(-max(ang - R, 0.0) * 16.0) + float3(0.030, 0.044, 0.095) * exp(-max(ang - R, 0.0) * 3.0)) * (1.0 - disc);
+// thin high clouds, silver near the moon
 if (h > 0.0) {
-  float2 cp = d.xy / (h + 0.28) * 1.6 + float2(3.0, 1.0);
-  float fb = VN(cp * 1.1) * 0.55 + VN(cp * 2.3 + 7.0) * 0.30 + VN(cp * 5.1 + 3.0) * 0.15;
-  float w = max(fwidth(fb) * 1.5, 0.012);
-  float m = smoothstep(0.56 - w, 0.56 + w, fb) * smoothstep(0.02, 0.2, h);
-  float lit = smoothstep(0.56, 0.74, fb);
-  float3 cc = lerp(float3(1.0, 0.97, 0.93), float3(0.70, 0.78, 0.92), lit);
-  cc += float3(0.12, 0.08, 0.02) * pow(sunAmt, 3.0) * (1.0 - lit);
-  col = lerp(col, cc, m);
-} else {
-  col = lerp(horizon, float3(0.75, 0.70, 0.62), saturate(-h * 3.0));
-}
-if (!all(isfinite(col))) col = float3(0.5, 0.7, 0.95);
+  float2 cp = d.xy / (h + 0.25) * 1.2;
+  float f = FBM(cp * float2(0.8, 2.3) + 5.0);
+  float c = smoothstep(0.52, 0.76, f) * smoothstep(0.02, 0.16, h);
+  float3 cc = float3(0.020, 0.028, 0.080) + float3(0.20, 0.25, 0.42) * exp(-ang * 4.0);
+  col = lerp(col, cc, c * 0.65 * (1.0 - 0.6 * disc));
+} else col = lerp(col, float3(0.030, 0.035, 0.10), saturate(-h * 4.0));
+if (!all(isfinite(col))) col = float3(0.02, 0.03, 0.09);
 return max(col, 0.0);
 """
 
@@ -505,7 +506,7 @@ def make_sky():
     mat.set_editor_property("two_sided", True)
     cv = lib.create_material_expression(mat, unreal.MaterialExpressionCameraVectorWS, -800, 0)
     sd = vparam(mat, "SunDir", (-0.4, -0.3, 0.8, 0), -800, 200)
-    c = custom(mat, style_fx.SKY[STYLE] if STYLE else SKY, ("V", "SunDir"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -400, 0)
+    c = custom(mat, SKY, ("V", "SunDir"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -400, 0)
     lib.connect_material_expressions(cv, "", c, "V")
     lib.connect_material_expressions(sd, "", c, "SunDir")
     lib.connect_material_property(c, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -545,40 +546,12 @@ def make_paint_styles():
 def make_paint_hemi():
     pass
 
-def make_ink():
-    mat, full = get_mat("M_InkPost")
-    mat.set_editor_property("material_domain", unreal.MaterialDomain.MD_POST_PROCESS)
-    mat.set_editor_property("blendable_location", unreal.BlendableLocation.BL_SCENE_COLOR_AFTER_TONEMAPPING)
-    uvn = lib.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -2000, 0)
-    def scene(ident, off, y):
-        st = lib.create_material_expression(mat, unreal.MaterialExpressionSceneTexture, -900, y)
-        st.set_editor_property("scene_texture_id", ident)
-        if off is not None:
-            k = lib.create_material_expression(mat, unreal.MaterialExpressionCustom, -1400, y)
-            k.set_editor_property("code", "return UV + float2(%f, %f) * View.ViewSizeAndInvSize.zw;" % off)
-            k.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT2)
-            i = unreal.CustomInput(); i.set_editor_property("input_name", "UV"); k.set_editor_property("inputs", [i])
-            sp = lib.create_material_expression(mat, unreal.MaterialExpressionScreenPosition, -1700, y)
-            lib.connect_material_expressions(sp, "ViewportUV", k, "UV")
-            lib.connect_material_expressions(k, "", st, "UVs")
-        return st
-    D = unreal.SceneTextureId.PPI_SCENE_DEPTH
-    nodes = {"Scene": scene(unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0, None, 0), "Dc": scene(D, None, 200),
-             "Dl": scene(D, (-1.4, 0.0), 400), "Dr": scene(D, (1.4, 0.0), 600), "Du": scene(D, (0.0, -1.4), 800), "Dd": scene(D, (0.0, 1.4), 1000)}
-    c = custom(mat, style_fx.INK_POST, tuple(nodes.keys()), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 300)
-    for k, n in nodes.items():
-        lib.connect_material_expressions(n, "Color", c, k)
-    lib.connect_material_property(c, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    lib.recompile_material(mat)
-    unreal.EditorAssetLibrary.save_asset(full)
-    print("OK: " + full + " " + str(lib.get_material_error_expressions(mat) if hasattr(lib, "get_material_error_expressions") else ""))
-
 def check(name):
     m = unreal.load_asset(PATH + "/" + name)
     lib.recompile_material(m)
     print("ERREXPR " + name + " " + str(lib.get_material_error_expressions(m)))
 
-for fn in ((make_paint_styles, make_sky, make_ink) if STYLE == 3 else (make_paint_styles, make_sky) if STYLE else (make_flat, make_paint_styles, make_sky, make_cloud)):
+for fn in (make_flat, make_paint_styles, make_sky, make_cloud):
     try:
         fn()
     except Exception as e:

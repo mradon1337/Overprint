@@ -1,12 +1,10 @@
 import unreal, sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mat_light
-import style_fx
-STYLE = style_fx.STYLE
 mat_light.ensure_assets()
 lib = unreal.MaterialEditingLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
-PATH = style_fx.DIR if STYLE else "/Game/Materials"
+PATH = "/Game/Materials"
 
 def new_mat(name):
     full = PATH + "/" + name
@@ -63,8 +61,6 @@ float3 amb = max(E, float3(0.16, 0.17, 0.21));
 return Base * amb * 1.25 + Base * Lift * 0.3 + Rim * RimStrength * f * 1.2 + Rim * RimStrength * 0.015;
 """
 
-if STYLE:
-    SUIT_BASE, SUIT_EMIS = style_fx.SUIT_BASE[STYLE], style_fx.SUIT_EMIS[STYLE]
 try:
     # ------------------------------------------------------------ suit
     m, full = new_mat("M_Suit")
@@ -122,19 +118,6 @@ return C.rgb * max(E, float3(0.20, 0.21, 0.26)) * 1.2;
     lib.connect_material_expressions(col, "", mul2, "A"); lib.connect_material_expressions(lf, "", mul2, "B")
     add = lib.create_material_expression(m, unreal.MaterialExpressionAdd, -100, 400)
     lib.connect_material_expressions(mul, "", add, "A"); lib.connect_material_expressions(mul2, "", add, "B")
-    if STYLE:
-        rmp = custom(m, style_fx.PROP[STYLE], ["C"], -300, 0)
-        lib.connect_material_expressions(col, "", rmp, "C")
-        col = rmp
-        for node in (mul, mul2): lib.connect_material_expressions(col, "", node, "A")
-        lib.connect_material_expressions(col, "", amb, "C")
-        rough, lit = style_fx.PROP_GLOSS[STYLE]
-        rg.set_editor_property("default_value", rough)
-        sl = custom(m, "return C * %f;" % lit, ["C"], 0, 650)
-        lib.connect_material_expressions(col, "", sl, "C")
-        add3 = lib.create_material_expression(m, unreal.MaterialExpressionAdd, 250, 600)
-        lib.connect_material_expressions(add, "", add3, "A"); lib.connect_material_expressions(sl, "", add3, "B")
-        add = add3
     lib.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
     lib.connect_material_property(met, "", unreal.MaterialProperty.MP_METALLIC)
     lib.connect_material_property(rg, "", unreal.MaterialProperty.MP_ROUGHNESS)

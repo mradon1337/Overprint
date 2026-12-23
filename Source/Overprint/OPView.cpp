@@ -1,5 +1,4 @@
 #include "OPView.h"
-#include "OPStyle.h"
 #include "OPLight.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/StaticMeshSocket.h"
@@ -42,7 +41,6 @@ UMaterialInstanceDynamic* OPPropMaterial(UObject* Outer, const FLinearColor& C, 
 	{
 		UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Prop.M_Prop"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!M) M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-		M = OPStyleMaterial(M);
 		M->AddToRoot();
 		Base = M;
 	}

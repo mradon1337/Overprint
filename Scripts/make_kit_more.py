@@ -434,3 +434,140 @@ def p_dome():
     lc = Mesh(); lc.revolve([(0, 0), (40, 0), (32, 6), (0, 52)], seg=16, closed=True, mat=2, crease=40); m.add(lc, t=(0, 0, 1118))
     fb = Mesh(); fb.revolve([(0, -13), (9, -9), (13, 0), (9, 9), (0, 13)], seg=10, closed=True, mat=6, crease=70); m.add(fb, t=(0, 0, 1182))
     return m
+
+# ================================================================= lantern night: festival pieces
+# Hanging pieces have their origin at the hang point (they extend down, z < 0). Slot 1 is always the paper, so the game can swap its colour per group.
+def _tassel(m, z, mat, paper_mat=1):
+    m.box((0, 0, z - 2), (2.4, 2.4, 4), r=0.6, mat=mat, faces="xXyYZz")
+    for i in range(6):
+        a = i * math.pi / 3
+        m.box((math.cos(a) * 1.3, math.sin(a) * 1.3, z - 11), (0.7, 0.7, 15), r=0, mat=paper_mat, faces="xXyY", var=hash01(i, 3))
+
+def _paper(m, prof, seg, z, mat=1):
+    o = Mesh(); o.revolve(prof, seg=seg, closed=False, mat=mat, crease=65, wear=0.0); m.add(o, t=(0, 0, z))
+
+def lan_round_mesh(r=23.0, h=38.0, detail=True):
+    m = Mesh()
+    m.box((0, 0, -5), (1.0, 1.0, 10), r=0, mat=0, faces="xXyY")
+    n = 8
+    prof = [(r * 0.42 + (r * 0.58) * math.sin(math.pi * i / n), h * i / n) for i in range(n + 1)]
+    _paper(m, prof, 14, -10 - h)
+    for zz, rr in ((-10 - h - 3, r * 0.44), (-12, r * 0.44)):
+        c = Mesh(); c.revolve([(0, 0), (rr, 0), (rr + 0.8, 1.5), (rr, 4), (0, 4.6)], seg=14, closed=True, mat=0, crease=55); m.add(c, t=(0, 0, zz))
+    if detail: _tassel(m, -13 - h, 0)
+    return m
+
+@piece("lan_round", "arch", ["lamp", "life"], ["WoodDark", "PaperAmber"], note="round paper lantern d46, hangs from its origin, 66 long with tassel")
+def p_lan_round(): return lan_round_mesh()
+
+@piece("lan_tall", "arch", ["lamp", "life"], ["WoodDark", "PaperOrange"], note="tall ribbed cylinder lantern d30, 80 long")
+def p_lan_tall():
+    m = Mesh()
+    m.box((0, 0, -5), (1.0, 1.0, 10), r=0, mat=0, faces="xXyY")
+    _paper(m, [(8, 0), (13, 3), (15, 14), (15, 40), (13, 51), (8, 54)], 12, -66)
+    for zz, rr, hh in ((-70, 10, 5), (-13, 11, 4), (-9, 7, 3)):
+        c = Mesh(); c.revolve([(0, 0), (rr, 0), (rr, hh), (0, hh)], seg=12, closed=True, mat=0, crease=55); m.add(c, t=(0, 0, zz))
+    for k in range(4):
+        a = math.radians(k * 90 + 45)
+        m.box((math.cos(a) * 15.2, math.sin(a) * 15.2, -39), (1.0, 1.0, 28), r=0, mat=0, faces="xXyY")
+    _tassel(m, -70, 0)
+    return m
+
+@piece("lan_box", "arch", ["lamp", "life"], ["WoodDark", "PaperCream"], note="square frame lantern 34 x 34 x 52 with a little hipped roof")
+def p_lan_box():
+    m = Mesh()
+    m.box((0, 0, -5), (1.0, 1.0, 10), r=0, mat=0, faces="xXyY")
+    roof = Mesh(); roof.revolve([(0, 9), (5, 7), (16, 2), (26, 0), (26, -2), (0, -2)], seg=4, closed=True, mat=0, crease=40); roof.xform(R=rot_z(45)); m.add(roof, t=(0, 0, -17))
+    m.box((0, 0, -37), (27, 27, 34), r=0.6, mat=1, faces="xXyY", var=0.5)
+    for sx in (-1, 1):
+        for sy in (-1, 1): m.box((sx * 14.2, sy * 14.2, -37), (2.6, 2.6, 36), r=0.4, mat=0, faces="xXyY")
+    for zz in (-20, -55):
+        for sy in (-1, 1): m.box((0, sy * 14.2, zz), (30, 2.4, 2.4), r=0.4, mat=0, faces="xXyYZz")
+        for sx in (-1, 1): m.box((sx * 14.2, 0, zz), (2.4, 28, 2.4), r=0.4, mat=0, faces="xXyYZz")
+    for sy in (-1, 1): m.box((0, sy * 13.9, -37), (1.4, 0.8, 34), r=0, mat=0, faces="yY")
+    for sx in (-1, 1): m.box((sx * 13.9, 0, -37), (0.8, 1.4, 34), r=0, mat=0, faces="xX")
+    m.box((0, 0, -57.5), (31, 31, 3), r=0.8, mat=0, faces="xXyYZz")
+    _tassel(m, -59, 0)
+    return m
+
+@piece("lan_string", "arch", ["lamp", "life"], ["Iron", "PaperAmber"], note="200 cm sagging cord with six small paper lanterns, ends at z 0 (x -100 / +100)")
+def p_lan_string():
+    m = Mesh()
+    def sag(x): return -16.0 * (1.0 - (x / 100.0) ** 2)
+    m.sweep(circle(0.6, 4), [(-100 + 20 * i, 0, sag(-100 + 20 * i)) for i in range(11)], up=(0, 1, 0), mat=0, crease=60)
+    for i in range(6):
+        x = -82 + i * 33; z = sag(x)
+        o = Mesh(); o.revolve([(2.0, 0), (5.6, 3), (6.4, 6.5), (5.6, 10), (2.0, 13)], seg=8, closed=False, mat=1, crease=65, wear=0.0)
+        m.add(o, t=(x, 0, z - 15))
+        m.box((x, 0, z - 1.5), (3.4, 3.4, 2.4), r=0, mat=0, faces="xXyYz")
+    return m
+
+@piece("lan_bracket", "arch", ["wall", "lamp"], ["Iron", "WoodDark"], note="wall bracket for a hanging lantern: hook at y 48, z 0; plate on the wall")
+def p_lan_bracket():
+    m = Mesh()
+    m.box((0, 1.4, -10), (9, 2.8, 36), r=1.0, mat=1, faces="YZzxX", var=0.5)
+    m.box((0, 25, 2), (3.0, 48, 3.0), r=0.8, mat=0, faces="xXyYZz")
+    m.sweep(circle(1.1, 6), [(0, 3, -24), (0, 12, -20), (0, 24, -10), (0, 36, -3), (0, 42, 1)], up=(1, 0, 0), mat=0, crease=60)
+    m.sweep(circle(0.9, 6), [(0, 42, 1), (0, 45, -4), (0, 41, -8), (0, 37, -5), (0, 39, -2)], up=(1, 0, 0), mat=0, crease=60)
+    m.box((0, 49, 1), (4.0, 4.0, 5.0), r=1.4, mat=0, faces="xXyYZz")
+    return m
+
+@piece("lan_post", "arch", ["prop", "lamp", "life"], ["WoodDark", "Wood", "Iron"], note="festival post 330 high with a crossbar arm towards +Y (hook at y 45, z 300); stands against a wall")
+def p_lan_post():
+    m = Mesh(); ao = gao(0.6, 60)
+    m.box((0, 0, 6), (24, 24, 12), r=2.0, mat=1, faces="xXyYZz", ao=ao)
+    m.box((0, 0, 170), (10, 10, 320), r=1.6, mat=0, faces="xXyYZz", ao=ao, var=0.6)
+    m.box((0, 22, 304), (7, 54, 7), r=1.2, mat=0, faces="xXyYZz")
+    m.sweep(circle(1.4, 6), [(0, 4, 268), (0, 22, 286), (0, 36, 300)], up=(1, 0, 0), mat=2, crease=60)
+    cap = Mesh(); cap.revolve([(0, 10), (3, 8), (9, 0), (0, 0)], seg=4, closed=True, mat=1, crease=40); cap.xform(R=rot_z(45)); m.add(cap, t=(0, 0, 330))
+    return m
+
+@piece("candles", "arch", ["prop", "lamp", "life"], ["PaintCream", "Flame", "Iron"], note="cluster of floor candles on a tray, 34 x 24 x 26")
+def p_candles():
+    m = Mesh()
+    m.box((0, 0, 1), (34, 22, 2), r=0.8, mat=2, faces="xXyYZ")
+    for k, (x, y, h) in enumerate(((-10, -3, 17), (-1, 4, 12), (8, -4, 21), (11, 5, 9), (-5, 6, 7))):
+        c = Mesh(); c.revolve([(0, 0), (3.4, 0), (3.4, h - 0.8), (2.6, h), (0, h - 1.0)], seg=8, closed=True, mat=0, crease=60, var=hash01(k, 2)); m.add(c, t=(x, y, 2))
+        f = Mesh(); f.revolve([(0, 0), (1.3, 1.2), (1.5, 2.6), (0.7, 4.6), (0, 6.6)], seg=6, closed=True, mat=1, crease=80, wear=0.0); m.add(f, t=(x, y, h + 2.4))
+    return m
+
+@piece("banner_fest", "arch", ["wall", "life"], ["WoodDark", "Banner", "PaintCream"], note="hanging cloth banner 62 x 220 with a moon emblem; origin at the rod, on the wall (y 0..6)")
+def p_banner():
+    m = Mesh()
+    m.box((0, 4, 0), (76, 4, 4), r=1.4, mat=0, faces="xXyYZz")
+    for sx in (-1, 1): m.box((sx * 40, 4, 0), (5, 6, 6), r=2.0, mat=0, faces="xXyYZz")
+    n = 6
+    for i in range(n):
+        z0 = -2 - i * 34; yw = 3.6 + 1.4 * math.sin(i * 1.3)
+        m.box((0, yw, z0 - 17), (62, 0.8, 34.4), r=0, mat=1, faces="Yy", var=0.5)
+    for sx in (-1, 1):
+        m.box((sx * 16, 4.0, -214), (26, 0.8, 16), r=0, mat=1, faces="Yy")
+    m.box((0, 4, -206), (64, 3, 3), r=1.0, mat=0, faces="xXyYZz")
+    disc = Mesh(); disc.revolve([(0, 0), (19, 0), (19, 0.6), (0, 0.6)], seg=20, closed=True, mat=2, crease=40, wear=0.0); disc.xform(R=rot_x(-90))
+    m.add(disc, t=(0, 5.4, -70))
+    for i in range(3): m.box((0, 5.6, -112 - i * 22), (30 - i * 4, 0.6, 5), r=0, mat=2, faces="Y")
+    return m
+
+@piece("crate_cloth", "arch", ["life"], ["Iron", "Banner"], note="cloth thrown over a 100 cm crate: top and two flaps (origin at the crate's bottom centre); covers no more than the crate does")
+def p_crate_cloth():
+    m = Mesh()
+    m.box((0, 0, 100.7), (101.0, 70.0, 1.4), r=0.5, mat=1, faces="xXyYZ")
+    for sx in (-1, 1):
+        for i, (yy, ln) in enumerate(((-22, 36), (0, 46), (22, 31))):
+            m.box((sx * 51.0, yy, 101 - ln / 2), (0.9, 23.0, ln), r=0, mat=1, faces="xX", var=hash01(sx, i))
+    return m
+
+@piece("crate_seal", "arch", ["life"], ["PaintCream", "PaperOrange"], note="paper festival seal pasted on the +Y and -Y faces of a 100 cm crate, with a short garland")
+def p_crate_seal():
+    m = Mesh()
+    for sy in (-1, 1):
+        q = Mesh(); q.box((0, 0, 0), (30, 0.5, 30), r=0, mat=0, faces="Yy"); q.xform(R=rot_y(45)); m.add(q, t=(0, sy * 50.4, 56))
+        d = Mesh(); d.revolve([(0, 0), (11, 0), (11, 0.5), (0, 0.5)], seg=14, closed=True, mat=1, crease=40, wear=0.0); d.xform(R=rot_x(-90 * sy)); m.add(d, t=(0, sy * 50.9, 56))
+    return m
+
+@piece("sky_lantern", "arch", ["life"], ["WoodDark", "PaperAmber"], note="flying sky lantern, far away only")
+def p_sky_lantern():
+    m = Mesh()
+    _paper(m, [(14, 0), (20, 20), (22, 38), (16, 50), (0, 54)], 8, 0)
+    m.box((0, 0, 0), (20, 20, 1.5), r=0, mat=0, faces="Zz")
+    return m
