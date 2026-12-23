@@ -402,7 +402,8 @@ void AOPHUD::DrawHints(AOPCharacter* Me, AOPPlayerState* PS)
 	const int32 UseMode = Me->UseModeHere();
 	if (Hint.IsEmpty() && UseMode == 2) Hint = TEXT("aby rozbroić bombę");
 	else if (Hint.IsEmpty() && UseMode == 1) Hint = TEXT("aby podłożyć bombę");
-	if (!Hint.IsEmpty())
+	const bool bUsing = Me->bWantsUse && GS->UsePlayer && PS && GS->UsePlayer == PS && GS->UseProgress > 0.f;
+	if (!Hint.IsEmpty() && !bUsing)
 	{
 		const FString Key = OPKeyName(OPS().Keys[(int32)EOPAction::Use][0]);
 		const float Hh = 46.f * S, Kw = KeyCapW(Key, 30.f * S, 20), Pw = TextW(TEXT("Przytrzymaj"), 22), Tw = TextW(Hint, 22);
@@ -413,9 +414,9 @@ void AOPHUD::DrawHints(AOPCharacter* Me, AOPPlayerState* PS)
 		TextBox(Hint, X + 38.f * S + Pw + Kw, Y, Tw + 4.f, Hh, 22, OPUi::Text);
 	}
 
-	if (Me->bWantsUse && GS->UsePlayer && PS && GS->UsePlayer == PS && GS->UseProgress > 0.f)
+	if (bUsing)
 	{
-		const float Bw = 380.f * S, Bh = 10.f * S, X = (W - Bw) * 0.5f, Y = H * 0.73f;
+		const float Bw = 380.f * S, Bh = 10.f * S, X = (W - Bw) * 0.5f, Y = H * 0.70f;
 		const bool bDefuse = GS->Phase == EOPRoundPhase::Planted;
 		const float P = FMath::Clamp(GS->UseProgress, 0.f, 1.f);
 		Panel(X - 18.f * S, Y - 46.f * S, Bw + 36.f * S, Bh + 64.f * S, OPUi::HudPanel, OPUi::Brass);
@@ -433,6 +434,7 @@ void AOPHUD::DrawNames(AOPPlayerState* PS)
 	AOPGameState* GS = GetWorld()->GetGameState<AOPGameState>();
 	if (!GS) return;
 	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
+	TArray<FVector2D, TInlineAllocator<8>> Placed;
 	for (APlayerState* P : GS->PlayerArray)
 	{
 		AOPPlayerState* O = Cast<AOPPlayerState>(P);
@@ -444,6 +446,13 @@ void AOPHUD::DrawNames(AOPPlayerState* PS)
 		if (!PC->ProjectWorldLocationToScreen(Head, Sp, false)) continue;
 		// through walls the name stays, but smaller and faded
 		const bool bSeen = AOPSmoke::HasLineOfSight(GetWorld(), Cam, Head, true);
+		for (int32 Try = 0; Try < 4; ++Try)
+		{
+			const FVector2D* Hit = Placed.FindByPredicate([&](const FVector2D& Q) { return FMath::Abs(Q.X - Sp.X) < 70.f * S && FMath::Abs(Q.Y - Sp.Y) < 34.f * S; });
+			if (!Hit) break;
+			Sp.Y = Hit->Y - 34.f * S;
+		}
+		Placed.Add(Sp);
 		TextBox(O->GetPlayerName(), Sp.X - 150.f * S, Sp.Y - 40.f * S, 300.f * S, 24.f * S, bSeen ? 18 : 14, A(OPUi::Ally, bSeen ? 1.f : 0.5f), 1, EFace::Bold);
 		const float D = (bSeen ? 6.f : 4.5f) * S, Dy = Sp.Y - 10.f * S;
 		const FVector2D Dm[4] = { FVector2D(Sp.X, Dy - D), FVector2D(Sp.X + D, Dy), FVector2D(Sp.X, Dy + D), FVector2D(Sp.X - D, Dy) };

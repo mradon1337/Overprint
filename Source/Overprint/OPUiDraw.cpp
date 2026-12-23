@@ -144,7 +144,7 @@ namespace OPDraw
 
 	namespace
 	{
-		struct FRoofStyle { FLinearColor Wall, Roof, Rim; float Base, MinH, MaxH, MinW, MaxW, WinSize, WinChance; };
+		struct FRoofStyle { FLinearColor Wall, Roof, Rim; float Base, MinH, MaxH, MinW, MaxW, WinSize, WinChance, WinFrom; };
 
 		void Window(FTris& T, float X, float Y, float Ww, float Wh, bool bGlow)
 		{
@@ -187,7 +187,7 @@ namespace OPDraw
 				const float Gx = (Bw - Cols * Ws) / (Cols + 1);
 				for (int32 cy = 0; cy < Rows; ++cy)
 					for (int32 cx = 0; cx < Cols; ++cx)
-						if (R.FRand() < St.WinChance) Window(T, X + Gx + cx * (Ws + Gx), Top + Ws * 0.9f + cy * Ws * 2.7f, Ws, Ws * 1.45f, St.WinSize > 9.f);
+						if (R.FRand() < St.WinChance && X + Gx + cx * (Ws + Gx) > St.WinFrom * W) Window(T, X + Gx + cx * (Ws + Gx), Top + Ws * 0.9f + cy * Ws * 2.7f, Ws, Ws * 1.45f, St.WinSize > 9.f);
 				X += Bw + R.FRandRange(-6.f, 10.f) * U;
 			}
 		}
@@ -239,17 +239,17 @@ namespace OPDraw
 				VGrad(T, X, Y, Sz, Sz, C, C);
 			}
 			// moon
-			const FVector2D Moon(W * 0.76f, H * 0.25f);
+			const FVector2D Moon(W * 0.73f, H * 0.36f);
 			Glow(T, Moon, 270 * U, 270 * U, OPUi::Col(255, 214, 170, 0.26f), 48);
 			Ellipse(T, Moon, 96 * U, 96 * U, OPUi::Col(255, 233, 200), 56);
 			Ellipse(T, Moon + FVector2D(-28, -20) * U, 22 * U, 20 * U, OPUi::Col(236, 206, 178, 0.55f), 20);
 			Ellipse(T, Moon + FVector2D(30, 22) * U, 30 * U, 26 * U, OPUi::Col(236, 206, 178, 0.45f), 24);
 			Ellipse(T, Moon + FVector2D(16, -44) * U, 11 * U, 10 * U, OPUi::Col(236, 206, 178, 0.45f), 14);
 			// town: three layers, the far one hazy
-			Houses(T, R, W, H, { OPUi::Col(74, 48, 112), OPUi::Col(56, 36, 92), OPUi::Col(150, 100, 150, 0.55f), 0.79f, 70, 170, 60, 120, 6.f, 0.28f });
+			Houses(T, R, W, H, { OPUi::Col(74, 48, 112), OPUi::Col(56, 36, 92), OPUi::Col(150, 100, 150, 0.55f), 0.79f, 70, 170, 60, 120, 6.f, 0.14f, 0.f });
 			Tower(T, W * 0.60f, H * 0.80f, U, OPUi::Col(50, 34, 90), OPUi::Col(36, 24, 70), OPUi::Col(164, 112, 152, 0.8f), H);
-			Houses(T, R, W, H, { OPUi::Col(42, 29, 80), OPUi::Col(27, 19, 56), OPUi::Col(128, 90, 140, 0.65f), 0.89f, 70, 160, 100, 190, 11.f, 0.26f });
-			Houses(T, R, W, H, { OPUi::Col(19, 14, 44), OPUi::Col(12, 9, 30), OPUi::Col(96, 72, 118, 0.7f), 1.00f, 60, 130, 170, 300, 17.f, 0.20f });
+			Houses(T, R, W, H, { OPUi::Col(42, 29, 80), OPUi::Col(27, 19, 56), OPUi::Col(128, 90, 140, 0.65f), 0.89f, 70, 160, 100, 190, 11.f, 0.24f, 0.30f });
+			Houses(T, R, W, H, { OPUi::Col(19, 14, 44), OPUi::Col(12, 9, 30), OPUi::Col(96, 72, 118, 0.7f), 1.00f, 60, 130, 170, 300, 17.f, 0.20f, 0.46f });
 			// lantern strings in front
 			Garland(T, FVector2D(W * 0.36f, -30 * U), FVector2D(W + 40 * U, H * 0.10f), 120 * U, 9, 52 * U, U, 0);
 			Garland(T, FVector2D(W * 0.56f, H * 0.56f), FVector2D(W + 40 * U, H * 0.50f), 74 * U, 8, 30 * U, U, 1);

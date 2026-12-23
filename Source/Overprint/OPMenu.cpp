@@ -816,6 +816,9 @@ void FOPMenu::TestTick(AOPHUD* InHud)
 		Step(150, [] {});
 		Step(3, [this] { PC->SetMenuOpen(true); });
 		Step(3, [this] { Shot(TEXT("main")); });
+		Step(20, [this] { ClickHit(TEXT("main.bot.2")); Check(TEXT("bot_level_pick"), OPS().BotLevel == 2); });
+		Step(3, [this] { if (FHit* Ht = Find(TEXT("main.bot.0"))) FakeMouse = FVector2D(Ht->X + 20, Ht->Y + 10); Shot(TEXT("main_hard")); });
+		Step(10, [this] { FakeMouse = FVector2D(-1, -1); FOPSettings T; T.Load(); Check(TEXT("bot_level_saved"), T.BotLevel == 2); ClickHit(TEXT("main.bot.1")); });
 		Step(20, [this] { Page = 1; Tab = 0; SyncPending(); });
 		for (int32 t = 0; t < 5; ++t)
 		{
