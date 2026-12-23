@@ -947,9 +947,40 @@ void FOPBotStats::OnKill(AOPCharacter* Victim, AController* Killer, EOPWeaponId 
 void FOPBotStats::OnShot(AOPCharacter* Shooter) { if (bOn && Shooter) if (AController* C = Shooter->GetController()) ++Shots[FMath::Clamp(LevelOf(C), 0, 2)]; }
 void FOPBotStats::OnHit(AController* From, float) { if (bOn && From) ++Hits[FMath::Clamp(LevelOf(From), 0, 2)]; }
 
+// what a round looked like, for the reasons of rounds without a plant and for how the entry was made
+struct FOPRoundDiag
+{
+	double Next = 0, EntryAt = -1, Dropped = 0, LoneFrom = -1; int32 EntryMen = 0, EntryAlive = 0, MaxOn = 0; bool bEntryDone = false;
+	void Sample(AOPGameState* GS, double Now, double Start)
+	{
+		if (Now < Next) return;
+		Next = Now + 0.25;
+		const FOPNav& Nav = FOPNav::Get(); if (!Nav.bValid || !Nav.DistSite[0].Num()) return;
+		int32 Alive = 0, On = 0, Near[2] = { 0, 0 }, FirstSite = -1; bool bCarrier = false;
+		for (APlayerState* P : GS->PlayerArray)
+			if (AOPPlayerState* O = Cast<AOPPlayerState>(P)) if (O->Team == EOPTeam::Attack)
+				if (AOPCharacter* C = Cast<AOPCharacter>(O->GetPawn())) if (C->IsAlive())
+				{
+					++Alive; if (C->bHasBomb) bCarrier = true;
+					const int32 c = Nav.CellOf(C->GetActorLocation()); if (c < 0) continue;
+					if (Nav.SiteId[c] >= 0) { ++On; if (FirstSite < 0) FirstSite = Nav.SiteId[c]; }
+					for (int32 s = 0; s < 2; ++s) if (Nav.DistSite[s][c] < 22.f) ++Near[s];
+				}
+		MaxOn = FMath::Max(MaxOn, On);
+		if (!bCarrier && Alive > 0) Dropped += 0.25;
+		if (Alive == 1 && LoneFrom < 0) LoneFrom = Now - Start;
+		if (FirstSite >= 0 && EntryAt < 0) { EntryAt = Now; EntrySite = FirstSite; }
+		// how many are there with him three seconds after the first man set foot on the site
+		if (EntryAt >= 0 && !bEntryDone && Now - EntryAt >= 3.0) { bEntryDone = true; EntryMen = Near[EntrySite]; EntryAlive = Alive; }
+	}
+	int32 EntrySite = 0;
+};
+static FOPRoundDiag GDiag;
+
 void FOPBotStats::Tick(UWorld* W, AOPGameState* GS, double Now)
 {
 	if (!bOn || !GS) return;
+	if (GS->Phase == EOPRoundPhase::Live) GDiag.Sample(GS, Now, RoundStart);
 	const int32 Ph = (int32)GS->Phase;
 	static const bool bDump = FParse::Param(FCommandLine::Get(), TEXT("OPBotDump")); static double NextDump = 0;
 	if (NextDump > Now + 20.0) NextDump = 0; // world time restarted with a new match
@@ -978,7 +1009,7 @@ void FOPBotStats::Tick(UWorld* W, AOPGameState* GS, double Now)
 	{
 		if (Ph == (int32)EOPRoundPhase::Buy) { bPlantedThis = false; bSiteThis = false; }
 		if (Ph == (int32)EOPRoundPhase::Planted) PlantAtSum += Now - RoundStart;
-		if (Ph == (int32)EOPRoundPhase::Live) RoundStart = Now;
+		if (Ph == (int32)EOPRoundPhase::Live) { RoundStart = Now; GDiag = FOPRoundDiag(); }
 		if (Ph == (int32)EOPRoundPhase::Planted) { ++Plants; bPlantedThis = true; }
 		if (Ph == (int32)EOPRoundPhase::RoundEnd && LastPhase >= (int32)EOPRoundPhase::Live)
 		{
@@ -992,6 +1023,20 @@ void FOPBotStats::Tick(UWorld* W, AOPGameState* GS, double Now)
 			if (bPlantedThis) { if (bAtk) ++Explosions; else ++Defuses; } else if (bAtk) ++Elims; else if (AtkAlive == 0) ++Elims; else ++TimeOuts;
 			{ int32 AA = 0, DA = 0; for (APlayerState* P : GS->PlayerArray) if (AOPPlayerState* O = Cast<AOPPlayerState>(P)) { if (O->Team == EOPTeam::Attack && O->bAlive) ++AA; if (O->Team == EOPTeam::Defend && O->bAlive) ++DA; }
 			  UE_LOG(LogTemp, Display, TEXT("OPBOT round %d: winner=%s planted=%d len=%.0fs alive atk=%d def=%d plan=%d"), GS->Round, bAtk ? TEXT("ATK") : TEXT("DEF"), bPlantedThis ? 1 : 0, Now - RoundStart, AA, DA, FOPTeamBrain::Get(EOPTeam::Attack).Plan); }
+			{
+				FOPTeamBrain& TB = FOPTeamBrain::Get(EOPTeam::Attack);
+				FString Who; int32 AA = 0, DA = 0;
+				for (APlayerState* P : GS->PlayerArray)
+					if (AOPPlayerState* O = Cast<AOPPlayerState>(P))
+						if (AOPCharacter* C = Cast<AOPCharacter>(O->GetPawn())) if (C->IsAlive())
+						{
+							if (O->Team == EOPTeam::Defend) ++DA;
+							if (O->Team != EOPTeam::Attack) continue;
+							++AA;
+							if (AOPBotController* B = Cast<AOPBotController>(C->GetController())) Who += FString::Printf(TEXT(" %s%s:%d%s"), C->bHasBomb ? TEXT("C") : TEXT("m"), TB.Savers.Contains(B->GetUniqueID()) ? TEXT("S") : TEXT(""), B->GetOrderTag(), B->IsStuck() ? TEXT("!") : TEXT(""));
+						}
+				UE_LOG(LogTemp, Display, TEXT("OPDIAG planted=%d time=%d atk=%d def=%d plan=%d go=%d entry=%d/%d maxOn=%d dropped=%.0f lone=%.0f len=%.0f |%s"), bPlantedThis ? 1 : 0, !bPlantedThis && AA > 0 && !bAtk ? 1 : 0, AA, DA, TB.Plan, TB.bGo ? 1 : 0, GDiag.EntryMen, GDiag.EntryAlive, GDiag.MaxOn, GDiag.Dropped, GDiag.LoneFrom, Now - RoundStart, *Who);
+			}
 			if (Rounds % 10 == 0) UE_LOG(LogTemp, Display, TEXT("OPBOTSTATS progress rounds=%d atk=%d def=%d"), Rounds, WinsAtk, WinsDef);
 			if (Rounds >= TargetRounds) { Report(W); FPlatformMisc::RequestExit(false); }
 		}
