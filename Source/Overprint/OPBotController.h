@@ -86,6 +86,7 @@ protected:
 	// stuck
 	FVector StuckRef = FVector::ZeroVector; double StuckSince = 0; double StuckCheckAt = 0; int32 StuckStage = 0; bool bStuckLogged = false; float StuckSecs = 0;
 	double LastWantMove = 0; double AvoidUntil = 0; bool bRecover = false; int32 StuckCycles = 0, GiveUps = 0;
+	double CentreUntil = 0;
 	TArray<FVector> Detour, Retreat; int32 DetourIdx = 0, RetreatIdx = 0; double DetourUntil = 0;
 	// perception / combat
 	TArray<TWeakObjectPtr<AOPCharacter>> Allies, Enemies;

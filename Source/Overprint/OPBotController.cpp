@@ -92,7 +92,7 @@ void AOPBotController::ResetRound()
 	bBought = false; BuyAt = 0; bHaveOrder = false; Order = FOPOrder(); NextThinkAt = 0; bArrived = false;
 	if (Ticket) { FOPNav::Get().Cancel(Ticket); Ticket = 0; }
 	Path.Reset(); PathIdx = 0; bPathFail = false; StuckSecs = 0; StuckStage = 0; StuckSince = 0; bStuckLogged = false; bRecover = false;
-	StuckCycles = 0; GiveUps = 0; DetourUntil = 0; Detour.Reset(); ChargeUntil = 0; ChargesAtBreach = 0; Retreat.Reset();
+	StuckCycles = 0; GiveUps = 0; DetourUntil = 0; Detour.Reset(); ChargeUntil = 0; ChargesAtBreach = 0; Retreat.Reset(); CentreUntil = 0;
 	NextThrowTry = 0; AvoidUntil = 0; LastWantMove = 0;
 	Target = nullptr; bTargetVisible = false; bFightNow = false; LastSeenTime = -100; AlertUntil = 0; OnTargetTime = 0; LastEnemySeen = -100;
 	BurstLeft = 0; PauseUntil = 0; bTriggerDown = false; NextShotAt = 0;
@@ -630,10 +630,19 @@ bool AOPBotController::Follow(AOPCharacter* Me, const FOPOrder& O, float Dt, dou
 			FVector Dv = Loc - A->GetActorLocation(); Dv.Z = 0; const float Ln = Dv.Size();
 			if (Ln > 1.f && Ln < 100.f && FMath::Abs(A->GetActorLocation().Z - Loc.Z) < 150.f) Sep += (Dv / Ln) * (1.f - Ln / 100.f);
 		}
+	// stuck beside a corner (a fight or a shove left us off the middle of the cell): back to the middle first
+	bool bCentring = false;
+	if (Now < CentreUntil)
+	{
+		const int32 Cc = Nav.CellOf(Loc);
+		const FVector To = Cc >= 0 ? Nav.CellPos(Cc) - Loc : FVector::ZeroVector;
+		if (To.Size2D() > 15.f) { Dir = To.GetSafeNormal2D(); Sep = FVector::ZeroVector; bCentring = true; }
+		else CentreUntil = 0;
+	}
 	FVector Move = (Dir + Sep * 0.5f).GetSafeNormal2D();
 	if (Move.IsNearlyZero()) Move = Dir;
 	// stuck recovery: side step
-	if (Now < AvoidUntil) { const FVector Side = FVector::CrossProduct(Dir, FVector::UpVector); Move = (Dir * 0.4f + Side * (StuckStage % 2 ? 1.f : -1.f)).GetSafeNormal2D(); }
+	if (Now < AvoidUntil && !bCentring) { const FVector Side = FVector::CrossProduct(Dir, FVector::UpVector); Move = (Dir * 0.4f + Side * (StuckStage % 2 ? 1.f : -1.f)).GetSafeNormal2D(); }
 	MoveDir = Dir;
 	if (UOPMovementComponent* MC = Me->GetOPMove()) MC->SetWalk(!O.bRun || ShouldWalk(Me, O, Now));
 	Me->AddMovementInput(Move, 1.f);
@@ -650,7 +659,7 @@ bool AOPBotController::Follow(AOPCharacter* Me, const FOPOrder& O, float Dt, dou
 		else StuckSecs = (float)(Now - StuckSince);
 		if (StuckSecs > 0.8f && StuckStage == 0)
 		{
-			StuckStage = 1; Me->Jump(); AvoidUntil = Now + 0.5;
+			StuckStage = 1; Me->Jump(); AvoidUntil = Now + 0.5; CentreUntil = Now + 0.7;
 		}
 		else if (StuckSecs > 1.5f && StuckStage == 1)
 		{
