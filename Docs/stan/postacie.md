@@ -104,3 +104,11 @@ Przyczyny z pomiaru koordynatora: (a) kierunek ruchu, (b) wygladzanie animacji v
 - Pomiary 23.12: koszt 10 postaci (paczka Development, 1080p, minima z 4 przebiegow na przemian z v0.4.0): GPU 1.04 vs 1.30 ms, game 0.73 vs 0.74 ms.
   Siec (PktLag=60): 44/46 trafien potwierdzonych (2 odrzucone: blok sciany), 8 wpisow OPNET corr (max 22.7 cm; kod ruchu nie zmieniany, bez biegu porownawczego z v0.4.0). Glowa: ogolem 0.7/4.3 cm (mediana/p95), w biegu 3.0/14.2 cm - cel p95 8 cm NIESPELNIONY.
 
+
+## Runda poprawek po v0.5.0 (23.12, galaz postacie2)
+- Przeladowanie (tylko wyglad, czasy bez zmian): wspolna os czasu w `OPReload.h`. Z oczu: bron w gore i obrocona w dloni, swiecacy magazynek wychodzi, lewa reka wnosi nowy, repetowanie. U innych: lufa w gore, lewa reka do pasa (tylko kosci rak, `OPAnim.cpp`).
+- Ciezki pistolet: dluga lufa z podlufka, wysoki blok wylotowy, kurek. Magazynki maja swiecacy pasek. Sklep nie rysuje ikon broni (sama nazwa).
+- Sylwetki: napastnik ma dluzsza peleryne rozszerzona na boki ze swiecacymi brzegami i swiecacy otok kaptura; obronca swiecaca krawedz kapalina i kwadratowe naramienniki. Zysk na 25-35 m jest maly.
+- Studio: nowe `-OPStudioReloadTP` (przeladowanie widziane z 5 i 15 m).
+- Glowa (nettest `rel`, PktLag=60): ogolem 0.8/4.1 cm; w rownym biegu 5.1/14.3 cm (40 probek) - cel 3/7 w biegu nadal niespelniony (w poprzedniej rundzie 3.0/14.2).
+- Zdjecia: `D:/Overprint/Saved/Podglad/postacie2/zestaw.png`.
