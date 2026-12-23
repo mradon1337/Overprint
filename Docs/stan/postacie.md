@@ -129,3 +129,13 @@ ogolem 1.4/28.8 -> 1.0/11.9; zmiana kucania 4.6/78.8 -> 2.9/14.8 (cel mediany sp
 "Po" liczy tylko postacie narysowane w ostatnich 30 ms (przed: 100 ms), wiec czesc roznicy moze byc z pomiaru.
 Zwykly mecz (bez drilla): 0.6/1.4 cm; 12/12 strzalow potwierdzonych, 0 odrzuconych, 4 `OPNET corr` (max 9.4 cm).
 Zostaje: wybicie ma w animacji przeskok ok. 26 cm przy 0.22 s (klip JumpStart -> Fall), tabela co 50 ms go rozmywa; w biegu tabela to srednia po cyklu.
+
+## Glowa w biegu i skoku (23.12, galaz bieg)
+- Trzymanie glowy (`OPAnim.cpp`, tylko poza widziana przez innych): po warstwach animacji tulow lekko sie pochyla (do 30 stopni, spine_01..03), a biodra dosuwaja reszte tak, ze glowa stoi dokladnie w `OPHead::Centre()`, czyli tam, gdzie serwer ma hitboks. Stopy zostaja z klipu, bron i glowa trzymaja kierunek. Bez nowych danych w sieci.
+- Wybicie: serwer i klient przechodza plynnie (0.2 s) z pozy na ziemi do powietrznej; ladowanie: polowa dawnego przysiadu. `GHeadTakeoff` uzywa juz tylko `-OPHeadFree`.
+- `VisibilityBasedAnimTickOption = AlwaysTickPose` (bylo OnlyTickPoseWhenRendered): po wejsciu w kadr poza nie jest przestarzala.
+- `-OPHeadFree` (nie w shippingu, na obu koncach): poza i hitboks jak w v0.6.0, do porownan. `-OPStudioRun`: bieg i skok z boku i z przodu z narysowanym hitboksem.
+- Nettest z drillem, PktLag 60, mediana/p95 cm (main -> po, dwa biegi po): bezruch 0.7/1.2 -> 0.1/0.4 i 0.3; bieg 2.9/9.9 -> 0.1/11.2 i 2.2; start/stop 3.0/11.2 -> 0.5/7.2 i 6.7; powietrze 1.0/15.2 -> 0.1/3.6 i 1.7; zmiana kucania 2.0/13.2 -> 1.2/13.6 i 0.9/9.2; ogolem 0.8/9.8 -> 0.1/3.9 i 1.3.
+- Slabo: p95 zmiany kucania i biegu mocno zalezy od biegu testu (spoznione migawki); "kucanie na stojaco w trakcie zmiany" p95 wyszlo gorzej w obu biegach (15-18 cm wobec 4-7).
+- Koszt 9 postaci (studio, 6 par na przemian): niemierzalny (roznice klatki od -0.05 do +0.45 ms, mediana ok. +0.02 ms).
+- Obrazy: `D:/Overprint/Saved/Podglad/bieg/zestaw.png`.
