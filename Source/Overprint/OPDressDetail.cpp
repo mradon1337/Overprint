@@ -705,7 +705,7 @@ namespace OPDressDetail
 				})) { ++NSkip; continue; }
 				PutQ(FName(L.Piece), Pos, T.GetRotation(), T.GetScale3D(), SceneTint(L.Tint), NAME_None, NAME_None, (uint8)L.Cls, false, ARoof, GNone, -77, -1);
 				GSceneRecs.Add({ FName(L.Piece), T, L.Note, li }); ++NPut;
-				if (bMural)
+				if (bMural || FString(L.Piece) == TEXT("dt_notice") || FString(L.Piece) == TEXT("dt_prices"))
 				{
 					const FVector Ext = B.GetExtent(), An = Nrm.GetAbs();
 					OPLanterns::KeepClear(B.GetCenter() - Nrm * FVector::DotProduct(Ext, An), Nrm, FMath::Abs(Ext.X * An.Y) + FMath::Abs(Ext.Y * An.X), B.Min.Z, B.Max.Z);

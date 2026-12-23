@@ -19,6 +19,8 @@
 #include "HAL/PlatformTime.h"
 #include "HAL/PlatformMisc.h"
 
+extern TArray<FBox2D> GArchBoxes;
+
 namespace OPDr
 {
 
@@ -786,6 +788,7 @@ namespace OPDr
 		int32 X, Y; int32 AreaId = 0; if (M->WorldToCell(L, X, Y)) AreaId = M->AreaId(X, Y);
 		const int32 Grp = GroupOf(S.Area.ToString()); const FCol Cl = HouseColour(Grp, (int32)(H01(Idx, 11) * 4.f));
 		const bool bStone = Palette() != 0;   // the plaster tint would turn the stone violet
+		{ const float Hx = Span * 50.f + 45.f, Hy = 55.f; const bool bTurn = Psi == 90.f; GArchBoxes.Add(FBox2D(FVector2D(L.X - (bTurn ? Hy : Hx), L.Y - (bTurn ? Hx : Hy)), FVector2D(L.X + (bTurn ? Hy : Hx), L.Y + (bTurn ? Hx : Hy)))); }
 		Put(P, FVector(L.X, L.Y, L.Z), Psi, FVector(1.f), bStone ? FLinearColor(0.96f, 0.95f, 0.94f) : FLinearColor(Cl.R, Cl.G, Cl.B), NAME_None, bStone ? FName(TEXT("Stone")) : FName(Cl.Slot), CCore, true, AFree, GNone, -1);
 		(void)AreaId;
 	}
@@ -1248,7 +1251,7 @@ namespace OPDress
 		if (!Owner || !Root || !Map || FParse::Param(FCommandLine::Get(), TEXT("OPNoDress"))) return false;
 		const double T0 = FPlatformTime::Seconds();
 		OPLanterns::ResetKeepClear();
-		GPlaced.Reset(); GProtDirty = true; GArches.Reset(); for (auto& A : GComps) A.Reset(); GLink = 0;
+		GPlaced.Reset(); GProtDirty = true; GArches.Reset(); GArchBoxes.Reset(); for (auto& A : GComps) A.Reset(); GLink = 0;
 		FCtx C; C.Map = Map; const TArray<FOPMapSlot>& S = Map->GetSlots(); C.Slots = &S;
 		for (const FOPMapSlot& K : S) if (K.Kind == TEXT("cut")) { int32 X, Y; if (Map->WorldToCell(K.Loc, X, Y)) C.CutCells.Add(Y * AOPMap::GW + X); }
 		// children (windows, shop doors, awnings, balconies) belong to the wall slot whose face they stand on

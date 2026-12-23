@@ -371,8 +371,8 @@
 	{ TEXT("N"), TEXT("BougainWall"), 72.40f, 10.00f, -90.00f, 0.00f, 0.f, 0.70f, 0.50f, 0.70f, TEXT(""), 1, TEXT("BougainWall") },
 	{ TEXT("N"), TEXT("IvyWall"), 54.00f, 6.00f, 0.00f, 0.00f, 0.f, 0.90f, 0.50f, 0.90f, TEXT(""), 1, TEXT("IvyWall") },
 	// PODWORZE A
-	{ TEXT("N"), TEXT("BougainWall"), 100.00f, 29.50f, 0.00f, 0.00f, 0.f, 0.70f, 0.45f, 0.70f, TEXT(""), 1, TEXT("BougainWall") },
-	{ TEXT("N"), TEXT("BougainWall"), 100.00f, 29.50f, 0.00f, 140.00f, 0.f, 0.60f, 0.40f, 0.60f, TEXT(""), 1, TEXT("BougainWall") },
+	{ TEXT("N"), TEXT("BougainWall"), 100.00f, 30.60f, 0.00f, 0.00f, 0.f, 0.70f, 0.45f, 0.70f, TEXT(""), 1, TEXT("BougainWall") },
+	{ TEXT("N"), TEXT("BougainWall"), 100.00f, 30.60f, 0.00f, 140.00f, 0.f, 0.60f, 0.40f, 0.60f, TEXT(""), 1, TEXT("BougainWall") },
 	{ TEXT("N"), TEXT("BougainWall"), 100.00f, 34.00f, 0.00f, 0.00f, 0.f, 0.70f, 0.45f, 0.70f, TEXT(""), 1, TEXT("BougainWall") },
 	{ TEXT("N"), TEXT("BougainWall"), 100.00f, 34.00f, 0.00f, 140.00f, 0.f, 0.60f, 0.40f, 0.60f, TEXT(""), 1, TEXT("BougainWall") },
 	{ TEXT("N"), TEXT("BougainWall"), 100.00f, 38.60f, 0.00f, 0.00f, 0.f, 0.70f, 0.45f, 0.70f, TEXT(""), 1, TEXT("BougainWall") },
