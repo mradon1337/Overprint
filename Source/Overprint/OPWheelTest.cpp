@@ -11,6 +11,8 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Controller.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -56,8 +58,12 @@ void AOPHUD::DemoWheel()
 	const FKey Buy = EKeys::B;
 	switch (Step++)
 	{
-	case 0: GS->PhaseEnd = GS->GetServerWorldTimeSeconds() + 600.0; PS->Money = 12000; break;
-	case 1: View = PC->GetControlRotation(); SlotWas = (int32)Wc->GetSlot(); Tap(Buy); break;
+	case 0:
+		for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It)
+			if (*It != Me && It->GetController()) { It->GetController()->SetActorTickEnabled(false); It->GetController()->StopMovement(); if (It->Weapon) It->Weapon->SetTrigger(false); }
+		GS->Phase = EOPRoundPhase::Live; GS->PhaseEnd = GS->GetServerWorldTimeSeconds() + AOPGameState::LiveTime + 600.0; PS->Money = 12000;
+		Ammo = Wc->GetAmmo(); Down(EKeys::LeftMouseButton); break;
+	case 1: Up(EKeys::LeftMouseButton); Check(Wc->GetAmmo() < Ammo, TEXT("control: a click without the wheel does fire")); View = PC->GetControlRotation(); SlotWas = (int32)Wc->GetSlot(); Tap(Buy); break;
 	case 2: Check(PC->bBuyMenu && PC->Wheel.Cat == -1, TEXT("B opens the categories")); Tap(EKeys::Three); break;
 	case 3: Check(PC->Wheel.Cat == 2 && (int32)Wc->GetSlot() == SlotWas, TEXT("3 opens rifles, no weapon switch")); Tap(EKeys::One); break;
 	case 4: Check(Wc->Primary == EOPWeaponId::QuietRifle && PC->Wheel.Cat == -1 && PC->bBuyMenu, TEXT("B-3-1 buys the quiet rifle, back to categories")); Ammo = Wc->GetAmmo(); Tap(EKeys::One); break;
@@ -82,12 +88,12 @@ void AOPHUD::DemoWheel()
 	case 22: Check(!PC->bBuyMenu && Wc->GetAmmo() == Ammo, TEXT("button held across closing with B: no shot")); Up(EKeys::LeftMouseButton); break;
 	case 23: Tap(Buy); break;
 	case 24: Down(EKeys::LeftMouseButton); break;
-	case 25: GS->PhaseEnd = GS->GetServerWorldTimeSeconds() + 0.1; break;
+	case 25: GS->PhaseEnd = GS->GetServerWorldTimeSeconds() + AOPGameState::LiveTime - 120.0; break;
 	case 26: break;
 	case 27: Check(!PC->bBuyMenu && Wc->GetAmmo() == Ammo, TEXT("buy time ends with the button held: closed, no shot")); Up(EKeys::LeftMouseButton); break;
 	case 28: Check(Wc->GetAmmo() == Ammo && Same(), TEXT("release after that: no shot, view identical")); Send(EKeys::MouseX, IE_Axis, 100.f); break;
 	case 29: Check(!Same(), TEXT("closed: the mouse turns the view again")); View = PC->GetControlRotation(); Tap(Buy); break;
-	case 30: Check(!PC->bBuyMenu, TEXT("after buy time B does not open")); GS->Phase = EOPRoundPhase::Buy; GS->PhaseEnd = GS->GetServerWorldTimeSeconds() + 600.0; break;
+	case 30: Check(!PC->bBuyMenu, TEXT("after buy time B does not open")); GS->PhaseEnd = GS->GetServerWorldTimeSeconds() + AOPGameState::LiveTime + 600.0; break;
 	case 31: Tap(Buy); Pos = Me->GetActorLocation(); Down(EKeys::W); break;
 	case 32: Up(EKeys::W); UE_LOG(LogTemp, Display, TEXT("OPWHEEL walked %.0f cm with the wheel open"), FVector::Dist2D(Pos, Me->GetActorLocation())); Check(PC->bBuyMenu, TEXT("walking keeps the wheel open")); break;
 	case 33: Tap(Buy); break;
@@ -96,7 +102,7 @@ void AOPHUD::DemoWheel()
 	// and a press after all this fires as usual
 	case 36: Ammo = Wc->GetAmmo(); Down(EKeys::LeftMouseButton); break;
 	case 37: Up(EKeys::LeftMouseButton); break;
-	case 38: UE_LOG(LogTemp, Display, TEXT("OPWHEEL shot after closing: ammo %d -> %d (frozen in buy time: %d)"), Ammo, Wc->GetAmmo(), GS->Phase == EOPRoundPhase::Buy ? 1 : 0); break;
+	case 38: Check(Wc->GetAmmo() < Ammo, TEXT("after all that a click fires again")); break;
 	default:
 		UE_LOG(LogTemp, Display, TEXT("OPWHEEL done fails=%d"), Fails);
 		PC->ConsoleCommand(TEXT("quit"));
