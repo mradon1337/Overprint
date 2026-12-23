@@ -70,5 +70,6 @@ Czas rundy 100 s wystarcza na dojście (16 s) + podłożenie + rotację (15 s) +
 - OPNATCHECK: PASS. Pnącza nie wystają ponad 24 cm, pranie nad przejściem wisi od 265 cm w górę, rzeczy w całości powyżej 220 cm nie są liczone (nikogo nie zasłaniają), kamienne łuki liczą się jak ściana. Przestawione: bluszcz na filarze łuku, bugenwilla przy narożniku.
 - Osłony (`make_cover_kit.py`): fałdy i jaśniejsze płótno wozu, cieniowane bele, zwój liny na skrzyni narzędziowej jako wypukłe pierścienie. Kolizje bez zmian.
 - Mural czajniczka przeniesiony, żeby nie zasłaniała go skrzynia; mniejsza tablica ogłoszeń przy wejściu na A.
-- Nowe (`make_kit_murals.py`, sceny w `gen_scenes_d.py`): mural z paradą łodzi (3 miejsca), stojaki z suszącymi się lampionami (6, od 2,7 m), skrawki papieru, rysunki kredą i kratki ściekowe na gołym bruku.
+- Nowe (`make_kit_murals.py`, sceny w `gen_scenes_d.py`): mural z paradą łodzi (1 miejsce: wschodnia ściana krótkiej linii), stojaki z suszącymi się lampionami (5, od 2,7 m), skrawki papieru, rysunki kredą i kratki ściekowe na gołym bruku.
 - `OPTOURCALLS` w logu obchodu (`tourwk.sh`) podaje medianę wywołań rysowania dla każdego ujęcia.
+- `-OPTourClean` ukrywa postacie na obchodzie. Ten sam build różni się między obchodami nawet o 60 wywołań, więc porównywać średnie z dwóch albo pojedyncze ujęcia przez `-OPShots`.
