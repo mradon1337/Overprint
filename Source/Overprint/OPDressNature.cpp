@@ -256,7 +256,7 @@ namespace OPDressNature
 			const float Topz = K.Loc.Z + (Ch == 'C' ? 200.f : (Ch == 'F' ? 120.f : 100.f));
 			const int32 Cycle = PlIdx++ % 3;
 			// a crown over 1 m or 1.2 m cover sits exactly on the head of whoever stands behind it: only a low cushion there
-			if (Ch != 'C') { Put(TEXT("Oleander"), FVector(K.Loc.X, K.Loc.Y, Topz - 4.f), H01(i, 3) * 360.f, FVector(0.3f, 0.3f, 0.14f), CMid, 3); }
+			if (Ch != 'C') for (int32 b = -1; b <= 1; b += 2) Put(TEXT("Oleander"), FVector(K.Loc.X + b * 15.f, K.Loc.Y + b * 11.f, Topz - 15.f), H01(i, 3 + b) * 360.f, FVector(0.3f, 0.3f, 0.17f), CMid, 3);   // two overlapping bushes rooted in the soil
 			else if (Cycle == 0 && Wc * Hc >= 2) { Put(TEXT("Olive"), FVector(K.Loc.X, K.Loc.Y, Topz - 6.f), H01(i, 1) * 360.f, FVector(0.8f), CMid, 3); ++NTree; }
 			else if (Cycle == 1) Put(TEXT("LemonPot"), FVector(K.Loc.X, K.Loc.Y, Topz - 4.f), H01(i, 2) * 360.f, FVector(0.42f), CMid, 3);
 			else { Put(TEXT("Oleander"), FVector(K.Loc.X, K.Loc.Y, Topz - 4.f), H01(i, 3) * 360.f, FVector(0.36f), CMid, 3); }

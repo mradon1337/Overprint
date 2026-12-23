@@ -201,13 +201,23 @@ def p_bales():
     return m
 
 # ------------------------------------------------------------------ covered handcart
-@cpiece("cv_cart", ["CvWood", "CvCanvas", "WoodDark", "CvIron", "CvRope"], C1, "covered handcart: two spoked wheels, lashed canvas cover, folded shafts")
+@cpiece("cv_cart", ["CvWood", "CvOchre", "WoodDark", "CvIron", "CvRope", "CvIndigo"], C1, "covered handcart: two spoked wheels, lashed canvas cover, folded shafts")
 def p_cart():
     m = Mesh()
     bx(m, (0, 0, 31), (91, 83, 62), 2, faces="xXyY")                                  # dark solid core
     bx(m, (0, 0, 56), (99, 93, 12), 0, r=1.5, var=0.4)                                # cart bed
-    bx(m, (0, 0, 81), (92, 92, 36), 1, faces="xXyY")                                  # load under the canvas
-    bx(m, (0, 0, 98), (100, 100, 4), 1, r=1.6)
+    bx(m, (0, 0, 77), (92, 92, 28), 1, faces="xXyY")                                  # load under the canvas
+    crown = lambda x: 100.0 - 8.0 * (abs(x) / 50.0) ** 3                              # soft rounded load, not a slab
+    nt = 16
+    for k in range(nt):                                                               # top of the tarpaulin with shallow folds
+        rows = []
+        for y in (49.5, -49.5):
+            row = []
+            for j in (k, k + 1):
+                x = -50 + 100.0 * j / nt; z = crown(x); g = 0.90 + (0.10 if j % 3 else 0.0)
+                row.append(m.v((x, y, z), ((abs(x) / 50.0) ** 2 * (0.5 if x > 0 else -0.5), 0.0, 1.0), (x * 0.01, y * 0.01), (1.0, g, 0.5, 1.0)))
+            rows.append(row)
+        m.quad(rows[0][0], rows[0][1], rows[1][1], rows[1][0], 1)
     def wheel(f, i):
         zc, R = 38.0, 38.0
         tyre = [(R - 2.6, 0.0), (R, 0.0), (R, 7.0), (R - 2.6, 7.0)]
@@ -220,23 +230,20 @@ def p_cart():
         o = Mesh(); o.revolve([(8.5, 0.0), (8.5, 6.0), (4.0, 7.6), (0.1, 7.8)], seg=8, mat=3, wear=0.0); o.xform(R=rot_x(-90)); o.xform(t=(0, 42.4, zc)); f.add(o)
         disc(f, 0, zc, 3.2, 50.3, 0, n=8)
     around(m, wheel, (0, 180))
-    def cloth(f, i):
-        xs = [-50 + 100.0 * j / 10 for j in range(11)]
-        ys = [49.9, 45.4, 49.6, 45.0, 49.4, 45.6, 49.8, 45.2, 49.5, 45.4, 49.9]
-        hem = [68, 73, 66, 72, 65, 71, 67, 74, 66, 72, 68]
-        if i % 2 == 0: hem = [h + 9 for h in hem]                                  # the wheel sides hang shorter
-        sh = [1.0 if y > 47.0 else 0.80 for y in ys]                                   # valleys dark, ridges light
-        for q in range(10):
-            mid = [hem[q] + 8, hem[q + 1] + 8]
-            strip(f, xs[q:q + 2], ys[q:q + 2], hem[q:q + 2], mid, 1, sh=sh[q:q + 2], lvl=(0.70, 0.80, 0.88))       # the hanging edge in its own shade
-            strip(f, xs[q:q + 2], ys[q:q + 2], mid, [90.0, 90.0], 1, sh=sh[q:q + 2], lvl=(0.88, 0.95, 1.0))
-            strip(f, xs[q:q + 2], ys[q:q + 2], [90.0, 90.0], [98.0, 98.0], 1, sh=sh[q:q + 2], lvl=(1.0, 1.0, 1.0))
+    def cloth(f, i):                                                               # waxed tarpaulin: soft shallow folds, gently sagging hem
+        n = 24
+        xs = [-50 + 100.0 * j / n for j in range(n + 1)]
+        ys = [48.2 + 1.5 * math.sin(j / n * 2 * math.pi * 3 + i * 1.7) * math.sin(math.pi * j / n) for j in range(n + 1)]
+        hem = [68 + 3.5 * math.sin(j / n * math.pi * 3) ** 2 - 2.0 + (8 if i % 2 == 0 else 0) for j in range(n + 1)]
+        sh = [0.93 + 0.07 * math.sin(j / n * 2 * math.pi * 3 + i * 1.7) * math.sin(math.pi * j / n) for j in range(n + 1)]
+        strip(f, xs, ys, hem, [h + 6 for h in hem], 5, sh=sh, lvl=(0.85, 0.90, 0.95))     # painted band along the hem
+        top = [crown(x) if i % 2 == 0 else 92.0 for x in xs]
+        strip(f, xs, ys, [h + 6 for h in hem], top, 1, sh=sh, lvl=(0.90, 0.96, 1.0))
         for x in (-30, 30):                                                          # rope lashing down to the bed
-            line(f, (x, 99.5), (x + (6 if x < 0 else -6), 66), 3.4, 50.2, 0)
-            disc(f, x + (6 if x < 0 else -6), 66, 3.4, 50.3, 3, n=8)
-        line(f, (-48, 85), (48, 89), 3.0, 50.2, 4)
+            line(f, (x, crown(x) if i % 2 == 0 else 92.0), (x + (6 if x < 0 else -6), 64), 2.6, 50.2, 4)
+            disc(f, x + (6 if x < 0 else -6), 64, 3.4, 50.3, 3, n=8)
     around(m, cloth)
-    for x in (-30, 30): bx(m, (x, 0, 99.7), (3.4, 99, 0.7), 0, faces="Z")
+    for x in (-30, 30): bx(m, (x, 0, crown(x) + 0.5), (2.6, 99, 0.7), 4, faces="Z")
     def shafts(f, i):
         for x in (-27, 27):
             bx(f, (x, 48.0, 45), (7, 4, 68), 0, r=1.2, faces="xXYzZ", var=0.8)
@@ -303,9 +310,13 @@ def p_rack():
         for row, (z0, z1) in enumerate(((14, 70), (76, 132), (138, 192))):
             for q, x in enumerate((-21, 21)):
                 h = 34.0 + 8.0 * ((q + row + i) % 2)
-                prof = [(9.0, 0.0), (17.5, h * 0.22), (14.5, h * 0.5), (17.5, h * 0.78), (9.0, h - 1)]
-                o = Mesh(); o.revolve(prof, seg=3, a0=0.0, a1=180.0, mat=1, crease=50, wear=0.0, var=hash01(i, row, q))
+                prof = [(9.0, 0.0), (14.5, h * 0.12), (17.0, h * 0.3), (17.8, h * 0.5), (17.0, h * 0.7), (14.5, h * 0.86), (9.0, h - 1)]
+                o = Mesh(); o.revolve(prof, seg=7, a0=0.0, a1=180.0, mat=1, crease=60, wear=0.0, var=hash01(i, row, q))
                 o.xform(t=(x, 43.5, z0 + 3)); squashed(o, 43.5, 0.36); f.add(o)
+                for t_, r_ in ((0.12, 14.5), (0.31, 17.1), (0.5, 17.8), (0.69, 17.1), (0.86, 14.5)):     # bamboo ribs
+                    o = Mesh(); o.revolve([(r_ + 0.1, -0.6), (r_ + 0.7, 0.0), (r_ + 0.1, 0.6)], seg=7, a0=0.0, a1=180.0, mat=0, crease=60, wear=0.0, var=0.9)
+                    o.xform(t=(x, 43.5, z0 + 3 + h * t_)); squashed(o, 43.5, 0.36); f.add(o)
+                plate(f, [(x - 9, z0 + 1), (x + 9, z0 + 1), (x + 9, z0 + 4), (x - 9, z0 + 4)], 47.0, 0)
                 plate(f, [(x - 9, z0 + h), (x + 9, z0 + h), (x + 9, z0 + h + 5), (x - 9, z0 + h + 5)], 48.6, 0)
                 line(f, (x, z0 + h + 5), (x, z1 + 3), 1.4, 46.0, 0)
     around(m, face)
@@ -349,7 +360,7 @@ def p_drum():
         o.revolve([(r + d, z) for r, z in prof], seg=1, a0=k * 22.5 + 0.6, a1=(k + 1) * 22.5 - 0.6, mat=1, crease=60, wear=0.0, var=0.15 if k % 2 else 0.85); lay(o)
     o = Mesh(); o.revolve([(68.0, -44.0), (80.0, 0.0), (68.0, 44.0)], seg=18, mat=4, wear=0.0); lay(o)    # closes the grooves between staves
     for x0 in (-27.0, 27.0):                                                         # two iron hoops
-        o = Mesh(); o.revolve([(80.5, x0 - 4), (85.6, x0 - 3), (85.6, x0 + 3), (80.5, x0 + 4)], seg=18, mat=5, wear=0.0); lay(o)
+        o = Mesh(); o.revolve([(80.5, x0 - 4), (85.6, x0 - 3), (85.6, x0 + 3), (80.5, x0 + 4)], seg=18, mat=4, wear=0.0); lay(o)
     for sx in (-1, 1):                                                               # rims of the skins
         o = Mesh(); o.revolve([(68.0, sx * 45.0), (74.5, sx * 45.5), (73.0, sx * 49.0), (66.0, sx * 49.2)][::sx], seg=18, mat=1, wear=0.0, var=0.5); lay(o)
     def head(f, i):
@@ -365,12 +376,12 @@ def p_drum():
             plate(f, outer + inner, 48.6, 1)
         disc(f, 0, zc, 6, 48.9, 3, n=8)
     around(m, head, (90, 270))
-    for sx in (-1, 1):                                                               # cradle blocks holding the barrel
-        for sy in (-1, 1):
-            f = Mesh()
-            plate(f, [(sy * 92, 14), (sy * 34, 14), (sy * 34, 21), (sy * 52, 33), (sy * 70, 50), (sy * 92, 70)], 49.5, 0)
-            m.add(f, R=rot_z(90 if sx < 0 else 270))
-            bx(m, (sx * 43, sy * 72, 24), (13, 40, 20), 0, r=1.5, var=0.3)
+    def chocks(f, i):                                                                # cradle board with a round opening, clear of the rim
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                arc = [(sx * 78.0 * math.cos(math.radians(d)), zc + sz * 78.0 * math.sin(math.radians(d))) for d in range(90, -1, -10)]
+                plate(f, [(sx * 92, zc + sz * 86.5), (0.0, zc + sz * 86.5)] + arc + [(sx * 92, zc)], 49.4, 0, var=0.35)
+    around(m, chocks, (90, 270))
     def end(f, i):
         for z in (30, 160):
             plate(f, [(-44, z), (44, z), (44, z + 10), (-44, z + 10)], 100.1, 5)

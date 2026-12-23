@@ -569,7 +569,7 @@ if (st == 0)
   // old-town house: plaster wall, floors of windows (3 patterns), shutters, balcony, cornice, laundry; VC.r = wall(1)/roof(0), VC.g*40 = height in m, VC.b = house id
   float isWall = step(0.5, VC.r);
   float Hm = max(VC.g * 40.0, 4.0);
-  float id = VC.b;
+  float id = floor(VC.b * 255.0 + 0.5) / 255.0;   // vertex colour is not bit-exact across a face: a raw id makes the hashes below random per pixel
   float hid = H1(id * 91.7 + 3.0);
   float det = saturate(1.0 - fw * 0.5);
   float3 wall = lerp(C1, C2, 0.5 * H1(id * 17.3));
