@@ -1,6 +1,6 @@
-import re,sys
+import os,re,sys
 tag=sys.argv[1]
-L='D:/Overprint/Saved/Wk_postacie/Saved/Logs/'
+L=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','Saved','Logs','')
 c=open(L+f'netclient_{tag}.log',encoding='utf-8',errors='ignore').read().splitlines()
 h=open(L+f'nethost_{tag}.log',encoding='utf-8',errors='ignore').read().splitlines()
 shots={};
