@@ -57,7 +57,7 @@
 | planter_stone | arch | 126×56×60 | 928/370/138 | c(0,0,30) e(60,25,30) | prop,cover | stone planter 120x50x60 with moulded rim and soil |
 | fountain_round | arch | 316×314×272 | 6630/2652/1315 | c(0,0,40) e(150,150,40) | prop,cover,landmark | round fountain 300 diameter, basin 80 high, tiered column to 230, water surface |
 | bench_a | arch | 176×53×89 | 1944/777/290 | c(0,0,22) e(90,22,22) | prop,cover | park bench 180x50x85 with iron ends and slatted seat/back |
-| stall_market | arch | 208×108×253 | 5952/2380/1723 | c(0,0,50) e(100,50,50) | prop,cover,life | festival food stall 200x110: counter 100 high (cover), striped canopy above 215 with lanterns under it, steamer baskets, dumplings and skewers |
+| stall_market | arch | 208×108×253 | 5952/2380/1727 | c(0,0,50) e(100,50,50) | prop,cover,life | festival food stall 200x110: counter 100 high (cover), striped canopy above 215 with lanterns under it, steamer baskets, dumplings and skewers |
 | cart_hand | arch | 259×199×58 | 3592/1436/538 | c(-10,0,52) e(80,40,30); c(-10,0,90) e(80,40,10) | prop,cover | two-wheel hand cart 220x110x110 with bed, side rails, shafts and wheels |
 | kerb_stone_100 | arch | 99×20×18 | 108/43/24 | - | trim,floor | stone kerb 100 long, 20 wide, 18 high; floor trim, origin bottom centre of the front (y 0 .. 20) |
 | step_edge_100 | arch | 99×32×8 | 58/24 | - | trim,floor,stairs | stone step nosing 100 x 32 x 8, anti-slip grooves; y 0 is the riser line |
@@ -89,7 +89,7 @@
 | bridge_arch_600 | arch | 690×118×781 | 3038/1215/455 | c(0,0,590) e(334,46,190) | wall,arch,bridge | archway with a room above for a 600 cm lane: the arch module of arch_600 plus a closed upper storey z 400-760 with windows on both faces and a flat tiled terrace roof; depth 92, Y not scalable |
 | tower_clock_1200 | arch | 320×320×1202 | 5866/2346/879 | c(0,0,600) e(160,160,600) | prop,landmark,tower | clock tower 320 x 320 x 1200: stone base, plaster shaft with quoins and slit windows, four clock faces, open belfry, pyramid roof with finial; the whole body is solid cover |
 | tower_dome_1200 | arch | 448×448×1195 | 7140/2856/1071 | c(0,0,600) e(190,190,600) | prop,landmark,tower | dome tower D 380 x 1200: round shaft with string courses, balcony ring, windowed drum, patina-green ribbed dome, lantern and gilt ball; solid cover |
-| lan_round | arch | 46×45×70 | 556/222/134 | - | lamp,life | round paper lantern d46, hangs from its origin, 66 long with tassel |
+| lan_round | arch | 46×45×70 | 556/222/133 | - | lamp,life | round paper lantern d46, hangs from its origin, 66 long with tassel |
 | lan_tall | arch | 30×30×88 | 460/184/120 | - | lamp,life | tall ribbed cylinder lantern d30, 80 long |
 | lan_box | arch | 37×37×78 | 1544/616/230 | - | lamp,life | square frame lantern 34 x 34 x 52 with a little hipped roof |
 | lan_string | arch | 200×13×31 | 528/211/144 | - | lamp,life | 200 cm sagging cord with six small paper lanterns, ends at z 0 (x -100 / +100) |
@@ -97,6 +97,6 @@
 | lan_post | arch | 24×61×340 | 372/148/55 | - | prop,lamp,life | festival post 330 high with a crossbar arm towards +Y (hook at y 45, z 300); stands against a wall |
 | candles | arch | 34×22×30 | 510/260/260 | - | prop,lamp,life | cluster of floor candles on a tray, 34 x 24 x 26 |
 | banner_fest | arch | 85×6×225 | 550/220/82 | - | wall,life | hanging cloth banner 62 x 220 with a moon emblem; origin at the rod, on the wall (y 0..6) |
-| crate_cloth | arch | 103×70×46 | 114/45/24 | - | life | cloth thrown over a 100 cm crate: top and two flaps (origin at the crate's bottom centre); covers no more than the crate does |
+| crate_cloth | arch | 103×69×40 | 126/49/24 | - | life | cloth thrown over a 100 cm crate: top and two hemmed flaps (origin at the crate's bottom centre); covers no more than the crate does |
 | crate_seal | arch | 42×103×42 | 120/80/80 | - | life | paper festival seal pasted on the +Y and -Y faces of a 100 cm crate, with a short garland |
 | sky_lantern | arch | 44×44×55 | 60/26 | - | life | flying sky lantern, far away only |

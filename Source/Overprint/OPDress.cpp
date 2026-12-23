@@ -194,10 +194,10 @@ namespace OPDr
 	{
 		// night town: slate, blue-violet, sea green, some ochre that glows under the lanterns (screen colours); group x house
 		static const float T[4][4][3] = {
-			{ { .44f, .50f, .70f }, { .52f, .46f, .68f }, { .66f, .66f, .76f }, { .70f, .54f, .38f } },
-			{ { .36f, .55f, .60f }, { .66f, .64f, .74f }, { .50f, .46f, .68f }, { .44f, .52f, .70f } },
-			{ { .50f, .45f, .66f }, { .40f, .56f, .56f }, { .68f, .55f, .40f }, { .62f, .64f, .78f } },
-			{ { .46f, .52f, .70f }, { .62f, .60f, .72f }, { .38f, .53f, .60f }, { .52f, .48f, .66f } } };
+			{ { .44f, .50f, .70f }, { .37f, .47f, .68f }, { .62f, .66f, .76f }, { .62f, .52f, .42f } },
+			{ { .36f, .55f, .60f }, { .62f, .65f, .74f }, { .37f, .48f, .68f }, { .44f, .52f, .70f } },
+			{ { .36f, .47f, .66f }, { .40f, .56f, .56f }, { .61f, .53f, .43f }, { .62f, .64f, .78f } },
+			{ { .46f, .52f, .70f }, { .58f, .61f, .72f }, { .38f, .53f, .60f }, { .40f, .50f, .67f } } };
 		const float* V = T[FMath::Clamp(Grp, 0, 3)][K & 3];
 		return ToPlaster(V[0], V[1], V[2]);
 	}
@@ -661,7 +661,7 @@ namespace OPDr
 					static const TCHAR* const Cr[6] = { TEXT("Wood"), TEXT("WoodDark"), TEXT("PaintTeal"), TEXT("WoodH"), TEXT("PaintBlue"), TEXT("WoodDark") };
 					const uint32 Mix = (uint32)(Idx * 5 + i * 3 + j + k * 2);
 					FName S0 = Tag == TEXT("cart") ? FName("WoodDark") : FName(Cr[(Mix + (uint32)(R * 2.f)) % 6]);
-					const FLinearColor Tn(0.90f + 0.2f * H01(Hs, k, 2), 0.90f + 0.2f * H01(Hs, k, 3), 0.92f + 0.16f * H01(Hs, k, 4));
+					const FLinearColor Tn(1.08f + 0.2f * H01(Hs, k, 2), 1.08f + 0.2f * H01(Hs, k, 3), 1.10f + 0.16f * H01(Hs, k, 4));
 					Box(Cell(i, j) + FVector(0, 0, k * 100.f + 50.f), 0.f, FVector(94.f, 94.f, 96.f), FName("WoodDark"), White, CCore, false);   // solid core: the slatted crate must not look see-through
 					if (R < 0.6f) Put(FName("crate_d"), Cell(i, j) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Hs, k, 5) * 4.f), FVector(1.f), Tn, S0, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
 					else Put(FName("crate_a"), Cell(i, j) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Hs, k, 5) * 4.f), FVector(100.f / 99.f, 100.f / 101.f, 100.f / 102.5f), Tn, S0, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);

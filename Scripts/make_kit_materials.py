@@ -245,31 +245,34 @@ else if (st == 10) {
   rough = 0.78;
 }
 else if (st == 8) {
-  // wet cobbles: rounded setts in running rows, gritty joints, water standing in worn spots (joints first, so the stones stay visible)
-  float2 g = q / float2(23.0, 17.0);
-  float row = floor(g.y); g.x += H2(float2(row, 7.0)) * 0.6 + fmod(abs(row), 2.0) * 0.5;
-  float2 id = floor(g); float2 f = (frac(g) - 0.5) * float2(23.0, 17.0);
-  float h1 = H2(id + 7.0), h2 = H2(id + 19.0);
-  float2 wob = (float2(NB4(q / 9.0 + 3.0).g, NB4(q / 9.0 + 41.0).g) - 0.5) * 2.4 * saturate(1.0 - aa / 6.0);
-  float2 hsz = float2(9.6, 6.9) - float2(1.4 * h2, 1.0 * h1);
-  float d = length(max(abs(f + wob) - (hsz - 4.0), 0.0)) - 4.0;
-  float joint = lerp(0.22, smoothstep(-0.5 - aa * 0.5, 0.6 + aa * 0.5, d), saturate(1.0 - aa / 7.0));
-  float dome = saturate(-d / 4.5);
+  // wet cobbles: irregular setts in running rows, gritty joints, thin sheets of water in worn spots (the stones stay visible through them)
+  float2 g = q / float2(21.0, 16.0);
+  g += (float2(NB4(q / 41.0 + 3.0).g, NB4(q / 41.0 + 41.0).g) - 0.5) * 0.42;
+  float row = floor(g.y); g.x += H2(float2(row, 7.0)) + NB4(float2(g.x * 2.3, row * 3.7)).g * 0.35;
+  float2 id = floor(g); float2 f = (frac(g) - 0.5) * float2(21.0, 16.0);
+  float h1 = H2(id + 7.0), h2 = H2(id + 19.0), h3 = H2(id + 3.0);
+  float2 wob = (float2(NB4(q / 6.0 + 13.0).g, NB4(q / 6.0 + 57.0).g) - 0.5) * 2.6 * saturate(1.0 - aa / 5.0);
+  float2 hsz = float2(10.0, 7.6) - float2(2.0 * h2 * h2, 1.4 * h3 * h3);
+  float d = length(max(abs(f + wob) - (hsz - 4.6), 0.0)) - 4.6;
+  float joint = lerp(0.16, smoothstep(-0.7 - aa * 0.5, 0.5 + aa * 0.5, d), saturate(1.0 - aa / 7.0));
+  float dome = saturate(-d / 5.0);
   float far = saturate(1.0 - aa / 14.0);
-  col = lerp(C1, C2, lerp(0.5, h1, far)) * Tint * (0.80 + 0.40 * lerp(0.5, h2, far));
-  col *= lerp(float3(1.06, 0.98, 0.96), float3(0.95, 1.01, 1.04), H2(id + 3.0));
+  col = lerp(C1, C2, lerp(0.5, h1, far)) * Tint * (0.82 + 0.36 * lerp(0.5, h2, far));
+  float3 hue = h3 < 0.16 ? float3(1.18, 0.99, 0.80) : (h3 < 0.34 ? float3(0.84, 1.08, 0.98) : float3(1.0, 1.0, 1.0));
+  col *= lerp(float3(1, 1, 1), hue, far);
   float g2 = saturate(1.0 - aa / 1.1);
-  col *= (0.90 + 0.20 * lerp(0.5, VN(q / 1.3 + id), g2)) * (0.86 + 0.28 * FB3(q / 7.0 + id * 3.0, aa / 7.0));
-  col *= 1.0 + 0.16 * (1.0 - dome) * (1.0 - joint) * saturate(-f.y / 6.0) * saturate(1.0 - aa / 4.0);
+  col *= (0.86 + 0.28 * lerp(0.5, VN(q / 1.3 + id), g2)) * (0.76 + 0.48 * FB3(q / 8.0 + id * 3.0, aa / 8.0));
+  col *= 0.82 + 0.18 * smoothstep(0.0, 0.6, dome);
+  col *= 1.0 + 0.20 * (1.0 - dome) * (1.0 - joint) * saturate(-f.y / 6.0) * saturate(1.0 - aa / 4.0);
   float trail = 1.0 - smoothstep(0.0, 0.09, abs(NB4(q * float2(1.0 / 300.0, 1.0 / 220.0) + 8.0).r - 0.5));
   col *= 1.0 + 0.14 * trail * (1.0 - joint);
   col *= 0.80 + 0.40 * CTR(NB4(q / 330.0 + 3.0).g);
-  col = lerp(col, C3 * float3(0.34, 0.36, 0.40), joint);
-  float low2 = NB4(q / 420.0 + 2.0).g;
-  float pudA = smoothstep(0.56, 0.66, low2);
-  float water = smoothstep(0.0, 0.22, pudA * 1.25 - dome * 0.9);
-  col *= lerp(float3(1.0, 1.0, 1.0), float3(0.46, 0.52, 0.72), water) * lerp(1.0, 0.82, pudA);
-  rough = lerp(lerp(0.34 + 0.20 * h2, 0.62, joint), 0.045, water);
+  col = lerp(col, C3 * float3(0.50, 0.50, 0.52) * (0.8 + 0.4 * lerp(0.5, VN(q / 0.9), g2)), joint);
+  float low2 = NB4(q / 420.0 + 2.0).g + (NB4(q / 47.0 + 9.0).g - 0.5) * 0.10;
+  float pudA = smoothstep(0.515, 0.60, low2);
+  float water = smoothstep(0.25, 0.65, pudA * 1.35 - dome * 0.35 + joint * 0.25);
+  col *= lerp(float3(1.0, 1.0, 1.0), float3(0.56, 0.62, 0.78), water) * lerp(1.0, 0.85, pudA);
+  rough = lerp(lerp(0.44 + 0.20 * h2, 0.68, joint), 0.16, water);
 }
 else if (st == 12) {
   // lit paper (lanterns) and flames: hot core facing the eye, paper ribs, darker rim
@@ -289,7 +292,7 @@ else {
   float2 w = float2(LP.x, LP.z - 80.0);
   float2 cid = floor(float2(dot(P, T) - LP.x, P.z - LP.z) / 40.0 + 0.5) + floor(dot(P, N) / 40.0 + 0.5) * float2(3.0, 7.0);
   float r1 = H2(cid + 1.3), r2 = H2(cid + 7.7), r3 = H2(cid + 13.1);
-  float lit = step(0.40, r1);
+  float lit = step(0.34, r1);
   float2 b = w + slide * 70.0;   // back wall of the room
   float3 room = lerp(float3(0.36, 0.13, 0.035), float3(0.92, 0.45, 0.13), smoothstep(-75.0, 55.0, b.y));
   room = lerp(room, float3(0.22, 0.07, 0.03), step(b.y, -46.0 + 8.0 * r2));   // floor / furniture line
@@ -307,6 +310,12 @@ else {
   room *= 0.45 + 0.55 * reveal;
   float sheen = smoothstep(0.0, 0.3, 1.0 - abs(frac((q.x + q.y) / 70.0) - 0.5) * 2.0);
   float3 dark = lerp(C1, C2, saturate((w.y + 60.0) / 150.0) * (0.4 + 0.6 * r2)) * (1.0 + 0.5 * sheen);
+  // unlit: drawn curtains in the shadow of the room and the dim roofs across the street mirrored in the pane
+  dark = lerp(dark, float3(0.055, 0.070, 0.130) * fold, max(side, val) * 0.8);
+  float3 R_ = reflect(V, N);
+  float roofs = 0.10 + 0.10 * step(0.5, frac(sin(floor(atan2(R_.y, R_.x) * 9.0)) * 57.3)) + R_.z * 0.0;
+  dark = lerp(dark, float3(0.012, 0.014, 0.035), (1.0 - step(roofs, R_.z + w.y * 0.0012)) * 0.7);
+  dark *= 0.45 + 0.55 * reveal;
   col = lerp(dark, room * (0.70 + 0.55 * r2), lit);
   rough = 0.10; spec = 0.6;
 }
@@ -343,17 +352,19 @@ else if (st == 3 || st == 7) {
 }
 else if (st == 4) { gq = 0.35 * NBD(q / 2.2 + sd) / 2.2; }
 else if (st == 8) {
-  float2 g = q / float2(23.0, 17.0);
-  float row = floor(g.y); g.x += H2(float2(row, 7.0)) * 0.6 + fmod(abs(row), 2.0) * 0.5;
-  float2 id = floor(g); float2 f = (frac(g) - 0.5) * float2(23.0, 17.0);
-  float2 wob = (float2(NB4(q / 9.0 + 3.0).g, NB4(q / 9.0 + 41.0).g) - 0.5) * 2.4;
-  float2 hsz = float2(9.6, 6.9) - float2(1.4 * H2(id + 19.0), 1.0 * H2(id + 7.0));
-  float d = length(max(abs(f + wob) - (hsz - 4.0), 0.0)) - 4.0;
-  float dome = sqrt(saturate(-d / 5.0));
-  float water = smoothstep(0.0, 0.22, smoothstep(0.56, 0.66, NB4(q / 420.0 + 2.0).g) * 1.25 - saturate(-d / 4.5) * 0.9);
-  float calm = 1.0 - water;
-  h = 1.5 * dome * calm;
-  gq = 0.22 * NBD(q / 3.0 + sd) / 3.0 * calm;
+  float2 g = q / float2(21.0, 16.0);
+  g += (float2(NB4(q / 41.0 + 3.0).g, NB4(q / 41.0 + 41.0).g) - 0.5) * 0.42;
+  float row = floor(g.y); g.x += H2(float2(row, 7.0)) + NB4(float2(g.x * 2.3, row * 3.7)).g * 0.35;
+  float2 id = floor(g); float2 f = (frac(g) - 0.5) * float2(21.0, 16.0);
+  float h2 = H2(id + 19.0), h3 = H2(id + 3.0);
+  float2 wob = (float2(NB4(q / 6.0 + 13.0).g, NB4(q / 6.0 + 57.0).g) - 0.5) * 2.6;
+  float2 hsz = float2(10.0, 7.6) - float2(2.0 * h2 * h2, 1.4 * h3 * h3);
+  float d = length(max(abs(f + wob) - (hsz - 4.6), 0.0)) - 4.6;
+  float dome = sqrt(saturate(-d / 5.5));
+  float pudA = smoothstep(0.515, 0.60, NB4(q / 420.0 + 2.0).g + (NB4(q / 47.0 + 9.0).g - 0.5) * 0.10);
+  float calm = 1.0 - smoothstep(0.25, 0.65, pudA * 1.35 - saturate(-d / 5.0) * 0.35);
+  h = (1.4 * dome + 0.8 * (h2 - 0.5) * dot(f, float2(0.09, 0.05)) * dome) * calm;
+  gq = 0.30 * NBD(q / 3.0 + sd) / 3.0 * calm;
 }
 else if (st == 5) { h = 0.25 * lerp(0.5, VN(float2(q.x / 0.9, q.y / 0.9)), saturate(1.0 - aa / 0.5)); }
 h *= fd * BumpAmt; gq *= fd * BumpAmt;
@@ -406,12 +417,12 @@ float4 TG = Texture3DSampleLevel(VG, VGSampler, uvw, 0);
 float4 TB = Texture3DSampleLevel(VB, VBSampler, uvw, 0);
 float3 E = max(float3(dot(TR.yzw, R) + TR.x, dot(TG.yzw, R) + TG.x, dot(TB.yzw, R) + TB.x), 0.0);
 float warm = saturate((E.r - E.b * 0.7) * 2.5);
-float low2 = Texture2DSample(NBank, NBankSampler, (P.xy / 420.0 + 2.0) / 64.0).g;
-float pud = smoothstep(0.56, 0.66, low2);
+float low2 = Texture2DSample(NBank, NBankSampler, (P.xy / 420.0 + 2.0) / 64.0).g + (Texture2DSample(NBank, NBankSampler, (P.xy / 47.0 + 9.0) / 64.0).g - 0.5) * 0.10;
+float pud = smoothstep(0.515, 0.60, low2);
 float stone = Texture2DSample(NBank, NBankSampler, P.xy / float2(1500.0, 260.0)).a;
 float fres = 0.05 + 0.95 * pow(1.0 - saturate(-V.z), 4.0);
 float3 refl = E * (0.25 + 1.6 * warm) + float3(0.020, 0.028, 0.075);
-return refl * fres * lerp(0.18 + 0.25 * stone, 1.5, pud);
+return refl * fres * lerp(0.12 + 0.2 * stone, 2.2, pud);
 """
 
 def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nbank_expr):
@@ -529,7 +540,7 @@ def make_master(style):
     lib.connect_material_property(tot, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     spec = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -100, 700); spec.set_editor_property("r", 0.3)
     lib.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
-    spec.set_editor_property("r", 0.5 if style in (6, 8) else 0.25)
+    spec.set_editor_property("r", 0.5 if style == 6 else (0.3 if style == 8 else 0.25))
     lib.recompile_material(mat)
     unreal.EditorAssetLibrary.save_asset(full)
     try:
@@ -552,7 +563,7 @@ SLOTS = {
     "Clay":       (2, (0.56, 0.38, 0.34), (0.44, 0.30, 0.32), (0.30, 0.26, 0.30), 7.0, 0, 1.0, 1),
     "Wood":       (3, (0.66, 0.46, 0.33), (0.62, 0.43, 0.31), (0.50, 0.46, 0.50), 8.0, 0, 1.0, 1),
     "WoodH":      (3, (0.66, 0.46, 0.33), (0.62, 0.43, 0.31), (0.50, 0.46, 0.50), 9.0, 1, 1.0, 1),
-    "WoodDark":   (3, (0.44, 0.30, 0.26), (0.42, 0.28, 0.25), (0.58, 0.54, 0.58), 10.0, 0, 1.0, 1),
+    "WoodDark":   (3, (0.52, 0.37, 0.30), (0.50, 0.35, 0.29), (0.58, 0.54, 0.58), 10.0, 0, 1.0, 1),
     "PaintTeal":  (7, (0.14, 0.44, 0.48), (0.55, 0.38, 0.26), (0.4, 0.4, 0.4), 11.0, 0, 1.0, 1),
     "PaintTealH": (7, (0.14, 0.44, 0.48), (0.55, 0.38, 0.26), (0.4, 0.4, 0.4), 12.0, 1, 1.0, 1),
     "PaintGreen": (7, (0.18, 0.40, 0.38), (0.55, 0.38, 0.26), (0.4, 0.4, 0.4), 13.0, 0, 1.0, 1),
@@ -561,8 +572,8 @@ SLOTS = {
     "Iron":       (4, (0.15, 0.16, 0.20), (0.50, 0.52, 0.62), (0.40, 0.26, 0.18), 16.0, 0, 1.0, 1),
     "Fabric":     (5, (0.94, 0.62, 0.26), (0.24, 0.22, 0.46), (0.5, 0.5, 0.5), 17.0, 0, 1.0, 1),
     "FabricSand": (5, (0.22, 0.46, 0.50), (0.82, 0.74, 0.62), (0.5, 0.5, 0.5), 18.0, 0, 1.0, 1),
-    "Banner":     (5, (0.22, 0.20, 0.48), (0.90, 0.66, 0.30), (0.5, 0.5, 0.5), 35.0, 0, 1.0, 1.6),
-    "BannerWarm": (5, (0.80, 0.40, 0.16), (0.94, 0.80, 0.52), (0.5, 0.5, 0.5), 36.0, 0, 1.0, 1.6),
+    "Banner":     (5, (0.22, 0.21, 0.48), (0.25, 0.24, 0.52), (0.5, 0.5, 0.5), 35.0, 0, 1.0, 1.6),
+    "BannerWarm": (5, (0.76, 0.40, 0.16), (0.70, 0.35, 0.13), (0.5, 0.5, 0.5), 36.0, 0, 1.0, 1.6),
     "Sack":       (5, (0.62, 0.52, 0.44), (0.56, 0.47, 0.40), (0.5, 0.5, 0.5), 19.0, 0, 1.0, 0.18),
     "Lemon":      (2, (0.96, 0.74, 0.20), (0.90, 0.52, 0.12), (0.6, 0.4, 0.2), 22.0, 0, 0.3, 1),
     "Soil":       (1, (0.24, 0.19, 0.18), (0.20, 0.15, 0.15), (0.16, 0.16, 0.16), 23.0, 0, 0.3, 1),
@@ -574,7 +585,7 @@ SLOTS = {
     "EnamelTeal": (11, (0.14, 0.42, 0.50), (0.9, 0.9, 0.9), (0.04, 0.20, 0.28), 32.0, 0, 1.0, 1),
     "EnamelBlue": (11, (0.18, 0.28, 0.56), (0.9, 0.9, 0.9), (0.06, 0.12, 0.30), 33.0, 0, 1.0, 1),
     "EnamelGold": (11, (0.94, 0.68, 0.26), (0.9, 0.9, 0.9), (0.55, 0.34, 0.10), 34.0, 0, 1.0, 1),
-    "Paving":     (8, (0.56, 0.55, 0.69), (0.45, 0.46, 0.60), (0.50, 0.46, 0.56), 25.0, 0, 1.0, 1),
+    "Paving":     (8, (0.51, 0.52, 0.63), (0.40, 0.43, 0.55), (0.48, 0.45, 0.52), 25.0, 0, 1.0, 1),
     "Glass":      (6, (0.08, 0.10, 0.22), (0.22, 0.30, 0.52), (0.5, 0.5, 0.5), 20.0, 0, 1.0, 1),
     "Lamp":       (12, (1.0, 0.62, 0.20), (1.0, 0.90, 0.60), (0.5, 0.5, 0.5), 21.0, 0, 1.0, 1),
     "PaperAmber": (12, (1.0, 0.64, 0.20), (1.0, 0.88, 0.55), (0.5, 0.5, 0.5), 37.0, 0, 1.0, 1),

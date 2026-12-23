@@ -139,8 +139,8 @@ void AOPEnv::BuildAOTexture()
 void AOPEnv::BuildLighting()
 {
 	// the moon: cool, low enough for long shadows and to stand in the sky over the rooftops; cascaded shadows fitted to the map
-	const FRotator SunRot(-28.f, 200.f, 0.f); SunLux = 1.6f;
-	const FLinearColor MoonColor(0.45f, 0.60f, 1.0f);
+	const FRotator SunRot(-30.f, 188.f, 0.f); SunLux = 1.15f;
+	const FLinearColor MoonColor(0.36f, 0.54f, 1.0f);
 	UDirectionalLightComponent* Sun = NewObject<UDirectionalLightComponent>(this, TEXT("Sun"));
 	Sun->SetMobility(EComponentMobility::Movable);
 	Sun->SetupAttachment(Root);

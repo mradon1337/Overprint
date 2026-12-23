@@ -69,7 +69,7 @@ namespace
 		}
 		void Banner(const FVector& Face, const FVector& N, bool bWarm)
 		{
-			Item(TEXT("banner_fest"), Face + N * 1.f, FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y)), 1.f, bWarm ? FName(TEXT("BannerWarm")) : FName(TEXT("Banner")));
+			Item(TEXT("banner_fest"), Face + N * 9.f, FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y)), 1.f, bWarm ? FName(TEXT("BannerWarm")) : FName(TEXT("Banner")));
 		}
 		void Candles(const FVector& P, float Yaw)
 		{
@@ -149,7 +149,7 @@ namespace
 			const FVector Face = M.W(Bx, bNorth ? (float)By0 : (float)By1 + 1.f, 0.f); const FVector Fz3(Face.X, Face.Y, Fz);
 			M.Bracket(Fz3 + FVector(0, 0, 285.f), bNorth ? PY : MY, i);
 			M.Candles(Fz3 + (bNorth ? PY : MY) * 18.f + FVector(70.f, 0, 0), bNorth ? 3.f : 183.f);
-			M.Banner(Fz3 + FVector(-90.f, 0, 520.f), bNorth ? PY : MY, (i % 3) == 1);
+			M.Banner(Fz3 + FVector(-90.f, 0, 500.f), bNorth ? PY : MY, (i % 3) == 1);
 		}
 	}
 
@@ -198,6 +198,17 @@ namespace
 		if (!Map) return;
 		FMaker M{ Map, L };
 		Courtyard(M); Lane(M); Rules(M);
+		// lane crates get cloths and seals too (inside their own footprint), so the cover reads as goods of the festival, not as identical blocks
+		for (const FOPMapSlot& S : Map->GetSlots())
+		{
+			if (!(S.Kind == TEXT("prop") && (S.Tag == TEXT("crate") || S.Tag == TEXT("crate2")))) continue;
+			const float Cx = S.Loc.X / 100.f + AOPMap::GW * 0.5f, Cy = S.Loc.Y / 100.f + AOPMap::GH * 0.5f;
+			if (InCourt(Cx, Cy)) continue;
+			const uint32 H = Hs((uint32)Cx, (uint32)Cy);
+			const FVector At = S.Loc + FVector(0, 0, S.Tag == TEXT("crate2") ? 100.f : 0.f);
+			if (H % 3 == 0) M.Item(TEXT("crate_cloth"), At, (H & 8) ? 90.f : 0.f, 1.f, (H & 16) ? FName(TEXT("Banner")) : FName(TEXT("BannerWarm")));
+			else if (H % 3 == 1) M.Item(TEXT("crate_seal"), At, (H & 8) ? 90.f : 0.f);
+		}
 		// every market stall carries its own lanterns (modelled in the piece): light under the canopy
 		for (const FOPMapSlot& S : Map->GetSlots())
 			if (S.Kind == TEXT("prop") && S.Tag == TEXT("stall"))

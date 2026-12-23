@@ -437,7 +437,7 @@ def p_dome():
 
 # ================================================================= lantern night: festival pieces
 # Hanging pieces have their origin at the hang point (they extend down, z < 0). Slot 1 is always the paper, so the game can swap its colour per group.
-def _tassel(m, z, mat, paper_mat=1):
+def _tassel(m, z, mat, paper_mat=0):
     m.box((0, 0, z - 2), (2.4, 2.4, 4), r=0.6, mat=mat, faces="xXyYZz")
     for i in range(6):
         a = i * math.pi / 3
@@ -531,7 +531,7 @@ def p_candles():
         f = Mesh(); f.revolve([(0, 0), (1.3, 1.2), (1.5, 2.6), (0.7, 4.6), (0, 6.6)], seg=6, closed=True, mat=1, crease=80, wear=0.0); m.add(f, t=(x, y, h + 2.4))
     return m
 
-@piece("banner_fest", "arch", ["wall", "life"], ["WoodDark", "Banner", "PaintCream"], note="hanging cloth banner 62 x 220 with a moon emblem; origin at the rod, on the wall (y 0..6)")
+@piece("banner_fest", "arch", ["wall", "life"], ["WoodDark", "Banner", "EnamelGold"], note="hanging cloth banner 62 x 220 with a moon emblem; origin at the rod, on the wall (y 0..6)")
 def p_banner():
     m = Mesh()
     m.box((0, 4, 0), (76, 4, 4), r=1.4, mat=0, faces="xXyYZz")
@@ -548,16 +548,16 @@ def p_banner():
     for i in range(3): m.box((0, 5.6, -112 - i * 22), (30 - i * 4, 0.6, 5), r=0, mat=2, faces="Y")
     return m
 
-@piece("crate_cloth", "arch", ["life"], ["Iron", "Banner"], note="cloth thrown over a 100 cm crate: top and two flaps (origin at the crate's bottom centre); covers no more than the crate does")
+@piece("crate_cloth", "arch", ["life"], ["EnamelGold", "Banner"], note="cloth thrown over a 100 cm crate: top and two hemmed flaps (origin at the crate's bottom centre); covers no more than the crate does")
 def p_crate_cloth():
     m = Mesh()
-    m.box((0, 0, 100.7), (101.0, 70.0, 1.4), r=0.5, mat=1, faces="xXyYZ")
+    m.box((0, 0, 100.7), (101.0, 68.0, 1.4), r=0.5, mat=1, faces="xXyYZ")
     for sx in (-1, 1):
-        for i, (yy, ln) in enumerate(((-22, 36), (0, 46), (22, 31))):
-            m.box((sx * 51.0, yy, 101 - ln / 2), (0.9, 23.0, ln), r=0, mat=1, faces="xX", var=hash01(sx, i))
+        m.box((sx * 50.9, 0, 81), (0.9, 68.0, 40), r=0, mat=1, faces="xXz", var=0.5)
+        m.box((sx * 51.2, 0, 63.5), (1.0, 68.6, 3.0), r=0, mat=0, faces="xXyYZz")
     return m
 
-@piece("crate_seal", "arch", ["life"], ["PaintCream", "PaperOrange"], note="paper festival seal pasted on the +Y and -Y faces of a 100 cm crate, with a short garland")
+@piece("crate_seal", "arch", ["life"], ["PaintCream", "EnamelGold"], note="paper festival seal pasted on the +Y and -Y faces of a 100 cm crate, with a short garland")
 def p_crate_seal():
     m = Mesh()
     for sy in (-1, 1):
