@@ -123,3 +123,9 @@ Przyczyny z pomiaru koordynatora: (a) kierunek ruchu, (b) wygladzanie animacji v
 - Przelaczenie broni w trakcie przeladowania: rece u innych wygaszaja sie z zachowana faza (studio `-OPStudioReloadTP`, sekwencja "cut").
 - `-OPHeadNoFix` (tylko nie-shipping) wraca do starego zachowania klienta (bez poprawek 1-3).
 - `headtable.py`: studio czasem pomija jedna konfiguracje (set2 walk dir7); skrypt zostawia wtedy poprzednia wartosc.
+
+Wyniki (nettest, ten sam drill, PktLag=60, mediana/p95 cm, przed = `-OPHeadNoFix` i stare parowanie z identyfikatorami, po = koncowy build):
+ogolem 1.4/28.8 -> 1.0/11.9; zmiana kucania 4.6/78.8 -> 2.9/14.8 (cel mediany spelniony, p95 <= 10 NIE); w powietrzu 3.6/49.7 -> 2.6/32.5 (cel NIE).
+"Po" liczy tylko postacie narysowane w ostatnich 30 ms (przed: 100 ms), wiec czesc roznicy moze byc z pomiaru.
+Zwykly mecz (bez drilla): 0.6/1.4 cm; 12/12 strzalow potwierdzonych, 0 odrzuconych, 4 `OPNET corr` (max 9.4 cm).
+Zostaje: wybicie ma w animacji przeskok ok. 26 cm przy 0.22 s (klip JumpStart -> Fall), tabela co 50 ms go rozmywa; w biegu tabela to srednia po cyklu.
