@@ -1242,6 +1242,13 @@ namespace OPDress
 			{ TEXT("v_plac"), 64.f, 52.f, 90.f, -2.f }, { TEXT("v_garaz"), 106.f, 49.5f, 180.f, -2.f }, { TEXT("v_przejazd"), 80.f, 46.f, 180.f, -2.f },
 			// scene views (hand-placed scenes, OPDressScenes.inc)
 			{ TEXT("s1_b"), 53.5f, 15.3f, 63.f, -2.f }, { TEXT("s1_c"), 61.f, 14.f, 112.f, -2.f }, { TEXT("s1_d"), 53.f, 23.f, -22.f, -2.f }, { TEXT("s1_e"), 58.f, 22.f, 170.f, -2.f }, { TEXT("s1_f"), 62.f, 17.f, 150.f, -2.f }, { TEXT("s1_g"), 55.5f, 22.3f, 5.f, -2.f }, { TEXT("s1_h"), 57.f, 14.f, 40.f, -2.f },
+			// north half views (OPDressScenes_A.inc)
+			{ TEXT("na_site_tun"), 74.6f, 12.8f, 35.f, -1.f }, { TEXT("na_site_w"), 75.f, 20.5f, 0.f, -1.f }, { TEXT("na_site_def"), 92.5f, 27.f, 215.f, -2.f }, { TEXT("na_site_short"), 76.f, 28.f, -75.f, -1.f }, { TEXT("na_site_heaven"), 93.f, 14.f, 155.f, -5.f }, { TEXT("na_site_e"), 79.f, 22.8f, -30.f, 0.f }, { TEXT("na_site_n"), 81.f, 24.f, -90.f, 2.f }, { TEXT("na_site_s"), 81.f, 15.f, 90.f, 0.f },
+			{ TEXT("na_short_n"), 76.f, 41.f, -90.f, 0.f }, { TEXT("na_short_s"), 75.5f, 30.5f, 90.f, -3.f }, { TEXT("na_zaulek_w"), 33.f, 43.f, 0.f, 0.f }, { TEXT("na_zaulek_m"), 45.5f, 43.6f, 5.f, 2.f }, { TEXT("na_zaulek_e"), 66.f, 43.f, 180.f, 0.f },
+			{ TEXT("na_along_w"), 51.f, 21.5f, 180.f, 0.f }, { TEXT("na_along_e"), 38.f, 21.5f, 0.f, 0.f }, { TEXT("na_tunel"), 57.f, 13.f, 3.f, 0.f }, { TEXT("na_ogrod"), 57.f, 6.5f, 0.f, -2.f },
+			{ TEXT("na_spawn_a"), 4.f, 53.f, -20.f, 0.f }, { TEXT("na_spawn_b"), 15.f, 56.f, 250.f, 2.f }, { TEXT("na_spawn_c"), 15.f, 45.f, 180.f, 0.f }, { TEXT("na_zjazd_w"), 30.f, 50.f, 180.f, 0.f }, { TEXT("na_zjazd_e"), 22.f, 50.f, 0.f, -2.f },
+			{ TEXT("na_targ_w"), 34.f, 22.f, 180.f, 0.f }, { TEXT("na_targ_n"), 26.f, 26.f, -75.f, 0.f }, { TEXT("na_targ_e"), 19.f, 17.f, 20.f, 0.f }, { TEXT("na_pasaz_n"), 20.f, 41.f, -90.f, 0.f }, { TEXT("na_pasaz_s"), 20.f, 29.f, 90.f, 0.f },
+			{ TEXT("na_podw_n"), 102.f, 42.f, -90.f, 0.f }, { TEXT("na_podw_s"), 102.f, 28.f, 90.f, 0.f }, { TEXT("na_kantor"), 37.f, 15.f, 20.f, 0.f }, { TEXT("na_piwnica"), 31.f, 33.f, 150.f, 0.f },
 			{ TEXT("s2_a"), 33.f, 57.f, 0.f, -2.f }, { TEXT("s2_b"), 31.5f, 56.5f, -12.f, -2.f }, { TEXT("s2_c"), 36.f, 57.5f, 15.f, -2.f }, { TEXT("s2_d"), 42.f, 57.f, 180.f, -2.f }, { TEXT("s2_e"), 45.f, 57.f, 200.f, -2.f }, { TEXT("s2_f"), 44.5f, 56.5f, 0.f, -2.f }, { TEXT("s2_g"), 44.5f, 53.5f, 15.f, -2.f }, { TEXT("s2_h"), 51.f, 56.5f, 0.f, -2.f }, { TEXT("s2_i"), 52.f, 54.5f, 330.f, -2.f }, { TEXT("s2_j"), 56.f, 56.5f, 200.f, -2.f } };
 		for (const FV& E : V)
 		{
