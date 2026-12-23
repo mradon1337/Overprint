@@ -110,7 +110,7 @@ def build_attack(E):
         swell = 1.0 + 0.16 * math.sin(math.pi * min(1.0, v * 1.3))
         rx, rz = 11.6 * k * swell, 13.2 * k * swell
         fold = 0.55 * math.sin(a * 7.0) * math.sin(math.pi * v)
-        y = 14.0 - 34.0 * v - 3.0 * max(0.0, -math.cos(a)) * (1 - v)
+        y = 14.0 - 27.0 * v - 2.0 * max(0.0, -math.cos(a)) * (1 - v)
         z = 169.0 - 9.0 * v ** 2.5 + (rz + fold) * math.cos(a) + 2.6 * math.cos(a) ** 8 * (1 - v) * (1 if math.cos(a) > 0 else 0)
         return ((rx + fold) * math.sin(a), y, z), norm((math.sin(a), 0.6 * v - 0.15, math.cos(a)))
     two_sided(m, cowl, 66.0, 36.0, CLOTH2, th=0.9)
@@ -153,7 +153,7 @@ def build_attack(E):
             return [("pelvis", 1.0 - k), ("thigh_" + ("l" if sg > 0 else "r"), k)]
         return f
     for sg, a, b in ((1, 8, 84), (1, 96, 168), (-1, -84, -8), (-1, 192, 264)):
-        F = sheet_F(E, a, b, 99.0, 64.0, 2.6, 7.4, 92.0, wave=1.0, waves=1.0, hem=4.0)
+        F = sheet_F(E, a, b, 99.0, 64.0, 2.6, 5.4, 92.0, wave=1.0, waves=1.0, hem=4.0)
         two_sided(m, F, 26.0, 36.0, CLOTH2, weights=wtail(sg))
         def Fh(u, v, F=F): return F(u, v * 0.09)
         grid_patch(m, Fh, 26.0, 3.2, off=1.0, th=0.4, bevel=0.3, mat=M_TEAM, var=0.5, weights=(lambda u, v, w=wtail(sg): w(u, v * 0.09)), skirt=0, step=3.0)
@@ -161,14 +161,14 @@ def build_attack(E):
     def wcape(u, v):
         k = clamp((1.0 - v) * 1.1)
         return [("spine_05", 1.0 - k), ("spine_03", k)]
-    F = sheet_F(E, 112, 248, 148.0, 96.0, 3.8, 14.0, 124.0, wave=2.2, waves=2.0, hem=9.0)
+    F = sheet_F(E, 112, 248, 148.0, 96.0, 3.6, 10.0, 124.0, wave=2.2, waves=2.0, hem=9.0)
     two_sided(m, F, 56.0, 54.0, CLOTH, weights=wcape)
     def Fh(u, v): return F(u, v * 0.09)
     grid_patch(m, Fh, 56.0, 4.8, off=0.9, th=0.4, bevel=0.3, mat=M_TEAM, var=0.5, weights=(lambda u, v: wcape(u, v * 0.09)), skirt=0, step=2.5)
     # ---- scarf tail over the left shoulder
     m.curf = lambda p: [("spine_05", clamp((p[2] - 122) / 24.0)), ("spine_03", 1.0 - clamp((p[2] - 122) / 24.0))]
     two_sided(m, sheet_F(E, 26, 52, 147.0, 116.0, 4.4, 7.0, 122.0, wave=0.6, waves=1.0, hem=4.0), 9.0, 32.0, LEATHER)
-    for dx, zl, back in ((6.0, 118.0, 26.0), (-1.0, 128.0, 20.0)):
+    for dx, zl, back in ((6.0, 118.0, 19.0), (-1.0, 128.0, 15.0)):
         def scarf(u, v, dx=dx, zl=zl, back=back):   # v: 0 = loose end, 1 = at the neck
             w = 3.0 + 1.6 * (1 - v)
             return (dx + (1 - v) * 5.0 + (u - 0.5) * 2 * w, -9.0 - back * (1 - v), zl + (150.0 - zl) * v + 2.2 * math.sin((1 - v) * 7.0)), norm((0.0, -0.6, 0.8))

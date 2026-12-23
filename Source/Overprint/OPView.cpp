@@ -628,6 +628,26 @@ namespace
 		struct FPose { const TCHAR* N; bool bCrouch, bDead; float Speed, ViewDeg; int32 Var; };
 		const FPose Poses[] = { { TEXT("front"), false, false, 0, 0, 0 }, { TEXT("side"), false, false, 0, 90, 0 }, { TEXT("back"), false, false, 0, 180, 0 },
 			{ TEXT("crouch"), true, false, 0, 35, 0 }, { TEXT("run"), false, false, 600, 55, 0 }, { TEXT("dead"), false, true, 0, 50, 0 } };
+		// every weapon in the hands (left hand placement, OPLHAND with -OPMeasure)
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioHands")))
+		{
+			const EOPWeaponId Hw[6] = { EOPWeaponId::Pistol, EOPWeaponId::HeavyPistol, EOPWeaponId::SMG, EOPWeaponId::QuietRifle, EOPWeaponId::HeavyRifle, EOPWeaponId::Sniper };
+			for (int32 i = 0; i < 6; ++i)
+				for (int32 Cr = 0; Cr < 2; ++Cr)
+				{
+					const EOPWeaponId Id = Hw[i];
+					Steps.Add({ FString::Printf(TEXT("TP hands w%d %s"), i, Cr ? TEXT("crouch") : TEXT("stand")), [Id, Cr](AOPCharacter* L)
+					{
+						UWorld* Wo = L->GetWorld(); ApplyNight(Wo); HideHud(Wo, true); NoLamps();
+						L->SetActorHiddenInGame(true); AOPCharacter* D = GetDummy(L); if (!D) return;
+						D->Dbg.bOn = true; D->Dbg.W = Id; D->Dbg.bDefend = false; D->Dbg.bEnemy = false; D->Dbg.bCrouch = Cr != 0; D->Dbg.bDead = false; D->Dbg.Speed = 0;
+						if (Cr) D->GetCharacterMovement()->Crouch(true); else D->GetCharacterMovement()->UnCrouch(true);
+						if (Night()) Lamp(Wo, DummyPos + FVector(-150.f, 190.f, 100.f), 14.f, 500.f);
+						Cam(L, 65.f, 300.f, Cr ? 90.f : 130.f, 40.f);
+					}, 1.4f });
+				}
+			return;
+		}
 		for (int32 Fac = 0; Fac < 2; ++Fac)
 			for (int32 En = 0; En < 2; ++En)
 				for (const FPose& P : Poses)
