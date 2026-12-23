@@ -484,34 +484,23 @@ namespace OPDressDetail
 			const FFace F = MakeFace(W); const int32 NC = FMath::RoundToInt(W.Len); const float L = W.Len * 100.f;
 			const FString Ar = W.Area.ToString(); const int32 Grp = GroupOf(Ar), St = FloorStyle(Ar);
 			const float Z = W.Loc.Z + 0.6f;
-			bool bG = false; int32 Left = 0; bool bB = false; int32 LeftB = 0;
-			for (int32 m = 0; m < NC; ++m)
+			// a gutter runs the whole length of its wall (never a few loose metres of it)
+			const bool bG = St <= 1 && H01(i, 0, 1) < 0.22f;
+			for (int32 m = 0; m < NC && bG; ++m)
 			{
 				const float U = -L * 0.5f + (m + 0.5f) * 100.f;
-				int32 X, Y; if (!M->WorldToCell(F.P(U, 50.f, 0.f), X, Y)) { bG = bB = false; continue; }
-				const char Ch = M->GetCell(X, Y);
-				const bool bOpen = OPDetailOpenCh(Ch) && !M->IsRampCell(X, Y) && FMath::Abs(M->FloorZ(X, Y) - W.Loc.Z) < 1.f;
-				if (!bOpen || OPDetailSiteArea(Ar) || NearSite(F.P(U, 60.f, 0.f))) { bG = bB = false; continue; }
-				if (St <= 1)
-				{
-					if (!bG && H01(i, m, 1) < 0.10f) { bG = true; Left = 3 + (int32)(H01(i, m, 2) * 6.f); }
-					if (bG) { Put(((m + i) % 3 == 2) ? FName("drain_stone_a") : FName("gutter_a"), F.P(U, 62.f, Z), F.Psi, FVector(1.f), FLinearColor::White, NAME_None, NAME_None, CSmall, false, AFlat, GNone, -1, -1); if (--Left <= 0) bG = false; }
-				}
-				if (St == 1)
-				{
-					if (!bB && H01(i, m, 3) < 0.16f) { bB = true; LeftB = 3 + (int32)(H01(i, m, 4) * 5.f); }
-					if (bB) { Put(FName("floor_border_100"), F.P(U, 36.f, Z), F.Psi, FVector(1.f), FLinearColor(0.85f, 0.83f, 0.8f), NAME_None, NAME_None, CSmall, false, AFlat, GNone, -1, -1); if (--LeftB <= 0) bB = false; }
-				}
+				int32 X, Y; if (!M->WorldToCell(F.P(U, 50.f, 0.f), X, Y)) continue;
+				const bool bOpen = OPDetailOpenCh(M->GetCell(X, Y)) && !M->IsRampCell(X, Y) && FMath::Abs(M->FloorZ(X, Y) - W.Loc.Z) < 1.f;
+				if (!bOpen || OPDetailSiteArea(Ar) || NearSite(F.P(U, 60.f, 0.f))) continue;
+				Put(((m + i) % 3 == 2) ? FName("drain_stone_a") : FName("gutter_a"), F.P(U, 62.f, Z), F.Psi, FVector(1.f), FLinearColor::White, NAME_None, NAME_None, CSmall, false, AFlat, GNone, -1, -1);
 			}
-			// sand and leaves in inner corners
+			// leaves in inner corners (the flat sand discs read as pale stains on the paving: removed)
 			for (int32 e = 0; e < 2; ++e)
 			{
 				if (Inf(W.Info, e == 0 ? TEXT("c0") : TEXT("c1")) != TEXT("inner") || OPDetailSiteArea(Ar)) continue;
 				const float Ue = e == 0 ? -L * 0.5f : L * 0.5f; const float Sgn = e == 0 ? 1.f : -1.f;
 				const FVector Pc = F.P(Ue + Sgn * 30.f, 30.f, 0.f); int32 X, Y; if (!M->WorldToCell(Pc, X, Y) || !OPDetailOpenCh(M->GetCell(X, Y)) || M->IsRampCell(X, Y)) continue;
 				if (H01(i, e, 11) > 0.65f) continue;
-				for (int32 k = 0; k < 3; ++k)
-					Put(NCyl, F.P(Ue + Sgn * (24.f + k * 22.f), 24.f + k * 10.f + H01(i, e, 12 + k) * 12.f, Z + 0.35f), 0.f, FVector(0.5f - 0.1f * k, 0.36f - 0.05f * k, 0.007f), FLinearColor(0.95f, 0.85f, 0.7f), FName("Stone"), NAME_None, CSmall, false, AFlat, GNone, -1, -1);
 				const FName Lv = Pick({ "FallenLeaves" }); if (!Lv.IsNone() && H01(i, e, 15) < 0.7f) Put(Lv, F.P(Ue + Sgn * 40.f, 36.f, Z), H01(i, e, 16) * 360.f, FVector(1.f), FLinearColor::White, NAME_None, NAME_None, CSmall, false, AFlat, GNone, -1, -1);
 			}
 		}

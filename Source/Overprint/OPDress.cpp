@@ -852,7 +852,7 @@ namespace OPDr
 				Box(Cc + FVector(0, 0, 41.f), 0.f, FVector(104.f, 104.f, 4.f), FName("Wood"), White, CCore, true);
 				for (int32 a = 0; a < 2; ++a) for (int32 b = 0; b < 2; ++b)
 					Put(FName("barrel_a"), Cc + FVector((a - 0.5f) * 50.f, (b - 0.5f) * 50.f, 43.f), 90.f * (int32)(H01(Idx, i + a, j + b) * 4.f), FVector(0.68f, 0.68f, 0.6f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
-				Box(Cc + FVector(0, 0, 64.f), 0.f, FVector(92.f, 92.f, 42.f), FName("WoodDark"), White, CCore, false);   // hidden core: gaps between the barrels never see through
+				Box(Cc + FVector(0, 0, 64.f), 0.f, FVector(40.f, 40.f, 42.f), FName("WoodDark"), White, CCore, false);   // hidden core inside the barrels: the gap in the middle never sees through
 			}
 		}
 		else if (Tag == TEXT("stall"))
@@ -866,9 +866,16 @@ namespace OPDr
 			{
 				const FVector Cc = Cell(i, j);
 				Box(Cc + FVector(0, 0, 24.f), 0.f, FVector(100.f, 100.f, 48.f), FName("Stone"), FLinearColor(0.62f, 0.58f, 0.52f), CCore, true, AGround);
-				Box(Cc + FVector(0, 0, 49.f), 0.f, FVector(104.f, 104.f, 6.f), FName("Trim"), FLinearColor(0.75f, 0.72f, 0.66f), CCore, true);
-				Box(Cc + FVector(0, 0, 66.f), 0.f, FVector(88.f, 88.f, 40.f), FName("WoodDark"), White, CCore, true);   // hidden core below the sack pile
-				Put(FName("sacks_a"), Cc + FVector(-18.f, 8.5f, 50.f), 0.f, FVector(0.85f, 0.85f, 0.68f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
+					Box(Cc + FVector(0, 0, 49.f), 0.f, FVector(104.f, 104.f, 6.f), FName("Trim"), FLinearColor(0.75f, 0.72f, 0.66f), CCore, true);
+				// an open wooden box up to the cover height, soil a little below the rim (the bush comes from OPDressNature)
+				for (int32 s = -1; s <= 1; s += 2)
+				{
+					Box(Cc + FVector(s * 43.f, 0, 72.f), 0.f, FVector(10.f, 96.f, 40.f), FName("WoodDark"), FLinearColor(1.15f, 1.12f, 1.1f), CCore, true);
+					Box(Cc + FVector(0, s * 43.f, 72.f), 0.f, FVector(76.f, 10.f, 40.f), FName("WoodDark"), FLinearColor(1.05f, 1.02f, 1.f), CCore, true);
+					Box(Cc + FVector(s * 43.f, 0, 95.f), 0.f, FVector(13.f, 99.f, 6.f), FName("Wood"), White, CCore, true);
+					Box(Cc + FVector(0, s * 43.f, 95.f), 0.f, FVector(73.f, 13.f, 6.f), FName("Wood"), White, CCore, true);
+				}
+				Box(Cc + FVector(0, 0, 69.f), 0.f, FVector(76.f, 76.f, 34.f), FName("Soil"), White, CCore, false);
 			}
 		}
 		else if (Tag == TEXT("tent"))
@@ -884,20 +891,14 @@ namespace OPDr
 			Box(Ctr + FVector(0, 0, (Hc - 8.f) * 0.5f), 0.f, FVector(W * 100.f, Hh * 100.f, Hc - 8.f), FName("Paving"), FLinearColor(0.5f, 0.5f, 0.52f), CCore, true, AGround);
 			Box(Ctr + FVector(0, 0, Hc - 4.f), 0.f, FVector(W * 100.f + 4.f, Hh * 100.f + 4.f, 8.f), FName("Trim"), White, CCore, true);
 			Put(NCyl, Ctr + FVector(0, 0, Hc + 0.6f), 0.f, FVector(1.3f, 1.3f, 0.012f), White, FName("Water"), NAME_None, CCore, false, AFree, GNone, -1);
-			for (int32 s = -1; s <= 1; s += 2) Box(Ctr + FVector(s * 70.f, 0, Hc + 110.f), 0.f, FVector(10.f, 10.f, 220.f), FName("WoodDark"), White, CMid, true);
-			Box(Ctr + FVector(0, 0, Hc + 228.f), 0.f, FVector(170.f, 12.f, 12.f), FName("WoodDark"), White, CMid, true);
-			for (int32 s = -1; s <= 1; s += 2) BoxQ(Ctr + FVector(0, s * 40.f, Hc + 262.f), FQuat(FRotator(0.f, 0.f, s * 28.f)), FVector(190.f, 90.f, 6.f), FName("Terracotta"), White, CMid, true);
+			for (int32 s = -1; s <= 1; s += 2) Box(Ctr + FVector(s * (W * 50.f - 4.f), 0, Hc + 110.f), 0.f, FVector(10.f, 10.f, 220.f), FName("WoodDark"), White, CMid, true);
+			Box(Ctr + FVector(0, 0, Hc + 228.f), 0.f, FVector(W * 100.f + 8.f, 12.f, 12.f), FName("WoodDark"), White, CMid, true);
+			for (int32 s = -1; s <= 1; s += 2) BoxQ(Ctr + FVector(0, s * 40.f, Hc + 262.f), FQuat(FRotator(0.f, 0.f, s * 28.f)), FVector(W * 100.f + 30.f, 90.f, 6.f), FName("Terracotta"), White, CMid, true);
 		}
 		else
 		{
 			for (int32 j = 0; j < Hh; ++j) for (int32 i = 0; i < W; ++i)
 				Box(Cell(i, j) + FVector(0, 0, Hc * 0.5f), 0.f, FVector(100.f, 100.f, Hc), FName("Wood"), White, CCore, true, AGround);
-		}
-		// hooks for the greenery kit: pots on top of stone planters (skipped silently when the pieces do not exist)
-		if (Tag == TEXT("planter"))
-		{
-			const FName Pl = Pick({ "LemonPot", "PotPlantA", "FlowerBox" });
-			if (!Pl.IsNone()) Put(Pl, Ctr + FVector(0, 0, 100.f), 90.f * (int32)(H01(Idx, 3) * 4.f), FVector(1.f), White, NAME_None, NAME_None, CMid, false, AGround, GNone, -1);
 		}
 	}
 
@@ -909,6 +910,15 @@ namespace OPDr
 		auto Key = [&](int32 X, int32 Y) -> int64
 		{
 			const char Ch = M->GetCell(X, Y);
+			// A chamfered corner is a wall cell with only its back half built: pave it like the floor in front of it,
+			// otherwise the open triangle reads as a black hole at the foot of the house.
+			if (Ch == '#' && C.CutCells.Contains(Y * GW + X))
+				for (const FIntPoint D : { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) })
+				{
+					const int32 Nx = X + D.X, Ny = Y + D.Y;
+					if (M->GetCell(Nx, Ny) != '#' && !M->IsRampCell(Nx, Ny))
+						return ((int64)(M->FloorZ(Nx, Ny) + 1000.f) << 8) | (int64)M->AreaId(Nx, Ny);
+				}
 			if (Ch == '#' || M->IsRampCell(X, Y)) return -1;
 			return ((int64)(M->FloorZ(X, Y) + 1000.f) << 8) | (int64)M->AreaId(X, Y);
 		};
@@ -923,7 +933,7 @@ namespace OPDr
 			const int32 Ar = (int32)(K & 0xFF); const FString Ak = AOPMap::AreaKeyById(Ar).ToString();
 			const int32 Grp = GroupOf(Ak); const int32 St = FloorStyle(Ak);
 			const FVector A = M->CellCenter(x, y), B = M->CellCenter(x + W - 1, y + Hh - 1);
-			const float Z = M->FloorZ(x, y);
+			const float Z = (float)((K >> 8) - 1000);   // from the key: the first cell may be a chamfer
 			static const TCHAR* const Slots[5] = { TEXT("Paving"), TEXT("Paving"), TEXT("Paving"), TEXT("WoodH"), TEXT("Paving") };
 			FLinearColor Tn(1.f, 1.f, 1.f);
 			if (St == 0) Tn = Grp == 2 ? FLinearColor(0.88f, 0.94f, 1.02f) : (Grp == 1 ? FLinearColor(0.96f, 0.96f, 0.96f) : FLinearColor(1.f, 0.98f, 0.98f));   // cobbles in lanes
@@ -972,13 +982,13 @@ namespace OPDr
 	void DressFlat(FCtx& C)
 	{
 		AOPMap* M = C.Map; const TArray<FOPMapSlot>& S = *C.Slots;
-		// skirting strip (darker gutter stone) along every house wall
+		// skirting strip (a kerb in the paving's own brightness: the dark one read as a gap under the wall) along every house wall
 		for (int32 i = 0; i < S.Num(); ++i)
 		{
 			if (S[i].Kind != TEXT("wall") || S[i].Len < 1.f) continue;
 			const FFace F = MakeFace(S[i]);
 			const int32 Grp = GroupOf(S[i].Area.ToString());
-			Put(NCube, F.P(0.f, 12.f, S[i].Loc.Z + 0.8f), F.Psi, FVector(S[i].Len, 0.2f, 0.016f), Grp == 2 ? FLinearColor(0.85f, 0.9f, 0.95f) : FLinearColor(0.9f, 0.85f, 0.8f), FName("StoneDark"), NAME_None, CSmall, false, AGround, GNone, -1);
+			Put(NCube, F.P(0.f, 9.f, S[i].Loc.Z + 0.8f), F.Psi, FVector(S[i].Len, 0.14f, 0.016f), Grp == 2 ? FLinearColor(1.5f, 1.55f, 1.6f) : FLinearColor(1.6f, 1.5f, 1.4f), FName("StoneDark"), NAME_None, CSmall, false, AGround, GNone, -1);
 		}
 		// bomb sites: rings + big letter in the accent colour (radius limited to the flat part of the floor)
 		for (int32 Site = 0; Site < 2; ++Site)
@@ -1053,14 +1063,6 @@ namespace OPDr
 			}
 			if (BR >= 2 && BX >= 0) { const FVector P = M->CellCenter(BX, BY); Put(FName("floor_medallion_400"), FVector(P.X, P.Y, P.Z + 1.f), 0.f, FVector(1.f), FLinearColor(0.8f, 0.78f, 0.74f), NAME_None, NAME_None, CMid, false, AFlat, GNone, -1); }
 		}
-		// drains: iron grates on the lane centre every ~9 m (small detail)
-		for (int32 y = 3; y < AOPMap::GH - 3; y += 6) for (int32 x = 3; x < AOPMap::GW - 3; x += 9)
-		{
-			if (M->GetCell(x, y) != '.' || M->IsRampCell(x, y)) continue;
-			if (H01(x, y, 77) > 0.35f) continue;
-			const FVector P = M->CellCenter(x, y);
-			{ const FName Dc = Pick({ "drain_cover_100" }); if (!Dc.IsNone()) Put(Dc, FVector(P.X, P.Y, P.Z + 0.6f), (H01(x, y, 5) < 0.5f) ? 0.f : 90.f, FVector(1.f), FLinearColor::White, NAME_None, NAME_None, CSmall, false, AFlat, GNone, -1); else Put(NCyl, FVector(P.X, P.Y, P.Z + 1.2f), 0.f, FVector(0.4f, 0.4f, 0.012f), FLinearColor::White, FName("Iron"), NAME_None, CSmall, false, AFlat, GNone, -1); }
-		}
 	}
 
 	// ------------------------------------------------------------------------------------------------ signs: A and B boards on rooftops at decision points
@@ -1125,6 +1127,122 @@ namespace OPDr
 			}
 		}
 		(void)C;
+	}
+
+	// ------------------------------------------------------------------------------------------------ ground tidy-up
+	// Inlaid lines never stop in the middle of nowhere: every border laid near a medallion is rebuilt as one closed frame,
+	// all other loose border pieces go. Drains never lie on a medallion or under anything that stands on the ground.
+	FBox PlacedBox(const FPlaced& P)
+	{
+		FVector Mn, Mx; FBox B(ForceInit);
+		if (LocalBounds(P.Piece, Mn, Mx)) for (int32 k = 0; k < 8; ++k) B += P.T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
+		return B;
+	}
+	bool FloorClear(AOPMap* M, const TArray<FBox>& Standing, const FBox2D& R, float Fz)
+	{
+		for (float x = R.Min.X; ; x = FMath::Min(x + 25.f, R.Max.X))
+		{
+			for (float y = R.Min.Y; ; y = FMath::Min(y + 25.f, R.Max.Y))
+			{
+				int32 CX, CY;
+				if (!M->WorldToCell(FVector(x, y, Fz), CX, CY)) return false;
+				const char Ch = M->GetCell(CX, CY);
+				if (!(Ch == '.' || Ch == 'A' || Ch == 'B' || Ch == 'T' || Ch == 'D') || M->IsRampCell(CX, CY) || FMath::Abs(M->FloorZ(CX, CY) - Fz) > 2.f) return false;
+				if (y >= R.Max.Y) break;
+			}
+			if (x >= R.Max.X) break;
+		}
+		for (const FBox& B : Standing)
+			if (B.Min.Z < Fz + 20.f && B.Max.Z > Fz + 12.f && B.Max.X > R.Min.X && B.Min.X < R.Max.X && B.Max.Y > R.Min.Y && B.Min.Y < R.Max.Y) return false;
+		return true;
+	}
+	int32 TidyGround(AOPMap* M, bool bCheckOnly)
+	{
+		const FName Border(TEXT("floor_border_100")), Medal(TEXT("floor_medallion_400")), Drain(TEXT("drain_cover_100"));
+		TArray<FBox> Standing; TArray<FVector> Medals; TArray<FVector> Old;
+		for (const FPlaced& P : GPlaced)
+		{
+			if (P.Piece == Medal) Medals.Add(P.T.GetLocation());
+			else if (P.Piece == Border) Old.Add(P.T.GetLocation());
+			else if (P.Piece != Drain && P.Anchor != AFlat && !(P.Piece == NCube && P.T.GetScale3D().Z < 0.05f) && !(P.Piece == NCyl && P.T.GetScale3D().Z < 0.05f)) { const FBox B = PlacedBox(P); if (B.IsValid && B.Min.Z < 1000.f) Standing.Add(B); }
+		}
+		if (bCheckOnly)
+		{
+			int32 Bad = 0;
+			auto Flag = [&](const TCHAR* Why, const FVector& L) { ++Bad; UE_LOG(LogTemp, Display, TEXT("OPGROUND %s at %.0f %.0f %.0f"), Why, L.X, L.Y, L.Z); };
+			TArray<FBox> Lines; for (const FPlaced& P : GPlaced) if (P.Piece == Border) Lines.Add(PlacedBox(P));
+			for (const FPlaced& P : GPlaced)
+			{
+				if (P.Piece != Drain && P.Piece != Border) continue;
+				const FVector L = P.T.GetLocation(); const FBox B = PlacedBox(P);
+				if (P.Piece == Drain) UE_LOG(LogTemp, Display, TEXT("OPGROUND drain %.0f %.0f %.0f box %.0f..%.0f %.0f..%.0f"), L.X, L.Y, L.Z, B.Min.X, B.Max.X, B.Min.Y, B.Max.Y);
+				if (P.Piece == Drain) for (const FVector& Md : Medals) if (FMath::Abs(Md.Z - L.Z) < 50.f && FVector2D::Distance(FVector2D(Md.X, Md.Y), FVector2D(FMath::Clamp(Md.X, B.Min.X, B.Max.X), FMath::Clamp(Md.Y, B.Min.Y, B.Max.Y))) < 200.f) Flag(TEXT("drain on a medallion"), L);
+				const float Fz = L.Z - 2.f;
+				for (const FBox& S0 : Standing) if (S0.Min.Z < Fz + 20.f && S0.Max.Z > Fz + 15.f && S0.Max.X > B.Min.X + 2.f && S0.Min.X < B.Max.X - 2.f && S0.Max.Y > B.Min.Y + 2.f && S0.Min.Y < B.Max.Y - 2.f) { Flag(P.Piece == Drain ? TEXT("drain under a prop") : TEXT("border under a prop"), L); break; }
+				if (P.Piece == Border)   // both ends of a line piece must touch another piece
+				{
+					const FVector Ax = P.T.GetRotation().GetAxisX() * 49.f * P.T.GetScale3D().X;
+					for (int32 e = -1; e <= 1; e += 2)
+					{
+						const FVector E = L + Ax * (float)e; int32 Touch = 0;
+						for (const FBox& O : Lines) if (O.ExpandBy(17.f).IsInsideOrOn(FVector(E.X, E.Y, O.GetCenter().Z))) ++Touch;
+						if (Touch < 2) Flag(TEXT("open end of a border"), E);
+					}
+				}
+			}
+			UE_LOG(LogTemp, Display, TEXT("OPGROUND check: %d violations => %s"), Bad, Bad ? TEXT("FAIL") : TEXT("PASS"));
+			return Bad;
+		}
+		GPlaced.RemoveAll([&](const FPlaced& P) { return P.Piece == Border; });
+		int32 Frames = 0;
+		for (const FVector& Md : Medals)
+		{
+			float Hx = 0.f, Hy = 0.f;
+			for (const FVector& O : Old) if (FMath::Abs(O.X - Md.X) <= 600.f && FMath::Abs(O.Y - Md.Y) <= 600.f && FMath::Abs(O.Z - Md.Z) < 30.f) { Hx = FMath::Max(Hx, (float)FMath::Abs(O.X - Md.X)); Hy = FMath::Max(Hy, (float)FMath::Abs(O.Y - Md.Y)); }
+			if (Hx < 200.f || Hy < 200.f) continue;   // no frame was asked for round this medallion
+			const float Fz = Md.Z - 1.f;
+			// biggest rectangle not larger than asked for whose four sides run over free, level floor
+			float Bx = 0.f, By = 0.f;
+			for (float x = Hx; x >= 225.f; x -= 25.f) for (float y = Hy; y >= 225.f; y -= 25.f)
+			{
+				if (x * y <= Bx * By) continue;
+				bool bOk = true;
+				for (int32 s = -1; s <= 1 && bOk; s += 2)
+					bOk = FloorClear(M, Standing, FBox2D(FVector2D(Md.X - x - 15.f, Md.Y + s * y - 15.f), FVector2D(Md.X + x + 15.f, Md.Y + s * y + 15.f)), Fz)
+						&& FloorClear(M, Standing, FBox2D(FVector2D(Md.X + s * x - 15.f, Md.Y - y - 15.f), FVector2D(Md.X + s * x + 15.f, Md.Y + y + 15.f)), Fz);
+				if (bOk) { Bx = x; By = y; }
+			}
+			if (Bx <= 0.f) continue;
+			auto Side = [&](const FVector& C, float Len, float Yaw)
+			{
+				const int32 N = FMath::Max(1, FMath::RoundToInt(Len / 100.f)); const float Step = Len / N;
+				const FQuat Q(FRotator(0.f, Yaw, 0.f));
+				for (int32 i = 0; i < N; ++i) PutQ(Border, C + Q.GetAxisX() * (-Len * 0.5f + (i + 0.5f) * Step), Q, FVector(Step / 99.4f, 1.f, 1.f), FLinearColor(0.85f, 0.83f, 0.8f), NAME_None, NAME_None, CSmall, false, ARoof, GNone, -1);
+			};
+			for (int32 s = -1; s <= 1; s += 2)
+			{
+				Side(FVector(Md.X, Md.Y + s * By, Md.Z), 2.f * Bx + 30.f, 0.f);          // long sides carry the corners
+				Side(FVector(Md.X + s * Bx, Md.Y, Md.Z), 2.f * By - 30.f, 90.f);
+			}
+			++Frames;
+		}
+		const int32 NDrain = GPlaced.RemoveAll([&](const FPlaced& P)
+		{
+			if (P.Piece != Drain) return false;
+			const FBox B = PlacedBox(P); const float Fz = P.T.GetLocation().Z - 1.f;
+			for (const FVector& Md : Medals) if (FMath::Abs(Md.Z - Fz) < 50.f && FVector2D::Distance(FVector2D(Md.X, Md.Y), FVector2D(FMath::Clamp(Md.X, B.Min.X, B.Max.X), FMath::Clamp(Md.Y, B.Min.Y, B.Max.Y))) < 225.f) return true;
+			return !FloorClear(M, Standing, FBox2D(FVector2D(B.Min.X - 8.f, B.Min.Y - 8.f), FVector2D(B.Max.X + 8.f, B.Max.Y + 8.f)), Fz);
+		});
+		// the raised canal slabs across the yard and the grates beside them read as loose beams lying on the paving
+		TArray<FVector> Canal; for (const FPlaced& P : GPlaced) if (P.Piece == FName(TEXT("canal_cover_100"))) Canal.Add(P.T.GetLocation());
+		GPlaced.RemoveAll([&](const FPlaced& P)
+		{
+			if (P.Piece == FName(TEXT("canal_cover_100"))) return true;
+			return P.Piece == Drain && Canal.ContainsByPredicate([&](const FVector& C) { return FVector::Dist2D(C, P.T.GetLocation()) < 260.f; });
+		});
+		GProtDirty = true;
+		UE_LOG(LogTemp, Display, TEXT("OPGROUND tidy: %d medallion frames, %d drains removed"), Frames, NDrain);
+		return 0;
 	}
 
 	// ------------------------------------------------------------------------------------------------ -OPDressCheck
@@ -1355,6 +1473,7 @@ namespace OPDress
 				FBox W(ForceInit); for (int32 k = 0; k < 8; ++k) W += P.T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
 				UE_LOG(LogTemp, Display, TEXT("OPFD P %s %.0f %.0f %.0f %.0f %.0f %.0f"), *N, W.Min.X, W.Max.X, W.Min.Y, W.Max.Y, W.Min.Z, W.Max.Z);
 			}
+		TidyGround(Map, false);
 		const double T1 = FPlatformTime::Seconds();
 		const FFlushStats St = Flush(Owner, Root);
 		OPDressNature::Build(Owner, Root, Map);   // greenery, hanging life and skyline (OPDressNature.cpp)
@@ -1365,6 +1484,7 @@ namespace OPDress
 			RunCheck(Map);
 			{ const int32 NS = OPDressDetail::SceneCheck(Map); UE_LOG(LogTemp, Display, TEXT("OPDRESS scene check: %d violations => %s"), NS, NS ? TEXT("FAIL") : TEXT("PASS")); }
 			OPMarks::RunCheck(Map);
+			TidyGround(Map, true);
 			FPlatformMisc::RequestExit(false);
 		}
 		else GPlaced.Empty();
@@ -1402,7 +1522,11 @@ namespace OPDress
 			{ TEXT("na_spawn_a"), 4.f, 53.f, -20.f, 0.f }, { TEXT("na_spawn_b"), 15.f, 56.f, 250.f, 2.f }, { TEXT("na_spawn_c"), 15.f, 45.f, 180.f, 0.f }, { TEXT("na_zjazd_w"), 30.f, 50.f, 180.f, 0.f }, { TEXT("na_zjazd_e"), 22.f, 50.f, 0.f, -2.f },
 			{ TEXT("na_targ_w"), 34.f, 22.f, 180.f, 0.f }, { TEXT("na_targ_n"), 26.f, 26.f, -75.f, 0.f }, { TEXT("na_targ_e"), 19.f, 17.f, 20.f, 0.f }, { TEXT("na_pasaz_n"), 20.f, 41.f, -90.f, 0.f }, { TEXT("na_pasaz_s"), 20.f, 29.f, 90.f, 0.f },
 			{ TEXT("na_podw_n"), 102.f, 42.f, -90.f, 0.f }, { TEXT("na_podw_s"), 102.f, 28.f, 90.f, 0.f }, { TEXT("na_kantor"), 37.f, 15.f, 20.f, 0.f }, { TEXT("na_piwnica"), 31.f, 33.f, 150.f, 0.f },
-			{ TEXT("s2_a"), 33.f, 57.f, 0.f, -2.f }, { TEXT("s2_b"), 31.5f, 56.5f, -12.f, -2.f }, { TEXT("s2_c"), 36.f, 57.5f, 15.f, -2.f }, { TEXT("s2_d"), 42.f, 57.f, 180.f, -2.f }, { TEXT("s2_e"), 45.f, 57.f, 200.f, -2.f }, { TEXT("s2_f"), 44.5f, 56.5f, 0.f, -2.f }, { TEXT("s2_g"), 44.5f, 53.5f, 15.f, -2.f }, { TEXT("s2_h"), 51.f, 56.5f, 0.f, -2.f }, { TEXT("s2_i"), 52.f, 54.5f, 330.f, -2.f }, { TEXT("s2_j"), 56.f, 56.5f, 200.f, -2.f } };
+			{ TEXT("s2_a"), 33.f, 57.f, 0.f, -2.f }, { TEXT("s2_b"), 31.5f, 56.5f, -12.f, -2.f }, { TEXT("s2_c"), 36.f, 57.5f, 15.f, -2.f }, { TEXT("s2_d"), 42.f, 57.f, 180.f, -2.f }, { TEXT("s2_e"), 45.f, 57.f, 200.f, -2.f }, { TEXT("s2_f"), 44.5f, 56.5f, 0.f, -2.f }, { TEXT("s2_g"), 44.5f, 53.5f, 15.f, -2.f }, { TEXT("s2_h"), 51.f, 56.5f, 0.f, -2.f }, { TEXT("s2_i"), 52.f, 54.5f, 330.f, -2.f }, { TEXT("s2_j"), 56.f, 56.5f, 200.f, -2.f },
+			// cover and squares from other sides
+			{ TEXT("x_planter_targ"), 25.f, 20.f, -45.f, -20.f }, { TEXT("x_planter_plac"), 66.5f, 56.f, -37.f, -20.f }, { TEXT("x_stall_front"), 28.5f, 18.5f, -45.f, -14.f }, { TEXT("x_stall_back"), 32.5f, 14.5f, 127.f, -14.f },
+			{ TEXT("x_stall_rynek"), 38.5f, 55.f, -31.f, -12.f }, { TEXT("x_drum_e"), 83.5f, 19.5f, 180.f, -8.f }, { TEXT("x_drum_n"), 80.5f, 23.f, -90.f, -8.f }, { TEXT("x_cart"), 24.f, 78.5f, -39.f, -20.f },
+			{ TEXT("x_barrels"), 53.5f, 22.5f, 135.f, -20.f }, { TEXT("x_rack"), 74.5f, 14.5f, -39.f, -10.f }, { TEXT("x_square_rynek"), 62.f, 48.f, 140.f, -14.f }, { TEXT("x_square_plac"), 72.f, 49.f, 115.f, -14.f } };
 		for (const FV& E : V)
 		{
 			int32 X = (int32)E.X, Y = (int32)E.Y;

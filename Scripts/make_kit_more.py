@@ -61,10 +61,10 @@ def p_medallion():
 @piece("floor_border_100", "arch", ["trim", "floor"], ["Stone", "StoneDark", "PaintTeal"], note="floor border strip 100 x 30 x 3 with a row of diamond inlays")
 def p_border():
     m = Mesh()
-    m.box((0, 0, 1.5), (99.4, 29.4, 3), r=0.8, mat=0, var=0.3, faces="xXyYZz")
-    for k in range(5):
-        d = Mesh(); d.box((0, 0, 0), (13, 13, 3.4), r=0.8, mat=2 if k % 2 else 1, faces="Zz", var=0.5); d.xform(R=rot_z(45)); m.add(d, t=(-40 + k * 20, 0, 1.9))
-    for sy in (-1, 1): m.box((0, sy * 12.2, 3.1), (97, 2.0, 0.5), r=0, mat=1, faces="Z", var=0.5)
+    m.box((0, 0, 1.5), (99.4, 29.4, 3), r=0.4, mat=0, var=0.0, faces="xXyYZz")
+    for k in range(4):   # an even number, so that the colours keep alternating across the joint
+        d = Mesh(); d.box((0, 0, 0), (13, 13, 3.4), r=0.8, mat=2 if k % 2 else 1, faces="Zz", var=0.0); d.xform(R=rot_z(45)); m.add(d, t=(-37.5 + k * 25, 0, 1.9))
+    for sy in (-1, 1): m.box((0, sy * 12.2, 3.1), (99.4, 2.0, 0.5), r=0, mat=1, faces="Z", var=0.0)
     return m
 
 # ================================================================= props: bollard, well, statue, tent

@@ -73,3 +73,13 @@ Czas rundy 100 s wystarcza na dojście (16 s) + podłożenie + rotację (15 s) +
 - Nowe (`make_kit_murals.py`, sceny w `gen_scenes_d.py`): mural z paradą łodzi (1 miejsce: wschodnia ściana krótkiej linii), stojaki z suszącymi się lampionami (5, od 2,7 m), skrawki papieru, rysunki kredą i kratki ściekowe na gołym bruku.
 - `OPTOURCALLS` w logu obchodu (`tourwk.sh`) podaje medianę wywołań rysowania dla każdego ujęcia.
 - `-OPTourClean` ukrywa postacie na obchodzie. Ten sam build różni się między obchodami nawet o 60 wywołań, więc porównywać średnie z dwóch albo pojedyncze ujęcia przez `-OPShots`.
+
+## Błędy detali po v0.7.0 (gałąź `bledy`, 23.12.2026)
+- Miasto w tle: światło tylko w oknach na ścianach (maska w `M_Far`), bez plam na dachach; numer okna zaokrąglony przed losowaniem (stąd był „kod kreskowy”), z daleka spokojne. Przebudowa: `bash Scripts/kitrun_py.sh Scripts/make_far.py`.
+- Bruk (`TidyGround` w `OPDress.cpp`): zamknięte ramki wokół medalionów, bez luźnych kawałków pasów; losowe kratki ściekowe usunięte, kratki nie leżą na medalionie ani pod rekwizytem. Fazowane narożniki mają teraz podłogę (była dziura przy narożniku domu). Cienki pas przy cokole węższy i jaśniejszy.
+- `-OPDressCheck` sprawdza to samo (linie `OPGROUND`): otwarte końce pasów, kratki na medalionie lub pod rzeczą; ma być 0.
+- Donice: otwarta drewniana skrzynia z ziemią i trzema krzewami. Studnia: słupy daszku poza niecką. Paleta z beczkami ma pełny rdzeń.
+- Obchód ma nowe ujęcia `x_*` (donice, stragan, bęben, wózek, beczki, stojak, place). Pary przed/po: `Saved/Podglad/bledy_po/`.
+- Kolizja, układ, linie widoku i siatka botów bez zmian.
+
+Zostaje (poza tą gałęzią): bluszcz i cokół na łukowych drzwiach, łatka płytek na pomarańczowej ścianie (`dt_tiles`), litera witryny na ziemi przecięta krawężnikami (`OPDressMarks`), ujęcie `B_short` obchodu z kamerą w geometrii.
