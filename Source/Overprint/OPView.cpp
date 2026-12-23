@@ -552,6 +552,67 @@ namespace
 		struct FSpot { FVector P, Dir; bool bSun; };
 		TArray<FSpot> Sun, Shade;
 		const FVector Dirs[8] = { FVector(1, 0, 0), FVector(-1, 0, 0), FVector(0, 1, 0), FVector(0, -1, 0), FVector(0.7071f, 0.7071f, 0), FVector(-0.7071f, 0.7071f, 0), FVector(0.7071f, -0.7071f, 0), FVector(-0.7071f, -0.7071f, 0) };
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioRoles")))
+		{
+			// -OPStudioRoles (with -OPMapShots): both teams side by side in the map's own night light at 5 / 15 / 35 m, front, side and back, at the game's field of view.
+			// The lane only has to be in sight from the eye (the floor may step up or down; each pair stands on the floor where it is).
+			auto FloorZ = [W](const FVector& At) { FHitResult F; return W->LineTraceSingleByChannel(F, At + FVector(0, 0, 220.f), At - FVector(0, 0, 500.f), ECC_Visibility) ? F.ImpactPoint.Z : -1e6f; };
+			struct FLane { FVector P, Dir; float Z[3]; };
+			const int32 Ds[3] = { 5, 15, 35 };
+			TArray<FLane> Lanes;
+			for (int32 y = 2; y < AOPMap::GH - 2 && Lanes.Num() == 0; ++y) for (int32 x = 2; x < AOPMap::GW - 2 && Lanes.Num() == 0; ++x)
+			{
+				const FVector P = AOPMap::GetCellCenter(x, y);
+				if (!Map->IsWalkable(P)) continue;
+				const float Z0 = FloorZ(P);
+				for (const FVector& Dv : Dirs)
+				{
+					FLane L; L.P = FVector(P.X, P.Y, Z0); L.Dir = Dv;
+					const FVector Sd(-Dv.Y, Dv.X, 0.f), Eye(P.X, P.Y, Z0 + 162.f);
+					bool bFree = true;
+					for (int32 k = 0; k < 3 && bFree; ++k)
+					{
+						const FVector Mid = P + Dv * (Ds[k] * 100.f);
+						L.Z[k] = FloorZ(Mid);
+						bFree = Map->IsWalkable(Mid) && FMath::Abs(L.Z[k] - Z0) < 130.f;
+						for (const float Off : { -100.f, 0.f, 100.f }) for (const float Hgt : { 20.f, 100.f, 195.f })
+						{
+							FHitResult F;
+							if (bFree && W->LineTraceSingleByChannel(F, Eye, FVector(Mid.X, Mid.Y, L.Z[k] + Hgt) + Sd * Off, ECC_Visibility)) bFree = false;
+						}
+					}
+					if (bFree) { Lanes.Add(L); break; }
+				}
+			}
+			if (Lanes.Num() == 0) { UE_LOG(LogTemp, Display, TEXT("OPMODEL map: no lane for roles")); return; }
+			const FLane Sc = Lanes[0];
+			UE_LOG(LogTemp, Display, TEXT("OPMODEL map lane (%.0f,%.0f) dir (%.2f,%.2f) floor %.0f %.0f %.0f %.0f"), Sc.P.X, Sc.P.Y, Sc.Dir.X, Sc.Dir.Y, Sc.P.Z, Sc.Z[0], Sc.Z[1], Sc.Z[2]);
+			for (int32 K = 0; K < 3; ++K)
+				for (int32 View = 0; View < 3; ++View)
+					for (int32 Sw = 0; Sw < 2; ++Sw)
+					{
+						const int32 Dist = Ds[K];
+						Steps.Add({ FString::Printf(TEXT("ROLE %dm %s enemy=%s"), Dist, View == 0 ? TEXT("front") : View == 1 ? TEXT("side") : TEXT("back"), Sw ? TEXT("attack") : TEXT("defend")), [Sc, K, Dist, View, Sw](AOPCharacter* L)
+						{
+							UWorld* Wo = L->GetWorld(); ApplyNight(Wo); HideHud(Wo, true);
+							L->SetActorHiddenInGame(true);
+							const FVector Side(-Sc.Dir.Y, Sc.Dir.X, 0.f);
+							const FVector Mid(Sc.P.X + Sc.Dir.X * Dist * 100.f, Sc.P.Y + Sc.Dir.Y * Dist * 100.f, Sc.Z[K] + 90.f);
+							DummyPos = Sc.P + FVector(0, 0, 90.f); DummyYaw = Sc.Dir.Rotation().Yaw;
+							AOPCharacter* A = GetDummy(L); if (!A) return;
+							if (!Dummy2.IsValid()) Dummy2 = SpawnDummy(Wo, true, true);
+							AOPCharacter* B = Dummy2.Get(); if (!B) return;
+							const float Yaw = (-Sc.Dir).Rotation().Yaw + (View == 0 ? 0.f : View == 1 ? 90.f : 180.f);
+							A->Dbg.bOn = true; A->Dbg.bDefend = false; A->Dbg.bEnemy = Sw != 0; A->Dbg.W = EOPWeaponId::HeavyRifle; A->Dbg.bDead = false; A->Dbg.Speed = 0;
+							B->Dbg.bOn = true; B->Dbg.bDefend = true; B->Dbg.bEnemy = Sw == 0; B->Dbg.W = EOPWeaponId::HeavyRifle; B->Dbg.bDead = false; B->Dbg.Speed = 0;
+							A->SetActorLocationAndRotation(Mid - Side * 65.f, FRotator(0, Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
+							B->SetActorLocationAndRotation(Mid + Side * 65.f, FRotator(0, Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
+							CamAt(Wo, Sc.P + FVector(0, 0, 162.f), Mid + FVector(0, 0, 20.f), 103.f);
+						}, 1.6f });
+						Steps.Add({ TEXT("pause"), [](AOPCharacter*) {}, 0.4f, false });
+					}
+			return;
+		}
 		for (int32 y = 2; y < AOPMap::GH - 2; ++y) for (int32 x = 2; x < AOPMap::GW - 2; ++x)
 		{
 			const FVector P = AOPMap::GetCellCenter(x, y);
@@ -658,7 +719,7 @@ namespace
 	{
 		UOPAnimInstance* AI = D && D->GetMesh() ? Cast<UOPAnimInstance>(D->GetMesh()->GetAnimInstance()) : nullptr;
 		if (!AI) return;
-		FOPHitPose P; P.AnimSet = 1; P.HalfHeight = 90.f;
+		FOPHitPose P; P.AnimSet = D->Dbg.W == EOPWeaponId::Pistol ? 2 : 1; P.HalfHeight = 90.f;
 		AI->GetSmoothed(P.Speed, P.Angle, P.Drop, P.Pitch); AI->GetAirLand(P.AirT, P.LandT);
 		P.bAir = D->Dbg.bAir;
 		const FQuat Q(FRotator(0.f, D->GetActorRotation().Yaw, 0.f));
@@ -666,7 +727,60 @@ namespace
 		DrawDebugBox(D->GetWorld(), Box, FOPHitShapes::Make(90.f).HeadExtent, Q, FColor::Yellow, false, 30.f, SDPG_Foreground, 0.7f);
 		const FVector Head = D->GetMesh()->GetSocketTransform(TEXT("head")).TransformPosition(OPHead::BoneLocal());
 		const FVector Foot = D->GetMesh()->GetSocketLocation(TEXT("foot_l")), FootR = D->GetMesh()->GetSocketLocation(TEXT("foot_r"));
-		UE_LOG(LogTemp, Display, TEXT("OPRUN %s air %.3f land %.3f head off %.1f feet z %.1f %.1f"), *Tag, P.AirT, FMath::Min(P.LandT, 9.f), FVector::Dist(Head, Box), Foot.Z - (C.Z - 90.f), FootR.Z - (C.Z - 90.f));
+		const FTransform CT(Q, C);
+		const FVector Fl = CT.InverseTransformPosition(Foot), Fr = CT.InverseTransformPosition(FootR);
+		UE_LOG(LogTemp, Display, TEXT("OPRUN %s air %.3f land %.3f head off %.1f feet %.1f %.1f %.1f | %.1f %.1f %.1f"), *Tag, P.AirT, FMath::Min(P.LandT, 9.f), FVector::Dist(Head, Box), Fl.X, Fl.Y, Fl.Z + 90.f, Fr.X, Fr.Y, Fr.Z + 90.f);
+	}
+	/** -OPStudioMotion: the drawn pose in motion (strafe, back, diagonal, walk, crouch walk; rifle and pistol), one run cycle in 16 frames, landing, and death out of a run
+	 *  and out of a jump. Frames are reached in slow motion and frozen for the picture; the yellow box is the head the server would test. */
+	void BuildMotion()
+	{
+		struct FM { const TCHAR* N; float Speed, Angle; bool bCrouch; };
+		const FOPAnimLib& Lib = FOPAnimLib::Get();
+		const float Jog = Lib.Set[1].Jog.Speed[0], Walk = Lib.Set[1].Walk.Speed[0];
+		struct FSt { EOPWeaponId W = EOPWeaponId::HeavyRifle; float Speed = 0, Angle = 0, Lift = 0; bool bCrouch = false, bAir = false, bDead = false; };
+		auto Apply = [](AOPCharacter* L, const FSt& S, float Dil, float Deg)
+		{
+			L->SetActorHiddenInGame(true); AOPCharacter* D = GetDummy(L); if (!D) return;
+			FlushPersistentDebugLines(L->GetWorld()); ApplyNight(L->GetWorld()); HideHud(L->GetWorld(), true);
+			D->Dbg.bOn = true; D->Dbg.W = S.W; D->Dbg.Speed = S.Speed; D->Dbg.Angle = S.Angle; D->Dbg.Pitch = 0.f; D->Dbg.bCrouch = S.bCrouch; D->Dbg.bDead = S.bDead; D->Dbg.bAir = S.bAir; D->Dbg.Variant = 1;
+			D->SetActorLocation(DummyPos + FVector(0, 0, S.Lift), false, nullptr, ETeleportType::TeleportPhysics);
+			D->CustomTimeDilation = Dil;
+			Cam(L, Deg, 440.f, 130.f, 42.f);
+		};
+		// one frame: run on for T seconds of game time, freeze, picture
+		auto Frame = [Apply](const FString& Tag, const FSt& S, float T, float Deg)
+		{
+			Steps.Add({ TEXT("go"), [Apply, S, Deg](AOPCharacter* L) { Apply(L, S, 0.1f, Deg); }, FMath::Max(T * 10.f, 0.02f), false });
+			Steps.Add({ Tag, [Tag, S](AOPCharacter*) { if (!StudioDummy.IsValid()) return; StudioDummy->CustomTimeDilation = 0.f; if (!S.bDead) ShowHeadBox(StudioDummy.Get(), Tag); }, 0.25f });
+		};
+		auto Settle = [Apply](const FSt& S, float Deg) { Steps.Add({ TEXT("settle"), [Apply, S, Deg](AOPCharacter* L) { Apply(L, S, 1.f, Deg); }, 1.2f, false }); };
+		const FM Moves[] = { { TEXT("strafeR"), Jog, 90.f, false }, { TEXT("strafeL"), Jog, 270.f, false }, { TEXT("back"), Jog, 180.f, false }, { TEXT("diag"), Jog, 45.f, false }, { TEXT("walk"), Walk, 0.f, false }, { TEXT("crouchwalk"), Walk, 0.f, true } };
+		for (int32 Wp = 0; Wp < 2; ++Wp)
+			for (const FM& M : Moves)
+			{
+				FSt S; S.W = Wp ? EOPWeaponId::Pistol : EOPWeaponId::HeavyRifle; S.Speed = M.Speed; S.Angle = M.Angle; S.bCrouch = M.bCrouch;
+				Settle(S, 35.f);
+				for (int32 k = 0; k < 8; ++k) Frame(FString::Printf(TEXT("%s %s %d"), Wp ? TEXT("pistol") : TEXT("rifle"), M.N, k), S, 0.09f, 35.f);
+			}
+		FSt Run; Run.Speed = Jog;
+		Settle(Run, 90.f);
+		for (int32 k = 0; k < 16; ++k) Frame(FString::Printf(TEXT("cycle %d"), k), Run, 0.042f, 90.f);
+		// landing, side view
+		{
+			FSt Air = Run; Air.bAir = true; Settle(Air, 90.f);
+			for (int32 k = 0; k < 8; ++k) Frame(FString::Printf(TEXT("land %d"), k), Run, k == 0 ? 0.02f : 0.045f, 90.f);
+		}
+		// death out of a run and out of a jump
+		for (int32 J = 0; J < 2; ++J)
+		{
+			FSt Live = Run; if (J) { Live.bAir = true; Live.Lift = 45.f; }
+			FSt Dead = Live; Dead.bDead = true; Dead.Speed = 0;
+			Settle(Live, 60.f);
+			const float Ts[8] = { 0.f, 0.03f, 0.04f, 0.05f, 0.07f, 0.1f, 0.2f, 1.1f };
+			Frame(FString::Printf(TEXT("death%s live"), J ? TEXT("jump") : TEXT("run")), Live, 0.02f, 60.f);
+			for (int32 k = 1; k < 8; ++k) Frame(FString::Printf(TEXT("death%s %d"), J ? TEXT("jump") : TEXT("run"), k), Dead, Ts[k], 60.f);
+		}
 	}
 	void BuildRun()
 	{
@@ -698,6 +812,7 @@ namespace
 	void Build()
 	{
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioRun"))) { BuildRun(); return; }
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioMotion"))) { BuildMotion(); return; }
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPHeadTable"))) { BuildHeadTable(); return; }
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioCorpse"))) { BuildCorpse(); return; }
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioVis"))) { BuildVis(); return; }

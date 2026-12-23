@@ -112,8 +112,11 @@ def build_attack(E):
         fold = 0.55 * math.sin(a * 7.0) * math.sin(math.pi * v)
         y = 14.0 - 27.0 * v - 2.0 * max(0.0, -math.cos(a)) * (1 - v)
         z = 169.0 - 9.0 * v ** 2.5 + (rz + fold) * math.cos(a) + 2.6 * math.cos(a) ** 8 * (1 - v) * (1 if math.cos(a) > 0 else 0)
-        return ((rx + fold) * math.sin(a), y, z), norm((math.sin(a), 0.6 * v - 0.15, math.cos(a)))
-    two_sided(m, cowl, 66.0, 36.0, CLOTH2, th=0.9)
+        # the peak: the top of the hood rises into a point that leans back (the raider's head is a triangle far away, the watch's a flat bar)
+        peak = max(0.0, math.cos(a)) ** 10 * math.sin(math.pi * min(1.0, v * 1.45)) ** 1.0
+        pinch = 1.0 - 0.40 * max(0.0, math.cos(a)) ** 4                                   # sides drawn in towards the top: a pointed head without adding height
+        return ((rx + fold) * math.sin(a) * pinch, y - 3.0 * peak, z + 2.5 * peak), norm((math.sin(a), 0.6 * v - 0.15, math.cos(a)))
+    two_sided(m, cowl, 66.0, 36.0, CLOTH, th=0.9)
     def lip(u, v): return cowl(u, v * 0.10)
     grid_patch(m, lip, 66.0, 3.6, off=1.3, th=0.8, bevel=0.5, mat=M_TEAM, var=0.5, skirt=0)      # glowing round hood rim: a ring at distance
     grid_patch(m, ellipsoid_F((0, 5.0, 164.2), 8.8, 11.4, 9.4, -82, 82, -62, -10), 24.0, 9.0, off=0.9, th=1.2, bevel=0.9, mat=M_ARM, var=LEATHER)                   # half mask
@@ -153,38 +156,35 @@ def build_attack(E):
             return [("pelvis", 1.0 - k), ("thigh_" + ("l" if sg > 0 else "r"), k)]
         return f
     for sg, a, b in ((1, 8, 84), (1, 96, 168), (-1, -84, -8), (-1, 192, 264)):
-        F = sheet_F(E, a, b, 99.0, 64.0, 2.6, 5.4, 92.0, wave=1.0, waves=1.0, hem=4.0)
+        front = -90 < a < 90                                     # the front panels reach the knees: from the front the raider is a long robe, the watch two bare legs
+        F = sheet_F(E, a - (5 if a == 8 else 0), b + (5 if b == -8 else 0), 99.0, 55.0 if front else 64.0, 2.6, 6.0 if front else 5.4, 92.0, wave=1.0, waves=1.0, hem=4.0)
         two_sided(m, F, 26.0, 36.0, CLOTH2, weights=wtail(sg))
         def Fh(u, v, F=F): return F(u, v * 0.09)
         grid_patch(m, Fh, 26.0, 3.2, off=1.0, th=0.4, bevel=0.3, mat=M_TEAM, var=0.5, weights=(lambda u, v, w=wtail(sg): w(u, v * 0.09)), skirt=0, step=3.0)
-    # ---- short cape on the back, to the waist, ragged hem
+    # ---- long cloak on the back, to the knees, ragged hem; the lower part goes with the thighs so the legs do not cut through it
     def wcape(u, v):
-        k = clamp((1.0 - v) * 1.1)
-        return [("spine_05", 1.0 - k), ("spine_03", k)]
-    base = sheet_F(E, 100, 260, 148.0, 80.0, 3.6, 10.0, 124.0, wave=2.2, waves=2.0, hem=9.0)
+        if v > 0.55:
+            k = clamp((1.0 - v) * 2.2)
+            return [("spine_05", 1.0 - k), ("spine_03", k)]
+        k = clamp((0.55 - v) / 0.45)                                  # 0 at the waist .. 1 at the hem
+        side = clamp(0.5 + (0.5 - u) * 3.0)                            # u < 0.5 is the left (+X) half
+        leg = 0.65 * k
+        return [("spine_03", max(0.0, 1.0 - k * 1.6)), ("pelvis", min(1.0, k * 1.6) - leg if k * 1.6 > leg else 0.0), ("thigh_l", leg * side), ("thigh_r", leg * (1.0 - side))]
+    base = sheet_F(E, 100, 260, 148.0, 58.0, 6.2, 11.0, 124.0, wave=2.2, waves=2.0, hem=9.0)
     def F(u, v):
         # the far silhouette of a raider is an A: narrow hooded shoulders, a cloak that spreads wide at the hem (sideways only, not backwards)
         p, n = base(u, v)
-        k = clamp((1.0 - v) * 1.15) ** 1.3 * abs(2.0 * u - 1.0) ** 1.5
-        x = p[0] + math.copysign(13.0 * k, p[0])
+        k = clamp((1.0 - v) * 1.1) ** 1.2 * abs(2.0 * u - 1.0) ** 1.2
+        x = p[0] + math.copysign(18.0 * k, p[0])
         return (max(-27.0, min(27.0, x)), p[1], p[2]), n
-    two_sided(m, F, 66.0, 70.0, CLOTH, weights=wcape)
+    two_sided(m, F, 66.0, 92.0, CLOTH, weights=wcape)
     def Fh(u, v): return F(u, v * 0.09)
     grid_patch(m, Fh, 66.0, 6.0, off=0.9, th=0.4, bevel=0.3, mat=M_TEAM, var=0.5, weights=(lambda u, v: wcape(u, v * 0.09)), skirt=0, step=2.5)
     for u0 in (0.0, 0.93):                                                                       # glowing edges: the two slopes of the A
         def Fs(u, v, u0=u0):
             p, n = F(u0 + u * 0.07, v * 0.82)
             return add(p, mul(n, 0.2)), n
-        two_sided(m, Fs, 4.0, 56.0, 0.5, mat=M_TEAM, weights=(lambda u, v, u0=u0: wcape(u0 + u * 0.07, v * 0.82)))
-    # ---- scarf tail over the left shoulder
-    m.curf = lambda p: [("spine_05", clamp((p[2] - 122) / 24.0)), ("spine_03", 1.0 - clamp((p[2] - 122) / 24.0))]
-    two_sided(m, sheet_F(E, 26, 52, 147.0, 116.0, 4.4, 7.0, 122.0, wave=0.6, waves=1.0, hem=4.0), 9.0, 32.0, LEATHER)
-    for dx, zl, back in ((6.0, 118.0, 19.0), (-1.0, 128.0, 15.0)):
-        def scarf(u, v, dx=dx, zl=zl, back=back):   # v: 0 = loose end, 1 = at the neck
-            w = 3.0 + 1.6 * (1 - v)
-            return (dx + (1 - v) * 5.0 + (u - 0.5) * 2 * w, -9.0 - back * (1 - v), zl + (150.0 - zl) * v + 2.2 * math.sin((1 - v) * 7.0)), norm((0.0, -0.6, 0.8))
-        two_sided(m, scarf, 9.0, 36.0, LEATHER, th=0.7)
-    m.curf = None
+        two_sided(m, Fs, 4.0, 74.0, 0.5, mat=M_TEAM, weights=(lambda u, v, u0=u0: wcape(u0 + u * 0.07, v * 0.82)))
     # ---- arms: loose upper sleeve, wrapped forearm, glowing bands
     for sd in ("l", "r"):
         ua = E["uarm_" + sd]; m.cur = [("upperarm_" + sd, 1.0)]
@@ -220,12 +220,12 @@ def build_defend(E):
     grid_patch(m, ellipsoid_F((0, 4.0, 172.0), 11.2, 12.2, 11.0, -180, 180, 2, 90, n=2.3), 72.0, 16.0, off=0.3, th=1.3, bevel=0.0, mat=M_ARM, closed=True, var=PLATE, skirt=1.0)
     def brim(u, v):                                   # v: 0 = outer edge .. 1 = inner
         a = u * 2 * math.pi
-        rr = 14.8 - (14.8 - 10.4) * v
-        return (rr * math.sin(a), 4.0 + rr * 1.04 * math.cos(a), 171.4 + 3.0 * v), norm((0.45 * math.sin(a), 0.45 * math.cos(a), 1.0))
-    two_sided(m, brim, 84.0, 5.4, PLATE, th=0.9, closed=True)
+        rr = 16.4 - (16.4 - 10.4) * v
+        return (rr * math.sin(a), 4.0 + rr * math.cos(a), 171.4 + 3.0 * v), norm((0.45 * math.sin(a), 0.45 * math.cos(a), 1.0))
+    two_sided(m, brim, 100.0, 7.6, PLATE, th=1.0, closed=True)
     def brim_edge(u, v):                              # glowing hat edge: a flat level bar at distance
         p, n = brim(u, v * 0.22); return add(p, mul(n, 0.5)), n
-    two_sided(m, brim_edge, 92.0, 1.6, 0.5, mat=M_TEAM, th=1.1, closed=True)
+    two_sided(m, brim_edge, 108.0, 2.0, 0.5, mat=M_TEAM, th=1.4, closed=True)
     grid_patch(m, ellipsoid_F((0, 4.0, 172.0), 11.4, 12.4, 11.2, -180, 180, 7, 17, n=2.3), 72.0, 2.0, off=1.3, th=0.5, bevel=0.3, mat=M_ARM, closed=True, var=BRASS, skirt=0)   # hat band
     grid_patch(m, ellipsoid_F((0, 2.6, 172.0), 1.0, 12.4, 11.6, -5, 5, 12, 168, n=2.0), 2.0, 30.0, off=0.9, th=1.8, bevel=0.6, mat=M_ARM, var=BRASS)                  # ridge
     xcyl(m, (0, 4.0, 184.6), (0, 0, 1), 1.6, 3.0, seg=10, r=0.7, mat=M_ARM, var=BRASS)
@@ -246,7 +246,7 @@ def build_defend(E):
         if z < 130: return [("spine_03", 1.0)]
         return [("spine_04", 1.0)]
     m.curf = wtorso
-    shell(m, E, "torso", 92, 143, 0.9, CLOTH)
+    shell(m, E, "torso", 92, 143, 0.9, CLOTH2)
     m.curf = None
     for c in (0, 180):
         m.cur = [("spine_04", 1.0)]
@@ -262,6 +262,13 @@ def build_defend(E):
         m.cur = [("spine_02", 1.0)]
         for i, z in enumerate((103, 109.5)):
             env_patch(m, t, (c - 54, c + 54), (z, z + 5.8), off=1.8 + 0.4 * i, th=1.3, bevel=0.8, mat=M_ARM, var=PLATE)
+    # ---- the watch lantern pack: a square block on the back (inside the body hit box), seen from the side as a flat hump
+    m.cur = [("spine_04", 1.0)]
+    xbox(m, (0.0, -18.5, 129.0), (23.0, 11.0, 30.0), r=1.5, mat=M_ARM, var=PLATE)
+    for z in (113.5, 144.5): xbox(m, (0.0, -18.5, z), (25.0, 12.5, 2.4), r=0.6, mat=M_ARM, var=BRASS)
+    for x in (-11.8, 11.8): xbox(m, (x, -20.0, 129.0), (1.2, 7.0, 24.0), r=0.3, mat=M_TEAM, var=0.5)        # side windows
+    xbox(m, (0.0, -24.3, 129.0), (13.0, 1.0, 17.0), r=0.3, mat=M_TEAM, var=0.5)                              # back window
+    xbox(m, (0.0, -24.6, 129.0), (1.6, 1.2, 18.0), r=0.2, mat=M_ARM, var=BRASS)
     belt(m, E, 100.0)
     hip_lantern(m, E, 112)
     m.cur = [("pelvis", 1.0)]
@@ -273,10 +280,10 @@ def build_defend(E):
             return [("pelvis", 1.0 - k), ("thigh_" + ("l" if sg > 0 else "r"), k)]
         return f
     for sg, a, b in ((1, 10, 82), (1, 98, 168), (-1, -82, -10), (-1, 192, 262)):
-        F = sheet_F(E, a, b, 99.0, 76.0, 2.4, 4.4, 94.0)
-        two_sided(m, F, 24.0, 23.0, CLOTH, weights=wtail(sg))
+        F = sheet_F(E, a, b, 99.0, 87.0, 2.2, 3.2, 94.0)
+        two_sided(m, F, 24.0, 13.0, CLOTH2, weights=wtail(sg))
         def Fp(u, v, F=F): return F(0.12 + u * 0.76, 0.22 + v * 0.66)
-        grid_patch(m, Fp, 18.0, 15.0, off=0.9, th=1.4, bevel=1.0, mat=M_ARM, var=PLATE, weights=(lambda u, v, w=wtail(sg): w(0.5, 0.22 + v * 0.66)), skirt=0.4)
+        grid_patch(m, Fp, 18.0, 9.0, off=0.9, th=1.4, bevel=1.0, mat=M_ARM, var=PLATE, weights=(lambda u, v, w=wtail(sg): w(0.5, 0.22 + v * 0.66)), skirt=0.4)
         def Fe(u, v, F=F): return F(u, v * 0.1)
         grid_patch(m, Fe, 24.0, 2.4, off=1.1, th=0.4, bevel=0.3, mat=M_ARM, var=BRASS, weights=(lambda u, v, w=wtail(sg): w(u, v * 0.1)), skirt=0)
     # ---- shoulders: two big layered pauldrons with a glowing rim bar
@@ -303,11 +310,12 @@ def build_defend(E):
             return (sg * (10.0 + 17.0 * v), 8.0 - 17.0 * u, 156.0 - 3.0 * v ** 2), (0.0, 0.0, 1.0)
         two_sided(m, board, 17.0, 17.0, PLATE, th=2.0)
         def edge(u, v, sg=sg):                               # outer face, standing up
-            return (sg * 27.3, 8.0 - 17.0 * u, 148.5 + 6.0 * v), (float(sg), 0.0, 0.0)
-        two_sided(m, edge, 17.0, 6.0, 0.5, mat=M_TEAM, th=1.2)
-        def lipf(u, v, sg=sg):                               # front rim: the team bar seen face on
-            return (sg * (15.0 + 12.0 * u), 8.6, 151.0 + 3.6 * v), (0.0, 1.0, 0.0)
-        two_sided(m, lipf, 12.0, 3.6, 0.5, mat=M_TEAM, th=1.0)
+            return (sg * 27.3, 8.0 - 17.0 * u, 145.5 + 10.0 * v), (float(sg), 0.0, 0.0)
+        two_sided(m, edge, 17.0, 10.0, 0.5, mat=M_TEAM, th=1.2)
+        for yy, ny in ((8.6, 1.0), (-9.6, -1.0)):            # front and back rim: the level team bar seen face on and from behind
+            def lipf(u, v, sg=sg, yy=yy, ny=ny):
+                return (sg * (13.0 + 14.0 * u), yy, 149.5 + 5.6 * v), (0.0, ny, 0.0)
+            two_sided(m, lipf, 14.0, 5.6, 0.5, mat=M_TEAM, th=1.0)
     # ---- legs: cuisses, heavy knees, greaves with glowing strips
     for sd in ("l", "r"):
         sg = 1 if sd == "l" else -1

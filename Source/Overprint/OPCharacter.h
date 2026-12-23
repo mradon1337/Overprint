@@ -104,6 +104,7 @@ protected:
 	float LiveMeasT = 0.f;
 	float CorpseT = 0.f; bool bCorpseDone = false, bWeaponDropped = false; FVector CorpseMeshRel0 = FVector::ZeroVector;
 	bool bCorpseInit = false; FRotator CorpseMeshRot0 = FRotator::ZeroRotator; float CorpseYaw = 0.f;   // fall direction chosen by free space at the moment of death
+	float CorpseDrop = 0.f, CorpseFallen = 0.f;   // death in the air: height above the floor, and how much of it the body has fallen
 	void UpdateCorpse(float DT);
 	void ApplyTeamMeshes(EOPTeam T);
 	bool bDeathStarted = false;
