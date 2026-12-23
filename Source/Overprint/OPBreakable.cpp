@@ -94,7 +94,21 @@ void AOPBreakable::BeginPlay()
 		Mesh->SetStaticMesh(OPCube());
 		FOPPaintSpec S; S.Style = EOPPaint::Breakable; S.C1 = FMath::Lerp(Color, FLinearColor(0.86f, 0.66f, 0.40f), 0.7f); S.C2 = FLinearColor(0.98f, 0.88f, 0.62f); S.Edge = 1.f;
 		Mesh->SetMaterial(0, OPPaint(this, S));
-		if (UMaterialInterface* KM = FOPKit::Material(TEXT("WallPlank"))) Mesh->SetMaterial(0, KM);   // one recognisable look: framed planks with iron bands
+		if (UMaterialInterface* KM = FOPKit::Material(TEXT("WallPlank"))) Mesh->SetMaterial(0, KM);
+		// one design for every breakable thing (dark frame, iron bands, festival sign), in three colours. The pattern is bound to the
+		// wall's own centre and size (material parameters), so holes never move it; the faces opened by damage show raw timber.
+		if (UMaterialInterface* BM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Kit/Materials/M_Breakable.M_Breakable"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			const FVector At = GetActorLocation(), Half = FVector(Size) * 0.5f;
+			const int32 Variant = (int32)(((uint32)FMath::RoundToInt(At.X / 100.f) / 5u + (uint32)FMath::RoundToInt(At.Y / 100.f) / 3u) % 3u);
+			if (UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(BM, this))
+			{
+				D->SetVectorParameterValue(TEXT("Center"), FLinearColor((float)At.X, (float)At.Y, (float)At.Z, 0.f));
+				D->SetVectorParameterValue(TEXT("Half"), FLinearColor((float)Half.X, (float)Half.Y, (float)Half.Z, 0.f));
+				D->SetScalarParameterValue(TEXT("Variant"), (float)Variant);
+				Mesh->SetMaterial(0, D);
+			}
+		}
 	}
 	if (HasAuthority())
 	{

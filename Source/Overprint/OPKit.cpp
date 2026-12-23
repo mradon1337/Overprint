@@ -24,6 +24,7 @@ namespace
 #include "OPKitTable_noc_a.inc"
 #include "OPKitTable_noc_b.inc"
 #include "OPKitTable_murals.inc"
+#include "OPKitTable_cover.inc"
 			});
 		}
 		return T;
