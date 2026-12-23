@@ -249,7 +249,7 @@ namespace OPDr
 		{ true,  53.f, -90.f, 18.f, 31.f, { 22.25f, 28.7f }, 2, { 2, 0, 3 } } };        // zjazd, south side
 	FCol PassageColour(int32 C)
 	{
-		static const float T[4][3] = { { .36f, .47f, .70f }, { .28f, .58f, .58f }, { .43f, .37f, .63f }, { .74f, .55f, .32f } };
+		static const float T[4][3] = { { .36f, .47f, .70f }, { .28f, .58f, .58f }, { .43f, .37f, .63f }, { .66f, .50f, .33f } };
 		return ToPlaster(T[C & 3][0], T[C & 3][1], T[C & 3][2]);
 	}
 	const FPassage* PassageOf(const FVector& Loc, float Yaw)
