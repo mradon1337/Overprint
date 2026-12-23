@@ -304,6 +304,9 @@ void UOPWeaponModel::TickComponent(float DeltaTime, ELevelTick TickType, FActorC
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include "DrawDebugHelpers.h"
+#include "OPHeadModel.h"
+#include "OPTypes.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/PointLight.h"
 #include "Components/PointLightComponent.h"
@@ -313,6 +316,9 @@ void UOPWeaponModel::TickComponent(float DeltaTime, ELevelTick TickType, FActorC
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "UnrealClient.h"
+#include "DrawDebugHelpers.h"
+#include "OPHeadModel.h"
+#include "OPTypes.h"
 
 bool OPStudioActive() { static int32 V = -1; if (V < 0) V = (FParse::Param(FCommandLine::Get(), TEXT("OPModelShots")) || FParse::Param(FCommandLine::Get(), TEXT("OPMapShots"))) ? 1 : 0; return V == 1; }
 
@@ -646,8 +652,52 @@ namespace
 			}
 		}
 	}
+	// -OPStudioRun: a running and a jumping character from the side and the front, frozen at phases, with the head box the server would test.
+	// With -OPHeadFree the same shots show the pose and box of v0.6.0.
+	void ShowHeadBox(AOPCharacter* D, const FString& Tag)
+	{
+		UOPAnimInstance* AI = D && D->GetMesh() ? Cast<UOPAnimInstance>(D->GetMesh()->GetAnimInstance()) : nullptr;
+		if (!AI) return;
+		FOPHitPose P; P.AnimSet = 1; P.HalfHeight = 90.f;
+		AI->GetSmoothed(P.Speed, P.Angle, P.Drop, P.Pitch); AI->GetAirLand(P.AirT, P.LandT);
+		P.bAir = D->Dbg.bAir;
+		const FQuat Q(FRotator(0.f, D->GetActorRotation().Yaw, 0.f));
+		const FVector C = D->GetCapsuleComponent()->GetComponentLocation(), Box = C + Q.RotateVector(OPHead::Centre(P));
+		DrawDebugBox(D->GetWorld(), Box, FOPHitShapes::Make(90.f).HeadExtent, Q, FColor::Yellow, false, 30.f, SDPG_Foreground, 0.7f);
+		const FVector Head = D->GetMesh()->GetSocketTransform(TEXT("head")).TransformPosition(OPHead::BoneLocal());
+		const FVector Foot = D->GetMesh()->GetSocketLocation(TEXT("foot_l")), FootR = D->GetMesh()->GetSocketLocation(TEXT("foot_r"));
+		UE_LOG(LogTemp, Display, TEXT("OPRUN %s air %.3f land %.3f head off %.1f feet z %.1f %.1f"), *Tag, P.AirT, FMath::Min(P.LandT, 9.f), FVector::Dist(Head, Box), Foot.Z - (C.Z - 90.f), FootR.Z - (C.Z - 90.f));
+	}
+	void BuildRun()
+	{
+		struct FCase { const TCHAR* N; bool bAir, bLand; float T; };
+		const FCase Cases[] = { { TEXT("run0"), false, false, 0.f }, { TEXT("run1"), false, false, 0.11f }, { TEXT("run2"), false, false, 0.11f }, { TEXT("run3"), false, false, 0.11f }, { TEXT("run4"), false, false, 0.11f }, { TEXT("run5"), false, false, 0.11f },
+			{ TEXT("jump02"), true, false, 0.02f }, { TEXT("jump08"), true, false, 0.08f }, { TEXT("jump18"), true, false, 0.18f }, { TEXT("jump23"), true, false, 0.23f }, { TEXT("jump45"), true, false, 0.45f }, { TEXT("land08"), false, true, 0.08f }, { TEXT("land20"), false, true, 0.20f } };
+		const float Speed = FOPAnimLib::Get().Set[1].Jog.Speed[0];
+		for (int32 View = 0; View < 2; ++View)
+			for (const FCase& K : Cases)
+			{
+				const FCase C = K; const float Deg = View == 0 ? 90.f : 0.f;
+				auto Put = [Speed, Deg](AOPCharacter* L, bool bAir, float Dil)
+				{
+					L->SetActorHiddenInGame(true); AOPCharacter* D = GetDummy(L); if (!D) return;
+					FlushPersistentDebugLines(L->GetWorld()); ApplyNight(L->GetWorld()); HideHud(L->GetWorld(), true);
+					D->Dbg.bOn = true; D->Dbg.W = EOPWeaponId::HeavyRifle; D->Dbg.Speed = Speed; D->Dbg.Angle = 0.f; D->Dbg.Pitch = 0.f; D->Dbg.bCrouch = false; D->Dbg.bDead = false; D->Dbg.bAir = bAir;
+					D->CustomTimeDilation = Dil;
+					Cam(L, Deg, 440.f, 130.f, 42.f);
+				};
+				const bool bRunNext = !C.bAir && !C.bLand && C.T > 0.f;
+				// everything runs ten times slower while a phase is being reached, so the wait hits it closely
+				if (!bRunNext) Steps.Add({ TEXT("settle"), [Put, C](AOPCharacter* L) { Put(L, C.bLand, 1.f); }, 1.2f, false });
+				Steps.Add({ TEXT("go"), [Put, C](AOPCharacter* L) { Put(L, C.bAir, 0.1f); }, FMath::Max(C.T * 10.f, 0.05f), false });
+				const FString Tag = FString::Printf(TEXT("%s %s"), View == 0 ? TEXT("side") : TEXT("front"), C.N);
+				Steps.Add({ Tag, [Tag](AOPCharacter*) { if (StudioDummy.IsValid()) { StudioDummy->CustomTimeDilation = 0.f; ShowHeadBox(StudioDummy.Get(), Tag); } }, 0.3f });
+				Steps.Add({ TEXT("pause"), [](AOPCharacter*) {}, 0.3f, false });
+			}
+	}
 	void Build()
 	{
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioRun"))) { BuildRun(); return; }
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPHeadTable"))) { BuildHeadTable(); return; }
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioCorpse"))) { BuildCorpse(); return; }
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioVis"))) { BuildVis(); return; }

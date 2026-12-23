@@ -92,7 +92,9 @@ AOPCharacter::AOPCharacter(const FObjectInitializer& OI)
 	Body->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::WorldSpaceRepresentation; // invisible to its owner, still casts the shadow
 	// no update rate optimisation: it draws a pose a few frames old on small (distant) characters, and the server rewinds the current one
 	Body->bEnableUpdateRateOptimizations = false;
-	Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	// the animation state (smoothed speed and crouch, jump and landing times) runs also while unseen, as on the server: otherwise a player who
+	// comes into view is drawn in a stale pose for a moment. Bones are still only evaluated when rendered.
+	Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPose;
 	Body->bCastDynamicShadow = true;
 
 	// ---- first person arms (same mannequin, only arms visible), rendered with the first person FOV and depth scale

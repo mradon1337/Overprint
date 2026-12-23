@@ -2,6 +2,7 @@
 #include "OPReload.h"
 #include "OPCharacter.h"
 #include "OPHeadModel.h"
+#include "OPTypes.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimNodeBase.h"
 #include "AnimationRuntime.h"
@@ -184,6 +185,7 @@ void FOPAnimProxy::RebuildCache(const FBoneContainer& BC)
 	BClav[0] = Find(TEXT("clavicle_l")); BClav[1] = Find(TEXT("clavicle_r"));
 	BNeck[0] = Find(TEXT("neck_01")); BNeck[1] = Find(TEXT("neck_02")); BNeck[2] = Find(TEXT("head"));
 	const int32 Spine1 = Find(TEXT("spine_01"));
+	BSpine1 = Spine1;
 	UpperW.Reset(); UpperW.SetNumZeroed(BC.GetCompactPoseNumBones());
 	for (int32 i = 0; i < UpperW.Num(); ++i)
 		if (Spine1 != INDEX_NONE && (i == Spine1 || BC.BoneIsChildOf(FCompactPoseBoneIndex(i), FCompactPoseBoneIndex(Spine1)))) UpperW[i] = 1.f;
@@ -230,6 +232,33 @@ void FOPAnimProxy::UpdateAnimationNode(const FAnimationUpdateContext& Ctx)
 		const float Stride = FMath::Lerp(S.Walk.Stride, S.Jog.Stride, W.WJ);
 		const float Cycles = FMath::Min(SmSpeed / FMath::Max(40.f, Stride), 2.0f);
 		Phase = FMath::Frac(Phase + Dt * Cycles);
+	}
+}
+
+void FOPAnimProxy::MovePelvis(FCompactPose& P, const FVector& Delta, bool bPlantFeet) const
+{
+	FTransform Foot[2];
+	for (int32 s = 0; s < 2 && bPlantFeet; ++s)
+	{
+		if (BThigh[s] == INDEX_NONE || BCalf[s] == INDEX_NONE || BFoot[s] == INDEX_NONE) return;
+		Foot[s] = CSOf(P, FCompactPoseBoneIndex(BFoot[s]));
+	}
+	const FCompactPoseBoneIndex Pel(BPelvis);
+	const FTransform ParCS = CSOf(P, P.GetParentBoneIndex(Pel));
+	P[Pel].AddToTranslation(ParCS.GetRotation().Inverse().RotateVector(Delta));
+	for (int32 s = 0; s < 2 && bPlantFeet; ++s)
+	{
+		const FCompactPoseBoneIndex Th(BThigh[s]), Ca(BCalf[s]), Fo(BFoot[s]);
+		FTransform TT = CSOf(P, Th), TC = CSOf(P, Ca), TF = CSOf(P, Fo);
+		const FVector Pole = TC.GetLocation() + FVector(0, 60, 0);
+		AnimationCore::SolveTwoBoneIK(TT, TC, TF, Pole, Foot[s].GetLocation(), false, 1.0, 1.0);
+		const FTransform ParentOfThigh = CSOf(P, P.GetParentBoneIndex(Th));
+		P[Th] = TT.GetRelativeTransform(ParentOfThigh);
+		P[Ca] = TC.GetRelativeTransform(TT);
+		TF.SetRotation(Foot[s].GetRotation());
+		TF.SetLocation(Foot[s].GetLocation());
+		P[Fo] = TF.GetRelativeTransform(TC);
+		P[Th].NormalizeRotation(); P[Ca].NormalizeRotation(); P[Fo].NormalizeRotation();
 	}
 }
 
@@ -367,37 +396,35 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 	}
 
 	// ---- crouch: pelvis down, legs solved back onto the animated foot positions
-	if (SmDrop > 0.5f && BPelvis != INDEX_NONE)
+	if (SmDrop > 0.5f && BPelvis != INDEX_NONE) MovePelvis(Out.Pose, FVector(0, -SmDrop * 0.06f, -SmDrop), true);
+
+	// ---- head hold (what others see): the clips keep moving legs, arms and hips, but the head goes exactly where the hit box model puts it,
+	// so what is aimed at is what the server tests. The spine leans towards that point, the rest is taken up by the pelvis.
+	if (!bFP && !OPHead::Free() && BPelvis != INDEX_NONE && BNeck[2] != INDEX_NONE && BSpine1 != INDEX_NONE && BSpine[0] != INDEX_NONE && BSpine[1] != INDEX_NONE)
 	{
 		FCompactPose& P = Out.Pose;
-		FTransform Foot[2], Thigh0[2];
-		bool bOk = true;
-		for (int32 s = 0; s < 2; ++s)
+		FOPHitPose Hp;
+		Hp.AnimSet = (uint8)In.Set; Hp.Speed = SmSpeed; Hp.Angle = FMath::Fmod(SmAngle + 360.f, 360.f); Hp.Drop = SmDrop; Hp.Pitch = SmPitch;
+		Hp.bAir = In.bFalling; Hp.AirT = AirT; Hp.LandT = LandT; Hp.HalfHeight = 90.f;
+		const FVector C = OPHead::Centre(Hp);
+		const FVector Target(-C.Y, C.X, C.Z + 90.f);   // capsule frame -> mesh space (+X left, +Y forward, from the feet)
+		const FCompactPoseBoneIndex Head(BNeck[2]);
+		const FTransform Head0 = CSOf(P, Head);
+		const FVector Off = Head0.TransformPosition(OPHead::BoneLocal()) - Head0.GetLocation();
+		const FVector Pivot = CSOf(P, FCompactPoseBoneIndex(BSpine1)).GetLocation();
+		FQuat Q = FQuat::FindBetweenNormals((Head0.GetLocation() - Pivot).GetSafeNormal(), (Target - Off - Pivot).GetSafeNormal());
+		const float MaxLean = FMath::DegreesToRadians(30.f);
+		if (Q.GetAngle() > MaxLean) Q = FQuat(Q.GetRotationAxis(), MaxLean);
+		const FQuat Third = FQuat::Slerp(FQuat::Identity, Q, 1.f / 3.f);
+		for (int32 B : { BSpine1, BSpine[0], BSpine[1] }) RotateCS(P, FCompactPoseBoneIndex(B), Third);
+		for (int32 i = 0; i < 2; ++i) if (BClav[i] != INDEX_NONE) RotateCS(P, FCompactPoseBoneIndex(BClav[i]), Q.Inverse());   // the gun keeps its direction
 		{
-			if (BThigh[s] == INDEX_NONE || BCalf[s] == INDEX_NONE || BFoot[s] == INDEX_NONE) { bOk = false; break; }
-			Foot[s] = CSOf(P, FCompactPoseBoneIndex(BFoot[s]));
+			// and so does the head: its orientation (and with it the offset to the box centre) is that of the clip
+			const FQuat Parent = CSOf(P, P.GetParentBoneIndex(Head)).GetRotation();
+			P[Head].SetRotation((Parent.Inverse() * Head0.GetRotation()).GetNormalized());
 		}
-		if (bOk)
-		{
-			const FCompactPoseBoneIndex Pel(BPelvis);
-			const FTransform ParCS = CSOf(P, P.GetParentBoneIndex(Pel));
-			const FVector Delta = FVector(0, -SmDrop * 0.06f, -SmDrop);
-			P[Pel].AddToTranslation(ParCS.GetRotation().Inverse().RotateVector(Delta));
-			for (int32 s = 0; s < 2; ++s)
-			{
-				const FCompactPoseBoneIndex Th(BThigh[s]), Ca(BCalf[s]), Fo(BFoot[s]);
-				FTransform TT = CSOf(P, Th), TC = CSOf(P, Ca), TF = CSOf(P, Fo);
-				const FVector Pole = TC.GetLocation() + FVector(0, 60, 0);
-				AnimationCore::SolveTwoBoneIK(TT, TC, TF, Pole, Foot[s].GetLocation(), false, 1.0, 1.0);
-				const FTransform ParentOfThigh = CSOf(P, P.GetParentBoneIndex(Th));
-				P[Th] = TT.GetRelativeTransform(ParentOfThigh);
-				P[Ca] = TC.GetRelativeTransform(TT);
-				TF.SetRotation(Foot[s].GetRotation());
-				TF.SetLocation(Foot[s].GetLocation());
-				P[Fo] = TF.GetRelativeTransform(TC);
-				P[Th].NormalizeRotation(); P[Ca].NormalizeRotation(); P[Fo].NormalizeRotation();
-			}
-		}
+		const FVector Rest = Target - CSOf(P, Head).TransformPosition(OPHead::BoneLocal());
+		MovePelvis(P, Rest, !In.bFalling);
 	}
 
 	// ---- left hand onto the weapon's grip point
