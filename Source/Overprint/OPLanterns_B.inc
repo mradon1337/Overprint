@@ -52,8 +52,10 @@ struct FB
 	void Umbrella(float X, float Y, float Z, float Scale, float Yaw, bool bLit)
 	{
 		const FVector P = At(X, Y, Z);
-		M.Item(TEXT("nb_umbrella"), P, Yaw, Scale);
-		if (bLit) { M.Item(TEXT("nb_mini"), P - FVector(0, 0, 40.f * Scale), Yaw, 1.f); M.Lamp(P - FVector(0, 0, 90.f), LCream, 1.0f, 4.5f); }
+		// deep teal, indigo and orange cloth in turn (the striped cloth read as salmon under the moon, too close to the enemy colour)
+		static const TCHAR* const Cloth[5] = { TEXT("BannerWarm"), TEXT("PaintTeal"), TEXT("BannerWarm"), TEXT("Banner"), TEXT("PaintTeal") };
+		M.Item(TEXT("nb_umbrella"), P, Yaw, Scale, FName(Cloth[(int32)(Yaw / 37.f) % 5]));
+		if (bLit) { M.Item(TEXT("nb_mini"), P - FVector(0, 0, 40.f * Scale), Yaw, 1.f); if ((int32)(Yaw / 37.f) % 2 == 0) M.Lamp(P - FVector(0, 0, 90.f), LCream, 1.9f, 6.f); else M.Lamp(P - FVector(0, 0, 90.f), LAmber, 1.1f, 4.5f); }
 	}
 	/** Small lanterns hanging in the crown of a tree at cell (X, Y). */
 	void TreeLights(float X, float Y, uint32 Seed, int32 N, float ZLo, float ZHi, float R0, float R1)
@@ -96,6 +98,9 @@ void SiteB(FB& B)
 		for (int32 i = 0; i < 9; ++i) M.Item(TEXT("nb_lotus"), Well + FVector(L[i][0], L[i][1], 4.f), i * 47.f, i % 3 == 0 ? 0.85f : 0.7f);
 		M.Lamp(Well + FVector(0, -90.f, 40.f), LAmber, 0.8f, 3.5f); M.Lamp(Well + FVector(0, 90.f, 40.f), LAmber, 0.8f, 3.5f);
 	}
+	// ---- the sunken yard is where people fight: warm pools at its four sides, no black corners
+	M.Lamp(B.On(78.2f, 74.2f, 230.f, 79.f, 76.f), LCream, 1.5f, 6.f); M.Lamp(B.On(84.8f, 74.2f, 230.f, 79.f, 76.f), LAmber, 1.3f, 6.f);
+	M.Lamp(B.On(78.2f, 79.8f, 230.f, 79.f, 76.f), LAmber, 1.3f, 6.f); M.Lamp(B.On(84.8f, 79.8f, 230.f, 79.f, 76.f), LCream, 1.5f, 6.f);
 	// ---- box lanterns on every wall at the places people hold (never next to the B signs)
 	B.Br(76.3f, 68.f, B.PY); B.Br(80.3f, 68.f, B.PY); B.Br(87.f, 68.f, B.PY); B.Br(91.f, 68.f, B.PY);
 	B.Br(75.f, 69.4f, B.PX); B.Br(75.f, 76.2f, B.PX); B.Br(75.f, 80.f, B.PX); B.Br(75.f, 86.8f, B.PX); B.Br(75.f, 89.4f, B.PX);
@@ -163,7 +168,7 @@ void Lanes(FB& B)
 		static const float U[][4] = { {44.6f,83.0f,445,1.05f},{46.2f,84.6f,480,0.9f},{49.6f,84.0f,450,1.0f},{51.6f,82.9f,500,0.85f},{54.3f,84.9f,460,1.1f},{56.6f,83.2f,440,0.9f},
 			{58.3f,84.6f,490,1.0f},{61.2f,83.5f,455,1.05f},{63.0f,85.0f,500,0.85f},{65.8f,83.1f,465,0.95f},{67.7f,84.5f,445,1.1f},{70.4f,83.6f,480,0.9f},{72.3f,84.8f,450,1.0f},
 			{42.3f,85.3f,470,0.95f},{39.6f,88.0f,450,1.05f},{41.6f,89.6f,480,0.9f},{45.0f,88.4f,445,1.0f},{48.6f,89.4f,475,0.95f},{51.4f,87.6f,455,0.9f},{34.0f,83.4f,450,1.0f},{37.4f,84.4f,485,0.9f} };
-		for (int32 i = 0; i < UE_ARRAY_COUNT(U); ++i) B.Umbrella(U[i][0], U[i][1], U[i][2], U[i][3], i * 37.f, i % 2 == 0);
+		for (int32 i = 0; i < UE_ARRAY_COUNT(U); ++i) B.Umbrella(U[i][0], U[i][1], U[i][2], U[i][3], i * 37.f, true);
 		for (float X : { 44.6f, 49.6f, 56.6f, 61.2f, 67.7f, 72.3f }) B.Cord(B.At(X, 82.05f, 500.f), B.At(X + 1.f, 85.95f, 490.f));
 	}
 	B.Br(34.5f, 82.f, B.PY); B.Br(37.f, 87.7f, B.PX); B.Br(41.f, 85.f, B.MX); B.Br(48.f, 87.f, B.PY); B.Br(52.f, 82.f, B.PY); B.Br(62.f, 86.f, B.MY); B.Br(70.f, 82.f, B.PY); B.Br(49.f, 91.f, B.MY);
@@ -201,12 +206,13 @@ void Depot(FB& B)
 		const float X = 80.f + 4.f * i;
 		B.Str(B.At(X, 45.05f, 410.f), B.At(X, 48.95f, 410.f), 30.f, 190.f, 410 + i, 1, 1.6f, 6.f);
 	}
-	B.Br(78.6f, 45.f, B.PY, 300.f, 1.6f); B.Br(92.f, 49.f, B.MY, 300.f, 1.6f);
+	B.Br(78.6f, 45.f, B.PY, 270.f, 1.6f); B.Br(82.5f, 49.f, B.MY, 270.f, 1.8f); B.Br(86.3f, 45.f, B.PY, 270.f, 1.8f); B.Br(90.1f, 49.f, B.MY, 270.f, 1.8f); B.Br(94.f, 45.f, B.PY, 270.f, 1.6f);
 	// ---- the back yard of side B: washing and a few lanterns
 	B.Str(B.On(100.1f, 59.f, 440.f, 104.f, 58.f), B.On(108.9f, 61.5f, 440.f, 104.f, 58.f), 50.f, 190.f, 421, 2, 1.3f, 6.f);
 	B.Str(B.On(100.1f, 68.f, 430.f, 104.f, 68.f), B.On(108.9f, 66.f, 430.f, 104.f, 68.f), 50.f, 190.f, 422, 2, 1.3f, 6.f);
 	B.Br(109.f, 57.f, B.MX, 270.f); B.Br(100.f, 71.f, B.PX, 270.f); B.Br(109.f, 72.f, B.MX, 270.f); B.Br(103.f, 75.f, B.MY, 270.f); B.Br(105.f, 58.5f, B.PX, 260.f, 1.5f);
 	B.Candle(100.2f, 66.f, 90.f); B.Candle(108.8f, 74.6f, 90.f);
+	B.Br(102.f, 63.f, B.PY, 250.f, 1.8f); B.Br(100.f, 62.f, B.PX, 250.f, 1.6f);
 	// ---- the gate to site B
 	B.Br(94.f, 68.f, B.PY, 270.f, 1.8f); B.Br(97.5f, 72.f, B.MY, 270.f, 1.8f);
 }
@@ -230,6 +236,7 @@ void Yards(FB& B)
 	B.Br(18.f, 58.f, B.PX); B.Br(22.f, 63.f, B.MX); B.Br(18.f, 69.f, B.PX);
 	// ---- the two rooms: a lantern under the ceiling line and brackets
 	B.Br(33.f, 70.f, B.PX, 280.f, 1.8f); B.Br(41.f, 68.5f, B.MX, 280.f, 1.8f); B.Br(34.6f, 73.f, B.MY, 280.f, 1.6f);
+	B.M.Lamp(B.At(37.f, 69.5f, 300.f), LAmber, 1.6f, 6.f); B.Box(B.At(37.f, 69.5f, 420.f), 1.2f); B.Cord(B.At(37.f, 69.5f, 420.f), B.At(37.f, 69.5f, 520.f));
 	B.Br(23.f, 65.f, B.PX, 280.f, 1.8f); B.Br(31.f, 63.4f, B.MX, 280.f, 1.8f); B.Br(27.f, 67.f, B.MY, 280.f, 1.6f);
 }
 
