@@ -596,7 +596,9 @@ void AOPCharacter::UpdateFirstPerson(float DT)
 		if (bIdle) { const FTransform ST = FPArms->GetSocketTransform(TEXT("HandGrip_R"), RTS_Component); AnchorHand = ST.GetLocation(); AnchorRot = ST.GetRotation(); bAnchor = true; }
 	}
 	const bool bPistol = FPModel->GetModel() == EOPModel::Pistol || FPModel->GetModel() == EOPModel::HeavyPistol;
-	const FVector Target = GFPOff() + (bPistol ? FVector(-6.f, -4.f, 8.f) : FVector::ZeroVector);
+	const EOPModel Held = FPModel->GetModel();
+	const bool bSmallItem = Held == EOPModel::Smoke || Held == EOPModel::Flash || Held == EOPModel::Charge;   // tiny: at the rifle grip they would sit below the screen
+	const FVector Target = GFPOff() + (bPistol ? FVector(-6.f, -4.f, 8.f) : bSmallItem ? FVector(-2.f, -3.f, 12.f) : FVector::ZeroVector);
 	// weapon frame -> camera frame: weapon +Y (muzzle) = camera forward, plus a slight turn toward the centre
 	const FQuat Wanted = FRotator(GFPRot().X - Sway.Y * 0.3f, -90.f + GFPRot().Y + Sway.X * 0.5f, GFPRot().Z).Quaternion();
 	const FQuat Rm = Wanted;
@@ -646,7 +648,7 @@ namespace
 {
 	constexpr float EnemyGlow = 1.55f, AllyGlow = 0.95f;
 	constexpr float EnemyRim = 0.70f, AllyRim = 0.38f;
-	constexpr float OwnArmsGlow = 0.35f, OwnArmsRim = 0.10f;
+	constexpr float OwnArmsGlow = 0.22f, OwnArmsRim = 0.10f;
 }
 
 void AOPCharacter::RefreshColors()

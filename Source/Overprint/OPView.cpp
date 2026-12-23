@@ -288,6 +288,7 @@ void UOPWeaponModel::TickComponent(float DeltaTime, ELevelTick TickType, FActorC
 #include "Engine/StaticMeshActor.h"
 #include "Engine/PointLight.h"
 #include "Components/PointLightComponent.h"
+#include "EngineUtils.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "GameFramework/HUD.h"
 #include "Engine/Engine.h"
@@ -348,7 +349,13 @@ namespace
 		CamActor->GetCameraComponent()->SetFieldOfView(Fov);
 		if (APlayerController* PC = W->GetFirstPlayerController()) PC->SetViewTarget(CamActor.Get());
 	}
-	void FPView(AOPCharacter* Local) { Local->SetActorHiddenInGame(false); if (APlayerController* PC = Local->GetWorld()->GetFirstPlayerController()) PC->SetViewTarget(Local); }
+	void FPView(AOPCharacter* Local)
+	{
+		// back on the stage (a new round would have moved the player to the spawn), one amber lamp on the floor ahead so the gun is seen against something
+		Local->SetActorLocationAndRotation(FVector(-700.f, 0.f, 8092.f), FRotator::ZeroRotator, false, nullptr, ETeleportType::TeleportPhysics);
+		if (AController* C = Local->GetController()) C->SetControlRotation(FRotator::ZeroRotator);
+		if (Night()) { NoLamps(); Lamp(Local->GetWorld(), FVector(-250.f, 260.f, 8140.f), 40.f, 900.f); }
+		Local->SetActorHiddenInGame(false); if (APlayerController* PC = Local->GetWorld()->GetFirstPlayerController()) PC->SetViewTarget(Local); }
 
 	// -OPStudioPerf=N: N running / standing dummies in front of the camera, frame times sampled (compare with N=0)
 	int32 PerfN() { int32 N = -1; FParse::Value(FCommandLine::Get(), TEXT("OPStudioPerf="), N); return N; }
@@ -577,14 +584,14 @@ namespace
 		{
 			const EOPWeaponId W = Ws[i];
 			Steps.Add({ FString::Printf(TEXT("FP %s idle"), Names[i]), [W](AOPCharacter* L) { FPView(L); L->Dbg.bOn = true; L->Dbg.W = W; L->Dbg.Item = EOPItem::None; L->Dbg.bReload = false; L->Dbg.Speed = 0; }, 1.6f });
-			Steps.Add({ FString::Printf(TEXT("FP %s fire"), Names[i]), [](AOPCharacter* L) { L->OnShotVisual(); }, 0.03f });
-			Steps.Add({ FString::Printf(TEXT("FP %s reload"), Names[i]), [](AOPCharacter* L) { L->Dbg.bReload = true; }, 1.0f });
+			Steps.Add({ FString::Printf(TEXT("FP %s fire"), Names[i]), [](AOPCharacter* L) { FPView(L); L->OnShotVisual(); }, 0.005f });
+			Steps.Add({ FString::Printf(TEXT("FP %s reload"), Names[i]), [](AOPCharacter* L) { FPView(L); L->Dbg.bReload = true; }, 0.45f });
 			Steps.Add({ TEXT("settle"), [](AOPCharacter* L) { L->Dbg.bReload = false; }, 0.6f, false });
 		}
 		if (!bNoFP) {
-		Steps.Add({ TEXT("FP smoke"), [](AOPCharacter* L) { L->Dbg.Item = EOPItem::Smoke; }, 1.6f });
-		Steps.Add({ TEXT("FP charge"), [](AOPCharacter* L) { L->Dbg.Item = EOPItem::Charge; }, 1.6f });
-		Steps.Add({ TEXT("FP run rifle"), [](AOPCharacter* L) { L->Dbg.Item = EOPItem::None; L->Dbg.W = EOPWeaponId::HeavyRifle; }, 1.0f });
+		Steps.Add({ TEXT("FP smoke"), [](AOPCharacter* L) { FPView(L); L->Dbg.Item = EOPItem::Smoke; }, 1.6f });
+		Steps.Add({ TEXT("FP charge"), [](AOPCharacter* L) { FPView(L); L->Dbg.Item = EOPItem::Charge; }, 1.6f });
+		Steps.Add({ TEXT("FP run rifle"), [](AOPCharacter* L) { FPView(L); L->Dbg.Item = EOPItem::None; L->Dbg.W = EOPWeaponId::HeavyRifle; L->Dbg.Speed = 600.f; }, 1.4f });
 		}
 		if (bFPOnly) return;
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioProfiles")))
