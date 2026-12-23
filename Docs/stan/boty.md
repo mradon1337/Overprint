@@ -51,9 +51,17 @@ Liczy się żywych obrońców przy site'cie przeciw napastnikom znanym tam z mel
 Obrót pełną prędkością poziomu daleko od celu, przy celu zwalnia: `AimEase` (1/s) razy pozostały kąt. Łatwy 12, normalny 22, trudny 40.
 
 ## Wyniki (23.12.2026, normalny na normalnego, `-benchmark -fps=60 -nullrhi`)
-@@TABLE@@
+| | przed (180 rund) | po (720 rund) |
+| --- | --- | --- |
+| Wygrane ataku | 43 % | 55 % (serie 60 rund: 40-65 %) |
+| Rundy z podłożeniem | 53 % | 59 % (serie: 48-68 %) |
+| Zacięcia | 0 | 17, z tego 14 w serii przed naprawą pola ściany; ostatnie 240 rund: 1 |
+| Czas botów na klatkę | 0,078-0,087 ms (mocniej obciążony komputer) | 0,047-0,057 ms |
+
+Ostatni build (240 rund): atak 59 %, podłożenia 61 %. „Przed” to v0.4.0 z dołożonymi tylko pomiarami.
 
 ## Otwarte
+- Jedno miejsce zacięcia zostało: wejście na site B od środka, róg skrzyni przy polu 84,68 (siatka uznaje przejście, kapsuła haczy o 3 cm); bot stoi ok. 7 s.
 - Obronione rundy przez czas prawie nie występują; wynik pojedynczej serii 60 rund waha się o ok. 10 rund.
 - Rozbrajanie przez człowieka (boty kryją) nie sprawdzone w grze; nikt nie ocenił zachowań na oko w oknie.
 - Plan split i wolny podkładają rzadziej niż pozostałe (31-41 %).
