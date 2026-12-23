@@ -1,4 +1,4 @@
-# Boty (gałąź `boty5`)
+# Boty (gałąź `boty6`)
 
 Pliki: `OPPath.*` (siatka, A*, kolejka, analiza mapy), `OPBotBrain.*` (mózg drużyny, poziomy, statystyki), `OPBotController.*` (pojedynczy bot: zmysły, ruch, celowanie).
 
@@ -12,7 +12,7 @@ Pliki: `OPPath.*` (siatka, A*, kolejka, analiza mapy), `OPBotBrain.*` (mózg dru
 
 ## Zachowania
 W nawiasie liczba na 60 rund (normalny na normalnego). Wyłączniki do pomiarów: `-OPBotOff=<bity>` (1 środek ataku, 2 obrońca w środku, 4 wymiana, 16 przegrupowanie, 32 ratowanie).
-- **Plany ataku**: A 27 %, B 33 %, split 7 %, wolny 7 %, środek i rozdział 26 %. W wolnym wszyscy poza zwiadowcą i jednym w środku idą na jeden site; zmiana tylko, gdy na drugim widać o 3 obrońców mniej.
+- **Plany ataku**: A 28 %, B 32 %, split 7 %, wolny 3 %, środek i rozdział 30 %. Atak idzie na site najwyżej dwiema drogami; split to jeden site dwiema drogami (wcześniej dwa site'y i rozpraszanie). W wolnym (wejście po 18-26 s) wszyscy poza zwiadowcą i jednym w środku idą na jeden site; zmiana tylko, gdy na drugim widać o 3 obrońców mniej.
 - **Środek**: atak bierze pozycje w środku i rozdziela się na krótkie (ok. 18 planów); obrona ma tam zwykle jednego (80 %).
 - **Przegrupowanie** (ok. 8): 3 widzianych obrońców na site'cie albo pierwszy z ataku zginął tam bez wymiany, żywych co najmniej 3 i czas starcza: atak przechodzi na drugi site. Próg wejścia losowy wg poziomu (25 / 65 / 85 %).
 - **Wymiana** (ok. 135 wysłań; 18-22 % zabójstw to wymiany, przed zmianą 19 %): po śmierci kolegi najbliższy wolny bot wchodzi w to miejsce (35 / 75 / 90 %).
@@ -25,6 +25,15 @@ W nawiasie liczba na 60 rund (normalny na normalnego). Wyłączniki do pomiarów
 - **Ratowanie** (ok. 20 ratowań, ok. 40 ucieczek przed wybuchem): gdy nie da się zdążyć albo zostało dużo mniej ludzi, bot z karabinem chowa się poza widokiem, 28 m od zagrożenia, jeśli znajdzie takie pole. Łatwy nie ratuje przy przewadze liczebnej. Z człowiekiem w drużynie boty nie odpuszczają z powodu liczby.
 - **Człowiek w drużynie**: bot schodzi z drogi, gdy człowiek w niego wchodzi (test `-OPGiveWayTest`: 36 ustąpień w 20 rund); gdy człowiek rozbraja, boty tylko kryją; człowiek na site'cie liczy się w liczebności.
 - **Uczciwość**: przed strzałem i w trakcie bot co 0,1 s sprawdza linię (smoke, ściana) i wstrzymuje ogień; celuje w prawdziwą pozycję tylko, gdy ją widzi.
+
+## Ostatni żywy (boty6)
+- **Atak z bombą**: wybiera site po tym, gdzie drużyna widziała mniej obrońców (25 s pamięci) i po drodze; idzie cicho, gdy czasu jest zapas. Przy 1 na 4+ i poniżej 45 s ratuje broń.
+- **Atak bez bomby**: idzie po bombę tą samą drogą (liczoną w czas).
+- **Obrońca sam przeciw 2+**: nie idzie na wymianę po koledze; po podłożeniu czeka z odbiciem, aż napastnicy są widziani daleko od bomby albo czasu zostaje tyle, ile na dojście, rozbrojenie i 9 s zapasu.
+- Wyłącznik: `-OPBotOff=128`. Tylko wiedza drużyny (widok, słuch, meldunki).
+
+## Bezczynny człowiek z bombą
+Test `-OPIdleHuman -OPGiveWayTest` (bot o najniższym numerze stoi na spawnie i dostaje bombę), 24 rundy. Przed: boty uznawały, że nie zdążą, i chowały się (17 z 19 żywych na koniec). Po: nie chowają się z tego powodu, zajmują site i walczą (33 żywych na końcu, 0 schowanych, średnio 2,7 na site'cie). Bomby żywemu graczowi zabrać nie mogą, więc rundę i tak przegrywają na czas. Wyłącznik `-OPBotOff=64`.
 
 ## Poziomy
 `BotLevel=0|1|2` (opcja URL, np. `?BotLevel=2`) lub `-OPBotLevel=N` (domyślnie 1). Tabela w `OPLevel()` w `OPBotBrain.cpp`. Menu startowe nie ma wyboru (nie robiłem, to osobna zmiana w `OPMenu`).
@@ -60,27 +69,34 @@ Normalny bez zmian. Łatwy trochę lepszy (szybsza reakcja, mniejszy błąd, `Fi
 ## Celowanie
 Obrót pełną prędkością poziomu daleko od celu, przy celu zwalnia: `AimEase` (1/s) razy pozostały kąt. Łatwy 17, normalny 22, trudny 27.
 
-## Wyniki (23.12.2026, gałąź `boty5`, przed = 847a8ac, `-benchmark -fps=60 -nullrhi`)
-| | przed (240 rund) | po (360 rund) |
+## Wyniki (23.12.2026, gałąź `boty6`, `-benchmark -fps=60 -nullrhi`)
+| | przed (c054131) | po |
 | --- | --- | --- |
-| Wygrane ataku | 53 % | 49 % (serie po 60: 45-53 %) |
-| Rundy z podłożeniem | 57 % | 64 % (serie: 50-80 %) |
-| Rundy przegrane na czas | 0 | 0 |
-| Kolegów przy pierwszym wchodzącym po 3 s (razem z nim / żywych) | 2,21 / 3,41 | 2,73 / 3,67 |
-| Wejście w pojedynkę przy 2+ żywych | 27 % | 17 % |
-| Zacięcia | 0 | 0 |
-| Czas botów na klatkę | 0,040-0,048 ms | 0,034-0,035 ms (inne obciążenie komputera, wzrostu nie widać) |
+| Wygrane ataku | 51 % (840 rund; 49 % i 53 % w dwóch pomiarach) | 58 % (720 rund; 54 % i 62 %) |
+| Rundy z podłożeniem | 63-64 % | 66 % (61 % i 71 %) |
+| Wymiany w statystykach | 20-22 % zabójstw | 22 % |
+| Atak: kolegów przy wchodzącym (z nim / żywych), samotne wejścia | 2,53 / 3,56, 24 % | 2,70 / 3,46, 18 % |
+| Plan split / wolny z podłożeniem | 50 % / 37 % | 67 % / 50 % |
+| Zacięcia | 0 | 1 na ok. 600 rund |
+| Rundy przegrane na czas | 0 | 4 na ok. 600 (ostatni napastnik ratuje broń) |
+| Czas botów na klatkę | ok. 0,040 ms | ok. 0,040 ms (porównanie 24 + 24 rund) |
 
-Poziomy (przed poprawką wyboru bota po bombę, która nie dotyka walki; po 200 rund na parę): normalny z łatwym 72 % wygranych, trudny z normalnym 65 %. Przed zmianami (po 80 rund): 65 % i 70 %.
+Poziomy (po 120 rund na parę): normalny z łatwym 77 % wygranych, trudny z normalnym 72 %; pasmo 65-70 % nieznacznie przekroczone, nie strojone (rozrzut serii większy niż różnica).
+
+Mecz z oknem poza ekranem (`-OPWatch`): bez błędów gry (cztery linie `Error` z EnhancedInput i zajętego portu serwera MCP).
 
 Rundy bez podłożenia to głównie przegrane strzelaniny (ok. 80 % kończy się śmiercią całego ataku), często już na site'cie.
 
-Rundy na pełne 100 s: w symulacji wersji wyjściowej nie wystąpiły, więc meczu z paczki nie odtworzyłem. W wersjach pośrednich było ich 2-4 na 360 i miały dwie przyczyny, obie naprawione: gapienie bez strzału i zmiana bota idącego po bombę co pół sekundy (dwaj-czterej chodzili w tę i z powrotem przez kilkadziesiąt sekund). W statystykach linia `OPDIAG` opisuje każdą rundę (podłożenie, czas, wejście na site, leżąca bomba, rozkazy żywych).
+## Wymiana: dlaczego stoi (boty6)
+Linia `OPDEATH` w statystykach opisuje każde zabójstwo. Miara: zabójca ginie w ciągu 5 s (ok. 2400 śmierci). Kolega widzi zabójcę tylko przy 31 % śmierci (wtedy wymiana 57 %, inaczej 13 %). Obrót nie przeszkadza (prawie zawsze poniżej 45°). Odległość: kolega do 4 m daje 51 %, ponad 30 m 1 %, a w 21 % śmierci najbliższy jest dalej niż 30 m, głównie obrona rozstawiona po mapie. Żeby dojść do 30 %, trzeba by trzymać obronę parami z linią na to samo miejsce. Próba „pozycji krzyżowych” pogorszyła wymiany obrony i została wycofana. Celowania nie ruszałem.
+
+## Pomiary zależą od szybkości komputera
+`FOPNav::Pump` (`OPPath.cpp`) zanika mapy tłoku i niebezpieczeństwa co sekundę **zegara**, nie gry. W meczu to to samo, ale w `-benchmark` symulacja biegnie szybciej, więc wynik zależy od obciążenia. Nie poprawione (plik spoza zakresu zadania). Serie po 60 rund wahają się od 43 do 72 % wygranych ataku.
 
 ## Otwarte
-- Wymiana: zostawiona bez zmian (18-21 % zabójstw), próba z większym zasięgiem i szansą nic nie dała.
-- Ostatni żywy: bez zmian (ratowanie jak wyżej).
-- Plan split i wolny podkładają rzadziej niż pozostałe (ok. 50 %).
+- Wygrane ataku powyżej pasma 45-55 % (patrz wyniki).
+- Wymiana poniżej 30 %.
+- Plan na B podkłada rzadziej niż pozostałe.
 - Rozbrajanie przez człowieka (boty kryją) nie sprawdzone w grze; nikt nie ocenił zachowań na oko w oknie.
 - Skrót przez zniszczalną ścianę (breach) nie występuje w meczach (0 w testach).
 - Brak wyboru poziomu w menu.
