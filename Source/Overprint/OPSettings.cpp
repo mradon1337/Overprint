@@ -1,6 +1,7 @@
 #include "OPSettings.h"
 #include "OPVisuals.h"
 #include "RHI.h"
+#include "RHIGlobals.h"
 #include "OPSound.h"
 #include "OPEnv.h"
 #include "OPLoading.h"
@@ -50,6 +51,7 @@ namespace
 		{ TEXT("Slot1"), TEXT("Broń główna"), "One" }, { TEXT("Slot2"), TEXT("Pistolet"), "Two" },
 		{ TEXT("Slot3"), TEXT("Dym"), "Three" }, { TEXT("Slot4"), TEXT("Błysk"), "Four" }, { TEXT("Slot5"), TEXT("Ładunek"), "Five" },
 		{ TEXT("Buy"), TEXT("Sklep"), "B" }, { TEXT("Scoreboard"), TEXT("Tabela wyników"), "Tab" },
+		{ TEXT("Report"), TEXT("Zgłoś błąd"), "F8" },
 	};
 
 	void PresetValues(EOPGfxPreset P, FOPSettings& S)
@@ -72,7 +74,7 @@ void FOPSettings::ResetKeys()
 	for (int32 i = 0; i < (int32)EOPAction::Count; ++i) { Keys[i][0] = FKey(GActions[i].Key0); Keys[i][1] = FKey(); }
 }
 void FOPSettings::ResetVideo() { Fov = 100.f; Gamma = 2.2f; MenuFps = 120; bShowStats = true; bLowLatency = true; UiScale = 1.f; }
-void FOPSettings::ResetGraphics() { Preset = EOPGfxPreset::High; PresetValues(Preset, *this); }
+void FOPSettings::ResetGraphics() { Preset = EOPGfxPreset::High; PresetValues(Preset, *this); GfxAuto = 0; }
 void FOPSettings::ResetMouse() { Sens = 1.f; ScopeMul = 0.4f; bInvertY = false; }
 void FOPSettings::ResetCrosshair() { XhColor = FColor(51, 255, 102); XhLen = 9.f; XhGap = 3.f; XhThick = 2.f; XhOpacity = 1.f; bXhDot = false; bXhOutline = true; bXhDynamic = true; }
 void FOPSettings::ResetAudio() { VolMaster = VolEffects = VolSteps = VolUI = 1.f; }
@@ -122,6 +124,7 @@ void FOPSettings::Load()
 	F(TEXT("UiScale"), UiScale); I(TEXT("BotLevel"), BotLevel);
 	int32 P = (int32)Preset; I(TEXT("Preset"), P); Preset = (EOPGfxPreset)FMath::Clamp(P, 0, 4);
 	I(TEXT("RenderScale"), RenderScale); I(TEXT("AA"), AA); I(TEXT("Shadows"), Shadows); I(TEXT("Decor"), Decor); I(TEXT("Effects"), Effects); I(TEXT("PostFx"), PostFx);
+	I(TEXT("GfxAuto"), GfxAuto);
 	F(TEXT("Sensitivity"), Sens); F(TEXT("ScopeMul"), ScopeMul); B(TEXT("InvertY"), bInvertY);
 	FString Col; if (GConfig->GetString(GSec, TEXT("XhColor"), Col, GGameUserSettingsIni) && Col.Len() == 6) XhColor = FColor::FromHex(Col);
 	F(TEXT("XhLen"), XhLen); F(TEXT("XhGap"), XhGap); F(TEXT("XhThick"), XhThick); F(TEXT("XhOpacity"), XhOpacity);
@@ -153,6 +156,7 @@ void FOPSettings::Save() const
 	F(TEXT("UiScale"), UiScale); I(TEXT("BotLevel"), BotLevel);
 	I(TEXT("Preset"), (int32)Preset);
 	I(TEXT("RenderScale"), RenderScale); I(TEXT("AA"), AA); I(TEXT("Shadows"), Shadows); I(TEXT("Decor"), Decor); I(TEXT("Effects"), Effects); I(TEXT("PostFx"), PostFx);
+	I(TEXT("GfxAuto"), GfxAuto);
 	F(TEXT("Sensitivity"), Sens); F(TEXT("ScopeMul"), ScopeMul); B(TEXT("InvertY"), bInvertY);
 	GConfig->SetString(GSec, TEXT("XhColor"), *FString::Printf(TEXT("%02X%02X%02X"), XhColor.R, XhColor.G, XhColor.B), GGameUserSettingsIni);
 	F(TEXT("XhLen"), XhLen); F(TEXT("XhGap"), XhGap); F(TEXT("XhThick"), XhThick); F(TEXT("XhOpacity"), XhOpacity);
@@ -230,9 +234,30 @@ FString OPKeyName(const FKey& K)
 
 // ---------------------------------------------------------------------------------------------------- module start
 
+/** A player who has never had a settings file gets the graphics level measured (OPGfxAuto); everybody else keeps what is saved. */
+static void CheckFirstRun()
+{
+	int32 Old = 0; FString P;
+	bool bMeasure = !GConfig->GetInt(GSec, TEXT("DisplayInit"), Old, GGameUserSettingsIni) && !GConfig->GetString(GSec, TEXT("Preset"), P, GGameUserSettingsIni);
+#if !UE_BUILD_SHIPPING
+	// timed and scripted runs must not change their own settings (-OPGfxAuto asks for the measurement all the same)
+	const TCHAR* Cmd = FCommandLine::Get();
+	for (const TCHAR* Sw : { TEXT("OPBench"), TEXT("OPPerf"), TEXT("OPTour"), TEXT("OPMenuShots"), TEXT("OPNoLoading") })
+		if (FParse::Param(Cmd, Sw)) bMeasure = false;
+	if (FParse::Param(Cmd, TEXT("OPGfxAuto"))) bMeasure = true;
+#endif
+	if (!bMeasure) return;
+	FOPSettings& S = OPS();
+	// graphics built into the processor: the pipelines are built for Low first, so a weak machine does not have to build them twice
+	if (GRHIDeviceIsIntegrated) S.ApplyPreset(EOPGfxPreset::Low);
+	S.GfxAuto = 1;
+	S.Save();
+}
+
 void OPSettingsPreload()
 {
 	OPS();
+	CheckFirstRun();
 	// first run: borderless window at the desktop resolution, no v-sync, no fps limit (the engine reads these right after this)
 	int32 Init = 0;
 	if (!GConfig->GetInt(GSec, TEXT("DisplayInit"), Init, GGameUserSettingsIni) || Init < 1)

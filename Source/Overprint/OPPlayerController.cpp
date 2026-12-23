@@ -30,6 +30,8 @@
 #include "Components/CapsuleComponent.h"
 #include "OPLagCompComponent.h"
 #include "OPLoading.h"
+#include "OPGfxAuto.h"
+#include "OPReport.h"
 #include "OPBench.h"
 #include "OPBomb.h"
 #include "Overprint.h"
@@ -319,7 +321,7 @@ void AOPPlayerController::UpdateSpectate(float DeltaTime)
 #if !UE_BUILD_SHIPPING
 		bStudio = OPStudioActive();   // the studio drives its own camera
 #endif
-		if (GetViewTarget() != Me && !bStudio) SetViewTarget(Me);
+		if (GetViewTarget() != Me && !bStudio && !OPGfxAuto::Measuring() && !OPReport::HoldsView()) SetViewTarget(Me);
 		return;
 	}
 	AOPGameState* GS = W->GetGameState<AOPGameState>();
@@ -340,6 +342,7 @@ void AOPPlayerController::PlayerTick(float DeltaTime)
 	OPLoading::Tick(this);
 	// a failed join or a lost host: the engine has put us back in a local game, say why
 	if (!bMenu && !OPNetMessage().IsEmpty() && !OPLoading::IsActive(GetWorld())) SetMenuOpen(true);
+	OPReport::DevTick(this);
 	UpdateSpectate(DeltaTime);
 	TickSounds();
 	if (CollectAt > 0 && GetWorld()->GetTimeSeconds() >= CollectAt) { CollectAt = 0; if (GEngine) GEngine->ForceGarbageCollection(false); }
@@ -465,6 +468,9 @@ bool AOPPlayerController::InputKey(const FInputKeyEventArgs& P)
 	const FOPSettings& Cfg = OPS();
 	const EOPAction A = Cfg.ActionOf(K);
 	static const FKey Nums[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
+
+	// a picture and a line about what is on screen; the game goes on (not in the menu or while typing: those return above)
+	if (A == EOPAction::Report) { if (bDown) OPReport::Save(this); return true; }
 
 	// The open wheel owns the mouse buttons, the digits (fixed, whatever the slot keys are) and the weapon keys;
 	// everything else (walking, jumping, crouching) goes on as always. A press used here never reaches the weapon.
