@@ -634,7 +634,20 @@ bool AOPBotController::Follow(AOPCharacter* Me, const FOPOrder& O, float Dt, dou
 	bool bCentring = false;
 	if (Now < CentreUntil)
 	{
-		const int32 Cc = Nav.CellOf(Loc);
+		int32 Cc = Nav.CellOf(Loc);
+		if (Cc >= 0 && !Nav.IsWalk(Cc))
+		{
+			// pushed into a wall's cell: out to the nearest free cell beside it
+			int32 Best = Cc; float BestD = 1e9f;
+			for (int32 dy = -1; dy <= 1; ++dy) for (int32 dx = -1; dx <= 1; ++dx)
+			{
+				const int32 c = Cc + dy * Nav.W + dx;
+				if (!Nav.IsWalk(c)) continue;
+				const float d = FVector::DistSquared2D(Loc, Nav.CellPos(c));
+				if (d < BestD) { BestD = d; Best = c; }
+			}
+			Cc = Best;
+		}
 		const FVector To = Cc >= 0 ? Nav.CellPos(Cc) - Loc : FVector::ZeroVector;
 		if (To.Size2D() > 15.f) { Dir = To.GetSafeNormal2D(); Sep = FVector::ZeroVector; bCentring = true; }
 		else CentreUntil = 0;
