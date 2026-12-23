@@ -16,9 +16,12 @@ public:
 	bool TryBuy(AController* Buyer, EOPItem Item);
 	void OnKilled(AOPCharacter* Victim, AController* Killer, EOPWeaponId WeaponId, bool bHead);
 	AOPBomb* GetBomb() const { return Bomb; }
+	/** A human is leaving: called while he still has his pawn (at Logout it is already destroyed). */
+	void OnPawnLeaving(AOPCharacter* Ch);
 
 	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 	virtual void StartPlay() override;
+	virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
 	virtual void PostLogin(APlayerController* NewPlayer) override;
 	virtual void Logout(AController* Exiting) override;
 	virtual void Tick(float DeltaSeconds) override;
@@ -59,7 +62,6 @@ protected:
 	bool bResetLoadouts = true;   // next round starts with pistols only
 	int32 LossStreak[3] = {0, 0, 0}; // index = EOPTeam
 	int32 BotNameCounter = 0;
-	double LiveStart = 0;
 	// use state: 0 none, 1 plant, 2 defuse
 	int32 UseMode = 0;
 	TWeakObjectPtr<AOPCharacter> UseChar;

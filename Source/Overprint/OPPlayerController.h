@@ -31,6 +31,7 @@ public:
 
 	virtual void SetupInputComponent() override;
 	virtual void PlayerTick(float DeltaTime) override;
+	virtual void PawnLeavingGame() override;
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 
 protected:
@@ -41,6 +42,8 @@ protected:
 	void CycleSlot(int32 Dir);
 	void BuyKey(int32 Num);
 	void SpectateNext();
+	/** Living teammate to watch (not yourself); After = the one before it in the cycle, or null. */
+	AOPCharacter* NextMate(const AOPCharacter* After) const;
 	void UpdateSpectate(float DeltaTime);
 #if !UE_BUILD_SHIPPING
 	void TickDevTest(float DeltaTime);

@@ -8,6 +8,9 @@
 #include "OPLagCompComponent.h"
 #include "OPGameState.h"
 #include "OPGameMode.h"
+#include "OPBomb.h"
+#include "OPMap.h"
+#include "EngineUtils.h"
 #include "OPVisuals.h"
 #include "OPSound.h"
 #include "OPAnim.h"
@@ -226,6 +229,10 @@ void AOPCharacter::BuildGear(bool bFirstPerson)
 void AOPCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	// one frame, in order: controller input (already before movement), movement, weapon (fires from the new position and aim), then this
+	// actor, which puts the view punch on the camera
+	Weapon->AddTickPrerequisiteComponent(GetCharacterMovement());
+	AddTickPrerequisiteComponent(Weapon);
 	USkeletalMeshComponent* Body = GetMesh();
 	static UMaterialInterface* SuitBase = nullptr;
 	if (!SuitBase)
@@ -301,6 +308,22 @@ FVector AOPCharacter::GetEye() const
 {
 	const UCapsuleComponent* Cap = GetCapsuleComponent();
 	return Cap->GetComponentLocation() + FVector(0, 0, Cap->GetScaledCapsuleHalfHeight() - EyeBelowTop);
+}
+
+// The camera eases over a crouch from where the eye was. On the ground the capsule keeps its base, so the eye moves by twice the
+// half height change; in the air it shrinks around its centre and the eye moves by the change once.
+void AOPCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+	Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+	const UCharacterMovementComponent* M = GetCharacterMovement();
+	CamSmooth += ScaledHalfHeightAdjust * (M && M->bCrouchMaintainsBaseLocation ? 2.f : 1.f);
+}
+
+void AOPCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+	Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+	const UCharacterMovementComponent* M = GetCharacterMovement();
+	CamSmooth -= ScaledHalfHeightAdjust * (M && M->bCrouchMaintainsBaseLocation ? 2.f : 1.f);
 }
 
 FOPHitPose AOPCharacter::GetHitPose() const
@@ -410,6 +433,8 @@ void AOPCharacter::StartDeath()
 {
 	if (bDeathStarted) return;
 	bDeathStarted = true;
+	bWantsUse = false;
+	if (Weapon) Weapon->OnOwnerDied();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	if (UCharacterMovementComponent* M = GetCharacterMovement())
 	{
@@ -420,8 +445,34 @@ void AOPCharacter::StartDeath()
 	// the body stays (death clip holds its last frame) until the round restarts and the pawn is replaced
 }
 
+int32 AOPCharacter::UseModeHere() const
+{
+	UWorld* W = GetWorld();
+	const AOPGameState* GS = W ? W->GetGameState<AOPGameState>() : nullptr;
+	if (!GS || !IsAlive()) return 0;
+	if (GS->Phase == EOPRoundPhase::Live)
+	{
+		const AOPMap* Map = AOPMap::Get(W);
+		return GetTeam() == EOPTeam::Attack && bHasBomb && Map && Map->GetBombsite(GetActorLocation()) >= 0 ? 1 : 0;
+	}
+	if (GS->Phase != EOPRoundPhase::Planted || GetTeam() != EOPTeam::Defend) return 0;
+	const float Feet = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	for (TActorIterator<AOPBomb> It(W); It; ++It)
+	{
+		const AOPBomb* B = *It;
+		const FVector L = B->GetActorLocation();
+		if (!B->bPlanted || FVector::Dist2D(GetActorLocation(), L) > 150.f || FMath::Abs(Feet - L.Z) > 100.f) continue;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(OPUseLos), false, this);
+		Q.AddIgnoredActor(B);
+		FHitResult H;
+		if (!W->LineTraceSingleByChannel(H, GetEye(), L + FVector(0, 0, 20.f), ECC_Visibility, Q)) return 2;
+	}
+	return 0;
+}
+
 void AOPCharacter::SetUsing(bool b)
 {
+	bWantsUse = b;
 	if (HasAuthority()) bUsing = b;
 	else ServerSetUsing(b);
 }
@@ -699,14 +750,46 @@ void AOPCharacter::RefreshColors()
 	if (SuitMat && FMath::Abs(HH - LastHH) > 0.01f) { LastHH = HH; SuitMat->SetScalarParameterValue(TEXT("Drop"), FMath::Max(0.f, 90.f - HH) * 1.15f); }
 }
 
+// The spectator sees what the body does: on the drawn (interpolated) body, at its standing or crouched eye height, with the pitch
+// the player aims with (a pawn without a local controller would otherwise give the camera no pitch at all).
+bool AOPCharacter::UpdateSpectatorCamera()
+{
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const bool bWatched = Camera && PC && PC->IsLocalController() && PC->GetViewTarget() == this && PC->GetPawn() != this;
+	if (!bWatched)
+	{
+		if (bSpectatorCam)
+		{
+			bSpectatorCam = false;
+			Camera->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::KeepRelativeTransform);
+			Camera->SetUsingAbsoluteRotation(false);
+			Camera->bUsePawnControlRotation = true;
+		}
+		return false;
+	}
+	if (!bSpectatorCam)
+	{
+		bSpectatorCam = true;
+		Camera->bUsePawnControlRotation = false;
+		Camera->SetUsingAbsoluteRotation(true);
+		Camera->AttachToComponent(VisualRoot, FAttachmentTransformRules::KeepRelativeTransform);
+		Camera->ClearAdditiveOffset();
+		Camera->SetFieldOfView(OPFov(false));
+		Camera->SetWorldRotation(FRotator(0.f, VisualRoot->GetComponentRotation().Yaw, 0.f));
+	}
+	if (!IsAlive()) return true;   // keep looking from where he fell
+	Camera->SetRelativeLocation(FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - EyeBelowTop));
+	const float Pitch = FRotator::NormalizeAxis(Controller ? Controller->GetControlRotation().Pitch : GetBaseAimRotation().Pitch);
+	Camera->SetWorldRotation(FRotator(Pitch, VisualRoot->GetComponentRotation().Yaw, 0.f));
+	return true;
+}
+
 void AOPCharacter::Tick(float DT)
 {
 	Super::Tick(DT);
 	UpdateTeamCollision();
 	UCapsuleComponent* Cap = GetCapsuleComponent();
 	const float HH = Cap->GetScaledCapsuleHalfHeight();
-	if (LastShapeHHCam > 0.f && FMath::Abs(HH - LastShapeHHCam) > 0.01f) CamSmooth += 2.f * (LastShapeHHCam - HH);
-	LastShapeHHCam = HH;
 	if (GetNetMode() != NM_DedicatedServer)
 	{
 #if !UE_BUILD_SHIPPING
@@ -729,8 +812,8 @@ void AOPCharacter::Tick(float DT)
 	}
 	if (GetNetMode() != NM_DedicatedServer && !bDeathStarted && IsAlive()) TickFootSounds(DT);
 
+	if (GetNetMode() != NM_DedicatedServer && UpdateSpectatorCamera()) return;
 	if (!IsLocallyControlled() || !Camera) return;
-	CamSmooth = FMath::FInterpTo(CamSmooth, 0.f, DT, 14.f);
 	Camera->SetRelativeLocation(FVector(0, 0, HH - EyeBelowTop + CamSmooth));
 	const bool bScoped = Weapon && Weapon->IsScoped();
 	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, OPFov(bScoped), DT, 30.f));

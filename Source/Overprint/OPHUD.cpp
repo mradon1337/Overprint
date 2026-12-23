@@ -324,16 +324,9 @@ void AOPHUD::DrawHints(AOPCharacter* Me, AOPPlayerState* PS)
 	}
 	FString Hint;
 	AOPBomb* Bomb = BombCache.Get();
-	if (Bomb && Bomb->bPlanted)
-	{
-		if (PS && PS->Team == EOPTeam::Defend && FVector::DistSquared(Bomb->GetActorLocation(), Me->GetActorLocation()) < FMath::Square(250.f))
-			Hint = TEXT("Przytrzymaj, aby rozbroić");
-	}
-	else if (Me->bHasBomb && GS->Phase == EOPRoundPhase::Live)
-	{
-		if (AOPMap* Map = AOPMap::Get(Wd))
-			if (Map->GetBombsite(Me->GetActorLocation()) >= 0) Hint = TEXT("Przytrzymaj, aby podłożyć");
-	}
+	const int32 UseMode = Me->UseModeHere();
+	if (UseMode == 2) Hint = TEXT("Przytrzymaj, aby rozbroić");
+	else if (UseMode == 1) Hint = TEXT("Przytrzymaj, aby podłożyć");
 	const float Bar = FMath::Max(2.f, 3.f * S);
 	if (!Hint.IsEmpty())
 	{
@@ -347,7 +340,7 @@ void AOPHUD::DrawHints(AOPCharacter* Me, AOPPlayerState* PS)
 		TextBox(Hint, X + 28.f * S + Kw, Y, Tw + 4.f, Hh - Bar, 24, cHudText);
 	}
 
-	if (GS->UsePlayer && PS && GS->UsePlayer == PS && GS->UseProgress > 0.f)
+	if (Me->bWantsUse && GS->UsePlayer && PS && GS->UsePlayer == PS && GS->UseProgress > 0.f)
 	{
 		const float Bw = 380.f * S, Bh = 12.f * S, X = (W - Bw) * 0.5f, Y = H * 0.70f;
 		PanelBox(X - 16.f * S, Y - 46.f * S, Bw + 32.f * S, Bh + 66.f * S, OPUi::HudChip, nullptr);

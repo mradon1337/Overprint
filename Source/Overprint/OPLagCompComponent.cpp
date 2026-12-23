@@ -3,10 +3,11 @@
 #include "Net/UnrealNetwork.h"
 #include "Engine/World.h"
 #include "Components/SceneComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 
 namespace
 {
-	struct FEst { double Offset = 0; double LastRender = 0; bool bInit = false; };
+	struct FEst { double Offset = 0; double LastRender = 0; double Drawn = 0; uint64 DrawnFrame = 0; bool bInit = false; };
 	TMap<TWeakObjectPtr<const UWorld>, FEst> GEst;
 }
 
@@ -16,7 +17,6 @@ UOPLagCompComponent::UOPLagCompComponent()
 	PrimaryComponentTick.bStartWithTickEnabled = true;
 	PrimaryComponentTick.TickGroup = TG_PostPhysics;
 	SetIsReplicatedByDefault(true);
-	Ring.SetNum(RingSize);
 }
 
 void UOPLagCompComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -27,10 +27,22 @@ void UOPLagCompComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 
 // ---------------------------------------------------------------- server history
 
-bool UOPLagCompComponent::GetPoseAt(double Time, FOPHitPose& Out) const
+void FOPPoseRing::Push(const FOPHitPose& P)
+{
+	// a new slot only when the newest entry is MinStep after the one before it; otherwise the newest one is overwritten.
+	// (comparing with the newest entry itself, as before, never advanced above 250 fps: that entry moved along every frame)
+	if (Count < 2 || Ring[Head].Time - Ring[(Head - 1 + Size) % Size].Time >= MinStep)
+	{
+		Head = (Head + 1) % Size;
+		Count = FMath::Min(Count + 1, Size);
+	}
+	Ring[Head] = P;
+}
+
+bool FOPPoseRing::Get(double Time, FOPHitPose& Out) const
 {
 	if (Count == 0) return false;
-	auto At = [this](int32 I) -> const FOPHitPose& { return Ring[(Head - I + RingSize) % RingSize]; };
+	auto At = [this](int32 I) -> const FOPHitPose& { return Ring[(Head - I + Size) % Size]; };
 	const FOPHitPose& Newest = At(0);
 	if (Time >= Newest.Time) { Out = Newest; return true; }
 	for (int32 i = 1; i < Count; ++i)
@@ -52,6 +64,55 @@ bool UOPLagCompComponent::GetPoseAt(double Time, FOPHitPose& Out) const
 	Out = At(Count - 1);
 	return true;
 }
+
+#if !UE_BUILD_SHIPPING
+void UOPLagCompComponent::RunSelfTest()
+{
+	// known motion: run along X, weave along Y, turn and crouch
+	auto Truth = [](double T)
+	{
+		FOPHitPose P; P.Time = T; P.bAlive = true;
+		P.Location = FVector(600.0 * T, 100.0 * FMath::Sin(3.0 * T), 90.0);
+		P.Yaw = (float)FMath::Fmod(90.0 * T, 360.0);
+		P.HalfHeight = FMath::Fmod(T, 1.0) < 0.5 ? 90.f : 65.f;
+		return P;
+	};
+	struct FCase { const TCHAR* Name; double A, B; int32 Mode; }; // frame times in s: fixed A; random A..B; mostly A with B hitches
+	const FCase Cases[] = { { TEXT("60fps"), 1 / 60.0, 0, 0 }, { TEXT("240fps"), 1 / 240.0, 0, 0 }, { TEXT("251fps"), 1 / 251.0, 0, 0 }, { TEXT("360fps"), 1 / 360.0, 0, 0 },
+		{ TEXT("1000fps"), 0.001, 0, 0 }, { TEXT("random 0.5..30ms"), 0.0005, 0.03, 1 }, { TEXT("500fps with 50ms hitches"), 0.002, 0.05, 2 } };
+	int32 Failed = 0;
+	for (const FCase& Cs : Cases)
+	{
+		FOPPoseRing R;
+		FRandomStream Rs(12345);
+		double T = 0, PrevDt = Cs.A, MaxErr = 0, MinSpan = 1e9, MaxStep = 0;
+		int32 Frame = 0, Checks = 0, Bad = 0;
+		while (T < 4.0)
+		{
+			const double Dt = Cs.Mode == 0 ? Cs.A : (Cs.Mode == 1 ? Rs.FRandRange((float)Cs.A, (float)Cs.B) : (Frame % 97 == 0 ? Cs.B : Cs.A));
+			T += Dt; ++Frame; MaxStep = FMath::Max(MaxStep, Dt); PrevDt = Dt;
+			R.Push(Truth(T));
+			if (T < 1.0) continue;
+			FOPHitPose Out;
+			// newest entry is the current pose
+			if (!R.Get(T, Out) || !Out.Location.Equals(Truth(T).Location, 0.001)) ++Bad;
+			const double Oldest = R.Ring[(R.Head - (R.Count - 1) + FOPPoseRing::Size) % FOPPoseRing::Size].Time;
+			MinSpan = FMath::Min(MinSpan, T - Oldest);
+			// any time inside the rewind limit plus margin
+			const double Q = T - Rs.FRandRange(0.f, (float)(MaxRewind + 0.1));
+			R.Get(Q, Out);
+			const double Err = FVector::Dist(Out.Location, Truth(Q).Location);
+			MaxErr = FMath::Max(MaxErr, Err); ++Checks;
+			if (Err > 1.0) ++Bad;
+		}
+		const bool bOk = Bad == 0 && MinSpan >= MaxRewind + 0.1;
+		if (!bOk) ++Failed;
+		UE_LOG(LogTemp, Display, TEXT("OPLAGTEST %s %s: history >= %.3f s (need %.3f), max error %.3f cm over %d checks, bad %d, entries %d"),
+			bOk ? TEXT("PASS") : TEXT("FAIL"), Cs.Name, MinSpan, MaxRewind + 0.1, MaxErr, Checks, Bad, R.Count);
+	}
+	UE_LOG(LogTemp, Display, TEXT("OPLAGTEST %s (%d cases failed)"), Failed ? TEXT("FAIL") : TEXT("PASS"), Failed);
+}
+#endif
 
 static bool Slab(const FVector& S, const FVector& E, const FVector& Center, const FVector& Ext, float& OutT)
 {
@@ -106,6 +167,13 @@ double UOPLagCompComponent::GetRenderTime(const UWorld* World)
 	return R;
 }
 
+double UOPLagCompComponent::GetShotTime(const UWorld* World)
+{
+	const FEst* E = World ? GEst.Find(TWeakObjectPtr<const UWorld>(World)) : nullptr;
+	if (E && E->bInit && GFrameCounter - E->DrawnFrame <= 2) return E->Drawn;
+	return GetRenderTime(World);
+}
+
 #if !UE_BUILD_SHIPPING
 double UOPLagCompComponent::DbgGapSum = 0; double UOPLagCompComponent::DbgGapMax = 0; int32 UOPLagCompComponent::DbgGapN = 0;
 #endif
@@ -153,13 +221,7 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		const double Now = W->GetTimeSeconds();
 		FOPHitPose P = C->GetHitPose();
 		P.Time = Now;
-		// one entry per frame would give only RingSize / fps seconds of history (0.16 s at 600 fps): keep entries >= RingMinStep apart, overwrite the newest one otherwise
-		if (Count == 0 || Now - Ring[Head].Time >= RingMinStep)
-		{
-			Head = (Head + 1) % RingSize;
-			Count = FMath::Min(Count + 1, RingSize);
-		}
-		Ring[Head] = P;
+		History.Push(P);
 
 		const uint16 Yaw = (uint16)(FMath::RoundToInt(FRotator::ClampAxis(P.Yaw) * (65536.f / 360.f)) & 0xFFFF);
 		const uint8 HH = (uint8)FMath::Clamp(FMath::RoundToInt(P.HalfHeight), 0, 255);
@@ -172,18 +234,50 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 			Snap = S;
 			LastSnapSend = Now;
 		}
+		if (C->GetNetMode() == NM_ListenServer && C->GetRemoteRole() == ROLE_AutonomousProxy && !C->IsLocallyControlled()) UpdateHostVisual(C);
 	}
 	else if (C->GetLocalRole() == ROLE_SimulatedProxy)
 	{
-		UpdateVisual();
+		const double RT = GetRenderTime(W);
+		UpdateVisual(RT);
+		if (FEst* E = GEst.Find(TWeakObjectPtr<const UWorld>(W))) { E->Drawn = RT; E->DrawnFrame = GFrameCounter; }
 	}
 }
 
-void UOPLagCompComponent::UpdateVisual()
+// The capsule of a remote player only moves when one of his moves arrives (128 a second, unevenly): drawn directly it stands still in
+// most frames of a fast host. So the host draws him like a client draws others: between known positions, InterpDelay behind.
+void UOPLagCompComponent::UpdateHostVisual(AOPCharacter* C)
+{
+	UCharacterMovementComponent* M = C->GetCharacterMovement();
+	if (!M || !C->VisualRoot || !C->IsAlive() || !M->HasPredictionData_Server()) return;
+	const FNetworkPredictionData_Server_Character* Sd = M->GetPredictionData_Server_Character();
+	const double Ts = Sd->CurrentClientTimeStamp;
+	if (Ts <= 0.0) return;
+	const double Now = GetWorld()->GetTimeSeconds();
+	const bool bReset = Snaps.Num() > 0 && Ts < Snaps.Last().T - 1.0;   // the engine restarts the time stamps every few minutes
+	if (bReset) Snaps.Reset();
+	if (Snaps.Num() == 0)
+	{
+		HostOffset = Ts - Now; HostRender = 0;
+		if (!bDrawnBehind) { bDrawnBehind = true; C->VisualRoot->SetUsingAbsoluteLocation(true); C->VisualRoot->SetUsingAbsoluteRotation(true); }
+	}
+	if (Snaps.Num() == 0 || Ts > Snaps.Last().T)
+	{
+		const double Sample = Ts - Now;
+		HostOffset += (Sample - HostOffset) * (Sample > HostOffset ? 0.3 : 0.01);
+		const FOPHitPose P = C->GetHitPose();
+		FRec R; R.T = Ts; R.L = P.Location; R.Yaw = P.Yaw; R.HH = P.HalfHeight;
+		Snaps.Add(R);
+		if (Snaps.Num() > 32) Snaps.RemoveAt(0, Snaps.Num() - 32, EAllowShrinking::No);
+	}
+	HostRender = FMath::Max(Now + HostOffset - InterpDelay, HostRender);
+	UpdateVisual(HostRender);
+}
+
+void UOPLagCompComponent::UpdateVisual(double RT)
 {
 	AOPCharacter* C = Cast<AOPCharacter>(GetOwner());
 	if (!C || Snaps.Num() == 0 || !C->IsAlive() || !C->VisualRoot) return;
-	const double RT = GetRenderTime(GetWorld());
 
 	int32 A = INDEX_NONE;
 	for (int32 i = Snaps.Num() - 1; i >= 0; --i) if (Snaps[i].T <= RT) { A = i; break; }

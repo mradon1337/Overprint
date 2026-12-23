@@ -26,12 +26,22 @@ public:
 	bool IsAlive() const { return Health > 0; }
 	EOPTeam GetTeam() const;                       // from AOPPlayerState
 	FVector GetEye() const;                        // world eye position (also crouched)
+	/** Where the local camera is: the eye plus what is left of the crouch easing. A player's shot starts here, at what is on screen. */
+	FVector GetViewEye() const { return GetEye() + FVector(0, 0, CamSmooth); }
+	/** Owning machine, once per frame before the weapon fires. */
+	void StepCameraEase(float DT) { CamSmooth = FMath::FInterpTo(CamSmooth, 0.f, DT, 14.f); }
+	virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
 	FOPHitPose GetHitPose() const;                 // pose now
 
 	/** Server. Lowers health; on death calls AOPGameMode::OnKilled and starts the death visuals on all machines. */
 	void ServerDamage(float Amount, AController* From, EOPWeaponId WeaponId, bool bHead);
-	/** Server RPC when called on an owning client, direct on the server (bots). */
+	/** The use key, on the machine that controls the character (server RPC on an owning client, direct for bots and the host). */
 	void SetUsing(bool b);
+	bool bWantsUse = false;   // local: the key is held; bUsing is the server's copy
+	/** What holding the use key would do where the character stands: 0 nothing, 1 plant, 2 defuse (range, height and line of sight).
+	 *  One answer for the server, the client's movement prediction and the HUD hint. Standing still is checked by the caller. */
+	int32 UseModeHere() const;
 	/** Owning client only: white screen. HUD reads GetFlashAlpha (0..1). Bots: IsBlind on the server. */
 	UFUNCTION(Client, Reliable) void ClientFlash(float Strength, float Duration, FVector_NetQuantize Pos);
 	float GetFlashAlpha() const;
@@ -70,6 +80,9 @@ protected:
 	void UpdateModels();
 	void UpdateFirstPerson(float DT);
 	void UpdateVisualVelocity();
+	/** Camera while somebody else watches this character; false (and the camera restored) when nobody does. */
+	bool UpdateSpectatorCamera();
+	bool bSpectatorCam = false;
 	EOPModel CurrentModel() const;
 	UPROPERTY() TObjectPtr<USkeletalMeshComponent> FPArms;
 	UPROPERTY() TObjectPtr<UOPWeaponModel> TPModel;
@@ -79,7 +92,7 @@ protected:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SuitMat;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> ArmsMat;
 	bool bDeathStarted = false;
-	float CamSmooth = 0.f, BobTime = 0.f, LastHH = -1.f, LastShapeHHCam = -1.f;
+	float CamSmooth = 0.f, BobTime = 0.f, LastHH = -1.f;
 	EOPTeam CachedMyTeam = EOPTeam::None, CachedViewTeam = EOPTeam::None;
 	bool bColorInit = false, bLastEnemy = false;
 	float FlashStrength = 0, FlashDuration = 1; double FlashStart = -100; FVector FlashPos = FVector::ZeroVector;

@@ -52,8 +52,8 @@ int32 FOPNav::Snap(int32 I, int32 MaxR) const
 bool FOPNav::EnsureCurrent(const AOPMap* Map)
 {
 	if (!Map || bSynthetic) return bValid;
-	if (bValid && SrcMap == Map && Version == Map->GridVersion()) return true;
-	const bool bFirst = !bValid || SrcMap != Map;
+	if (bValid && SrcMap.Get() == Map && Version == Map->GridVersion()) return true;
+	const bool bFirst = !bValid || SrcMap.Get() != Map;
 	if (bFirst)
 	{
 		W = AOPMap::GW; H = AOPMap::GH; Cs = AOPMap::CellSize;
@@ -61,77 +61,68 @@ bool FOPNav::EnsureCurrent(const AOPMap* Map)
 		Org = FVector2D(C0.X - Cs * 0.5f, C0.Y - Cs * 0.5f);
 		Alloc();
 		SrcMap = Map;
+		Learned.Reset();
 	}
-	BuildEdges(Map);
-	{ TArray<int32> L = Learned; Learned.Reset(); for (int32 c : L) BlockCell(c); }
+	if (bFirst) BuildEdges(Map); else UpdateEdges(Map);
 	Version = Map->GridVersion();
 	bValid = true;
 	++Rebuilds;
-	for (FCache& C : Cache) C = FCache();
-	if (bActive) { const FReq R = Cur; BeginSearch(R); }   // restart on the new grid, the answer is still owed
+	Invalidate(); // a running search starts again on the new grid, the answer is still owed
 	if (bFirst) Analyze(Map);
 	return true;
 }
 
-void FOPNav::BuildEdges(const AOPMap* Map)
+uint8 FOPNav::ReadWalk(const AOPMap* Map, int32 I) const
 {
-	for (int32 y = 0; y < H; ++y)
-		for (int32 x = 0; x < W; ++x)
-		{
-			const int32 I = y * W + x;
-			Zc[I] = (int16)FMath::RoundToInt(Map->FloorZ(x, y));
-			uint8 F = 0;
-			if (Map->CellWalkable(x, y)) F = 1;
-			else if (Map->CellBreakable(x, y)) F = 2;
-			Walk[I] = F;
-		}
-	auto Build = [&](TArray<uint8>& E, bool bBreak)
+	if (Learned.Contains(I)) return 0;
+	const int32 x = I % W, y = I / W;
+	if (Map->CellWalkable(x, y)) return 1;
+	return Map->CellBreakable(x, y) ? 2 : 0;
+}
+
+// bits 0..3 of a cell: straight steps
+void FOPNav::OrthEdges(const AOPMap* Map, int32 I, bool bBreak, TArray<uint8>& E) const
+{
+	E[I] = 0;
+	auto Ok = [&](int32 c) { return (Walk[c] & 1) || (bBreak && (Walk[c] & 2)); };
+	if (!Ok(I)) return;
+	const int32 x = I % W, y = I / W;
+	for (int32 d = 0; d < 4; ++d)
 	{
-		for (int32 I = 0; I < N; ++I) E[I] = 0;
-		auto Ok = [&](int32 I) { return (Walk[I] & 1) || (bBreak && (Walk[I] & 2)); };
-		// orthogonal
-		for (int32 y = 0; y < H; ++y)
-			for (int32 x = 0; x < W; ++x)
-			{
-				const int32 I = y * W + x;
-				if (!Ok(I)) continue;
-				for (int32 d = 0; d < 4; ++d)
-				{
-					const int32 nx = x + DX[d], ny = y + DY[d];
-					if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-					const int32 J = ny * W + nx;
-					if (!Ok(J)) continue;
-					bool bStep;
-					if (!bBreak) bStep = Map->CanStep(x, y, nx, ny);
-					else bStep = (Zc[J] - Zc[I] <= 35) && (Zc[I] - Zc[J] <= 180);
-					if (bStep) E[I] |= (1 << d);
-				}
-			}
-		// diagonals need both orthogonal moves from both sides
-		for (int32 y = 0; y < H; ++y)
-			for (int32 x = 0; x < W; ++x)
-			{
-				const int32 I = y * W + x;
-				if (!Ok(I)) continue;
-				for (int32 d = 4; d < 8; ++d)
-				{
-					const int32 nx = x + DX[d], ny = y + DY[d];
-					if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-					const int32 J = ny * W + nx;
-					if (!Ok(J)) continue;
-					const int32 A = y * W + nx, B = ny * W + x;
-					if (!Ok(A) || !Ok(B)) continue;
-					const int32 dxd = DX[d] > 0 ? 0 : 1, dyd = DY[d] > 0 ? 2 : 3; // bit of +x / -x, +y / -y
-					if (!(E[I] & (1 << dxd)) || !(E[I] & (1 << dyd))) continue;
-					if (!(E[A] & (1 << dyd)) || !(E[B] & (1 << dxd))) continue;
-					const bool bStep = bBreak ? ((Zc[J] - Zc[I] <= 35) && (Zc[I] - Zc[J] <= 180)) : Map->CanStep(x, y, nx, ny);
-					if (bStep) E[I] |= (1 << d);
-				}
-			}
-	};
-	Build(Edge, false);
-	Build(EdgeB, true);
-	// distance to blocked (chebyshev), two passes
+		const int32 nx = x + DX[d], ny = y + DY[d];
+		if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+		const int32 J = ny * W + nx;
+		if (!Ok(J)) continue;
+		const bool bStep = bBreak ? (Zc[J] - Zc[I] <= 35 && Zc[I] - Zc[J] <= 180) : Map->CanStep(x, y, nx, ny);
+		if (bStep) E[I] |= (1 << d);
+	}
+}
+
+// bits 4..7: diagonals need both orthogonal moves from both sides (straight bits of the neighbours must be up to date)
+void FOPNav::DiagEdges(const AOPMap* Map, int32 I, bool bBreak, TArray<uint8>& E) const
+{
+	auto Ok = [&](int32 c) { return (Walk[c] & 1) || (bBreak && (Walk[c] & 2)); };
+	if (!Ok(I)) return;
+	const int32 x = I % W, y = I / W;
+	for (int32 d = 4; d < 8; ++d)
+	{
+		const int32 nx = x + DX[d], ny = y + DY[d];
+		if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+		const int32 J = ny * W + nx;
+		if (!Ok(J)) continue;
+		const int32 A = y * W + nx, B = ny * W + x;
+		if (!Ok(A) || !Ok(B)) continue;
+		const int32 dxd = DX[d] > 0 ? 0 : 1, dyd = DY[d] > 0 ? 2 : 3; // bit of +x / -x, +y / -y
+		if (!(E[I] & (1 << dxd)) || !(E[I] & (1 << dyd))) continue;
+		if (!(E[A] & (1 << dyd)) || !(E[B] & (1 << dxd))) continue;
+		const bool bStep = bBreak ? (Zc[J] - Zc[I] <= 35 && Zc[I] - Zc[J] <= 180) : Map->CanStep(x, y, nx, ny);
+		if (bStep) E[I] |= (1 << d);
+	}
+}
+
+// distance to blocked (chebyshev), two passes
+void FOPNav::BuildDt()
+{
 	for (int32 I = 0; I < N; ++I) Dt[I] = (Walk[I] & 1) ? 255 : 0;
 	for (int32 y = 0; y < H; ++y)
 		for (int32 x = 0; x < W; ++x)
@@ -151,6 +142,41 @@ void FOPNav::BuildEdges(const AOPMap* Map)
 			if (y < H - 1) { v = FMath::Min<int32>(v, Dt[I + W] + 1); if (x < W - 1) v = FMath::Min<int32>(v, Dt[I + W + 1] + 1); if (x > 0) v = FMath::Min<int32>(v, Dt[I + W - 1] + 1); }
 			Dt[I] = (uint8)v;
 		}
+}
+
+void FOPNav::BuildEdges(const AOPMap* Map)
+{
+	for (int32 I = 0; I < N; ++I) Zc[I] = (int16)FMath::RoundToInt(Map->FloorZ(I % W, I / W));
+	for (int32 I = 0; I < N; ++I) Walk[I] = ReadWalk(Map, I);
+	for (int32 I = 0; I < N; ++I) { OrthEdges(Map, I, false, Edge); OrthEdges(Map, I, true, EdgeB); }
+	for (int32 I = 0; I < N; ++I) { DiagEdges(Map, I, false, Edge); DiagEdges(Map, I, true, EdgeB); }
+	BuildDt();
+}
+
+// after a wall opened (or a cell was learned): only the changed cells and their neighbours
+int32 FOPNav::UpdateEdges(const AOPMap* Map)
+{
+	TArray<int32> Changed, Around;
+	for (int32 I = 0; I < N; ++I) { const uint8 F = ReadWalk(Map, I); if (F != Walk[I]) { Walk[I] = F; Changed.Add(I); } }
+	if (!Changed.Num()) return 0;
+	for (int32 C : Changed)
+		for (int32 dy = -1; dy <= 1; ++dy)
+			for (int32 dx = -1; dx <= 1; ++dx)
+			{
+				const int32 x = C % W + dx, y = C / W + dy;
+				if (x >= 0 && y >= 0 && x < W && y < H) Around.AddUnique(y * W + x);
+			}
+	for (int32 I : Around) { OrthEdges(Map, I, false, Edge); OrthEdges(Map, I, true, EdgeB); }
+	for (int32 I : Around) { DiagEdges(Map, I, false, Edge); DiagEdges(Map, I, true, EdgeB); }
+	BuildDt();
+	return Changed.Num();
+}
+
+// the grid changed under the searches: forget cached paths, restart the running search
+void FOPNav::Invalidate()
+{
+	for (FCache& C : Cache) C = FCache();
+	if (bActive) { const FReq R = Cur; BeginSearch(R); }
 }
 
 void FOPNav::BuildSynthetic(int32 InW, int32 InH, int32 Seed)
@@ -233,7 +259,7 @@ int32 FOPNav::StepSearch(int32 MaxExp)
 	return Heap.Num() ? 0 : 2;
 }
 
-bool FOPNav::LineClear(const FVector2D& A, const FVector2D& B, bool bBreak) const
+bool FOPNav::LineClear(const FVector2D& A, const FVector2D& B) const
 {
 	const FVector2D D = B - A; const float Len = D.Size();
 	if (Len < 1.f) return true;
@@ -246,7 +272,7 @@ bool FOPNav::LineClear(const FVector2D& A, const FVector2D& B, bool bBreak) cons
 		int32 CX = 0, CY = 0;
 		if (!ToCell(FVector(P.X, P.Y, 0), CX, CY)) return false;
 		const int32 Ci = CY * W + CX;
-		if (!(Walk[Ci] & 1) && !(bBreak && false)) return false;
+		if (!(Walk[Ci] & 1)) return false;
 		if (PrevC >= 0 && PrevC != Ci)
 		{
 			if (FMath::Abs((int32)Zc[Ci] - (int32)Zc[PrevC]) > 25) return false;
@@ -269,7 +295,7 @@ bool FOPNav::LineClear(const FVector2D& A, const FVector2D& B, bool bBreak) cons
 void FOPNav::Pull(const TArray<int32>& Raw, const FVector& From, const FVector& To, uint32 Flags, FOPPathResult& Out) const
 {
 	Out.Pts.Reset(); Out.Cells = Raw; Out.bOk = true; Out.FirstBreakCell = -1;
-	const bool bBreak = (Flags & OPPF_Breakables) != 0;
+	const int32 MaxPull = (Flags & OPPF_Recover) ? 3 : 40; // a stuck bot follows the cells, no corner cutting
 	for (int32 c : Raw) if (Walk[c] & 2) { Out.FirstBreakCell = c; break; }
 	TArray<FVector> Pt; Pt.Reserve(Raw.Num());
 	for (int32 c : Raw) Pt.Add(CellPos(c));
@@ -280,13 +306,13 @@ void FOPNav::Pull(const TArray<int32>& Raw, const FVector& From, const FVector& 
 	while (I < Pt.Num() - 1)
 	{
 		int32 Far = I + 1;
-		const int32 Hi = FMath::Min(Pt.Num() - 1, I + 40);
+		const int32 Hi = FMath::Min(Pt.Num() - 1, I + MaxPull);
 		for (int32 J = Hi; J > I + 1; --J)
 		{
 			bool bBrk = false;
 			if (Out.FirstBreakCell >= 0) for (int32 k = I; k <= J; ++k) if (Walk[Raw[k]] & 2) { bBrk = true; break; }
 			if (bBrk) continue;
-			if (LineClear(FVector2D(Pt[I]), FVector2D(Pt[J]), bBreak)) { Far = J; break; }
+			if (LineClear(FVector2D(Pt[I]), FVector2D(Pt[J]))) { Far = J; break; }
 		}
 		Out.Pts.Add(Pt[Far]); I = Far;
 	}
@@ -331,7 +357,7 @@ uint32 FOPNav::Submit(const FVector& From, const FVector& To, int32 Team, uint32
 	// cache
 	const double Now = FPlatformTime::Seconds();
 	for (FCache& C : Cache)
-		if (C.Start == R.Start && C.Goal == R.Goal && C.Team == R.Team && C.Flags == R.Flags && Now - C.T < 4.0)
+		if (!(Flags & OPPF_Recover) && C.Start == R.Start && C.Goal == R.Goal && C.Team == R.Team && C.Flags == R.Flags && Now - C.T < 4.0)
 		{
 			FOPPathResult Res = C.R;
 			if (Res.bOk && CellOf(To) == R.Goal && Res.Pts.Num()) Res.Pts.Last() = FVector(To.X, To.Y, Res.Pts.Last().Z);
@@ -365,7 +391,7 @@ void FOPNav::PumpOncePerFrame(double BudgetSec)
 void FOPNav::Pump(double Budget)
 {
 	const double T0 = FPlatformTime::Seconds();
-	if (SrcMap && !bSynthetic && Version != SrcMap->GridVersion()) { EnsureCurrent(SrcMap); }
+	if (SrcMap.IsValid() && !bSynthetic && Version != SrcMap->GridVersion()) { EnsureCurrent(SrcMap.Get()); }
 	// decay of cost maps once a second
 	if (T0 - LastDecay > 1.0)
 	{
@@ -424,18 +450,74 @@ void FOPNav::AddRouteCrowd(int32 Team, const TArray<int32>& Cells, int32 From, i
 
 void FOPNav::BlockCell(int32 C)
 {
-	if (C < 0 || C >= N || !(Walk[C] & 1)) return;
+	const AOPMap* Map = SrcMap.Get();
+	if (!Map || C < 0 || C >= N || !(Walk[C] & 1)) return;
 	Learned.AddUnique(C);
-	Walk[C] &= ~1; Edge[C] = 0; EdgeB[C] = 0;
-	const int32 cx = C % W, cy = C / W;
-	for (int32 d = 0; d < 8; ++d)
+	UpdateEdges(Map);
+	Invalidate();
+	UE_LOG(LogTemp, Display, TEXT("OPBOT learned blocked cell %d,%d (grid said walkable, collision said no)"), C % W, C / W);
+}
+
+void FOPNav::ClearLearned()
+{
+	if (!Learned.Num()) return;
+	Learned.Reset();
+	if (const AOPMap* Map = SrcMap.Get()) { UpdateEdges(Map); Invalidate(); }
+}
+
+void FOPNav::BenchRebuild(const AOPMap* Map)
+{
+	auto Report = [](const TCHAR* What, TArray<double>& T) { T.Sort(); UE_LOG(LogTemp, Display, TEXT("OPBOT rebuild bench (game thread) %s: median %.3f ms, worst %.3f ms"), What, T[T.Num() / 2], T.Last()); };
+	TArray<double> Full, Part;
+	TArray<int32> Free; for (int32 i = 0; i < N; ++i) if (Walk[i] & 1) Free.Add(i);
+	FRandomStream R(11); int32 Diff = 0;
+	for (int32 k = 0; k < 40; ++k)
 	{
-		const int32 nx = cx - DX[d], ny = cy - DY[d]; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-		Edge[ny * W + nx] &= ~(1 << d); EdgeB[ny * W + nx] &= ~(1 << d);
+		double T0 = FPlatformTime::Seconds(); BuildEdges(Map); Full.Add((FPlatformTime::Seconds() - T0) * 1000.0);
+		// block a 3 x 1 patch (the size of an opened wall), update only around it, compare with a full rebuild
+		const int32 C = Free[R.RandRange(0, Free.Num() - 1)];
+		Learned.Reset(); Learned.Add(C); Learned.Add(FMath::Min(N - 1, C + 1)); Learned.Add(FMath::Min(N - 1, C + 2));
+		T0 = FPlatformTime::Seconds(); UpdateEdges(Map); Part.Add((FPlatformTime::Seconds() - T0) * 1000.0);
+		for (int32 Back = 0; Back < 2; ++Back)
+		{
+			const TArray<uint8> E = Edge, Eb = EdgeB, D = Dt;
+			BuildEdges(Map);
+			for (int32 i = 0; i < N; ++i) if (E[i] != Edge[i] || Eb[i] != EdgeB[i] || D[i] != Dt[i]) ++Diff;
+			if (!Back) { Learned.Reset(); UpdateEdges(Map); }
+		}
 	}
-	for (FCache& K : Cache) K = FCache();
-	if (bActive) { const FReq R = Cur; BeginSearch(R); }
-	UE_LOG(LogTemp, Display, TEXT("OPBOT learned blocked cell %d,%d (grid said walkable, collision said no)"), cx, cy);
+	Invalidate();
+	Report(TEXT("full"), Full); Report(TEXT("changed cells only"), Part);
+	UE_LOG(LogTemp, Display, TEXT("OPBOT rebuild check: cells that differ from a full rebuild = %d"), Diff);
+}
+
+bool FOPNav::PathAway(const FVector& From, const FVector& Threat, float MinDist, FRandomStream& Rnd, TArray<FVector>& Out) const
+{
+	Out.Reset();
+	const int32 S = Snap(CellOf(From));
+	if (!bValid || S < 0) return false;
+	const int32 Th = CellOf(Threat);
+	TArray<int32> Open; TMap<int32, int32> From_; Open.Add(S); From_.Add(S, -1);
+	TArray<int32> Hidden, Seen;
+	for (int32 h = 0; h < Open.Num() && h < 700 && Hidden.Num() < 12; ++h)
+	{
+		const int32 I = Open[h];
+		if (FVector::Dist2D(CellPos(I), Threat) >= MinDist)
+		{
+			if (Th >= 0 && !GridLOS(I, Th)) Hidden.Add(I); else if (Seen.Num() < 12) Seen.Add(I);
+		}
+		for (int32 d = 0; d < 8; ++d)
+		{
+			if (!(Edge[I] & (1 << d))) continue;
+			const int32 J = I + DY[d] * W + DX[d];
+			if (!From_.Contains(J)) { From_.Add(J, I); Open.Add(J); }
+		}
+	}
+	const TArray<int32>& Pick = Hidden.Num() ? Hidden : Seen;
+	if (!Pick.Num()) return false;
+	for (int32 I = Pick[Rnd.RandRange(0, FMath::Min(Pick.Num(), 6) - 1)]; I != S && I >= 0; I = From_[I]) Out.Add(CellPos(I));
+	Algo::Reverse(Out);
+	return Out.Num() > 0;
 }
 
 void FOPNav::AddDanger(int32 Team, int32 Cell, int32 R, int32 Amount)
@@ -549,7 +631,6 @@ void FOPNav::Analyze(const AOPMap* Map)
 		{
 			const FVector From = CellPos((side == 0 ? AtkSpawnCells : DefSpawnCells)[0]);
 			TArray<FOPRoute>& Rts = side == 0 ? S.AtkRoutes : S.DefRoutes;
-			for (int32 t = 1; t < 3; ++t) { Crowd[0][0] = 0; }
 			Crowd[0].Init(0, N);
 			float Shortest = 0;
 			for (int32 k = 0; k < 3; ++k)
@@ -723,7 +804,7 @@ static void RunBench(FOPNav& Nav, const TCHAR* Label)
 void OPPathBench(const AOPMap* Map)
 {
 	FOPNav& Nav = FOPNav::Get();
-	if (Map && Nav.EnsureCurrent(Map)) RunBench(Nav, TEXT("real map"));
+	if (Map && Nav.EnsureCurrent(Map)) { RunBench(Nav, TEXT("real map")); Nav.BenchRebuild(Map); }
 	// synthetic grid last: it replaces the snapshot, so use a private copy of the singleton state
 	static FOPNav* Synth = new FOPNav();
 	Synth->BuildSynthetic(112, 100, 3);

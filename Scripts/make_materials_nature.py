@@ -929,11 +929,10 @@ def make_instances():
     cloth("MI_Bulb", 4, (1.0, 0.86, 0.5), (1.0, 1.0, 1.0), Emis=3.2)
     cloth("MI_BulbCool", 4, (1.0, 0.95, 0.8), (1.0, 1.0, 1.0), Emis=3.2)
     # ---- painted solids (M_Paint): pots, boxes, trunks, stone
-    PP = "/Game/Materials/M_Paint"
+    # the generic M_Paint no longer exists (one master per style: M_Paint_S0..S8, the style is a constant there): this was the cause of the black pots and boxes
     def paint(name, style, c1, c2, **sc):
-        if STYLE: return
-        d = dict(Style=style, EdgeAmt=0.0, Wear=0.6); d.update(sc)
-        mi(name, "", d, dict(C1=c1, C2=c2), parent_path=PP)
+        d = dict(EdgeAmt=0.0, Wear=0.6); d.update(sc)
+        mi(name, "", d, dict(C1=c1, C2=c2), parent_path="/Game/Materials/M_Paint_S%d" % style)
     paint("MI_Terracotta", 0, (0.82, 0.46, 0.28), (0.66, 0.34, 0.22), Seed=3)
     paint("MI_TerracottaOld", 0, (0.76, 0.52, 0.36), (0.58, 0.40, 0.30), Seed=5, Wear=1.0)
     paint("MI_GlazeTeal", 4, (0.16, 0.50, 0.52), (0.1, 0.35, 0.38))
