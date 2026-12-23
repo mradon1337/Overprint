@@ -1,4 +1,5 @@
 #include "OPBotBrain.h"
+#include "EngineUtils.h"
 #include "OPBotController.h"
 #include "OPPath.h"
 #include "OPMap.h"
@@ -7,6 +8,7 @@
 #include "OPBomb.h"
 #include "OPCharacter.h"
 #include "OPWeaponComponent.h"
+#include "OPGrenade.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerState.h"
 #include "Misc/CommandLine.h"
@@ -954,6 +956,29 @@ void FOPBotStats::AddBotMs(double Ms)
 
 static int32 LevelOf(AController* C) { const AOPBotController* B = Cast<AOPBotController>(C); return B ? B->GetLevel() : 1; }
 
+// where the nearest mate stood when a man went down: is a trade possible from there at all
+static void LogDeath(AOPCharacter* V, AOPCharacter* K, double Now)
+{
+	AOPCharacter* Near = nullptr; float Best = 1e9f; int32 Mates = 0, Seeing = 0;
+	for (TActorIterator<AOPCharacter> It(V->GetWorld()); It; ++It)
+	{
+		AOPCharacter* C = *It;
+		if (C == V || !C->IsAlive() || C->GetTeam() != V->GetTeam()) continue;
+		++Mates;
+		if (AOPSmoke::HasLineOfSight(V->GetWorld(), C->GetEye(), K->GetEye())) ++Seeing;
+		const float D = FVector::Dist2D(C->GetActorLocation(), V->GetActorLocation());
+		if (D < Best) { Best = D; Near = C; }
+	}
+	float Ang = -1.f; int32 Los = 0, Fight = 0;
+	if (Near)
+	{
+		Los = AOPSmoke::HasLineOfSight(V->GetWorld(), Near->GetEye(), K->GetEye()) ? 1 : 0;
+		Ang = FMath::Abs(FMath::FindDeltaAngleDegrees(Near->GetViewRotation().Yaw, (K->GetActorLocation() - Near->GetActorLocation()).Rotation().Yaw));
+		if (AOPBotController* B = Cast<AOPBotController>(Near->GetController())) Fight = B->IsFighting() ? 1 : 0;
+	}
+	UE_LOG(LogTemp, Display, TEXT("OPDEATH t=%.2f v=%u k=%u vt=%d mates=%d seeing=%d d=%.0f los=%d ang=%.0f fight=%d dk=%.0f"), Now, V->GetUniqueID(), K->GetUniqueID(), (int32)V->GetTeam(), Mates, Seeing, Near ? Best / 100.f : -1.f, Los, Ang, Fight, FVector::Dist2D(V->GetActorLocation(), K->GetActorLocation()) / 100.f);
+}
+
 void FOPBotStats::OnKill(AOPCharacter* Victim, AController* Killer, EOPWeaponId Id, bool bHead)
 {
 	if (!bOn) return;
@@ -971,6 +996,7 @@ void FOPBotStats::OnKill(AOPCharacter* Victim, AController* Killer, EOPWeaponId 
 			for (const FDeath& D : Recent) if (D.Killer == (int32)Victim->GetUniqueID() && D.VictimTeam == (int32)KC->GetTeam()) { ++Trades; break; }
 			Recent.Add({ (int32)KC->GetUniqueID(), (int32)Victim->GetTeam(), Now });
 		}
+		if (KC && KC != Victim) LogDeath(Victim, KC, Now);
 		if (Victim->bHasBomb) { ++BombDrops; BombDropAt = Now; }
 	}
 	if (Killer && Cast<AOPBotController>(Killer)) ++KillsByLevel[FMath::Clamp(LevelOf(Killer), 0, 2)];
