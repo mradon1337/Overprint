@@ -110,7 +110,7 @@ void FOPMenu::TestTick(AOPHUD* InHud)
 			ClickHit(TEXT("sens.v")); for (TCHAR c : FString(TEXT("99"))) Key(c == '9' ? EKeys::Nine : EKeys::Zero, IE_Pressed, false); Key(EKeys::Enter, IE_Pressed, false);
 			Check(TEXT("typed_clamp"), FMath::IsNearlyEqual(OPS().Sens, 5.f, 0.001f), FString::Printf(TEXT("%.3f"), OPS().Sens));
 			ClickHit(TEXT("sens.v")); Key(EKeys::One, IE_Pressed, false); Key(EKeys::Period, IE_Pressed, false); Key(EKeys::Three, IE_Pressed, false); Key(EKeys::Five, IE_Pressed, false); Key(EKeys::Enter, IE_Pressed, false);
-			FString Ini; FFileHelper::LoadFileToString(Ini, *FString(GGameUserSettingsIni));   // the editor and a packaged game keep it in different folders
+			FString Ini; FFileHelper::LoadFileToString(Ini, *(FPaths::GeneratedConfigDir() / ANSI_TO_TCHAR(FPlatformProperties::PlatformName()) / TEXT("GameUserSettings.ini")));   // the editor and a packaged game keep it in different folders
 			Check(TEXT("saved_to_file"), Ini.Contains(TEXT("Sensitivity=1.35")) && Ini.Contains(TEXT("[Overprint]")), *FPaths::GeneratedConfigDir());
 			FOPSettings T; T.Sens = 9.f; T.Load();
 			Check(TEXT("load_roundtrip"), FMath::IsNearlyEqual(T.Sens, 1.35f, 0.001f));
