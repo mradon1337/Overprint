@@ -1387,7 +1387,7 @@ namespace OPDress
 		static const FV V[] = {
 			{ TEXT("v_spawn_att"), 9.5f, 50.f, 0.f, -2.f }, { TEXT("v_zjazd"), 26.f, 50.f, 0.f, -2.f }, { TEXT("v_rynek_w"), 30.f, 57.f, 0.f, -2.f }, { TEXT("v_rynek_e"), 62.f, 55.f, 180.f, -2.f },
 			{ TEXT("v_zaulek"), 36.f, 43.f, 0.f, -1.f }, { TEXT("v_along_w"), 30.f, 21.5f, 0.f, -1.f }, { TEXT("v_along_e"), 58.f, 21.f, 180.f, -1.f }, { TEXT("v_dziedz"), 52.f, 17.f, 20.f, -2.f },
-			{ TEXT("v_siteA_att"), 70.f, 16.f, 0.f, -3.f }, { TEXT("v_siteA_def"), 90.f, 17.f, 190.f, -3.f }, { TEXT("v_siteA_heaven"), 90.f, 14.f, 180.f, -4.f },
+			{ TEXT("v_siteA_att"), 74.6f, 16.2f, 0.f, -3.f }, { TEXT("v_siteA_def"), 90.f, 17.f, 190.f, -3.f }, { TEXT("v_siteA_heaven"), 90.f, 14.f, 180.f, -4.f },
 			{ TEXT("v_arkady"), 56.f, 71.5f, 0.f, -2.f }, { TEXT("v_siteB_att"), 71.f, 71.5f, 20.f, -3.f }, { TEXT("v_siteB_def"), 85.f, 82.f, 215.f, -4.f }, { TEXT("v_studnia"), 76.f, 80.f, 40.f, -8.f },
 			{ TEXT("v_kreta"), 40.f, 88.5f, 0.f, -1.f }, { TEXT("v_szewska"), 30.f, 75.5f, 0.f, -2.f }, { TEXT("v_sklad_b"), 12.f, 74.f, 0.f, -2.f }, { TEXT("v_pasaz_a"), 20.5f, 29.f, 90.f, -2.f },
 			{ TEXT("v_plac"), 64.f, 52.f, 90.f, -2.f }, { TEXT("v_garaz"), 106.f, 49.5f, 180.f, -2.f }, { TEXT("v_przejazd"), 80.f, 46.f, 180.f, -2.f },

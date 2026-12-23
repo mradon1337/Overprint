@@ -70,7 +70,7 @@ namespace OPDressDetail
 	{
 		static const TCHAR* const Names[] = { TEXT("patch"), TEXT("bay_"), TEXT("arcade_"), TEXT("gallery"), TEXT("flue_"), TEXT("buttress"), TEXT("window_e"), TEXT("window_f"), TEXT("bars_a"), TEXT("curtain"), TEXT("shutters_half"),
 			TEXT("door_plank"), TEXT("door_canopy"), TEXT("tie_rod"), TEXT("wall_anchor"), TEXT("tile_pic"), TEXT("plaque"), TEXT("cable_run"), TEXT("pipe_h"), TEXT("bracket_pot"), TEXT("gutter"), TEXT("drain_stone"),
-			TEXT("skirt_stones"), TEXT("rubble"), TEXT("bucket"), TEXT("rope_coil"), TEXT("tiles_stack"), TEXT("awning_b"), TEXT("laundry_a"), TEXT("sail_a"), TEXT("trellis_a"), TEXT("lamp_span"), TEXT("dormer_a"), TEXT("aerial_a"), TEXT("cluster_"), TEXT("crate_e"), TEXT("crate_f"), TEXT("tarp_a"), TEXT("doorstep") };
+			TEXT("skirt_stones"), TEXT("rubble"), TEXT("bucket"), TEXT("rope_coil"), TEXT("tiles_stack"), TEXT("awning_b"), TEXT("laundry_a"), TEXT("sail_a"), TEXT("trellis_a"), TEXT("lamp_span"), TEXT("dormer_a"), TEXT("aerial_a"), TEXT("cluster_"), TEXT("crate_e"), TEXT("crate_f"), TEXT("tarp_a"), TEXT("doorstep"), TEXT("wa_"), TEXT("gd_") };
 		for (const TCHAR* N : Names) if (P.StartsWith(N)) return true;
 		return false;
 	}
