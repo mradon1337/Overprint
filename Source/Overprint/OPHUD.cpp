@@ -174,9 +174,9 @@ void AOPHUD::DrawHitMarker(AOPCharacter* Ch)
 	const double Age = GetWorld()->GetTimeSeconds() - Wp->LastHitTime;
 	const bool bKill = Wp->LastHitKind >= 2, bHead = !bKill && Wp->bLastHitHead;
 	if (Age < 0 || Age >= (bKill ? 0.35 : 0.15)) return;
-	// body: small white cross; head: longer yellow one with a square on each tip; kill: heavy amber one inside a ring. Dark edge under all of them.
+	// body: small white cross; head: longer yellow one with a square on each tip; kill: heavy white one inside an amber ring. Dark edge under all of them.
 	const FVector2D C0(W * 0.5f, H * 0.5f);
-	const FLinearColor Hc = bKill ? OPUi::Amber : (bHead ? FLinearColor(1.f, 0.83f, 0.05f, 1.f) : FLinearColor(1.f, 1.f, 1.f, 1.f));
+	const FLinearColor Hc = bKill ? FLinearColor::White : (bHead ? FLinearColor(1.f, 0.83f, 0.05f, 1.f) : FLinearColor(1.f, 1.f, 1.f, 1.f));
 	const float In = (bKill ? 11.f : (bHead ? 10.f : 8.f)) * S, Out = (bKill ? 25.f : (bHead ? 22.f : 16.f)) * S;
 	const float Th = FMath::Max(2.f, (bKill ? 4.5f : (bHead ? 3.f : 2.f)) * S), Edge = FMath::Max(1.5f, 1.5f * S);
 	OPDraw::FTris T;
@@ -202,7 +202,7 @@ void AOPHUD::DrawHitMarker(AOPCharacter* Ch)
 			for (int32 i = 0; i < 32; ++i)
 			{
 				const float A0 = 2.f * PI * i / 32.f, A1 = 2.f * PI * (i + 1) / 32.f;
-				OPDraw::Line(T, C0 + FVector2D(FMath::Cos(A0), FMath::Sin(A0)) * R, C0 + FVector2D(FMath::Cos(A1), FMath::Sin(A1)) * R, 2.f * S + 2.f * E, Col);
+				OPDraw::Line(T, C0 + FVector2D(FMath::Cos(A0), FMath::Sin(A0)) * R, C0 + FVector2D(FMath::Cos(A1), FMath::Sin(A1)) * R, 3.f * S + 3.f * E, Pass == 0 ? Col : OPUi::Amber);
 			}
 		}
 	}
