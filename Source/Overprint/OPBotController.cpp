@@ -18,6 +18,7 @@
 
 int32 AOPBotController::DefaultLevel = 1;
 bool AOPBotController::bStatsMode = false;
+TWeakObjectPtr<const AController> AOPBotController::Idle;
 static int32 GSideLevel[2] = { -1, -1 }; // dev: -OPBotLevelAtk= / -OPBotLevelDef=, a level per side (difficulty measurements)
 static TArray<TWeakObjectPtr<AOPBotController>> GBots;
 
@@ -1008,6 +1009,7 @@ void AOPBotController::Tick(float DeltaSeconds)
 	if (PS->Team != EOPTeam::None) { const int32 Side = GSideLevel[PS->Team == EOPTeam::Attack ? 0 : 1]; if (Side >= 0) Level = FMath::Min(Side, 2); }
 	FOPTeamBrain::Get(PS->Team).Update(World, GS, Now);
 	Nav.PumpOncePerFrame(0.0002);
+	if (IsIdleHuman(this)) return;
 
 	if (Ph != LastPhase)
 	{

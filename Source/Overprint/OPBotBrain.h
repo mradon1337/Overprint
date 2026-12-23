@@ -81,6 +81,8 @@ public:
 	// trade, regroup, lurker, split
 	int32 Trader = -1; FVector TradePos = FVector::ZeroVector, TradeLook = FVector::ZeroVector; double TradeUntil = 0;
 	bool bRegrouped = false, bRegroupRolled = false, bDefuseSeen = false, bHumanOn = false; double ContactAt = 0, LaneWaitUntil = 0, DefuseUntil = 0, GroupWait = 0, GroupTick = 0;
+	// the last man of the team decides for himself
+	bool bLone = false; double NextLoneAt = 0;
 	// dropped bomb
 	int32 BombTaker = -1, DropCell = -1; double NextTakerAt = 0; TArray<float> DistDrop;
 	// planted bomb: spots that see it, one per bot
@@ -99,6 +101,9 @@ private:
 	void PlanRound(UWorld* W, AOPGameState* GS, double Now);
 	void PlanBuy(UWorld* W, AOPGameState* GS);
 	void PickDefuser(double Left);
+	bool EnemiesAway(const FVector& Pos, double Now) const;
+	double LoneNeed() const;
+	void LoneAttack(class AOPGameState* GS, const class AOPBomb* Bomb, double Now);
 	class APlayerState* HumanUser() const;
 	void Watch(UWorld* W, AOPGameState* GS, double Now);
 	void Regroup(AOPGameState* GS, double Now);
