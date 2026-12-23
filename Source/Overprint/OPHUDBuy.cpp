@@ -16,10 +16,10 @@ namespace
 {
 	const TCHAR* const GIconNames[] = { TEXT("pistol"), TEXT("heavypistol"), TEXT("smg"), TEXT("quietrifle"), TEXT("heavyrifle"), TEXT("sniper"), TEXT("smoke"), TEXT("flash"), TEXT("charge") };
 
-	FVector2D Dir(float Deg) { const float R = FMath::DegreesToRadians(Deg); return FVector2D(FMath::Sin(R), -FMath::Cos(R)); }
+	FVector2D WheelDir(float Deg) { const float R = FMath::DegreesToRadians(Deg); return FVector2D(FMath::Sin(R), -FMath::Cos(R)); }
 
 	/** Part of a ring between two angles, with a gap of the same width in pixels along both sides; Fringe softens the two arcs. */
-	void Ring(OPDraw::FTris& T, const FVector2D& C, float R0, float R1, float A0, float A1, float Gap, const FLinearColor& In, const FLinearColor& Out, float Fringe = 1.2f)
+	void WheelRing(OPDraw::FTris& T, const FVector2D& C, float R0, float R1, float A0, float A1, float Gap, const FLinearColor& In, const FLinearColor& Out, float Fringe = 1.2f)
 	{
 		const float G0 = Gap > 0.f ? FMath::RadiansToDegrees(Gap * 0.5f / R0) : 0.f, G1 = Gap > 0.f ? FMath::RadiansToDegrees(Gap * 0.5f / R1) : 0.f;
 		const int32 N = FMath::Max(2, FMath::CeilToInt((A1 - A0) / 4.f));
@@ -28,7 +28,7 @@ namespace
 		for (int32 i = 0; i <= N; ++i)
 		{
 			const float U = (float)i / N;
-			const FVector2D D0 = Dir(FMath::Lerp(A0 + G0, A1 - G0, U)), D1 = Dir(FMath::Lerp(A0 + G1, A1 - G1, U));
+			const FVector2D D0 = WheelDir(FMath::Lerp(A0 + G0, A1 - G0, U)), D1 = WheelDir(FMath::Lerp(A0 + G1, A1 - G1, U));
 			const FVector2D In0 = C + D0 * R0, Out0 = C + D1 * R1, InF = C + D0 * (R0 - Fringe), OutF = C + D1 * (R1 + Fringe);
 			if (i > 0)
 			{
@@ -82,21 +82,21 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 
 	// only a light shade behind the wheel, the rest of the view stays
 	OPDraw::FTris T;
-	Ring(T, C, Ri * 0.2f, Ro + 8.f * S, 0.f, 360.f, 0.f, FLinearColor(0.f, 0.f, 0.f, 0.30f * Al), FLinearColor(0.f, 0.f, 0.f, 0.30f * Al), 26.f * S);
+	WheelRing(T, C, Ri * 0.2f, Ro + 8.f * S, 0.f, 360.f, 0.f, FLinearColor(0.f, 0.f, 0.f, 0.30f * Al), FLinearColor(0.f, 0.f, 0.f, 0.30f * Al), 26.f * S);
 	for (int32 i = 0; i < N; ++i)
 	{
 		const float Mid = FOPBuyWheel::Angle(i, N), A0 = Mid - 180.f / N, A1 = Mid + 180.f / N;
 		const bool bHov = i == Hov;
 		// dark lacquer, brass rim; the chosen sector glows amber from the outside in
-		Ring(T, C, Ri, Ro, A0, A1, Gap, A(bHov ? OPUi::Col(52, 34, 58) : OPUi::Col(14, 11, 36), 0.95f * Al), A(bHov ? OPUi::Col(132, 80, 40) : OPUi::Col(36, 30, 74), 0.95f * Al));
+		WheelRing(T, C, Ri, Ro, A0, A1, Gap, A(bHov ? OPUi::Col(52, 34, 58) : OPUi::Col(14, 11, 36), 0.95f * Al), A(bHov ? OPUi::Col(132, 80, 40) : OPUi::Col(36, 30, 74), 0.95f * Al));
 		const float Th = FMath::Max(1.5f, (bHov ? 5.f : 2.f) * S);
-		Ring(T, C, Ro - Th, Ro, A0, A1, Gap, A(bHov ? OPUi::AmberHi : OPUi::Brass, Al), A(bHov ? OPUi::AmberHi : OPUi::Brass, Al));
-		Ring(T, C, Ri, Ri + FMath::Max(1.f, 2.f * S), A0, A1, Gap, A(OPUi::Brass, 0.75f * Al), A(OPUi::Brass, 0.75f * Al));
-		if (bHov) Ring(T, C, Ro + 3.f * S, Ro + 22.f * S, A0, A1, Gap, A(OPUi::Amber, 0.55f * Al), A(OPUi::Amber, 0.f));
+		WheelRing(T, C, Ro - Th, Ro, A0, A1, Gap, A(bHov ? OPUi::AmberHi : OPUi::Brass, Al), A(bHov ? OPUi::AmberHi : OPUi::Brass, Al));
+		WheelRing(T, C, Ri, Ri + FMath::Max(1.f, 2.f * S), A0, A1, Gap, A(OPUi::Brass, 0.75f * Al), A(OPUi::Brass, 0.75f * Al));
+		if (bHov) WheelRing(T, C, Ro + 3.f * S, Ro + 22.f * S, A0, A1, Gap, A(OPUi::Amber, 0.55f * Al), A(OPUi::Amber, 0.f));
 	}
 	// centre: a lacquered disc
-	Ring(T, C, 1.f, Ri - 12.f * S, 0.f, 360.f, 0.f, A(OPUi::Col(26, 21, 58), 0.97f * Al), A(OPUi::Col(14, 11, 36), 0.97f * Al));
-	Ring(T, C, Ri - 14.f * S, Ri - 12.f * S, 0.f, 360.f, 0.f, A(OPUi::Brass, Al), A(OPUi::Brass, Al));
+	WheelRing(T, C, 1.f, Ri - 12.f * S, 0.f, 360.f, 0.f, A(OPUi::Col(26, 21, 58), 0.97f * Al), A(OPUi::Col(14, 11, 36), 0.97f * Al));
+	WheelRing(T, C, Ri - 14.f * S, Ri - 12.f * S, 0.f, 360.f, 0.f, A(OPUi::Brass, Al), A(OPUi::Brass, Al));
 	// where the mouse points
 	if (Wh.Ptr.Size() >= FOPBuyWheel::Dead)
 	{
@@ -110,7 +110,7 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 	for (int32 i = 0; i < N; ++i)
 	{
 		const float Mid = FOPBuyWheel::Angle(i, N);
-		const FVector2D D = Dir(Mid);
+		const FVector2D D = WheelDir(Mid);
 		const FVector2D P = C + D * (Ri + (Ro - Ri) * 0.56f);
 		const float Bw = 210.f * S, X0 = P.X - Bw * 0.5f;
 		const bool bHov = i == Hov;
