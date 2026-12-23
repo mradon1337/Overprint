@@ -42,6 +42,8 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
 - Mapa ma mieć dużo więcej detali; jej wielkość na razie jest dobra (22.12.2026, po zagraniu).
 - Wszystkie modele otoczenia robimy sami, bez gotowych paczek z Fab (22.12.2026, zmiana wcześniejszej zgody).
 - Sklep ma być kołem: najpierw kategorie, potem wybór broni (23.12.2026, po zobaczeniu listy w v0.5.0).
+- Uwagi po v0.7.0 (23.12.2026): kroki brzmią fatalnie (były jednym sztucznym szumem), detale mapy mają sporo błędów (nakładanie, ucięcia, rzeczy bez podparcia),
+  a gra „wygląda za bardzo jak mobilka”. Najpierw poprawność i jakość tego, co jest, dopiero potem nowe ozdoby. Zdjęcia mapy oglądać w pełnej rozdzielczości, nie na arkuszach.
 - Niszczenie mapy w stylu Teardowna, „w pewnym sensie” (21.12.2026). Ma nie być odczuwalne w FPS-ach.
   Potwierdzone: tylko wybrane elementy, nie cała mapa, oraz kupowany ładunek wyburzeniowy
   (ok. 600, przyklejany do ściany i odpalany). Bez granatu wybuchowego.
