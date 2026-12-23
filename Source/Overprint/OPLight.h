@@ -62,7 +62,7 @@ public:
 private:
 	void UploadStage();
 	void UpdateMpc(bool bReadyFlag);
-	UPROPERTY() TObjectPtr<UVolumeTexture> Tex[4];
+	UPROPERTY() TObjectPtr<UVolumeTexture> Tex[6];
 	UPROPERTY() TObjectPtr<UMaterialParameterCollection> Mpc;
 	TSharedPtr<FImpl> Impl;
 	bool bReady = false, bBaking = false;

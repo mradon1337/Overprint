@@ -320,6 +320,23 @@ else {
   rough = 0.10; spec = 0.6;
 }
 col *= 1.0 + edgeLight * (st == 0 ? 0.4 : 0.0);
+if (K.z > 0.5 && st != 6 && st != 12) {
+  // High: painted highlight on the edges the mesh marks as worn (vertex colour), and a surface that is not equally matt everywhere
+  float edge = wearM * saturate(1.0 - aa / 3.5);
+  float eg = st == 11 ? 0.55 : (st == 4 ? 1.1 : (st == 5 ? 0.0 : (st == 0 ? 0.20 : 0.50)));
+  col = col * (1.0 + eg * edge) + edge * eg * 0.035;
+  float blot = NB4(q / 57.0 + sd + 21.0).g - 0.5, smudge = lerp(0.5, VN(q / 7.0 + sd + 3.0), saturate(1.0 - aa / 3.0)) - 0.5;
+  if (st == 3) rough = 0.52; else if (st == 7) rough = min(rough, 0.46); else if (st == 11) rough = 0.17; else if (st == 4) rough = min(rough, 0.40);
+  else if (st == 1) rough = 0.72; else if (st == 2) rough -= 0.18;
+  if (st != 5 && st != 8) rough += blot * 0.45 + smudge * 0.16 - edge * 0.22;
+  if (st == 8) rough = rough < 0.48 ? 0.22 : rough - 0.12 + blot * 0.3;   // wet patches glint, dry setts stay soft
+}
+if (K.w > 0.5) {
+  // colour hierarchy: walls, ground and timber step back, cloth, enamel and lamps keep their colour
+  float sat = st == 0 ? 0.82 : (st == 1 ? 0.65 : (st == 8 ? 0.55 : (st == 3 ? 0.82 : (st == 2 ? 0.72 : ((st == 7 || st == 10 || st == 9) ? 0.78 : 1.0)))));
+  float val = st == 0 ? 1.04 : (st == 8 ? 0.90 : (st == 1 ? 0.93 : 1.0));
+  col = lerp(dot(col, float3(0.30, 0.59, 0.11)).xxx, col, sat) * val;
+}
 col *= lerp(1.0, VC.g, 0.9);
 col *= 1.0 + EdgeAmt * 0.0;
 col = max(col, 0.0);
@@ -367,6 +384,16 @@ else if (st == 8) {
   gq = 0.30 * NBD(q / 3.0 + sd) / 3.0 * calm;
 }
 else if (st == 5) { h = 0.25 * lerp(0.5, VN(float2(q.x / 0.9, q.y / 0.9)), saturate(1.0 - aa / 0.5)); }
+if (K.z > 0.5) {
+  float2 fine = NBD(q / 1.3 + sd + 5.0) * saturate(1.0 - aa / 0.9);
+  float2 mid = NBD(q / 11.0 + sd + 9.0) * saturate(1.0 - aa / 8.0);
+  if (st == 0) gq += 0.16 * fine / 1.3 + 0.55 * mid / 11.0;            // sand grain and trowel dents
+  else if (st == 1) gq += 0.22 * fine / 1.3 + 1.6 * mid / 11.0;        // tooled stone
+  else if (st == 2 || st == 11) gq += 0.45 * mid / 11.0;               // uneven glaze: the highlight breaks up
+  else if (st == 4) gq += 0.20 * fine / 1.3;
+  else if (st == 3 || st == 7) h += 0.07 * lerp(0.5, VN(float2(gc * 2.4, ga / 9.0) + sd), saturate(1.0 - aa / 0.6));
+  else if (st == 8) gq += 0.10 * fine / 1.3;
+}
 h *= fd * BumpAmt; gq *= fd * BumpAmt;
 float3 tqx = bTop ? float3(1, 0, 0) : ((A.x > A.y) ? float3(0, 1, 0) : float3(1, 0, 0));
 float3 tqy = bTop ? float3(0, 1, 0) : float3(0, 0, 1);
@@ -403,6 +430,7 @@ KNEE = """
 float3 md = Muz.xyz - P;   // short warm glow around the last muzzle flash: 70 ms, 4.5 m, no real light
 float mf = saturate(1.0 - (T - Muz.w) / 0.07) * pow(saturate(1.0 - dot(md, md) / 202500.0), 2.0);
 E += float3(1.00, 0.60, 0.24) * 0.6 * mf * saturate(dot(N, md) / max(length(md), 1.0) * 0.6 + 0.4);
+E = lerp(E, dot(E, float3(0.30, 0.59, 0.11)).xxx, 0.16 * K.w);   // shade is coloured, not pure blue
 E.r = min(E.r, E.g * 1.5 + 0.02);   // red bounce off roofs and awnings must not paint walls rose
 float l = dot(E, float3(0.30, 0.59, 0.11));
 float3 r = Base * E / (1.0 + max(l - 0.40, 0.0) * 1.6);
@@ -434,16 +462,62 @@ float3 w = refl * fres * lerp(0.10 + 0.15 * stone, 1.2, pud);
 return w / (1.0 + 3.0 * dot(w, float3(0.30, 0.59, 0.11)));   // never a white sheet
 """
 
-def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nbank_expr):
+# lantern highlights and gloss reflections without any light or capture: the SH L1 of the volume gives the strongest direction and its colour
+# (GGX lobe), and the same SH read along the mirrored view ray gives what a glossy surface reflects. High / Ultra (Look.y).
+SPEC = """
+if (K.y <= 0.0) return float3(0.0, 0.0, 0.0);
+float3 lw = float3(0.30, 0.59, 0.11);
+float3 V = normalize(Cam - P);
+float nl2 = dot(N, N); N = nl2 > 1e-6 ? N * rsqrt(nl2) : float3(0, 0, 1);
+float3 d = lw.r * TR.yzw + lw.g * TG.yzw + lw.b * TB.yzw;
+float dl = length(d);
+float3 L = d / max(dl, 1e-5);
+float dirness = saturate(dl / (dot(lw, float3(TR.x, TG.x, TB.x)) * 1.6 + 1e-4));
+float3 Lc = float3(length(TR.yzw), length(TG.yzw), length(TB.yzw));
+float r = clamp(Rough, 0.14, 1.0), a = r * r, a2 = a * a;
+float3 Hv = normalize(L + V);
+float NoH = saturate(dot(N, Hv)), NoL = saturate(dot(N, L)), NoV = saturate(abs(dot(N, V)) + 1e-4), VoH = saturate(dot(V, Hv));
+float3 F0 = lerp(F.xxx, saturate(Base * 1.6), Metal);
+float3 Fr = F0 + (1.0 - F0) * pow(1.0 - VoH, 5.0);
+float D = a2 / max(3.14159 * pow(NoH * NoH * (a2 - 1.0) + 1.0, 2.0), 1e-5);
+float Vis = 0.25 / max(lerp(2.0 * NoL * NoV, NoL + NoV, a), 1e-3);
+float3 s = D * Vis * Fr * NoL * Lc * dirness * 3.6;
+float3 R = reflect(-V, N);
+float3 Er = max(float3(dot(TR.yzw, R) + TR.x, dot(TG.yzw, R) + TG.x, dot(TB.yzw, R) + TB.x), 0.0) + float3(0.016, 0.026, 0.070) * saturate(R.z + 0.2);
+float gloss = 1.0 - r;
+float3 env = Er * (F0 + (max(gloss.xxx, F0) - F0) * pow(1.0 - NoV, 5.0)) * gloss * gloss * 2.0;
+float3 o = s + env;
+return o / (1.0 + 1.6 * dot(o, lw)) * AO * K.y;
+"""
+F0_BY_STYLE = {4: 0.22, 11: 0.08, 6: 0.08, 8: 0.035, 2: 0.05, 7: 0.05, 3: 0.04, 1: 0.035}
+
+def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nbank_expr, vnormal_expr=None, rough_expr=None, metal_expr=None):
+    """returns (emissive expression, contact expression or None)."""
     """irradiance from the baked volume (Scripts/mat_light.py) times Base with a knee; the paving also mirrors the lantern light."""
     import mat_light
     mat_light.ensure_assets()
     E = mat_light.irradiance(mat, wpos_expr, normal_expr, -2700, 1500)
-    k = custom(mat, KNEE.replace("0.40, 0.0) * 1.6", "0.28, 0.0) * 2.4") if style == 8 else KNEE, ("E", "Base", "P", "N", "Muz", "T"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
+    samples = mat_light.irradiance.samples
+    k = custom(mat, KNEE.replace("0.40, 0.0) * 1.6", "0.28, 0.0) * 2.4") if style == 8 else KNEE, ("E", "Base", "P", "N", "Muz", "T", "K"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
     lib.connect_material_expressions(E, "", k, "E"); lib.connect_material_expressions(base_rgb, "", k, "Base")
+    lib.connect_material_expressions(mat_light._mpc(mat, "Look", -1200, 1900), "", k, "K")
     muz = mat_light._mpc(mat, "Muzzle", -1200, 1750); tm = lib.create_material_expression(mat, unreal.MaterialExpressionTime, -1200, 1830)
     lib.connect_material_expressions(wpos_expr, "", k, "P"); lib.connect_material_expressions(normal_expr, "", k, "N"); lib.connect_material_expressions(muz, "", k, "Muz"); lib.connect_material_expressions(tm, "", k, "T")
-    if style != 8: return k
+    ao = None
+    out = k
+    if vnormal_expr is not None and style not in (6, 12):
+        ao = mat_light.contact(mat, wpos_expr, vnormal_expr, -2700, 3300)
+        kao = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -700, 1500)
+        lib.connect_material_expressions(k, "", kao, "A"); lib.connect_material_expressions(ao, "", kao, "B")
+        sp = custom(mat, SPEC, ("TR", "TG", "TB", "N", "P", "Cam", "Rough", "Base", "Metal", "F", "K", "AO"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 3000)
+        fk = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -1200, 3000); fk.set_editor_property("r", F0_BY_STYLE.get(style, 0.03))
+        for nm, t in zip(("TR", "TG", "TB"), samples):
+            lib.connect_material_expressions(t, "RGBA", sp, nm)
+        for nm, e in (("N", normal_expr), ("P", wpos_expr), ("Cam", cam_expr), ("Rough", rough_expr), ("Base", base_rgb), ("Metal", metal_expr), ("F", fk), ("K", mat_light._mpc(mat, "Look", -1200, 3100)), ("AO", ao)):
+            lib.connect_material_expressions(e, "", sp, nm)
+        out = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -600, 1500)
+        lib.connect_material_expressions(kao, "", out, "A"); lib.connect_material_expressions(sp, "", out, "B")
+    if style != 8: return out, ao
     names = ("P", "N", "Cam", "NBank", "VR", "VG", "VB", "VF", "Org", "Inv", "Prm")
     wet = custom(mat, WET, names, unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 2300)
     src = {"P": wpos_expr, "N": normal_expr, "Cam": cam_expr, "NBank": nbank_expr}
@@ -453,8 +527,8 @@ def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nban
     src["Org"] = mat_light._mpc(mat, "LightOrigin", -1400, 2700); src["Inv"] = mat_light._mpc(mat, "LightInvExt", -1400, 2760); src["Prm"] = mat_light._mpc(mat, "LightParams", -1400, 2820)
     for n in names: lib.connect_material_expressions(src[n], "", wet, n)
     add = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -600, 1900)
-    lib.connect_material_expressions(k, "", add, "A"); lib.connect_material_expressions(wet, "", add, "B")
-    return add
+    lib.connect_material_expressions(out, "", add, "A"); lib.connect_material_expressions(wet, "", add, "B")
+    return add, ao
 
 def noise_texture(name="T_KitNoiseBank"):
     """Tileable noise bank (Scripts/gen_noise_bank.py -> Saved/gen/T_KitNoiseBank.png), imported once as /Game/Kit/Textures/T_KitNoiseBank (16-bit linear uncompressed, mips, wrap)."""
@@ -507,7 +581,7 @@ def make_master(style):
     names = {}
     for nm, dv, y in (("Style", 0.0, 900), ("Seed", 0.0, 950), ("Wear", 1.0, 1000), ("Scale", 1.0, 1050), ("Alt", 0.0, 1100), ("EdgeAmt", 0.0, 1150), ("Emis", 0.0, 1200), ("BumpAmt", 1.0, 1250), ("Cube", 0.0, 1300), ("Detail", 1.0, 1350)):
         names[nm] = sparam(mat, nm, dv, -1400, y)
-    ins = ["P", "N", "LP", "VC", "Tint", "C1", "C2", "C3", "Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Cube", "Detail", "SZ", "VA", "NBank", "Cam"]
+    ins = ["P", "N", "LP", "VC", "Tint", "C1", "C2", "C3", "Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Cube", "Detail", "SZ", "VA", "NBank", "Cam", "K"]
     PRE = PRELUDE.replace("int st = (int)(Style + 0.5);", "int st = %d;" % style)   # constant style: the compiler drops every other branch
     code = COLOR
     col = custom(mat, PRE + code, ins, unreal.CustomMaterialOutputType.CMOT_FLOAT4, -300, 300)
@@ -528,22 +602,29 @@ def make_master(style):
     nbd = lib.create_material_expression(mat, unreal.MaterialExpressionTextureObject, -1600, 1580)
     nbd.set_editor_property("texture", noise_texture("T_KitNoiseBankD")); srcs["NBankD"] = nbd
     cam = lib.create_material_expression(mat, unreal.MaterialExpressionCameraPositionWS, -1600, 1650); srcs["Cam"] = cam
+    import mat_light
+    mat_light.ensure_assets()
+    look = mat_light._mpc(mat, "Look", -1600, 1720); srcs["K"] = look
     for k in ins:
         if k == "VA": lib.connect_material_expressions(vc, "A", col, "VA")
         else: lib.connect_material_expressions(srcs[k], "", col, k)
-    bump = custom(mat, PRE + HEIGHT, ["P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank", "NBankD"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 800)
+    bump = custom(mat, PRE + HEIGHT, ["P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank", "NBankD", "K"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 800)
     srcs["BumpAmt"] = names["BumpAmt"]
-    for k in ("P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank", "NBankD"): lib.connect_material_expressions(srcs[k], "", bump, k)
+    for k in ("P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank", "NBankD", "K"): lib.connect_material_expressions(srcs[k], "", bump, k)
     mrgb = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -100, 250)
     mrgb.set_editor_property("r", True); mrgb.set_editor_property("g", True); mrgb.set_editor_property("b", True); mrgb.set_editor_property("a", False)
     lib.connect_material_expressions(col, "", mrgb, "")
     ma = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -100, 400)
     ma.set_editor_property("r", False); ma.set_editor_property("g", False); ma.set_editor_property("b", False); ma.set_editor_property("a", True)
     lib.connect_material_expressions(col, "", ma, "")
-    lib.connect_material_property(mrgb, "", unreal.MaterialProperty.MP_BASE_COLOR)
     lib.connect_material_property(ma, "", unreal.MaterialProperty.MP_ROUGHNESS)
     lib.connect_material_property(bump, "", unreal.MaterialProperty.MP_NORMAL)
-    amb = add_ambient_kit(mat, mrgb, bump, wpos, style, cam, nbk)
+    amb, ao = add_ambient_kit(mat, mrgb, bump, wpos, style, cam, nbk, vn, ma, sparam(mat, "Metal", 0.0, -1400, 1400))
+    base = mrgb
+    if ao is not None:   # contact also dims the moon a little, or a crate would still float in moonlight
+        cc = custom(mat, "return C * lerp(1.0, A, 0.6);", ["C", "A"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -100, 100)
+        lib.connect_material_expressions(mrgb, "", cc, "C"); lib.connect_material_expressions(ao, "", cc, "A"); base = cc
+    lib.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
     em = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 600)
     lib.connect_material_expressions(mrgb, "", em, "A"); lib.connect_material_expressions(names["Emis"], "", em, "B")
     tot = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -500, 600)
@@ -622,6 +703,7 @@ def make_instances(masters):
         emis = EMIS.get(nm, 0.0)
         for pn, v in (("Style", style), ("Seed", seed), ("Alt", alt), ("Wear", wear), ("Scale", scale), ("Emis", emis)):
             lib.set_material_instance_scalar_parameter_value(mi, pn, float(v))
+        lib.set_material_instance_scalar_parameter_value(mi, "Metal", 0.85 if nm == "EnamelGold" else 0.0)
         lib.set_material_instance_scalar_parameter_value(mi, "Cube", 1.0 if nm.startswith(("Plaster", "Wall")) else 0.0)
         unreal.EditorAssetLibrary.save_asset(full)
     print("OK: kit instances " + str(len(SLOTS)))

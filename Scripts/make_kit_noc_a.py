@@ -27,13 +27,13 @@ def p_great():
     prof = [(R * (0.56 + 0.44 * math.sin(math.pi * i / n) ** 0.8), -H * i / n) for i in range(n + 1)]
     for i in range(n):
         seg = [prof[i + 1], prof[i]]
-        revolve(m, seg, 24, 1 if (i // 3) % 2 == 0 else 3, z=top, var=0.55)
+        revolve(m, seg, 40, 1 if (i // 3) % 2 == 0 else 3, z=top, var=0.55)
     for i in range(1, n):                                  # thin ribs
         r, z = prof[i]
-        revolve(m, [(r + 0.2, z - 1.0), (r + 2.0, z), (r + 0.2, z + 1.0)], 24, 0, z=top)
+        revolve(m, [(r + 0.2, z - 1.0), (r + 2.0, z), (r + 0.2, z + 1.0)], 40, 0, z=top)
     for zz, rr, hh, mat in ((top, R * 0.56, 16, 0), (top - H - 16, R * 0.56, 16, 0)):
-        revolve(m, [(0, 0), (rr, 0), (rr + 3, 4), (rr + 3, hh - 4), (rr, hh), (0, hh)], 24, mat, z=zz, closed=True, crease=45)
-        revolve(m, [(rr + 3.2, hh * 0.35), (rr + 4.6, hh * 0.5), (rr + 3.2, hh * 0.65)], 24, 2, z=zz)
+        revolve(m, [(0, 0), (rr, 0), (rr + 3, 4), (rr + 3, hh - 4), (rr, hh), (0, hh)], 40, mat, z=zz, closed=True, crease=45)
+        revolve(m, [(rr + 3.2, hh * 0.35), (rr + 4.6, hh * 0.5), (rr + 3.2, hh * 0.65)], 40, 2, z=zz)
     revolve(m, [(0, 0), (34, 0), (22, 16), (0, 18)], 16, 0, z=top + 16, closed=True, crease=45)
     for i in range(8):
         a = math.pi * 2 * i / 8; x, y = math.cos(a) * R * 0.5, math.sin(a) * R * 0.5
@@ -70,7 +70,7 @@ def p_gate():
 @npiece("na_mon", ["wall", "trim"], ["WoodDark", "PaintCream", "EnamelGold", "PaintTeal"], note="round festival crest d130, 7 cm proud, origin in the centre")
 def p_mon():
     m = Mesh()
-    def disc(r, y0, th, mat, ox=0.0, oz=0.0, seg=28):
+    def disc(r, y0, th, mat, ox=0.0, oz=0.0, seg=48):
         d = Mesh(); d.revolve([(0, 0), (r, 0), (r, th), (0, th)], seg=seg, closed=True, mat=mat, crease=40, wear=0.0); d.xform(R=rot_x(-90)); m.add(d, t=(ox, y0, oz))
     disc(65, 0.0, 3.0, 0); disc(58, 3.0, 1.6, 2); disc(52, 4.6, 0.8, 1)
     disc(27, 5.4, 0.8, 3)                                 # a lantern silhouette: body, caps, tail
@@ -200,7 +200,9 @@ def emit_noc(rows):
     open(os.path.join(ROOT, "Source", "Overprint", "OPKitTable_noc_a.inc"), "w", encoding="utf-8").write("\n".join(L) + "\n")
 
 try:
-    rows = run(set(NOC)); emit_noc(rows)
+    only = os.environ.get("NOC_ONLY")   # rebuild a few pieces without touching the others (or the table)
+    rows = run(set(only.split(",")) if only else set(NOC))
+    if not only: emit_noc(rows)
     print("OK: noc_a pieces " + str(len(rows)) + " " + str([(r["name"], r["tris"][0]) for r in rows]))
 except Exception as e:
     import traceback

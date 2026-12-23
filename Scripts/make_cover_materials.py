@@ -214,10 +214,13 @@ def make_breakable():
     ma = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -100, 400)
     ma.set_editor_property("r", False); ma.set_editor_property("g", False); ma.set_editor_property("b", False); ma.set_editor_property("a", True)
     lib.connect_material_expressions(col, "", ma, "")
-    lib.connect_material_property(mrgb, "", unreal.MaterialProperty.MP_BASE_COLOR)
     lib.connect_material_property(ma, "", unreal.MaterialProperty.MP_ROUGHNESS)
     lib.connect_material_property(bump, "", unreal.MaterialProperty.MP_NORMAL)
-    amb = add_ambient_kit(mat, mrgb, bump, wpos, 3, None, nbk)
+    cam = lib.create_material_expression(mat, unreal.MaterialExpressionCameraPositionWS, -1400, 600)
+    amb, ao = add_ambient_kit(mat, mrgb, bump, wpos, 3, cam, nbk, vn, ma, sparam(mat, "Metal", 0.0, -1400, 700))
+    base = custom(mat, "return C * lerp(1.0, A, 0.55);", ["C", "A"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -100, 100)
+    lib.connect_material_expressions(mrgb, "", base, "C"); lib.connect_material_expressions(ao, "", base, "A")
+    lib.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
     lib.connect_material_property(amb, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     spec = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -100, 700); spec.set_editor_property("r", 0.25)
     lib.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
@@ -239,7 +242,7 @@ def make_cv():
         mi.set_editor_property("parent", unreal.load_asset(PATH + "/M_Kit_S%d" % style))
         for pn, v in (("C1", c1), ("C2", c2), ("C3", c3)):
             l = lin(v); lib.set_material_instance_vector_parameter_value(mi, pn, unreal.LinearColor(l[0], l[1], l[2], 1))
-        for pn, v in (("Style", style), ("Seed", seed), ("Alt", 0.0), ("Wear", wear), ("Scale", SCALE.get(nm, 1.0)), ("Emis", emis), ("Cube", 0.0)):
+        for pn, v in (("Style", style), ("Seed", seed), ("Alt", 0.0), ("Wear", wear), ("Scale", SCALE.get(nm, 1.0)), ("Emis", emis), ("Metal", 0.85 if nm == "CvBrass" else 0.0), ("Cube", 0.0)):
             lib.set_material_instance_scalar_parameter_value(mi, pn, float(v))
         unreal.EditorAssetLibrary.save_asset(full)
     print("OK: cover instances " + str(len(CV)))

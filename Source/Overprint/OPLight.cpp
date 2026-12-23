@@ -1,4 +1,5 @@
 #include "OPLight.h"
+#include "OPLightContact.h"
 #if WITH_EDITOR
 #include "TextureCompiler.h"
 #endif
@@ -39,7 +40,9 @@ namespace
 		uint32 Next() { S = S * 6364136223846793005ull + 1442695040888963407ull; const uint32 X = (uint32)(((S >> 18u) ^ S) >> 27u); const uint32 R = (uint32)(S >> 59u); return (X >> R) | (X << ((-(int32)R) & 31)); }
 		float F() { return (Next() >> 8) * (1.f / 16777216.f); }
 	};
-	const TCHAR* OPL_TexPath[4] = { TEXT("/Game/Light/T_LightVolR.T_LightVolR"), TEXT("/Game/Light/T_LightVolG.T_LightVolG"), TEXT("/Game/Light/T_LightVolB.T_LightVolB"), TEXT("/Game/Light/T_LightVolF.T_LightVolF") };
+	const TCHAR* OPL_TexPath[6] = { TEXT("/Game/Light/T_LightVolR.T_LightVolR"), TEXT("/Game/Light/T_LightVolG.T_LightVolG"), TEXT("/Game/Light/T_LightVolB.T_LightVolB"), TEXT("/Game/Light/T_LightVolF.T_LightVolF"),
+		TEXT("/Game/Light/T_Contact.T_Contact"), TEXT("/Game/Light/T_ContactWide.T_ContactWide") };
+	constexpr int32 OPL_Stages = 6;
 }
 
 struct UOPLightSubsystem::FImpl
@@ -48,6 +51,8 @@ struct UOPLightSubsystem::FImpl
 	FVector3f Origin = FVector3f::ZeroVector;   // world cm of voxel 0 (z = 0 = world floor datum)
 	int32 GW = 0, GH = 0, VX = 0, VY = 0, VZ = 0, PX = 0, PY = 0;
 	TArray<uint8> Vox;
+	FOPContact Contact;       // fine occupancy of the dressed town: lantern shadows and contact darkening
+	bool bLampShadows = true;
 	TArray<int16> ColFV;      // per map cell: voxel index of the floor the probes of that column follow
 	TArray<FVector3f> Alb[4];
 	TArray<float> Data;       // [probe][12], probe = x + PX * (y + PY * k)
@@ -191,7 +196,16 @@ struct UOPLightSubsystem::FImpl
 			const FVector3f Dir = V / FMath::Max(Dv, 1e-3f);
 			FHit H;
 			if (Trace(O, Dir, Dv - 0.5f, H)) continue;
-			const float Fall = FMath::Square(1.f - FMath::Square(Dm / Lm.RadiusM)) / (1.f + 0.5f * Dm * Dm);
+			// props, stalls, awnings (fine grid): soft, never fully black; the first 25 cm and the lantern's own surroundings do not count
+			float Through = 1.f;
+			if (bLampShadows && Contact.Occ.Num())
+			{
+				const FVector3f W0 = Origin + O * OPL_VoxCm;
+				int32 Hits = 0;
+				for (float T = 25.f; T < Dv * OPL_VoxCm - 55.f && Hits < 3; T += 10.f) Hits += Contact.Solid(W0 + Dir * T) ? 1 : 0;
+				Through = 1.f - 0.28f * Hits;
+			}
+			const float Fall = FMath::Square(1.f - FMath::Square(Dm / Lm.RadiusM)) / (1.f + 0.5f * Dm * Dm) * Through;
 			const FVector3f E(Lm.Color.R * Fall, Lm.Color.G * Fall, Lm.Color.B * Fall);
 			for (int32 c = 0; c < 3; ++c)
 			{
@@ -408,7 +422,12 @@ void UOPLightSubsystem::Build(AOPMap* Map, const FOPLightParams& P, TFunction<FL
 	I.Valid.Init(0, I.PX * I.PY * OPL_K);
 	for (int32 c = 0; c < 3; ++c) I.Half[c].SetNumZeroed((int64)I.PX * I.PY * OPL_K * 4);
 	I.FloorHalf();
-	I.HashV = I.Hash();
+	{
+		float MinF = 1e9f, MaxF = -1e9f;
+		for (int32 C = 0; C < NC; ++C) { const float Z = FloorV[C] * OPL_VoxCm; if (I.Vox[I.VIdx((C % I.GW) * 4, (C / I.GW) * 4, I.VZ - 1)] == VFree) { MinF = FMath::Min(MinF, Z); MaxF = FMath::Max(MaxF, Z); } }
+		I.Contact.Gather(GetWorld(), MinF, MaxF + 450.f, I.GW * 50.f, I.GH * 50.f);
+		I.bLampShadows = !FParse::Param(FCommandLine::Get(), TEXT("OPNoLampShadow"));
+	}
 	UE_LOG(LogTemp, Display, TEXT("OPLIGHT scene %dx%dx%d voxels (%.1f MB) built in %.0f ms"), I.VX, I.VY, I.VZ, I.Vox.Num() / 1048576.0, (FPlatformTime::Seconds() - T0) * 1000.0);
 
 	bBaking = true; bReady = false; Stage = 0;
@@ -418,6 +437,9 @@ void UOPLightSubsystem::Build(AOPMap* Map, const FOPLightParams& P, TFunction<FL
 	{
 		FImpl& I = *Keep;
 		const double T = FPlatformTime::Seconds();
+		I.Contact.Rasterize();
+		I.HashV = I.Hash();
+		if (I.bLampShadows) I.HashV = FCrc::MemCrc32(I.Contact.Occ.GetData(), I.Contact.Occ.Num(), I.HashV);
 		const FString CachePath = FPaths::ProjectSavedDir() / TEXT("OPLight") / FString::Printf(TEXT("light_%08x.bin"), I.HashV);
 		TArray<uint8> Raw; bool bLoaded = false;
 		if (!FParse::Param(FCommandLine::Get(), TEXT("OPLightRebake")) && FFileHelper::LoadFileToArray(Raw, *CachePath) && Raw.Num() == I.Data.Num() * (int32)sizeof(float) + I.Valid.Num())
@@ -461,6 +483,9 @@ void UOPLightSubsystem::UpdateMpc(bool bReadyFlag)
 	const bool bHemi = FParse::Param(FCommandLine::Get(), TEXT("OPHemi"));
 	Inst->SetVectorParameterValue(TEXT("LightOrigin"), FLinearColor(I.Origin.X, I.Origin.Y, 0.f, 0.f));
 	Inst->SetVectorParameterValue(TEXT("LightInvExt"), FLinearColor(1.f / (I.PX * 50.f), 1.f / (I.PY * 50.f), 1.f / (OPL_K * 50.f), (bReadyFlag && !bHemi) ? 1.f : 0.f));
+	const FOPContact& K = I.Contact;
+	Inst->SetVectorParameterValue(TEXT("ContactOrigin"), FLinearColor(K.Origin.X, K.Origin.Y, K.Origin.Z, 0.f));
+	Inst->SetVectorParameterValue(TEXT("ContactInv"), FLinearColor(1.f / (FMath::Max(K.NX, 1) * FOPContact::Vox), 1.f / (FMath::Max(K.NY, 1) * FOPContact::Vox), 1.f / (FMath::Max(K.NZ, 1) * FOPContact::Vox), bReadyFlag ? 1.f : 0.f));
 	Inst->SetVectorParameterValue(TEXT("LightParams"), FLinearColor(GainOverride >= 0.f ? GainOverride : 1.f, MinOverride >= 0.f ? MinOverride : 1.f, OPLookLevel() >= 1 ? 1.f : 0.f, DbgView));
 }
 
@@ -469,8 +494,10 @@ void UOPLightSubsystem::UploadStage()
 {
 	FImpl& I = *Impl;
 	const int32 c = Stage;
-	const bool bFloor = (c == 3);
-	const int32 SX = I.PX, SY = I.PY, SZ = bFloor ? 1 : OPL_K;
+	const bool bFloor = (c == 3), bContact = (c >= 4);
+	const int32 Div = (c == 5) ? 2 : 1;
+	const int32 SX = bContact ? I.Contact.NX / Div : I.PX, SY = bContact ? I.Contact.NY / Div : I.PY, SZ = bContact ? I.Contact.NZ / Div : (bFloor ? 1 : OPL_K);
+	const int32 Bpp = bContact ? 1 : 8;
 	UVolumeTexture* T = LoadObject<UVolumeTexture>(nullptr, OPL_TexPath[c], nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!T)
 	{
@@ -485,12 +512,12 @@ void UOPLightSubsystem::UploadStage()
 		FTextureCompilingManager::Get().FinishCompilation(MakeArrayView(Wait, 1));
 #endif
 		FTexturePlatformData* PD = new FTexturePlatformData();
-		PD->SizeX = SX; PD->SizeY = SY; PD->SetNumSlices(SZ); PD->PixelFormat = PF_FloatRGBA;
+		PD->SizeX = SX; PD->SizeY = SY; PD->SetNumSlices(SZ); PD->PixelFormat = bContact ? PF_G8 : PF_FloatRGBA;
 		FTexture2DMipMap* Mip = new FTexture2DMipMap(SX, SY, SZ);
 		PD->Mips.Add(Mip);
 		Mip->BulkData.Lock(LOCK_READ_WRITE);
-		void* Dst = Mip->BulkData.Realloc((int64)8 * SX * SY * SZ);
-		FMemory::Memcpy(Dst, I.Half[c].GetData(), (int64)8 * SX * SY * SZ);
+		void* Dst = Mip->BulkData.Realloc((int64)Bpp * SX * SY * SZ);
+		FMemory::Memcpy(Dst, bContact ? (const void*)(c == 4 ? I.Contact.Occ.GetData() : I.Contact.Wide.GetData()) : (const void*)I.Half[c].GetData(), (int64)Bpp * SX * SY * SZ);
 		Mip->BulkData.Unlock();
 		T->SRGB = false; T->NeverStream = true; T->Filter = bFloor ? TF_Nearest : TF_Bilinear; T->AddressMode = TA_Clamp;
 #if WITH_EDITORONLY_DATA
@@ -501,7 +528,7 @@ void UOPLightSubsystem::UploadStage()
 		Tex[c] = T;
 	}
 	++Stage;
-	if (Stage >= 4)
+	if (Stage >= OPL_Stages)
 	{
 		bReady = true; bBaking = false;
 		UpdateMpc(true);
@@ -541,7 +568,7 @@ void UOPLightSubsystem::Tick(float)
 		if (bLost && !I.bUpRunning)
 		{
 			UE_LOG(LogTemp, Warning, TEXT("OPLIGHT texture was reset by the engine, uploading again"));
-			for (Stage = 0; Stage < 4;) UploadStage();
+			for (Stage = 0; Stage < OPL_Stages;) UploadStage();
 			return;
 		}
 	}

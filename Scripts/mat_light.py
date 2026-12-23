@@ -28,7 +28,8 @@ import unreal
 
 LIGHT_DIR = "/Game/Light"
 MPC_PATH = LIGHT_DIR + "/MPC_OPLight"
-TEX = {"R": LIGHT_DIR + "/T_LightVolR", "G": LIGHT_DIR + "/T_LightVolG", "B": LIGHT_DIR + "/T_LightVolB", "F": LIGHT_DIR + "/T_LightVolF"}
+TEX = {"R": LIGHT_DIR + "/T_LightVolR", "G": LIGHT_DIR + "/T_LightVolG", "B": LIGHT_DIR + "/T_LightVolB", "F": LIGHT_DIR + "/T_LightVolF",
+       "C": LIGHT_DIR + "/T_Contact", "W": LIGHT_DIR + "/T_ContactWide"}
 LAYER_CM = 50.0
 LAYERS = 8
 
@@ -87,6 +88,19 @@ def ensure_assets():
         mpc.set_editor_property("vector_parameters", vec)
         unreal.EditorAssetLibrary.save_asset(MPC_PATH)
         print("mat_light: added Muzzle to " + MPC_PATH)
+    have = [str(v.get_editor_property("parameter_name")) for v in vec]
+    added = False
+    for nm, v in (("ContactOrigin", (0.0, 0.0, 0.0, 0.0)), ("ContactInv", (1.0, 1.0, 1.0, 0.0)), ("Look", (0.0, 0.0, 0.0, 1.0))):
+        if nm not in have:
+            p = unreal.CollectionVectorParameter()
+            p.set_editor_property("parameter_name", nm)
+            p.set_editor_property("default_value", unreal.LinearColor(*v))
+            vec.append(p)
+            added = True
+    if added:
+        mpc.set_editor_property("vector_parameters", vec)
+        unreal.EditorAssetLibrary.save_asset(MPC_PATH)
+        print("mat_light: added contact parameters to " + MPC_PATH)
     return ok
 
 
@@ -171,7 +185,35 @@ def irradiance(mat, wpos_expr, normal_expr, x=-1400, y=1500, wpos_out="", normal
     mn = _lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, x + 800, y + 800)
     mn.set_editor_property("constant", unreal.LinearColor(0.112, 0.108, 0.180, 0.0))   # night blue floor: no corner may hide a player
     _lib.connect_material_expressions(mn, "", irr, "MinE")
+    irradiance.samples = samples   # SH L1 of the pixel (R, G, B), for materials that want the dominant light (highlights)
     return irr
+
+
+# Contact darkening from the fine occupancy (OPLightContact): one sample just off the surface (the band where two things touch),
+# one further out in the blurred half resolution level. The surface itself never counts (it lies on a voxel centre or behind the sample).
+_CONTACT = """
+if (K.x <= 0.0 || Inv.w < 0.5) return 1.0;
+float up = 1.0 - abs(N.z);   // on walls look a little upwards: shade gathers under sills and roofs, not as a halo all round them
+float3 p0 = (P + N * 15.0 + float3(0.0, 0.0, 7.0 * up) - Org.xyz) * Inv.xyz;
+float3 p1 = (P + N * 42.0 + float3(0.0, 0.0, 18.0 * up) - Org.xyz) * Inv.xyz;
+float near_ = Texture3DSampleLevel(VC, VCSampler, p0, 0).r;
+float wide = Texture3DSampleLevel(VW, VWSampler, p1, 0).r;
+float ao = max((1.0 - 0.56 * saturate(near_ * 1.45)) * (1.0 - 0.46 * saturate((wide - 0.04) * 2.7)), 0.32);
+return lerp(1.0, ao, K.x);
+"""
+
+
+def contact(mat, wpos_expr, vnormal_expr, x=-1400, y=2900):
+    """float expression: 1 = open, down to about 0.25 in the crease between two things. Environment materials only (never players)."""
+    c = _custom(mat, _CONTACT, ("P", "N", "K", "Org", "Inv", "VC", "VW"), unreal.CustomMaterialOutputType.CMOT_FLOAT1, x + 500, y)
+    src = {"P": wpos_expr, "N": vnormal_expr, "K": _mpc(mat, "Look", x, y), "Org": _mpc(mat, "ContactOrigin", x, y + 60), "Inv": _mpc(mat, "ContactInv", x, y + 120)}
+    for i, (nm, key) in enumerate((("VC", "C"), ("VW", "W"))):
+        t = _lib.create_material_expression(mat, unreal.MaterialExpressionTextureObject, x, y + 200 + i * 90)
+        t.set_editor_property("texture", unreal.load_asset(TEX[key]))
+        src[nm] = t
+    for nm, e in src.items():
+        _lib.connect_material_expressions(e, "", c, nm)
+    return c
 
 
 def lit_color(mat, base_expr, normal_expr, wpos_expr, base_out="", x=-1400, y=1500, wpos_out="", normal_out=""):

@@ -86,6 +86,21 @@ void AOPEnv::TickPerf(float Dt)
 			PC->SetViewTarget(TourCam); if (PC->MyHUD) PC->MyHUD->bShowHUD = false;
 		}
 	}
+	// -OPPerfAt=X,Y,Z,Yaw,Pitch (same units as -OPShots): measure from any spot
+	FString At;
+	if (Map && FParse::Value(FCommandLine::Get(), TEXT("OPPerfAt="), At, false))
+	{
+		TArray<FString> P; At.ParseIntoArray(P, TEXT(","));
+		UWorld* W = GetWorld(); APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;
+		if (P.Num() >= 5 && PC && W->GetTimeSeconds() > 4.f)
+		{
+			if (!TourCam) { FActorSpawnParameters SP; SP.ObjectFlags |= RF_Transient; TourCam = W->SpawnActor<ACameraActor>(FVector::ZeroVector, FRotator::ZeroRotator, SP); if (ACameraActor* C = Cast<ACameraActor>(TourCam)) { C->GetCameraComponent()->SetFieldOfView(100.f); C->GetCameraComponent()->bConstrainAspectRatio = false; } }
+			const float X = FCString::Atof(*P[0]), Y = FCString::Atof(*P[1]);
+			TourCam->SetActorLocationAndRotation(FVector((X - AOPMap::GW * 0.5f) * 100.f, (Y - AOPMap::GH * 0.5f) * 100.f, Map->FloorZ((int32)X, (int32)Y) + FCString::Atof(*P[2])), FRotator(FCString::Atof(*P[4]), FCString::Atof(*P[3]), 0.f));
+			PC->SetViewTarget(TourCam); if (PC->MyHUD) PC->MyHUD->bShowHUD = false;
+			if (FParse::Param(FCommandLine::Get(), TEXT("OPTourClean"))) for (TActorIterator<AOPCharacter> It(W); It; ++It) It->SetActorHiddenInGame(true);
+		}
+	}
 	const double Now = FPlatformTime::Seconds();
 	if (PerfStart == 0) { PerfStart = Now; if (GEngine) GEngine->Exec(GetWorld(), TEXT("stat unit")); }
 	if (GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) { PerfStart = Now; return; }
@@ -272,7 +287,7 @@ void AOPEnv::TickTour(float Dt)
 	++TourWait;
 	if (TourWait == 0) ++TourWait;
 	// -OPTourClean: no characters in the pictures and in the draw call figures (bots walking past change them by more than a hundred)
-	if (FParse::Param(FCommandLine::Get(), TEXT("OPTourClean"))) for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It) It->SetActorHiddenInGame(true);
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPTourClean"))) for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It) It->SetActorHiddenInGame(!It->Dbg.bOn);   // -OPDummies figures stay
 	{	// draw calls of every tour view (median of frames 24..39 standing still), for before / after comparisons
 		static TArray<int32> Tc;
 		if (TourWait >= 24 && TourWait < 40) Tc.Add(GNumDrawCallsRHI[0]);

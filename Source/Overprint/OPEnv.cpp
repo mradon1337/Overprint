@@ -222,6 +222,11 @@ void AOPEnv::BuildLighting()
 		LP.SunRadiometry = MoonColor * SunLux;
 		LP.SkyZenith = FLinearColor(0.078f, 0.092f, 0.168f); LP.SkyHorizon = FLinearColor(0.135f, 0.120f, 0.215f); LP.Gain = 1.5f; LP.EndFill = 0.3f;
 		OPLanterns::Lamps(Map, LP.Lamps);
+		if (!FParse::Param(FCommandLine::Get(), TEXT("OPOldLight")))   // warmer, stronger pools against a deeper night
+		{
+			for (FOPLampDesc& L : LP.Lamps) L.Color = FLinearColor(L.Color.R * 1.45f, L.Color.G * 1.40f, L.Color.B * 1.32f);
+			LP.SkyZenith = FLinearColor(0.064f, 0.086f, 0.170f); LP.SkyHorizon = FLinearColor(0.110f, 0.112f, 0.215f);
+		}
 		FParse::Value(FCommandLine::Get(), TEXT("-OPLSunBounce="), LP.SunBounce); FParse::Value(FCommandLine::Get(), TEXT("-OPLSat="), LP.AlbedoSat); FParse::Value(FCommandLine::Get(), TEXT("-OPLAlbMax="), LP.AlbedoMax);
 		FParse::Value(FCommandLine::Get(), TEXT("-OPLEndFill="), LP.EndFill); FParse::Value(FCommandLine::Get(), TEXT("-OPLRays="), LP.Rays); FParse::Value(FCommandLine::Get(), TEXT("-OPLBounces="), LP.Bounces);
 		AOPMap* M = Map;
@@ -250,10 +255,11 @@ void AOPEnv::BuildLighting()
 	// night haze: thin blue air towards the far end of the map and the town
 	UExponentialHeightFogComponent* Fog = NewObject<UExponentialHeightFogComponent>(this, TEXT("Fog"));
 	Fog->SetupAttachment(Root);
-	Fog->SetFogDensity(0.0045f);
+	const bool bOldAir = FParse::Param(FCommandLine::Get(), TEXT("OPOldGrade"));
+	Fog->SetFogDensity(bOldAir ? 0.0045f : 0.0075f);
 	Fog->SetFogHeightFalloff(0.08f);
-	Fog->SetFogInscatteringColor(FLinearColor(0.032f, 0.044f, 0.110f));
-	Fog->SetStartDistance(1800.f);
+	Fog->SetFogInscatteringColor(bOldAir ? FLinearColor(0.032f, 0.044f, 0.110f) : FLinearColor(0.036f, 0.054f, 0.125f));
+	Fog->SetStartDistance(bOldAir ? 1800.f : 1200.f);
 	Fog->SetFogMaxOpacity(0.6f);
 	Fog->SetFogCutoffDistance(30000.f);
 	Fog->SetVolumetricFog(false);
@@ -277,6 +283,10 @@ void AOPEnv::RefreshLook()
 		{
 			FLinearColor V(1.f, 1.f, 1.f, 0.f); I->GetVectorParameterValue(TEXT("LightParams"), V);
 			V.B = Lv >= 1 ? 1.f : 0.f; I->SetVectorParameterValue(TEXT("LightParams"), V);
+			// the new material layers (contact, lantern highlights, close detail) run on High / Ultra only; the muted palette costs nothing and is always on
+			auto On = [](const TCHAR* Off) { return FParse::Param(FCommandLine::Get(), Off) ? 0.f : 1.f; };
+			const float H = Lv >= 2 ? 1.f : 0.f;
+			I->SetVectorParameterValue(TEXT("Look"), FLinearColor(H * On(TEXT("OPNoContact")), H * On(TEXT("OPNoSpec")), H * On(TEXT("OPNoDetail")), On(TEXT("OPNoHue"))));
 		}
 }
 
@@ -286,7 +296,6 @@ void AOPEnv::Decorate()
 	if (!W || !Map) return;
 	const bool bSky = true; (void)bSky;
 	const bool bDressed = OPDress::Build(this, Root, Map);   // town dressing (OPDress.cpp): replaces the simple crates and site letters below
-	if (PendingLightBake) { PendingLightBake(); PendingLightBake = nullptr; }
 	UStaticMesh* Meshes[5] = { OPCube(), nullptr, OPCylinder(), OPSphere(), LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone")) };
 	Meshes[1] = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/LevelPrototyping/Meshes/SM_ChamferCube.SM_ChamferCube"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Meshes[1]) Meshes[1] = Meshes[0];
@@ -410,6 +419,7 @@ void AOPEnv::Decorate()
 	OPApplyWorld(GetWorld());
 	if (!bDressed) OPDressNature::Build(this, Root, Map);   // dressed maps get it from OPDress::Build
 	OPLanterns::Build(this, Root, Map);
+	if (PendingLightBake) { PendingLightBake(); PendingLightBake = nullptr; }   // last: the bake reads the placed meshes (contact grid)
 #if !UE_BUILD_SHIPPING
 	if (FParse::Param(FCommandLine::Get(), TEXT("OPNatureShow")))   // dev scene of the nature kit, far above the map (see OPKitNature.cpp)
 	{
