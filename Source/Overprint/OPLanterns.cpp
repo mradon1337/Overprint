@@ -153,6 +153,7 @@ namespace
 				FBox W(ForceInit); W += Face - T * 30.f - FVector(0, 0, 78.f); W += Face + T * 30.f + N * 78.f + FVector(0, 0, 14.f);
 				FVector Move; float Sz; if (!OPWall::Claim(TEXT("lan_bracket"), W, N, Move, Sz)) return;
 				Face += Move;
+				if (Covers(Map, Face + N * 49.f - FVector(0, 0, 38.f), 28.f, 36.f)) return;   // moved in front of a sign: no bracket without its lantern
 			}
 			const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y));   // local +Y = out of the wall
 			Item(TEXT("lan_bracket"), Face, Yaw);
@@ -168,6 +169,7 @@ namespace
 				const FBox W = FBox(Bk->BMin, Bk->BMax).TransformBy(FTransform(FRotator(0.f, Yw, 0.f), Face + N * 9.f));
 				FVector Move; float Sz; if (!OPWall::Claim(TEXT("banner_fest"), W, N, Move, Sz)) return;
 				Face += Move;
+				if (Covers(Map, Face + N * 9.f - FVector(0, 0, 90.f), 45.f, 95.f)) return;
 			}
 			Item(TEXT("banner_fest"), Face + N * 9.f, FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y)), 1.f, bWarm ? FName(TEXT("BannerWarm")) : FName(TEXT("Banner")));
 		}
@@ -299,6 +301,8 @@ namespace
 	{
 		if (!Map) return;
 		FMaker M{ Map, L };
+		// every site sign and arrow of the wall registry: no lantern, banner or bracket in front of it
+		OPWall::ForEachSign([](const FVector& Face, const FVector& N, float HalfW, float Z0, float Z1) { OPLanterns::KeepClear(Face, N, HalfW, Z0, Z1); });
 		Courtyard(M); Lane(M); HandA(M); HandB(M); Rules(M);
 		// the cellar yard was dark: two warm wall lanterns
 		M.Bracket(M.W(24.0f, 36.0f, 290.f), FVector(1, 0, 0), 0, 2.8f);

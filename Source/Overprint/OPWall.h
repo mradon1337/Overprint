@@ -19,6 +19,8 @@ namespace OPWall
 	int32 Priority(const FString& Name);
 	/** False: do not draw the piece. Move is added to its position, ScaleZ multiplies its height (drain pipes are stretched to the eaves). */
 	bool Claim(const FString& Name, const FBox& Box, const FVector& Out, FVector& Move, float& ScaleZ);
+	/** Every registered sign: centre on the wall, out of the wall, half width, bottom and top (world). */
+	void ForEachSign(TFunctionRef<void(const FVector&, const FVector&, float, float, float)> Fn);
 	/** -OPWallCheck: writes OPWALL lines and returns the number of faults; -1 when the switch is absent. */
 	int32 Report();
 }

@@ -315,6 +315,16 @@ namespace OPWall
 		return Drop(It, Why);
 	}
 
+	void ForEachSign(TFunctionRef<void(const FVector&, const FVector&, float, float, float)> Fn)
+	{
+		for (const FIt& S : GSigns)
+		{
+			if (S.N < 0) continue;
+			const FVector N = Dirs[S.N], C = S.Box.GetCenter(), E = S.Box.GetExtent();
+			Fn(C - N * FVector::DotProduct(E, N.GetAbs()), N, FVector::DotProduct(E, Tangent(S.N)), S.Box.Min.Z, S.Box.Max.Z);
+		}
+	}
+
 	int32 Report()
 	{
 		if (!GMap || !FParse::Param(FCommandLine::Get(), TEXT("OPWallCheck"))) return -1;
@@ -346,6 +356,8 @@ namespace OPWall
 			if (Why.StartsWith(TEXT("flower box")) || Why.StartsWith(TEXT("awning over")) || Why.StartsWith(TEXT("pipe ends")) || Why.StartsWith(TEXT("stump"))) Why = Fault(Probe, GItems, i);
 			if (!Why.IsEmpty()) Say(It, Why);
 		}
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPWallDump")))
+			for (const FIt& It : GItems) UE_LOG(LogTemp, Display, TEXT("OPWALLIT %s %s n%d %.0f %.0f %.0f %.0f %.0f %.0f"), *It.Name, KindName[It.Kind], It.N, It.Box.Min.X, It.Box.Min.Y, It.Box.Min.Z, It.Box.Max.X, It.Box.Max.Y, It.Box.Max.Z);
 		By.ValueSort([](int32 A, int32 B) { return A > B; });
 		for (const auto& P : By) UE_LOG(LogTemp, Display, TEXT("OPWALLSUM %d x %s"), P.Value, *P.Key);
 		for (const auto& P : GDropBy) UE_LOG(LogTemp, Display, TEXT("OPWALLDROPPED %d %s"), P.Value, *P.Key);

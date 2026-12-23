@@ -306,8 +306,8 @@ namespace OPMarksNS
 		GSigns.Add(Rec);
 		{
 			const float U0 = FMath::Min(Um - 85.f * K, Um + S * 345.f * K), U1 = FMath::Max(Um + 85.f * K, Um + S * 345.f * K);
-			OPLanterns::KeepClear(F.P((U0 + U1) * 0.5f, 0.f, BestZ), F.N, (U1 - U0) * 0.5f, BestZ - 2.f, BestZ + 164.f * K);
-			{ FBox Sb(ForceInit); Sb += F.P(U0, 0.f, F.Floor + BestZ); Sb += F.P(U1, 12.f, F.Floor + BestZ + 164.f * K); OPWall::AddSign(Sb, F.N); }
+			OPLanterns::KeepClear(F.P((U0 + U1) * 0.5f, 0.f, BestZ), F.N, (U1 - U0) * 0.5f, F.Floor + BestZ - 2.f, F.Floor + BestZ + 164.f * K);
+			{ FBox Sb(ForceInit); Sb += F.P(U0, 0.f, BestZ); Sb += F.P(U1, 12.f, BestZ + 164.f * K); OPWall::AddSign(Sb, F.N); }
 		}
 		if (bRelax) GMsgs.Add(FString::Printf(TEXT("OPMARKS sign %s: second try, at (%.0f,%.0f,%.0f) facing (%.0f,%.0f) size %.2f"), Sp.Name, Rec.Centre.X, Rec.Centre.Y, Rec.Centre.Z, Rec.N.X, Rec.N.Y, K));
 	}
