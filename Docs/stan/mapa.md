@@ -73,3 +73,11 @@ Czas rundy 100 s wystarcza na dojście (16 s) + podłożenie + rotację (15 s) +
 - Nowe (`make_kit_murals.py`, sceny w `gen_scenes_d.py`): mural z paradą łodzi (1 miejsce: wschodnia ściana krótkiej linii), stojaki z suszącymi się lampionami (5, od 2,7 m), skrawki papieru, rysunki kredą i kratki ściekowe na gołym bruku.
 - `OPTOURCALLS` w logu obchodu (`tourwk.sh`) podaje medianę wywołań rysowania dla każdego ujęcia.
 - `-OPTourClean` ukrywa postacie na obchodzie. Ten sam build różni się między obchodami nawet o 60 wywołań, więc porównywać średnie z dwóch albo pojedyncze ujęcia przez `-OPShots`.
+
+## Trzecia runda detali (gałąź detal3, 23.12.2026)
+
+- Architektura na długich pustych ścianach (`make_kit_murals.py`, sceny `wa_*` w `gen_scenes_d.py`): ślepe łuki, mur pruski w ciemnym dębie (tylko przejazd), kapliczki z dzbanem i świecami, przypory, drabiny z lampionami (spawn atakujących, Podwórze A). Najwyżej 15 cm od ściany, bez kolizji.
+- `wa_*` nie staje na oknie, drzwiach, muralu ani tablicy (reguła w `OPDressDetail.cpp`); pasy cokołu kończą się na tych elementach. Wolne miejsca znaleziono sondowaniem: linie z notką `probe` i chwilowy log w miejscu `++NPut`.
+- Bruk: obramowania ze strzałkami na spawnie atakujących i na Placu, rynienki w garażu i na Placu, dodatkowe włazy. Kreda usunięta (nie było jej widać).
+- Stojaki z lampionami: lampiony z żebrami w trzech kolorach papieru.
+- Kamery obchodu `B_short` i `v_siteA_att` stały w ścianie i zostały przesunięte (porównania tych dwóch ujęć ze starszymi obchodami nie mają sensu).

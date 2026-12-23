@@ -483,12 +483,12 @@ def lantern_(m, at, r, h, mat, n=6):
     for z in (-1.5, h + 1.5): m.box((at[0], at[1], at[2] + z), (r * 1.15, r * 1.15, 4.0), r=0, seg=1, mat=0)
     m.box((at[0], at[1], at[2] - 8.0), (1.6, 1.6, 9.0), r=0, seg=1, mat=0)
 
-@mpiece("dt_drying", ["WoodDark", "MuralCream", "MuralRust", "MuralTeal"], "drying rack with ribbed festival lanterns 210 x 100, origin at the pole, lanterns hang below", lods=(1.0, 0.5, 0.25))
+@mpiece("dt_drying", ["WoodDark", "MuralCream", "MuralRust"], "drying rack with ribbed festival lanterns 210 x 100, origin at the pole, lanterns hang below", lods=(1.0, 0.5, 0.25))
 def p_drying():
     m = Mesh(); rnd = random.Random(31)
     for x in (-86, 86): m.box((x, 6.5, 2), (5, 8, 14), r=0, seg=1, mat=0)
     rod_(m, (-106, 11.0, 0), (106, 11.0, 0), 2.6, 0, seg=6)
-    for i, (x, drop, r, h, c) in enumerate(((-80, 12, 13.5, 40, 1), (-46, 26, 11, 50, 2), (-10, 10, 15, 36, 3), (30, 22, 12, 46, 1), (66, 12, 14, 38, 2))):
+    for i, (x, drop, r, h, c) in enumerate(((-80, 12, 13.5, 40, 1), (-46, 26, 11, 50, 2), (-10, 10, 15, 36, 1), (30, 22, 12, 46, 1), (66, 12, 14, 38, 2))):
         rod_(m, (x, 11.0, 0), (x, 11.0, -drop), 0.5, 0, seg=3)
         lantern_(m, (x, 11.0, -drop - h), r, h, c)
     return m
@@ -563,18 +563,18 @@ def p_timber():
         for z in (41, 190, 322): prism(m, circ(cx, z, 3.2, 3.2, 8), 10.0, 12.5, 1, 0.1)               # pegs
     return m
 
-@mpiece("wa_shrine", ["Stone", "MuralNavy", "MuralOchre"], "wall shrine: stone niche with a little roof, shelf, jar and candles 104 x 160, origin bottom centre of the shelf", lods=(1.0, 0.5, 0.25))
+@mpiece("wa_shrine", ["Stone", "MuralOchre"], "wall shrine: stone niche with a little roof, shelf, jar and candles 104 x 160, origin bottom centre of the shelf", lods=(1.0, 0.5, 0.25))
 def p_shrine():
     m = Mesh(); rnd = random.Random(21)
-    prism(m, rect(-34, 10, 34, 96), 2.0, 4.4, 1, 0.3); prism(m, circ(0, 96, 34, 34, 14, 0, 180), 2.0, 4.4, 1, 0.3)
+    prism(m, rect(-34, 10, 34, 96), 2.0, 4.4, 0, 0.0); prism(m, circ(0, 96, 34, 34, 14, 0, 180), 2.0, 4.4, 0, 0.0)
     for s in (-1, 1): prism(m, rect(min(s * 34, s * 46), 8, max(s * 34, s * 46), 96), 2.0, 10.0, 0, rnd.random())
     ring(m, 0, 96, 34, 46, 10.5, 0, 7, seed=8)
     prism(m, rect(-52, -4, 52, 10), 2.0, 14.5, 0); prism(m, [(-30, -4), (30, -4), (10, -26), (-10, -26)], 2.0, 9.0, 0)
     for s in (-1, 1): prism(m, [(0, 160), (s * 62, 128), (s * 60, 118), (0, 148)], 2.0, 14.5, 0, rnd.random())
-    prism(m, [(-6, 10), (6, 10), (13, 22), (13, 36), (6, 46), (6, 52), (-6, 52), (-6, 46), (-13, 36), (-13, 22)], 4.4, 12.0, 2, 0.2)
+    prism(m, [(-6, 10), (6, 10), (13, 22), (13, 36), (6, 46), (6, 52), (-6, 52), (-6, 46), (-13, 36), (-13, 22)], 4.4, 12.0, 1, 0.2)
     for x, h in ((-24, 18), (-18, 11), (22, 24)):
         prism(m, rect(x - 2.5, 10, x + 2.5, 10 + h), 4.4, 10.0, 0, 1.0)
-        prism(m, [(x - 2.4, 12 + h), (x, 10 + h), (x + 2.4, 12 + h), (x, 21 + h)], 6.0, 9.0, 2, 1.0)
+        prism(m, [(x - 2.4, 12 + h), (x, 10 + h), (x + 2.4, 12 + h), (x, 21 + h)], 6.0, 9.0, 1, 1.0)
     return m
 
 @mpiece("wa_buttress", ["Stone"], "stepped wall buttress 64 x 340, 14 cm proud, origin bottom centre", lods=(1.0, 0.5, 0.25))
@@ -617,14 +617,14 @@ def p_inlay():
     for cx in (-150, -50, 50, 150): flat([(cx - 22, -13), (cx - 6, -13), (cx + 16, 0), (cx - 6, 13), (cx - 22, 13), (cx, 0)], rnd.random())
     return m
 
-@mpiece("gd_gutter", ["StoneDark", "Stone"], "drain channel with stone edges 400 x 36, along X, origin at the centre", tags=("floor",), lods=(1.0, 0.5, 0.25))
+@mpiece("gd_gutter", ["StoneDark"], "drain channel with stone edges 400 x 36, along X, origin at the centre", tags=("floor",), lods=(1.0, 0.5, 0.25))
 def p_gutter():
     m = Mesh(); rnd = random.Random(43)
     m.box((0, 0, 0.6), (400, 18, 0.4), r=0, seg=1, mat=0, faces="Z")
     for s in (-1, 1):
         x = -200.0
         while x < 199:
-            w = min(rnd.uniform(36, 70), 200 - x); m.box((x + w / 2, s * 13.5, 1.0), (w - 2, 9, 0.4), r=0, seg=1, mat=1, faces="Z", var=rnd.random()); x += w
+            w = min(rnd.uniform(36, 70), 200 - x); m.box((x + w / 2, s * 13.5, 1.0), (w - 2, 9, 0.4), r=0, seg=1, mat=0, faces="Z", var=1.0); x += w
     return m
 
 def emit_mu(rows):
