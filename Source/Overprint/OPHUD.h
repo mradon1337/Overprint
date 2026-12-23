@@ -24,6 +24,7 @@ protected:
 	UPROPERTY() TObjectPtr<class UFont> UiFont;
 	TMap<int32, FSlateFontInfo> Fonts;
 	TMap<TPair<int32, FString>, FVector2D> Widths;
+	bool bOnPlate = false;
 	OPDraw::FTris TopLanterns; FIntVector4 TopLanternsKey = FIntVector4(-1, -1, -1, -1);
 	float S = 1.f, W = 0, H = 0;
 	float Fps = 0.f;

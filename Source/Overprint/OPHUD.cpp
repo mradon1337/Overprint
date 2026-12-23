@@ -80,7 +80,7 @@ void AOPHUD::Text(const FString& T, float X, float Y, int32 Size, const FLinearC
 	}
 	FCanvasTextItem Item(FVector2D(FMath::RoundToFloat(X), FMath::RoundToFloat(Y)), FText::AsCultureInvariant(T), Font(Size, Face), C);
 	// dark text on amber needs no shadow; light text gets a soft one so that it reads over a bright lamp
-	if (C.R + C.G + C.B > 0.25f) Item.EnableShadow(FLinearColor(0, 0, 0, 0.85f * C.A), FVector2D(1.f, 1.f));
+	if (!bOnPlate && C.R + C.G + C.B > 0.25f) Item.EnableShadow(FLinearColor(0, 0, 0, 0.85f * C.A), FVector2D(1.f, 1.f));
 	Canvas->DrawItem(Item);
 }
 
@@ -122,6 +122,7 @@ void AOPHUD::TextBox(const FString& T, float X, float Y, float Bw, float Bh, int
 	if (T.IsEmpty()) return;
 	if (Bw > 0.f) while (Size > 11 && TextW(T, Size, Face) > Bw) --Size;
 	const float Ax = Align == 0 ? X : (Align == 1 ? X + Bw * 0.5f : X + Bw);
+	TGuardValue<bool> Plate(bOnPlate, true);
 	Text(T, Ax, Y + Bh * 0.5f - Size * S * 0.60f, Size, C, Align, Face);
 }
 
