@@ -569,6 +569,7 @@ namespace OPDressDetail
 		if (!Enabled() || FParse::Param(FCommandLine::Get(), TEXT("OPNoScenes"))) return;
 		AOPMap* M = C.Map; constexpr int32 GW = AOPMap::GW, GH = AOPMap::GH;
 		int32 NPut = 0, NSkip = 0, NRem = 0;
+		TArray<FVector> Gone;   // windows and balconies that were not placed: their flower boxes and pots must not hang there alone
 		for (int32 li = 0; li < UE_ARRAY_COUNT(GSceneLines); ++li)
 		{
 			const FSceneLine& L = GSceneLines[li]; const FString Op = L.Op;
@@ -587,7 +588,7 @@ namespace OPDressDetail
 				const FTransform T(FRotator(0.f, Yaw, 0.f), Pos, FVector(L.Sx, L.Sy, L.Sz));
 				FVector Mn, Mx; if (!PieceBounds(FName(L.Piece), Mn, Mx)) { UE_LOG(LogTemp, Warning, TEXT("OPSCENE line %d: unknown piece %s"), li, L.Piece); continue; }
 				FBox B(ForceInit); for (int32 k = 0; k < 8; ++k) B += T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
-				FString Hit; if (HitsProtected(B, Hit, FString(L.Note).Contains(TEXT("over")))) { ++NSkip; UE_LOG(LogTemp, Display, TEXT("OPSCENE line %d (%s): SKIPPED, overlaps %s"), li, L.Piece, *Hit); continue; }
+				FString Hit; if (HitsProtected(B, Hit, FString(L.Note).Contains(TEXT("over")))) { ++NSkip; if (FString(L.Piece).StartsWith(TEXT("window")) || FString(L.Piece).StartsWith(TEXT("balcony"))) Gone.Add(Pos); UE_LOG(LogTemp, Verbose, TEXT("OPSCENE line %d (%s): SKIPPED, overlaps %s"), li, L.Piece, *Hit); continue; }
 				PutQ(FName(L.Piece), Pos, T.GetRotation(), T.GetScale3D(), SceneTint(L.Tint), NAME_None, NAME_None, (uint8)L.Cls, false, ARoof, GNone, -77, -1);
 				GSceneRecs.Add({ FName(L.Piece), T, L.Note, li }); ++NPut;
 			}
@@ -612,7 +613,8 @@ namespace OPDressDetail
 			}
 			else if (Op == TEXT("N") || Op == TEXT("NF"))
 			{
-				const float Yaw = (Op == TEXT("N") ? L.Face : L.Face) + L.Yaw;
+				const float Yaw = L.Face + L.Yaw;
+				if (Gone.ContainsByPredicate([&](const FVector& G) { return FVector::Dist2D(G, Pos) < 70.f && FMath::Abs(G.Z - Pos.Z) < 100.f; })) { ++NSkip; continue; }
 				GSceneNat.Add({ L.Piece, Pos, Yaw, FVector(L.Sx, L.Sy, L.Sz), 0, (uint8)L.Cls, (uint8)(Op == TEXT("N") ? 0 : 1) }); ++NPut;
 			}
 		}

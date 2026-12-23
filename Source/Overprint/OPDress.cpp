@@ -39,6 +39,7 @@ namespace OPDr
 
 	TArray<FVector> GArches;   // arches of this build (one per opening), cleared in Build
 	TArray<FPlaced> GPlaced;
+	bool GProtDirty = true;   // GPlaced changed since HitsProtected collected its boxes
 	struct FMarksCache { TArray<FBox> Boxes; TArray<FName> Names; TMap<int64, TArray<int32>> Grid; TArray<FBox> Roofs; bool bReady = false; };
 	TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> GComps[3];
 	int32 GLink = 0;
@@ -61,29 +62,38 @@ namespace OPDr
 	bool PieceBounds(FName P, FVector& Mn, FVector& Mx) { return LocalBounds(P, Mn, Mx); }
 	int32 RemovePlaced(const FString& Prefix, float X, float Y, float R, float Z0, float Z1)
 	{
-		return GPlaced.RemoveAll([&](const FPlaced& P)
+		const int32 N = GPlaced.RemoveAll([&](const FPlaced& P)
 		{
-			if (!P.Piece.ToString().StartsWith(Prefix)) return false;
-			const FVector L = P.T.GetLocation();
-			return FVector2D::Distance(FVector2D(L.X, L.Y), FVector2D(X, Y)) <= R && L.Z >= Z0 && L.Z <= Z1;
+			const FVector L = P.T.GetLocation();   // the cheap test first: the names are strings
+			return L.Z >= Z0 && L.Z <= Z1 && FVector2D::Distance(FVector2D(L.X, L.Y), FVector2D(X, Y)) <= R && P.Piece.ToString().StartsWith(Prefix);
 		});
+		if (N > 0) GProtDirty = true;
+		return N;
 	}
-	/** a piece of the base dressing that must never be covered (windows, doors, signs, letters, niches, landmarks) */
+	/** a piece of the base dressing that must never be covered (windows, doors, signs, letters, niches, landmarks).
+	 *  The boxes are kept between calls: the scenes ask about 1000 times and going through all pieces each time cost more than a second of loading. */
 	bool HitsProtected(const FBox& B0, FString& Hit, bool bAllowOpenings)
 	{
-		const FBox B = B0.ExpandBy(FVector(-2.f));
-		static const TCHAR* const Pr[] = { TEXT("window"), TEXT("door_"), TEXT("shutters"), TEXT("sign_"), TEXT("wall_letter"), TEXT("wall_niche"), TEXT("balcony"), TEXT("awning_a"), TEXT("arch_"), TEXT("shopfront"), TEXT("tower_"), TEXT("bridge_") };
-		for (const FPlaced& P : GPlaced)
+		struct FProt { FBox W; FString N; bool bOpening; };
+		static TArray<FProt> Prot;
+		if (GProtDirty)
 		{
-			if (P.Face == -77) continue;   // the scene's own pieces
-			const FString N = P.Piece.ToString(); bool bPr = false;
-			for (const TCHAR* Q : Pr) if (N.StartsWith(Q)) { bPr = true; break; }
-			if (bAllowOpenings && (N.StartsWith(TEXT("window")) || N.StartsWith(TEXT("door_")) || N.StartsWith(TEXT("shutters")))) bPr = false;
-			if (!bPr) continue;
-			FVector Mn, Mx; if (!LocalBounds(P.Piece, Mn, Mx)) continue;
-			FBox W(ForceInit); for (int32 k = 0; k < 8; ++k) W += P.T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
-			if (W.Intersect(B)) { Hit = N; return true; }
+			GProtDirty = false; Prot.Reset();
+			static const TCHAR* const Pr[] = { TEXT("window"), TEXT("door_"), TEXT("shutters"), TEXT("sign_"), TEXT("wall_letter"), TEXT("wall_niche"), TEXT("balcony"), TEXT("awning_a"), TEXT("arch_"), TEXT("shopfront"), TEXT("tower_"), TEXT("bridge_") };
+			TMap<FName, int32> Kind;   // -1 not protected, otherwise the index in Pr
+			for (const FPlaced& P : GPlaced)
+			{
+				if (P.Face == -77) continue;   // the scene's own pieces
+				int32* K = Kind.Find(P.Piece);
+				if (!K) { const FString N = P.Piece.ToString(); int32 I = -1; for (int32 q = 0; q < UE_ARRAY_COUNT(Pr); ++q) if (N.StartsWith(Pr[q])) { I = q; break; } K = &Kind.Add(P.Piece, I); }
+				if (*K < 0) continue;
+				FVector Mn, Mx; if (!LocalBounds(P.Piece, Mn, Mx)) continue;
+				FBox W(ForceInit); for (int32 k = 0; k < 8; ++k) W += P.T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
+				Prot.Add({ W, P.Piece.ToString(), *K <= 2 });
+			}
 		}
+		const FBox B = B0.ExpandBy(FVector(-2.f));
+		for (const FProt& P : Prot) if (!(bAllowOpenings && P.bOpening) && P.W.Intersect(B)) { Hit = P.N; return true; }
 		return false;
 	}
 	/** First name of the list that exists in the kit table (the other agent adds better pieces under new names; the old ones stay the fallback). */
@@ -98,6 +108,7 @@ namespace OPDr
 		if (Piece.IsNone() || !Known(Piece)) return;
 		FPlaced P; P.Piece = Piece; P.T = FTransform(Q, Pos, Sc); P.Tint = Tint; P.S0 = S0; P.S1 = S1; P.Cls = Cls; P.bShadow = bShadow; P.Anchor = Anchor; P.Group = Group; P.Face = Face; P.Link = Link;
 		GPlaced.Add(P);
+		if (Face != -77) GProtDirty = true;
 	}
 	static bool DroppedDetail(FName P)   // draw-call budget: detail types that cost more than they show (see Docs/stan/detale.md)
 	{
@@ -1170,7 +1181,7 @@ namespace OPDress
 		using namespace OPDr;
 		if (!Owner || !Root || !Map || FParse::Param(FCommandLine::Get(), TEXT("OPNoDress"))) return false;
 		const double T0 = FPlatformTime::Seconds();
-		GPlaced.Reset(); GArches.Reset(); for (auto& A : GComps) A.Reset(); GLink = 0;
+		GPlaced.Reset(); GProtDirty = true; GArches.Reset(); for (auto& A : GComps) A.Reset(); GLink = 0;
 		FCtx C; C.Map = Map; const TArray<FOPMapSlot>& S = Map->GetSlots(); C.Slots = &S;
 		for (const FOPMapSlot& K : S) if (K.Kind == TEXT("cut")) { int32 X, Y; if (Map->WorldToCell(K.Loc, X, Y)) C.CutCells.Add(Y * AOPMap::GW + X); }
 		// children (windows, shop doors, awnings, balconies) belong to the wall slot whose face they stand on
