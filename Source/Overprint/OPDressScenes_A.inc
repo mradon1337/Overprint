@@ -78,7 +78,6 @@
 	{ TEXT("K"), TEXT("string_course"), 82.50f, 11.00f, 90.00f, 300.00f, 0.f, 1.00f, 1.00f, 1.00f, TEXT(""), 1, TEXT("string_course") },
 	{ TEXT("K"), TEXT("string_course"), 83.50f, 11.00f, 90.00f, 300.00f, 0.f, 1.00f, 1.00f, 1.00f, TEXT(""), 1, TEXT("string_course") },
 	{ TEXT("K"), TEXT("string_course"), 84.50f, 11.00f, 90.00f, 300.00f, 0.f, 1.00f, 1.00f, 1.00f, TEXT(""), 1, TEXT("string_course") },
-	{ TEXT("K"), TEXT("na_mon"), 83.00f, 11.00f, 90.00f, 440.00f, 0.f, 0.75f, 1.00f, 0.75f, TEXT(""), 0, TEXT("crest over") },
 	{ TEXT("K"), TEXT("window_e"), 82.90f, 11.00f, 90.00f, 330.00f, 0.f, 1.00f, 1.00f, 1.00f, TEXT(""), 1, TEXT("round window") },
 	// north wall of Heaven
 	{ TEXT("K"), TEXT("na_mon"), 88.00f, 11.00f, 90.00f, 440.00f, 0.f, 1.00f, 1.00f, 1.00f, TEXT(""), 0, TEXT("crest over") },
@@ -86,10 +85,6 @@
 	{ TEXT("K"), TEXT("shutters_open"), 92.50f, 11.00f, 90.00f, 127.00f, 0.f, 1.00f, 1.00f, 1.00f, TEXT(""), 1, TEXT("shutters over") },
 	{ TEXT("K"), TEXT("na_noren"), 89.50f, 11.00f, 90.00f, 250.00f, 0.f, 1.00f, 1.00f, 1.00f, TEXT(""), 1, TEXT("shop curtain over") },
 	{ TEXT("K"), TEXT("awning_b"), 89.50f, 11.00f, 90.00f, 325.00f, 0.f, 0.90f, 1.20f, 1.00f, TEXT("teal"), 0, TEXT("awning over") },
-	{ TEXT("K"), TEXT("na_mon"), 86.40f, 17.00f, 90.00f, 62.00f, 0.f, 0.80f, 1.00f, 0.80f, TEXT(""), 0, TEXT("crest over") },
-	{ TEXT("K"), TEXT("na_mon"), 88.60f, 17.00f, 90.00f, 62.00f, 0.f, 0.80f, 1.00f, 0.80f, TEXT(""), 0, TEXT("crest over") },
-	{ TEXT("K"), TEXT("na_mon"), 85.00f, 12.60f, 180.00f, 62.00f, 0.f, 0.80f, 1.00f, 0.80f, TEXT(""), 0, TEXT("crest over") },
-	{ TEXT("K"), TEXT("na_mon"), 85.00f, 15.40f, 180.00f, 62.00f, 0.f, 0.80f, 1.00f, 0.80f, TEXT(""), 0, TEXT("crest over") },
 	// A SHORT: parasols over the ramp
 	{ TEXT("K"), TEXT("na_mon"), 78.00f, 33.00f, 180.00f, 440.00f, 0.f, 0.70f, 1.00f, 0.70f, TEXT(""), 0, TEXT("crest over") },
 	{ TEXT("K"), TEXT("sign_key"), 74.00f, 31.40f, 0.00f, 345.00f, 0.f, 1.00f, 1.00f, 1.00f, TEXT(""), 1, TEXT("sign") },

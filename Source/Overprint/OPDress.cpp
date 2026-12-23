@@ -282,13 +282,13 @@ namespace OPDr
 		{ true,  75.f, -90.f, 100.f, 109.f, { 104.f }, 1, { 2, 3 } },                     // podworze_b, south
 		{ false, 18.f,   0.f, 55.f, 70.f, { 63.f, 67.f }, 2, { 3, 1, 2 } },               // pasaz_b, west
 		{ false, 22.f, 180.f, 55.f, 71.f, { 59.f, 64.f }, 2, { 1, 3, 0 } },               // pasaz_b, east
-		{ false, 73.f,   0.f, 44.f, 53.f, { 47.f }, 1, { 3, 1 } },                        // plac, the corner with the A sign
+		{ false, 73.f,   0.f, 44.f, 53.f, { 49.07f }, 1, { 3, 1 } },                        // plac, the corner with the A sign
 		{ true,  53.f,  90.f, 69.f, 73.f, {}, 0, { 3 } },                                 // plac, south face of the same house
 		{ false, 45.f, 180.f, 12.f, 19.f, { 14.f, 16.f }, 2, { 1, 3, 2 } },               // kantor, east
 		{ true,  12.f,  90.f, 35.f, 46.f, { 39.f, 43.f }, 2, { 2, 3, 1 } } };             // kantor, north
 	FCol PassageColour(int32 C)
 	{
-		static const float T[4][3] = { { .36f, .47f, .70f }, { .28f, .58f, .58f }, { .43f, .37f, .63f }, { .66f, .50f, .33f } };
+		static const float T[4][3] = { { .36f, .47f, .70f }, { .36f, .50f, .52f }, { .43f, .37f, .63f }, { .66f, .50f, .33f } };
 		return ToPlaster(T[C & 3][0], T[C & 3][1], T[C & 3][2]);
 	}
 	const FPassage* PassageOf(const FVector& Loc, float Yaw)
