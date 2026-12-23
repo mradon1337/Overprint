@@ -113,6 +113,8 @@ private:
 	TArray<FReq> Queue; TMap<uint32, FOPPathResult> Done; TMap<uint32, double> DoneAt; uint32 NextTicket = 1;
 	FCache Cache[24]; int32 CacheNext = 0;
 	uint64 LastFrame = ~0ull; double LastDecay = 0;
+	// game time for everything that changes what bots do (fading, cache age); wall clock only for cost figures
+	double Clock() const;
 
 	void Alloc();
 	void BuildEdges(const AOPMap* Map);
