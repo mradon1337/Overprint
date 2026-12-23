@@ -16,7 +16,7 @@ namespace
 	struct FLayout { TArray<FItem> Items; TArray<FCord> Cords; TArray<FOPLampDesc> Lamps; };
 
 	const FName PAmber(TEXT("PaperAmber")), POrange(TEXT("PaperOrange")), PCream(TEXT("PaperCream"));
-	const FLinearColor LAmber(1.00f, 0.60f, 0.20f), LOrange(1.00f, 0.42f, 0.11f), LCream(1.00f, 0.74f, 0.42f);
+	const FLinearColor LAmber(1.00f, 0.68f, 0.26f), LOrange(1.00f, 0.58f, 0.18f), LCream(1.00f, 0.78f, 0.45f);
 	uint32 Hs(uint32 A, uint32 B = 0) { uint32 H = A * 73856093u ^ B * 19349663u; H ^= H >> 13; H *= 0x5bd1e995u; return H ^ (H >> 15); }
 
 	struct FMaker
@@ -123,7 +123,6 @@ namespace
 		M.Item(TEXT("crate_seal"), M.W(57.5f, 15.5f, 100.f), 90.f);
 		M.Item(TEXT("crate_cloth"), M.W(57.5f, 16.5f, 100.f), 0.f, 1.f, TEXT("FabricSand"));
 		M.Item(TEXT("crate_seal"), M.W(52.5f, 20.5f, 0.f), 90.f);
-		M.Item(TEXT("lan_string"), M.W(56.0f, 23.05f, 96.f), 0.f, 0.9f, NAME_None, true);
 	}
 
 	void Lane(FMaker& M)

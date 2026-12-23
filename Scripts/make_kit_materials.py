@@ -272,7 +272,7 @@ else if (st == 8) {
   float pudA = smoothstep(0.515, 0.60, low2);
   float water = smoothstep(0.25, 0.65, pudA * 1.35 - dome * 0.35 + joint * 0.25);
   col *= lerp(float3(1.0, 1.0, 1.0), float3(0.56, 0.62, 0.78), water) * lerp(1.0, 0.85, pudA);
-  rough = lerp(lerp(0.44 + 0.20 * h2, 0.68, joint), 0.16, water);
+  rough = lerp(lerp(0.44 + 0.20 * h2, 0.68, joint), 0.36, water);
 }
 else if (st == 12) {
   // lit paper (lanterns) and flames: hot core facing the eye, paper ribs, darker rim
@@ -401,7 +401,7 @@ def custom(mat, code, names, out_type, x, y):
 # soft knee: walls right next to a lantern stay coloured, never white
 KNEE = """
 float l = dot(E, float3(0.30, 0.59, 0.11));
-return Base * E / (1.0 + max(l - 0.55, 0.0) * 0.9);
+return Base * E / (1.0 + max(l - 0.40, 0.0) * 1.6);
 """
 # wet ground: the light volume sampled along the mirrored view ray (warm smears towards the lanterns), only where water stands or the stones are smooth
 WET = """
@@ -422,7 +422,7 @@ float pud = smoothstep(0.515, 0.60, low2);
 float stone = Texture2DSample(NBank, NBankSampler, P.xy / float2(1500.0, 260.0)).a;
 float fres = 0.05 + 0.95 * pow(1.0 - saturate(-V.z), 4.0);
 float3 refl = E * (0.25 + 1.6 * warm) + float3(0.020, 0.028, 0.075);
-return refl * fres * lerp(0.12 + 0.2 * stone, 2.2, pud);
+return refl * fres * lerp(0.10 + 0.15 * stone, 1.2, pud);
 """
 
 def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nbank_expr):
@@ -540,7 +540,7 @@ def make_master(style):
     lib.connect_material_property(tot, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     spec = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -100, 700); spec.set_editor_property("r", 0.3)
     lib.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
-    spec.set_editor_property("r", 0.5 if style == 6 else (0.3 if style == 8 else 0.25))
+    spec.set_editor_property("r", 0.5 if style == 6 else (0.18 if style == 8 else 0.25))
     lib.recompile_material(mat)
     unreal.EditorAssetLibrary.save_asset(full)
     try:

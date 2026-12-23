@@ -357,7 +357,7 @@ if (mode != 2) col = lerp(dot(col, float3(0.3, 0.59, 0.11)).xxx, col, 0.88);    
 col *= lerp(float3(0.92, 0.98, 1.06), float3(1.07, 1.02, 0.90), saturate(shade * 1.1 - 0.4));   // cool in the dark parts, warm in the light ones
 float ao = pow(saturate(VC.a), 1.15);
 col *= lerp(0.38, 1.05, ao);
-col *= float3(0.42, 0.62, 0.80);   // night: leaves sink into blue-green
+col *= float3(0.30, 0.48, 0.64);   // night: leaves sink into blue-green
 return float4(max(col, 0.0), m);
 """
 

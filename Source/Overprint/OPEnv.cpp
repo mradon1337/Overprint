@@ -9,6 +9,9 @@
 #include "OPDress.h"
 #include "OPDressNature.h"
 #include "OPLanterns.h"
+#include "OPGrenade.h"
+#include "OPFx.h"
+#include "EngineUtils.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "OPCharacter.h"
@@ -574,6 +577,24 @@ void AOPEnv::TickTour(float Dt)
 	}
 	const TArray<FOPMapCam>& Views = Shots.Num() ? Shots : (Want.IsEmpty() || !bTourInit ? TourViews(Map) : Pick);
 	const int32 N = Views.Num();
+	// -OPDummies="x,y,e|a,yaw;..." (dev): standing figures for readability pictures, cells like -OPShots
+	static bool bDummies = false;
+	if (!bDummies && W->GetTimeSeconds() > 3.f)
+	{
+		bDummies = true; FString Spec; FParse::Value(FCommandLine::Get(), TEXT("OPDummies="), Spec, false);
+		TArray<FString> Items; Spec.ParseIntoArray(Items, TEXT(";"));
+		for (const FString& It : Items)
+		{
+			TArray<FString> P; It.ParseIntoArray(P, TEXT(",")); if (P.Num() < 4) continue;
+			const float X = FCString::Atof(*P[0]), Y = FCString::Atof(*P[1]);
+			const FRotator Rot(0.f, FCString::Atof(*P[3]), 0.f);
+			const FTransform T(Rot, FVector((X - AOPMap::GW * 0.5f) * 100.f, (Y - AOPMap::GH * 0.5f) * 100.f, Map->FloorZ((int32)X, (int32)Y) + 90.f));
+			AOPCharacter* D = W->SpawnActorDeferred<AOPCharacter>(AOPCharacter::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (!D) continue;
+			D->AutoPossessAI = EAutoPossessAI::Disabled; D->bUseControllerRotationYaw = false; D->Dbg.bOn = true; D->Dbg.bEnemy = P[2] == TEXT("e"); D->Dbg.W = EOPWeaponId::HeavyRifle;
+			D->FinishSpawning(T); D->SetActorRotation(Rot);
+		}
+	}
 	if (!bTourInit)
 	{
 		if (W->GetTimeSeconds() < 4.f) return;
@@ -601,6 +622,11 @@ void AOPEnv::TickTour(float Dt)
 	{
 		if (TourWait < 8) Pw->TeleportTo(V.Loc - FVector(0, 0, 75.f), FRotator(0.f, V.Rot.Yaw, 0.f), false, true);
 		PC->SetControlRotation(V.Rot); PC->SetViewTarget(Pw);
+		// dev pictures: "muzzle" / "flash" in the name fire those effects right before the shot
+		if (V.Name.ToString().Contains(TEXT("muzzle")) && TourWait >= 36) for (TActorIterator<AOPCharacter> It(W); It; ++It) It->OnShotVisual();
+		if (V.Name.ToString().Contains(TEXT("smoke")) && TourWait == 4)
+			if (AOPSmoke* Sm = W->SpawnActor<AOPSmoke>(AOPSmoke::StaticClass(), FVector(V.Loc.X, V.Loc.Y, V.Loc.Z - 165.f) + FRotator(0.f, V.Rot.Yaw, 0.f).Vector() * 650.f, FRotator::ZeroRotator)) Sm->ForceFullGrowthForTest();
+		if (V.Name.ToString().Contains(TEXT("flash")) && TourWait == 38) OPFx::FlashPop(W, V.Loc + V.Rot.Vector() * 600.f);
 	}
 	++TourWait;
 	if (TourWait == 0) ++TourWait;
