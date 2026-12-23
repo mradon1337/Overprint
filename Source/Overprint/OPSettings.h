@@ -21,6 +21,8 @@ struct FOPSettings
 	int32 MenuFps = 120;           // limit in the menu and when the window is in the background (0 = none)
 	bool bShowStats = true;        // FPS / ping counter
 	bool bCamShake = true;        // explosion camera shake (presentation only)
+	float UiScale = 1.f;           // size of the HUD, 0.8..1.2 (the menu always fits the screen)
+	int32 BotLevel = 1;            // bots in matches started from the menu: 0 easy, 1 normal, 2 hard
 	bool bLowLatency = true;       // NVIDIA Reflex; other cards: game thread waits for the renderer (one frame less in the queue)
 
 	// ---- graphics

@@ -8,6 +8,7 @@
 #include "OPCharacter.h"
 #include "OPPlayerController.h"
 #include "OPBotController.h"
+#include "OPSettings.h"
 #include "OPHUD.h"
 #include "OPWeaponComponent.h"
 #include "OPGrenade.h"
@@ -65,7 +66,8 @@ void AOPGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 {
 	Super::InitGame(MapName, Options, ErrorMessage);
 	bUseSeamlessTravel = false;
-	AOPBotController::InitFlags(Options);
+	// a match not started from the menu (first start of the game) uses the remembered bot level as well
+	AOPBotController::InitFlags(UGameplayStatics::HasOption(Options, TEXT("BotLevel")) ? Options : FString::Printf(TEXT("%s?BotLevel=%d"), *Options, OPS().BotLevel));
 	bUseBots = true;
 	if (UGameplayStatics::HasOption(Options, TEXT("Bots")))
 	{
@@ -184,6 +186,14 @@ void AOPGameMode::FillBots(bool bTrimOnly)
 				++Total;
 			}
 		}
+	}
+	// which level the bots of this match really play with (checked from the log)
+	FString Levels;
+	for (const TObjectPtr<AOPBotController>& B : BotList) if (B) Levels.AppendInt(B->GetLevel());
+	if (Levels != LoggedBotLevels)
+	{
+		LoggedBotLevels = Levels;
+		UE_LOG(LogTemp, Display, TEXT("OPBOTLEVEL option=%d bots=%d levels=%s"), AOPBotController::DefaultLevel, Levels.Len(), *Levels);
 	}
 }
 

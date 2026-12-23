@@ -4,6 +4,7 @@
 #include "OPPlayerController.h"
 #include "OPSettings.h"
 #include "OPUi.h"
+#include "OPUiDraw.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
@@ -12,9 +13,6 @@
 namespace
 {
 	using OPUi::Col;
-	const FLinearColor cPanel = OPUi::Panel, cRow = OPUi::Row, cHover = OPUi::Hover, cBtn = OPUi::Btn,
-		cAccent = OPUi::Accent, cAccentHi = OPUi::AccentHi, cAccentLo = OPUi::AccentLo, cText = OPUi::Text, cMuted = OPUi::Muted,
-		cTrack = OPUi::Track, cDark = OPUi::Dark, cLine = OPUi::Line, cWarn = OPUi::Warn, cAccentDim = OPUi::AccentDim;
 
 	bool KeyChar(const FKey& Key, bool bShift, TCHAR& Out)
 	{
@@ -73,13 +71,9 @@ void FOPMenu::Frame(float x, float y, float w, float h, const FLinearColor& C, f
 	Rect(x, y, w, Th, C); Rect(x, y + h - Th, w, Th, C); Rect(x, y + Th, Th, h - 2 * Th, C); Rect(x + w - Th, y + Th, Th, h - 2 * Th, C);
 }
 
-void FOPMenu::Txt(const FString& T, float X, float Y, float Bw, float Bh, int32 Size, const FLinearColor& C, int32 Align)
+void FOPMenu::Txt(const FString& T, float X, float Y, float Bw, float Bh, int32 Size, const FLinearColor& C, int32 Align, OPUi::EFace Face)
 {
-	if (T.IsEmpty()) return;
-	if (Bw > 0.f)
-		while (Size > 11 && Hud->Measure(T, FMath::Max(8, FMath::RoundToInt(Size * S))).X > Bw) --Size;
-	const float Ax = Align == 0 ? X : (Align == 1 ? X + Bw * 0.5f : X + Bw);
-	Hud->Text(T, Ax, Y + Bh * 0.5f - Size * S * 0.60f, Size, C, Align);
+	Hud->TextBox(T, X, Y, Bw, Bh, Size, C, Align, Face);
 }
 
 FOPMenu::FHit& FOPMenu::Add(float x, float y, float w, float h, FName Name, int32 Kind, TFunction<void(float)> Fn)
@@ -201,8 +195,8 @@ void FOPMenu::FinishCapture(const FKey& K)
 	if (!FOPSettings::CanBind(K)) return;
 	const FString Lost = OPS().Bind((EOPAction)CapAction, CapSlot, K);
 	bDirty = true;
-	SetToast(Lost.IsEmpty() ? FString::Printf(TEXT("%s → %s"), *OPActionName((EOPAction)CapAction), *OPKeyName(K))
-		: FString::Printf(TEXT("Klawisz %s odebrano akcji „%s”"), *OPKeyName(K), *Lost));
+	SetToast(Lost.IsEmpty() ? FString::Printf(TEXT("%s: %s"), *OPActionName((EOPAction)CapAction), *OPKeyName(K))
+		: FString::Printf(TEXT("Klawisz %s przeniesiony z akcji „%s”"), *OPKeyName(K), *Lost));
 	Commit();
 }
 
@@ -260,49 +254,91 @@ bool FOPMenu::Escape()
 
 // ---------------------------------------------------------------------------------------------------- widgets
 
+/** Background and brass edge of a control, the same for every widget (states in OPUi::Control). */
+void FOPMenu::Plate(float x, float y, float w, float h, const OPUi::FStyle& St)
+{
+	Rect(x, y, w, h, St.Fill);
+	Frame(x, y, w, h, St.Line, S);
+}
+
 FOPMenu::FRowRect FOPMenu::Row(const FString& Label, float Share)
 {
 	const float y = Cy, rh = 46.f * S;
-	Rect(Cx, y, Cw, rh, cRow);
-	Txt(Label, Cx + 16.f * S, y, Cw * Share - 20.f * S, rh, 21, cText);
+	Rect(Cx, y, Cw, rh, OPUi::Row);
+	Txt(Label, Cx + 16.f * S, y, Cw * Share - 20.f * S, rh, 20, OPUi::Text);
 	Cy += 52.f * S;
 	return { Cx + Cw * Share, y + 6.f * S, Cw * (1.f - Share) - 10.f * S, rh - 12.f * S };
 }
 
 void FOPMenu::Section(const FString& Title)
 {
-	Txt(Title.ToUpper(), Cx + 4.f * S, Cy, Cw, 28.f * S, 17, cAccent);
-	Rect(Cx, Cy + 30.f * S, Cw, FMath::Max(1.f, S), cLine);
+	Txt(Title.ToUpper(), Cx + 2.f * S, Cy, Cw, 28.f * S, 18, OPUi::Amber, 0, OPUi::EFace::Bold);
+	Rect(Cx, Cy + 31.f * S, Cw, FMath::Max(1.f, S), OPUi::BrassDim);
 	Cy += 42.f * S;
 }
 
-void FOPMenu::Note(const FString& T, int32)
+/** Explanation text, wrapped to the column. */
+void FOPMenu::Note(const FString& T)
 {
-	Txt(T, Cx + 6.f * S, Cy, Cw - 12.f * S, 26.f * S, 17, cMuted);
-	Cy += 28.f * S;
+	TArray<FString> Words;
+	T.ParseIntoArray(Words, TEXT(" "));
+	const float Max = Cw - 12.f * S;
+	FString Line;
+	auto Flush = [&]()
+	{
+		Txt(Line, Cx + 6.f * S, Cy, 0.f, 24.f * S, 17, OPUi::Muted, 0, OPUi::EFace::Regular);
+		Cy += 24.f * S;
+	};
+	for (const FString& Wd : Words)
+	{
+		const FString Next = Line.IsEmpty() ? Wd : Line + TEXT(" ") + Wd;
+		if (!Line.IsEmpty() && Hud->Measure(Next, FMath::Max(8, FMath::RoundToInt(17 * S)), OPUi::EFace::Regular).X > Max) { Flush(); Line = Wd; }
+		else Line = Next;
+	}
+	if (!Line.IsEmpty()) Flush();
+	Cy += 6.f * S;
 }
 
 void FOPMenu::Button(FName Name, const FString& Label, float x, float y, float w, float h, TFunction<void(float)> Fn, bool bPrimary, bool bEnabled)
 {
-	const bool bHover = bEnabled && Over(x, y, w, h), bPress = bEnabled && PressName == Name && bLmb;
-	FLinearColor Bg = bPrimary ? (bPress ? cAccentLo : (bHover ? cAccentHi : cAccent)) : (bPress ? Col(255, 255, 255, 0.20f) : (bHover ? cHover : cBtn));
-	if (!bEnabled) Bg = Col(255, 255, 255, 0.04f);
-	Rect(x, y, w, h, Bg);
-	if (!bPrimary && bEnabled && bHover) Frame(x, y, w, h, cAccent, S);
-	Txt(Label, x, y, w, h, 21, !bEnabled ? Col(110, 118, 130) : (bPrimary ? cDark : cText), 1);
+	OPUi::FState St;
+	St.bEnabled = bEnabled; St.bPrimary = bPrimary && bEnabled;
+	St.bHover = bEnabled && Over(x, y, w, h); St.bPress = bEnabled && PressName == Name && bLmb;
+	const OPUi::FStyle L = OPUi::Control(St);
+	Hud->Panel(x, y, w, h, L.Fill, L.Line);
+	Txt(Label, x + 8.f * S, y, w - 16.f * S, h, 22, L.Text, 1, OPUi::EFace::Bold);
 	if (bEnabled) Add(x, y, w, h, Name, 0, MoveTemp(Fn));
 }
 
 void FOPMenu::Toggle(FName Name, const FString& Label, bool bOn, TFunction<void(bool)> Set)
 {
 	const FRowRect R = Row(Label);
-	const float pw = 62.f * S, ph = 28.f * S, py = R.Y + (R.H - ph) * 0.5f;
+	const float pw = 60.f * S, ph = 28.f * S, py = R.Y + (R.H - ph) * 0.5f;
 	const bool bHover = Over(R.X, R.Y, R.W, R.H);
-	Rect(R.X, py, pw, ph, bOn ? (bHover ? cAccentHi : cAccent) : (bHover ? Col(255, 255, 255, 0.24f) : cTrack));
+	Rect(R.X, py, pw, ph, bOn ? (bHover ? OPUi::AmberHi : OPUi::Amber) : OPUi::Track);
+	Frame(R.X, py, pw, ph, bHover ? OPUi::BrassHi : OPUi::BrassDim, S);
 	const float kn = ph - 8.f * S;
-	Rect(bOn ? R.X + pw - kn - 4.f * S : R.X + 4.f * S, py + 4.f * S, kn, kn, bOn ? cDark : cText);
-	Txt(bOn ? TEXT("Włączone") : TEXT("Wyłączone"), R.X + pw + 14.f * S, R.Y, R.W - pw - 14.f * S, R.H, 19, bOn ? cText : cMuted);
+	Rect(bOn ? R.X + pw - kn - 4.f * S : R.X + 4.f * S, py + 4.f * S, kn, kn, bOn ? OPUi::OnAmber : OPUi::Muted);
+	Txt(bOn ? TEXT("Włączone") : TEXT("Wyłączone"), R.X + pw + 14.f * S, R.Y, R.W - pw - 14.f * S, R.H, 19, bOn ? OPUi::Text : OPUi::Muted);
 	Add(R.X, R.Y, R.W, R.H, Name, 0, [this, bOn, Set](float) { Set(!bOn); Changed(); });
+}
+
+void FOPMenu::Segments(FName Name, const TArray<FString>& Opts, int32 Cur, float x0, float y, float w, float h, int32 Size, TFunction<void(int32)> Set, bool bEnabled)
+{
+	const int32 N = Opts.Num();
+	const float Sw = w / FMath::Max(1, N), Gap = FMath::Max(1.f, 2.f * S);
+	for (int32 i = 0; i < N; ++i)
+	{
+		const float x = x0 + i * Sw, wd = Sw - (i + 1 < N ? Gap : 0.f);
+		const FName Id(*FString::Printf(TEXT("%s.%d"), *Name.ToString(), i));
+		OPUi::FState St;
+		St.bEnabled = bEnabled; St.bSelected = i == Cur;
+		St.bHover = bEnabled && Over(x, y, wd, h); St.bPress = bEnabled && PressName == Id && bLmb;
+		const OPUi::FStyle L = OPUi::Control(St);
+		Plate(x, y, wd, h, L);
+		Txt(Opts[i], x + 4.f * S, y, wd - 8.f * S, h, Size, (!bEnabled && i == Cur) ? OPUi::Muted : L.Text, 1, i == Cur ? OPUi::EFace::Bold : OPUi::EFace::Medium);
+		if (bEnabled) Add(x, y, wd, h, Id, 0, [this, Set, i](float) { Set(i); Changed(); });
+	}
 }
 
 void FOPMenu::Choice(FName Name, const FString& Label, const TArray<FString>& Opts, int32 Cur, TFunction<void(int32)> Set, bool bEnabled)
@@ -311,50 +347,36 @@ void FOPMenu::Choice(FName Name, const FString& Label, const TArray<FString>& Op
 	const int32 N = Opts.Num();
 	if (N == 0) return;
 	Cur = FMath::Clamp(Cur, 0, N - 1);
-	if (N <= 5)
+	if (N <= 5) { Segments(Name, Opts, Cur, R.X, R.Y, R.W, R.H, 19, Set, bEnabled); return; }
+	const float Aw = R.H;
+	for (int32 d = 0; d < 2; ++d)
 	{
-		const float Sw = R.W / N;
-		for (int32 i = 0; i < N; ++i)
-		{
-			const float x = R.X + i * Sw;
-			const FName Id(*FString::Printf(TEXT("%s.%d"), *Name.ToString(), i));
-			const bool bSel = i == Cur, bHover = bEnabled && Over(x, R.Y, Sw, R.H), bPress = bEnabled && PressName == Id && bLmb;
-			FLinearColor Bg = bSel ? (!bEnabled ? Col(255, 255, 255, 0.10f) : (bPress ? cAccentLo : cAccent)) : (bPress ? Col(255, 255, 255, 0.22f) : (bHover ? cHover : cBtn));
-			Rect(x + (i ? 1.f : 0.f), R.Y, Sw - (i ? 1.f : 0.f), R.H, Bg);
-			Txt(Opts[i], x, R.Y, Sw, R.H, 19, bSel ? (bEnabled ? cDark : cMuted) : (bEnabled ? cText : cMuted), 1);
-			if (bEnabled) Add(x, R.Y, Sw, R.H, Id, 0, [this, Set, i](float) { Set(i); Changed(); });
-		}
+		const float x = d == 0 ? R.X : R.X + R.W - Aw;
+		const FName Id(*FString::Printf(TEXT("%s.%s"), *Name.ToString(), d == 0 ? TEXT("l") : TEXT("r")));
+		OPUi::FState St;
+		St.bEnabled = bEnabled; St.bHover = bEnabled && Over(x, R.Y, Aw, R.H); St.bPress = bEnabled && PressName == Id && bLmb;
+		const OPUi::FStyle L = OPUi::Control(St);
+		Plate(x, R.Y, Aw, R.H, L);
+		Txt(d == 0 ? TEXT("<") : TEXT(">"), x, R.Y, Aw, R.H, 24, L.Text, 1, OPUi::EFace::Bold);
+		if (bEnabled) Add(x, R.Y, Aw, R.H, Id, 0, [this, Set, Cur, N, d](float) { Set((Cur + (d == 0 ? -1 : 1) + N) % N); Changed(); });
 	}
-	else
-	{
-		const float Aw = R.H;
-		for (int32 d = 0; d < 2; ++d)
-		{
-			const float x = d == 0 ? R.X : R.X + R.W - Aw;
-			const FName Id(*FString::Printf(TEXT("%s.%s"), *Name.ToString(), d == 0 ? TEXT("l") : TEXT("r")));
-			const bool bHover = bEnabled && Over(x, R.Y, Aw, R.H), bPress = bEnabled && PressName == Id && bLmb;
-			Rect(x, R.Y, Aw, R.H, bPress ? cAccentLo : (bHover ? cAccent : cBtn));
-			Txt(d == 0 ? TEXT("<") : TEXT(">"), x, R.Y, Aw, R.H, 24, (bHover || bPress) ? cDark : (bEnabled ? cText : cMuted), 1);
-			if (bEnabled) Add(x, R.Y, Aw, R.H, Id, 0, [this, Set, Cur, N, d](float) { Set((Cur + (d == 0 ? -1 : 1) + N) % N); Changed(); });
-		}
-		Rect(R.X + Aw + 2.f * S, R.Y, R.W - 2.f * Aw - 4.f * S, R.H, cBtn);
-		Txt(Opts[Cur], R.X + Aw, R.Y, R.W - 2.f * Aw, R.H, 20, bEnabled ? cText : cMuted, 1);
-	}
+	Rect(R.X + Aw + 2.f * S, R.Y, R.W - 2.f * Aw - 4.f * S, R.H, OPUi::Row);
+	Txt(Opts[Cur], R.X + Aw, R.Y, R.W - 2.f * Aw, R.H, 20, bEnabled ? OPUi::Text : OPUi::Faint, 1, OPUi::EFace::Bold);
 }
 
 void FOPMenu::Slider(FName Name, const FString& Label, TFunction<float()> Get, TFunction<void(float)> Set, float Min, float Max, float Step, int32 Dec, const FString& Suffix)
 {
 	const FRowRect R = Row(Label, 0.36f);
-	const float Bw = 100.f * S, Gp = 12.f * S, Tw = R.W - Bw - Gp;
+	const float Bw = 100.f * S, Gp = 14.f * S, Tw = R.W - Bw - Gp;
 	const float V = FMath::Clamp(Get(), Min, Max);
 	const float F = (V - Min) / FMath::Max(1e-6f, Max - Min);
 	const bool bDrag = DragName == Name;
 	const bool bHover = Over(R.X, R.Y, Tw, R.H) || bDrag;
 	const float ty = R.Y + R.H * 0.5f - 3.f * S;
-	Rect(R.X, ty, Tw, 6.f * S, cTrack);
-	Rect(R.X, ty, Tw * F, 6.f * S, bHover ? cAccentHi : cAccent);
+	Rect(R.X, ty, Tw, 6.f * S, OPUi::Track);
+	Rect(R.X, ty, Tw * F, 6.f * S, bHover ? OPUi::AmberHi : OPUi::Amber);
 	const float hw = 12.f * S, hh = 26.f * S;
-	Rect(R.X + Tw * F - hw * 0.5f, R.Y + R.H * 0.5f - hh * 0.5f, hw, hh, bDrag ? cAccentHi : (bHover ? Col(255, 255, 255) : cText));
+	Rect(R.X + Tw * F - hw * 0.5f, R.Y + R.H * 0.5f - hh * 0.5f, hw, hh, bDrag ? OPUi::AmberHi : (bHover ? OPUi::Col(255, 255, 255) : OPUi::Text));
 	Add(R.X, R.Y, Tw, R.H, Name, 1, [this, Set, Min, Max, Step](float Fr)
 	{
 		float X = Min + Fr * (Max - Min);
@@ -365,17 +387,19 @@ void FOPMenu::Slider(FName Name, const FString& Label, TFunction<float()> Get, T
 	const FName VId(*(Name.ToString() + TEXT(".v")));
 	const bool bEdit = EditName == VId;
 	const float Vx = R.X + Tw + Gp;
-	Rect(Vx, R.Y, Bw, R.H, bEdit ? Col(255, 255, 255, 0.16f) : (Over(Vx, R.Y, Bw, R.H) ? cHover : cBtn));
-	if (bEdit) Frame(Vx, R.Y, Bw, R.H, cAccent, S);
+	OPUi::FState St;
+	St.bFocus = bEdit; St.bHover = Over(Vx, R.Y, Bw, R.H);
+	const OPUi::FStyle L = OPUi::Control(St);
+	Plate(Vx, R.Y, Bw, R.H, L);
 	FString Shown = FString::Printf(TEXT("%.*f%s"), Dec, V, *Suffix);
-	FLinearColor Tc = cText;
+	FLinearColor Tc = OPUi::AmberHi;
 	if (bEdit)
 	{
 		const bool bCaret = FMath::Fmod(Now(), 1.0) < 0.5;
 		Shown = EditText.IsEmpty() ? FString(bCaret ? TEXT("|") : TEXT("")) : EditText + (bCaret ? TEXT("|") : TEXT(""));
-		if (EditText.IsEmpty()) Tc = cMuted;
+		if (EditText.IsEmpty()) Tc = OPUi::Muted;
 	}
-	Txt(Shown, Vx, R.Y, Bw, R.H, 20, Tc, 1);
+	Txt(Shown, Vx, R.Y, Bw, R.H, 21, Tc, 1, OPUi::EFace::Bold);
 	FHit& Hv = Add(Vx, R.Y, Bw, R.H, VId, 2, [Set](float X) { Set(X); });
 	Hv.Min = Min; Hv.Max = Max; Hv.Dec = Dec; Hv.Val = V;
 }
@@ -390,8 +414,8 @@ void FOPMenu::Swatches()
 		const float x = R.X + i * (Sw + Gp), y = R.Y + (R.H - Sw) * 0.5f;
 		const FColor C = Cols[i];
 		const bool bSel = OPS().XhColor == C, bHover = Over(x, y, Sw, Sw);
-		if (bSel) Rect(x - 3.f * S, y - 3.f * S, Sw + 6.f * S, Sw + 6.f * S, cText);
-		else if (bHover) Rect(x - 2.f * S, y - 2.f * S, Sw + 4.f * S, Sw + 4.f * S, cMuted);
+		if (bSel) Rect(x - 3.f * S, y - 3.f * S, Sw + 6.f * S, Sw + 6.f * S, OPUi::Amber);
+		else if (bHover) Rect(x - 2.f * S, y - 2.f * S, Sw + 4.f * S, Sw + 4.f * S, OPUi::BrassHi);
 		Rect(x, y, Sw, Sw, FLinearColor::FromSRGBColor(C));
 		Add(x, y, Sw, Sw, FName(*FString::Printf(TEXT("xh.col.%d"), i)), 0, [this, C](float) { OPS().XhColor = C; Changed(); });
 	}
@@ -408,13 +432,14 @@ void FOPMenu::KeyRows(int32 From, int32 To)
 			const float x = R.X + s * (Bw + Gp);
 			const FName Id(*FString::Printf(TEXT("key.%d.%d"), a, s));
 			const bool bCap = bCapture && CapAction == a && CapSlot == s;
-			const bool bHover = Over(x, R.Y, Bw, R.H), bPress = PressName == Id && bLmb;
-			Rect(x, R.Y, Bw, R.H, bCap ? cAccentDim : (bPress ? Col(255, 255, 255, 0.22f) : (bHover ? cHover : cBtn)));
-			if (bCap) Frame(x, R.Y, Bw, R.H, cAccent, S);
+			OPUi::FState St;
+			St.bFocus = bCap; St.bHover = Over(x, R.Y, Bw, R.H); St.bPress = PressName == Id && bLmb;
+			const OPUi::FStyle L = OPUi::Control(St);
+			Plate(x, R.Y, Bw, R.H, L);
 			const FKey K = OPS().Keys[a][s];
-			Txt(bCap ? FString(TEXT("Naciśnij klawisz…")) : OPKeyName(K), x, R.Y, Bw, R.H, 19, bCap ? cAccent : (K.IsValid() ? cText : cMuted), 1);
+			Txt(bCap ? FString(TEXT("Naciśnij klawisz…")) : OPKeyName(K), x, R.Y, Bw, R.H, 19, bCap ? OPUi::Amber : (K.IsValid() ? OPUi::Text : OPUi::Faint), 1, OPUi::EFace::Bold);
 			FHit& Hk = Add(x, R.Y, Bw, R.H, Id, 0, [this, a, s](float) { bCapture = true; CapAction = a; CapSlot = s; });
-			Hk.OnRight = [this, a, s]() { OPS().Keys[a][s] = FKey(); bDirty = true; SetToast(FString::Printf(TEXT("Usunięto klawisz: %s"), *OPActionName((EOPAction)a))); };
+			Hk.OnRight = [this, a, s]() { OPS().Keys[a][s] = FKey(); bDirty = true; SetToast(FString::Printf(TEXT("Usunięto klawisz akcji „%s”"), *OPActionName((EOPAction)a))); };
 		}
 	}
 }
@@ -436,51 +461,73 @@ void FOPMenu::EndConfirm(bool bKeep)
 void FOPMenu::DrawConfirm()
 {
 	bBlock = false;
-	Rect(0, 0, W, H, Col(0, 0, 0, 0.45f));
-	const float Pw = 640.f * S, Ph = 270.f * S, X = (W - Pw) * 0.5f, Y = (H - Ph) * 0.5f;
-	Rect(X, Y, Pw, Ph, Col(16, 20, 28, 0.98f));
-	Rect(X, Y, Pw, 4.f * S, cAccent);
-	Frame(X, Y, Pw, Ph, cLine, S);
-	Txt(TEXT("Zachować te ustawienia obrazu?"), X, Y + 28.f * S, Pw, 50.f * S, 30, cText, 1);
+	Rect(0, 0, W, H, OPUi::Dim);
+	const float Pw = 660.f * S, Ph = 270.f * S, X = (W - Pw) * 0.5f, Y = (H - Ph) * 0.5f;
+	Hud->Panel(X, Y, Pw, Ph, OPUi::Panel, OPUi::Amber);
+	Txt(TEXT("Zachować te ustawienia obrazu?"), X, Y + 28.f * S, Pw, 50.f * S, 34, OPUi::Text, 1, OPUi::EFace::Cond);
 	const int32 Left = FMath::Max(0, FMath::CeilToInt((float)(ConfirmEnd - Now())));
-	Txt(FString::Printf(TEXT("Za %d s wrócimy do poprzednich ustawień."), Left), X, Y + 88.f * S, Pw, 40.f * S, 22, cMuted, 1);
+	Txt(FString::Printf(TEXT("Za %d s wrócą poprzednie ustawienia."), Left), X, Y + 88.f * S, Pw, 40.f * S, 22, OPUi::Muted, 1);
 	const float Bw = 250.f * S, Bh = 54.f * S, By = Y + Ph - Bh - 34.f * S;
-	Button(TEXT("confirm.keep"), TEXT("Zachowaj"), X + 50.f * S, By, Bw, Bh, [this](float) { EndConfirm(true); }, true);
-	Button(TEXT("confirm.revert"), TEXT("Cofnij"), X + Pw - Bw - 50.f * S, By, Bw, Bh, [this](float) { EndConfirm(false); });
+	Button(TEXT("confirm.keep"), TEXT("Zachowaj"), X + 60.f * S, By, Bw, Bh, [this](float) { EndConfirm(true); }, true);
+	Button(TEXT("confirm.revert"), TEXT("Cofnij"), X + Pw - Bw - 60.f * S, By, Bw, Bh, [this](float) { EndConfirm(false); });
 }
 
 void FOPMenu::DrawMain()
 {
-	const float Pw = 600.f * S, Ph = 700.f * S, X = (W - Pw) * 0.5f, Y = (H - Ph) * 0.5f;
-	Rect(X, Y, Pw, Ph, cPanel);
-	Rect(X, Y, Pw, 4.f * S, cAccent);
-	Frame(X, Y, Pw, Ph, cLine, S);
-	Txt(TEXT("OVERPRINT"), X, Y + 36.f * S, Pw, 80.f * S, 60, cText, 1);
-	Txt(TEXT("5 na 5 · bomba"), X, Y + 112.f * S, Pw, 30.f * S, 20, cMuted, 1);
-	if (!OPNetMessage().IsEmpty())
-	{
-		Rect(X, Y - 74.f * S, Pw, 60.f * S, cPanel);
-		Frame(X, Y - 74.f * S, Pw, 60.f * S, cWarn, 2.f * S);
-		Txt(OPNetMessage(), X, Y - 74.f * S, Pw, 60.f * S, 19, cWarn, 1);
-	}
-	const float Ix = X + 50.f * S, Iw = Pw - 100.f * S, Bh = 58.f * S, Gp = 14.f * S;
-	float y = Y + 176.f * S;
-	Button(TEXT("main.bots"), TEXT("Graj z botami"), Ix, y, Iw, Bh, [this](float) { PC->PlayBots(); }, true); y += Bh + Gp;
-	Button(TEXT("main.host"), TEXT("Hostuj grę (z botami)"), Ix, y, Iw, Bh, [this](float) { PC->HostGame(true); }); y += Bh + Gp;
+	// the night town with the menu as a column on its calm left side
+	OPDraw::Backdrop(Hud->Canvas, W, H, Now());
+	const float Cwd = 540.f * S, X = 110.f * S, Bh = 58.f * S, Gp = 12.f * S;
+	const bool bError = !OPNetMessage().IsEmpty();
+	float y = FMath::Max(16.f * S, (H - 850.f * S) * 0.5f);
+	Hud->Lantern(X + 24.f * S, y + 40.f * S, 62.f * S, OPUi::Amber, true, 0.30f);
+	y += 76.f * S;
+	Txt(TEXT("OVERPRINT"), X, y, Cwd, 100.f * S, 100, OPUi::Text, 0, OPUi::EFace::Cond);
+	y += 98.f * S;
+	Txt(TEXT("5 na 5 · bomba"), X + 2.f * S, y, Cwd, 30.f * S, 22, OPUi::Amber, 0, OPUi::EFace::Bold);
+	y += 52.f * S;
+
+	// difficulty of the bots of the next match
+	Txt(TEXT("TRUDNOŚĆ BOTÓW"), X + 2.f * S, y, Cwd, 24.f * S, 17, OPUi::Muted, 0, OPUi::EFace::Bold);
+	y += 30.f * S;
+	const int32 Lv = OPS().BotLevel;
+	Segments(TEXT("main.bot"), { TEXT("Łatwy"), TEXT("Normalny"), TEXT("Trudny") }, Lv, X, y, Cwd, 46.f * S, 22, [this](int32 i) { OPS().BotLevel = i; bDirty = true; });
+	y += 54.f * S;
+	static const TCHAR* Says[3] = { TEXT("Reagują wolno i często pudłują. Na rozgrzewkę i naukę mapy."),
+		TEXT("Przeciętny przeciwnik: reaguje w ćwierć sekundy, używa granatów."),
+		TEXT("Szybkie reakcje, częste strzały w głowę i zgrana drużyna.") };
+	Txt(Says[FMath::Clamp(Lv, 0, 2)], X + 2.f * S, y, Cwd, 26.f * S, 18, OPUi::Text, 0, OPUi::EFace::Regular);
+	y += 44.f * S;
+
+	Button(TEXT("main.bots"), TEXT("Graj z botami"), X, y, Cwd, Bh, [this](float) { PC->PlayBots(); }, true); y += Bh + Gp;
+	Button(TEXT("main.host"), TEXT("Hostuj grę z botami"), X, y, Cwd, Bh, [this](float) { PC->HostGame(true); }); y += Bh + Gp;
 	// IP field
 	const bool bFocus = PC && PC->bIpFocus;
-	const float Fw = Iw * 0.64f;
-	Rect(Ix, y, Fw, Bh, bFocus ? Col(255, 255, 255, 0.16f) : cBtn);
-	if (bFocus) Frame(Ix, y, Fw, Bh, cAccent, S);
-	Add(Ix, y, Fw, Bh, TEXT("main.ip"), 0, [this](float) { PC->bIpFocus = true; });
+	const float Fw = Cwd * 0.66f;
+	OPUi::FState Fs;
+	Fs.bFocus = bFocus; Fs.bError = bError && !bFocus; Fs.bHover = Over(X, y, Fw, Bh);
+	const OPUi::FStyle L = OPUi::Control(Fs);
+	Plate(X, y, Fw, Bh, L);
+	Add(X, y, Fw, Bh, TEXT("main.ip"), 0, [this](float) { PC->bIpFocus = true; });
 	FString Ip = PC ? PC->IpText : FString();
 	if (bFocus && FMath::Fmod(Now(), 1.0) < 0.5) Ip += TEXT("|");
-	Txt(Ip.IsEmpty() && !bFocus ? FString(TEXT("adres IP (np. 192.168.0.5)")) : Ip, Ix + 16.f * S, y, Fw - 24.f * S, Bh, 21, Ip.IsEmpty() ? cMuted : cText);
-	Button(TEXT("main.join"), TEXT("Dołącz"), Ix + Fw + Gp, y, Iw - Fw - Gp, Bh, [this](float) { PC->JoinGame(PC->IpText); }); y += Bh + Gp + 12.f * S;
-	Button(TEXT("main.settings"), TEXT("Ustawienia"), Ix, y, Iw, Bh, [this](float) { Page = 1; Tab = 0; SyncPending(); }); y += Bh + Gp;
-	Button(TEXT("main.resume"), TEXT("Wróć do gry"), Ix, y, Iw, Bh, [this](float) { PC->SetMenuOpen(false); }); y += Bh + Gp;
-	Button(TEXT("main.quit"), TEXT("Wyjdź z gry"), Ix, y, Iw, Bh, [this](float) { PC->QuitGame(); });
-	Txt(TEXT("Esc / F1 – zamknij menu"), X, Y + Ph - 44.f * S, Pw, 30.f * S, 18, cMuted, 1);
+	Txt(Ip.IsEmpty() && !bFocus ? FString(TEXT("Adres IP hosta")) : Ip, X + 18.f * S, y, Fw - 28.f * S, Bh, 22, Ip.IsEmpty() ? OPUi::Muted : OPUi::Text);
+	Button(TEXT("main.join"), TEXT("Dołącz"), X + Fw + Gp, y, Cwd - Fw - Gp, Bh, [this](float) { PC->JoinGame(PC->IpText); }); y += Bh + Gp;
+	if (bError)
+	{
+		// why the last join or host failed, right under the field
+		Hud->Panel(X, y, Cwd, 40.f * S, OPUi::DangerDim, OPUi::Danger);
+		Txt(OPNetMessage(), X + 12.f * S, y, Cwd - 24.f * S, 40.f * S, 18, OPUi::Text, 1);
+		y += 40.f * S + Gp;
+	}
+	y += 22.f * S;
+	Rect(X, y - 12.f * S, Cwd, FMath::Max(1.f, S), OPUi::BrassDim);
+	const float Sh = 50.f * S;
+	Button(TEXT("main.settings"), TEXT("Ustawienia"), X, y, Cwd, Sh, [this](float) { Page = 1; Tab = 0; SyncPending(); }); y += Sh + Gp;
+	const float Half = (Cwd - Gp) * 0.5f;
+	Button(TEXT("main.resume"), TEXT("Wróć do gry"), X, y, Half, Sh, [this](float) { PC->SetMenuOpen(false); });
+	Button(TEXT("main.quit"), TEXT("Wyjdź z gry"), X + Half + Gp, y, Half, Sh, [this](float) { PC->QuitGame(); });
+	y += Sh + 18.f * S;
+	Txt(TEXT("Esc / F1 – wróć do gry"), X + 2.f * S, y, Cwd, 26.f * S, 17, OPUi::Muted);
 }
 
 void FOPMenu::ResetTab()
@@ -504,10 +551,9 @@ void FOPMenu::DrawSettings()
 {
 	if (!bPendInit) SyncPending();
 	const float Pw = 1500.f * S, Ph = 940.f * S, X0 = (W - Pw) * 0.5f, Y0 = (H - Ph) * 0.5f;
-	Rect(X0, Y0, Pw, Ph, cPanel);
-	Rect(X0, Y0, Pw, 4.f * S, cAccent);
-	Frame(X0, Y0, Pw, Ph, cLine, S);
-	Txt(TEXT("USTAWIENIA"), X0 + 40.f * S, Y0 + 22.f * S, 400.f * S, 50.f * S, 30, cText);
+	Hud->Panel(X0, Y0, Pw, Ph, OPUi::Panel, OPUi::Brass);
+	Hud->Lantern(X0 + 54.f * S, Y0 + 44.f * S, 42.f * S, OPUi::Amber, true, 0.26f);
+	Txt(TEXT("USTAWIENIA"), X0 + 82.f * S, Y0 + 18.f * S, 400.f * S, 54.f * S, 40, OPUi::Text, 0, OPUi::EFace::Cond);
 	static const TCHAR* Tabs[5] = { TEXT("Obraz"), TEXT("Grafika"), TEXT("Mysz i celownik"), TEXT("Dźwięk"), TEXT("Sterowanie") };
 	float tx = X0 + 40.f * S;
 	const float Th = 50.f * S, Ty = Y0 + 86.f * S;
@@ -515,22 +561,22 @@ void FOPMenu::DrawSettings()
 	{
 		const float Tw = (i == 2 ? 250.f : 190.f) * S;
 		const bool bSel = Tab == i, bHover = Over(tx, Ty, Tw, Th);
-		if (bSel) Rect(tx, Ty, Tw, Th, Col(255, 255, 255, 0.07f)); else if (bHover) Rect(tx, Ty, Tw, Th, Col(255, 255, 255, 0.05f));
-		Txt(Tabs[i], tx, Ty, Tw, Th, 22, bSel ? cText : (bHover ? cText : cMuted), 1);
-		if (bSel) Rect(tx, Ty + Th - 3.f * S, Tw, 3.f * S, cAccent);
+		if (bSel) Rect(tx, Ty, Tw, Th, OPUi::AmberDim); else if (bHover) Rect(tx, Ty, Tw, Th, OPUi::Row);
+		Txt(Tabs[i], tx, Ty, Tw, Th, 22, bSel ? OPUi::AmberHi : (bHover ? OPUi::Text : OPUi::Muted), 1, OPUi::EFace::Bold);
+		if (bSel) Rect(tx, Ty + Th - 3.f * S, Tw, 3.f * S, OPUi::Amber);
 		Add(tx, Ty, Tw, Th, FName(*FString::Printf(TEXT("tab.%d"), i)), 0, [this, i](float) { Commit(); Tab = i; bCapture = false; EditCancel(); });
 		tx += Tw + 6.f * S;
 	}
-	Rect(X0 + 40.f * S, Ty + Th, Pw - 80.f * S, FMath::Max(1.f, S), cLine);
+	Rect(X0 + 40.f * S, Ty + Th, Pw - 80.f * S, FMath::Max(1.f, S), OPUi::BrassDim);
 	ColWd = 690.f * S; ColX[0] = X0 + 40.f * S; ColX[1] = X0 + Pw - 40.f * S - ColWd; TopY = Y0 + 160.f * S;
 	switch (Tab) { case 0: TabDisplay(); break; case 1: TabGraphics(); break; case 2: TabMouse(); break; case 3: TabAudio(); break; default: TabControls(); break; }
 
 	// footer
-	const float Fy = Y0 + Ph - 78.f * S, Fh = 50.f * S;
-	Rect(X0 + 40.f * S, Fy - 14.f * S, Pw - 80.f * S, FMath::Max(1.f, S), cLine);
+	const float Fy = Y0 + Ph - 74.f * S, Fh = 50.f * S;
+	Rect(X0 + 40.f * S, Fy - 14.f * S, Pw - 80.f * S, FMath::Max(1.f, S), OPUi::BrassDim);
 	Button(TEXT("back"), TEXT("Wróć"), X0 + 40.f * S, Fy, 200.f * S, Fh, [this](float) { Commit(); Page = 0; }, true);
 	Button(TEXT("reset"), TEXT("Przywróć domyślne"), X0 + 256.f * S, Fy, 290.f * S, Fh, [this](float) { ResetTab(); });
-	if (Now() < ToastUntil) Txt(Toast, X0 + 570.f * S, Fy, Pw - 610.f * S, Fh, 20, cAccent, 2);
+	if (Now() < ToastUntil) Txt(Toast, X0 + 570.f * S, Fy, Pw - 610.f * S, Fh, 20, OPUi::Amber, 2);
 }
 
 static FString ResStr(FIntPoint R) { return FString::Printf(TEXT("%d × %d"), R.X, R.Y); }
@@ -571,16 +617,17 @@ void FOPMenu::TabDisplay()
 	TArray<FString> MS; int32 MI = 3;
 	for (int32 i = 0; i < 7; ++i) { MS.Add(MLim[i] == 0 ? FString(TEXT("Bez limitu")) : FString::Printf(TEXT("%d"), MLim[i])); if (O.MenuFps == MLim[i]) MI = i; }
 	Choice(TEXT("menufps"), TEXT("Limit w menu i w tle"), MS, MI, [this](int32 i) { OPS().MenuFps = MLim[i]; OPApplyFpsLimit(); });
-	Toggle(TEXT("vsync"), TEXT("V-Sync"), D.bVSync, [](bool b) { OPSetVSync(b); });
+	Toggle(TEXT("vsync"), TEXT("Synchronizacja pionowa (V-Sync)"), D.bVSync, [](bool b) { OPSetVSync(b); });
 
 	SetCol(1);
 	Section(TEXT("Obraz"));
 	Slider(TEXT("fov"), TEXT("Pole widzenia (FOV)"), []() { return OPS().Fov; }, [](float V) { OPS().Fov = V; }, 80.f, 110.f, 1.f, 0, TEXT("°"));
 	Slider(TEXT("gamma"), TEXT("Jasność (gamma)"), []() { return OPS().Gamma; }, [this](float V) { OPS().Gamma = V; OPApplyGraphics(PC->GetWorld()); }, 1.6f, 2.8f, 0.05f, 2);
-	Note(TEXT("FOV: poziomy dla 16:9; na szerszych ekranach rośnie sam (Hor+)."));
+	Note(TEXT("FOV jest liczone dla ekranu 16:9; na szerszych ekranach widać więcej po bokach."));
 	Cy += 8.f * S;
 	Section(TEXT("Inne"));
-	Toggle(TEXT("stats"), TEXT("Licznik FPS / ping"), O.bShowStats, [](bool b) { OPS().bShowStats = b; });
+	Slider(TEXT("uiscale"), TEXT("Skala interfejsu"), []() { return OPS().UiScale * 100.f; }, [](float V) { OPS().UiScale = V / 100.f; }, 80.f, 120.f, 5.f, 0, TEXT(" %"));
+	Toggle(TEXT("stats"), TEXT("Licznik FPS i pingu"), O.bShowStats, [](bool b) { OPS().bShowStats = b; });
 	Toggle(TEXT("lowlat"), TEXT("Niskie opóźnienie (Reflex)"), O.bLowLatency, [this](bool b) { OPS().bLowLatency = b; OPApplyLowLatency(PC->GetWorld()); });
 	Note(TEXT("Na kartach NVIDIA włącza Reflex, na innych skraca kolejkę klatek."));
 }
@@ -596,17 +643,17 @@ void FOPMenu::TabGraphics()
 	Choice(TEXT("aa"), TEXT("Antyaliasing"), { TEXT("Wył."), TEXT("FXAA"), TEXT("MSAA 2x"), TEXT("MSAA 4x") }, O.AA, [this](int32 i) { OPS().AA = i; GfxChanged(); });
 	Choice(TEXT("shadows"), TEXT("Cienie"), { TEXT("Wył."), TEXT("Niskie"), TEXT("Średnie"), TEXT("Wysokie") }, O.Shadows, [this](int32 i) { OPS().Shadows = i; GfxChanged(); });
 	Choice(TEXT("decor"), TEXT("Szczegóły otoczenia"), { TEXT("Niskie"), TEXT("Średnie"), TEXT("Wysokie") }, O.Decor, [this](int32 i) { OPS().Decor = i; GfxChanged(); });
-	Choice(TEXT("effects"), TEXT("Efekty (ilość ozdób)"), { TEXT("Niskie"), TEXT("Średnie"), TEXT("Wysokie") }, O.Effects, [this](int32 i) { OPS().Effects = i; GfxChanged(); });
+	Choice(TEXT("effects"), TEXT("Efekty (dym, iskry)"), { TEXT("Niskie"), TEXT("Średnie"), TEXT("Wysokie") }, O.Effects, [this](int32 i) { OPS().Effects = i; GfxChanged(); });
 	Choice(TEXT("postfx"), TEXT("Efekty obrazu"), { TEXT("Niskie"), TEXT("Średnie"), TEXT("Wysokie") }, O.PostFx, [this](int32 i) { OPS().PostFx = i; GfxChanged(); });
-	Toggle(TEXT("camshake"), TEXT("Wstrząs kamery (wybuchy)"), O.bCamShake, [](bool b) { OPS().bCamShake = b; });
+	Toggle(TEXT("camshake"), TEXT("Wstrząsy kamery przy wybuchach"), O.bCamShake, [](bool b) { OPS().bCamShake = b; });
 
 	SetCol(1);
 	Section(TEXT("Co zmienia każda opcja"));
-	Note(TEXT("Skala renderowania – rozdzielczość obrazu 3D (HUD zostaje ostry)."));
+	Note(TEXT("Skala renderowania – rozdzielczość obrazu 3D (interfejs zostaje ostry)."));
 	Note(TEXT("Antyaliasing – wygładzanie krawędzi (MSAA albo FXAA)."));
 	Note(TEXT("Cienie – rozdzielczość, zasięg i kaskady cienia słońca."));
 	Note(TEXT("Szczegóły otoczenia – drobne dodatki na fasadach i ulicach oraz panorama za murami. Osłony i orientacja zostają zawsze."));
-	Note(TEXT("Efekty – ilość dymu, iskier i odłamków. Smoke zasłania zawsze tak samo."));
+	Note(TEXT("Efekty – ilość dymu, iskier i odłamków. Granat dymny zasłania zawsze tak samo."));
 	Note(TEXT("Efekty obrazu – niskie: czysty obraz; średnie: bloom, krzywa filmowa, ciepłe światła i chłodne cienie; wysokie: dodatkowo cienie chmur i promienie słońca."));
 	Cy += 14.f * S;
 	Section(TEXT("Uczciwa gra"));
@@ -628,26 +675,27 @@ void FOPMenu::TabMouse()
 	Slider(TEXT("xh.len"), TEXT("Długość"), []() { return OPS().XhLen; }, [](float V) { OPS().XhLen = V; }, 0.f, 40.f, 1.f, 0);
 	Slider(TEXT("xh.gap"), TEXT("Przerwa"), []() { return OPS().XhGap; }, [](float V) { OPS().XhGap = V; }, 0.f, 30.f, 1.f, 0);
 	Slider(TEXT("xh.thick"), TEXT("Grubość"), []() { return OPS().XhThick; }, [](float V) { OPS().XhThick = V; }, 1.f, 8.f, 0.5f, 1);
-	Slider(TEXT("xh.opac"), TEXT("Przezroczystość"), []() { return OPS().XhOpacity * 100.f; }, [](float V) { OPS().XhOpacity = V / 100.f; }, 10.f, 100.f, 5.f, 0, TEXT(" %"));
+	Slider(TEXT("xh.opac"), TEXT("Krycie"), []() { return OPS().XhOpacity * 100.f; }, [](float V) { OPS().XhOpacity = V / 100.f; }, 10.f, 100.f, 5.f, 0, TEXT(" %"));
 	Toggle(TEXT("xh.dot"), TEXT("Kropka w środku"), O.bXhDot, [](bool b) { OPS().bXhDot = b; });
 	Toggle(TEXT("xh.out"), TEXT("Obrys"), O.bXhOutline, [](bool b) { OPS().bXhOutline = b; });
 	Toggle(TEXT("xh.dyn"), TEXT("Rośnie przy ruchu i strzale"), O.bXhDynamic, [](bool b) { OPS().bXhDynamic = b; });
 
 	SetCol(1);
 	Section(TEXT("Podgląd celownika"));
-	const float Ph = 300.f * S;
+	// the two hardest backgrounds of the night town: a bright lamp and a dark street
+	const float Ph = 280.f * S;
 	for (int32 k = 0; k < 2; ++k)
 	{
 		const float y = Cy + k * (Ph + 16.f * S);
 		const bool bLight = k == 0;
-		Rect(Cx, y, Cw, Ph, bLight ? Col(224, 218, 205) : Col(24, 28, 36));
-		for (int32 j = 0; j < 12; ++j) Rect(Cx + j * Cw / 12.f, y, Cw / 24.f, Ph, bLight ? Col(206, 198, 182) : Col(34, 40, 52));
-		Rect(Cx, y + Ph * 0.62f, Cw, Ph * 0.38f, bLight ? Col(184, 174, 156) : Col(16, 19, 26));
-		Frame(Cx, y, Cw, Ph, cLine, S);
+		Rect(Cx, y, Cw, Ph, bLight ? Col(255, 196, 104) : Col(36, 28, 76));
+		for (int32 j = 0; j < 12; ++j) Rect(Cx + j * Cw / 12.f, y, Cw / 24.f, Ph, bLight ? Col(255, 224, 156) : Col(52, 42, 100));
+		Rect(Cx, y + Ph * 0.62f, Cw, Ph * 0.38f, bLight ? Col(236, 164, 90) : Col(16, 12, 40));
+		Frame(Cx, y, Cw, Ph, OPUi::BrassDim, S);
 		const float cy = y + Ph * 0.5f;
 		OPDrawCrosshair(Hud, Cx + Cw * 0.27f, cy, 0.f, S);
 		OPDrawCrosshair(Hud, Cx + Cw * 0.73f, cy, 18.f * S, S);
-		const FLinearColor Lc = bLight ? Col(60, 56, 48) : cMuted;
+		const FLinearColor Lc = bLight ? Col(60, 34, 14) : OPUi::Muted;
 		Txt(TEXT("w miejscu"), Cx + Cw * 0.27f - 80.f * S, y + Ph - 38.f * S, 160.f * S, 30.f * S, 17, Lc, 1);
 		Txt(TEXT("w ruchu"), Cx + Cw * 0.73f - 80.f * S, y + Ph - 38.f * S, 160.f * S, 30.f * S, 17, Lc, 1);
 	}
@@ -668,7 +716,7 @@ void FOPMenu::TabAudio()
 	SetCol(1);
 	Section(TEXT("Uwagi"));
 	Note(TEXT("Głośność główna mnoży pozostałe suwaki."));
-	Note(TEXT("„Trafienia i interfejs” – dźwięki trafień, zabójstw, zakupów i rundy."));
+	Note(TEXT("„Trafienia i interfejs” to dźwięki trafień, zabójstw, zakupów i rundy."));
 }
 
 void FOPMenu::TabControls()
@@ -681,7 +729,7 @@ void FOPMenu::TabControls()
 	KeyRows(9, (int32)EOPAction::Count);
 	Cy += 8.f * S;
 	Note(TEXT("Kliknij pole i naciśnij klawisz lub przycisk myszy. Prawy przycisk myszy na polu usuwa klawisz."));
-	Note(TEXT("Stałe: Esc / F1 – menu, kółko myszy – zmiana broni, cyfry 1–8 w sklepie – zakup."));
+	Note(TEXT("Na stałe: Esc / F1 – menu, kółko myszy – zmiana broni, cyfry 1–8 w sklepie – zakup."));
 }
 
 // ---------------------------------------------------------------------------------------------------- draw
@@ -703,8 +751,8 @@ void FOPMenu::Draw(AOPHUD* InHud)
 	if (bConfirm && Now() >= ConfirmEnd) EndConfirm(false);
 	Hits.Reset();
 	bBlock = bConfirm;
-	Rect(0, 0, W, H, Col(0, 0, 0, 0.62f));
-	if (Page == 0) DrawMain(); else DrawSettings();
+	if (Page == 0) DrawMain();
+	else { Rect(0, 0, W, H, OPUi::Dim); DrawSettings(); }
 	if (bConfirm) { Hits.Reset(); DrawConfirm(); }
 	bBlock = false;
 	Hud->S = OldS;

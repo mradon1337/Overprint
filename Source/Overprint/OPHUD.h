@@ -3,8 +3,11 @@
 #include "GameFramework/HUD.h"
 #include "Fonts/SlateFontInfo.h"
 #include "OPMenu.h"
+#include "OPUi.h"
+#include "OPUiDraw.h"
 #include "OPHUD.generated.h"
 class AOPBomb; class AOPPlayerState; class AOPPlayerController;
+struct FOPLoadInfo;
 
 /** Canvas HUD, no assets. */
 UCLASS()
@@ -24,27 +27,53 @@ protected:
 	float Fps = 0.f;
 	TWeakObjectPtr<AOPBomb> BombCache; double NextBombSearch = 0;
 	AOPPlayerController* PC = nullptr;
+	// damage feedback: the last seen health of the own pawn
+	TWeakObjectPtr<class AOPCharacter> HurtPawn; int32 LastHp = 100; double HurtAt = -10; float HurtAmount = 0.f;
 
-	const FSlateFontInfo& Font(int32 Size);
-	FVector2D Measure(const FString& T, int32 Size);
-	void Text(const FString& T, float X, float Y, int32 Size, const FLinearColor& C, int32 Align = 0);
-	void Box(float X, float Y, float Bw, float Bh, const FLinearColor& C) { DrawRect(C, X, Y, Bw, Bh); }
+	const FSlateFontInfo& Font(int32 Size, OPUi::EFace Face = OPUi::EFace::Medium);
+	FVector2D Measure(const FString& T, int32 Size, OPUi::EFace Face = OPUi::EFace::Medium);
+	void Text(const FString& T, float X, float Y, int32 Size, const FLinearColor& C, int32 Align = 0, OPUi::EFace Face = OPUi::EFace::Medium);
 	void DrawCrosshair(class AOPCharacter* Ch);
 	void DrawStatus(class AOPCharacter* Ch, class AOPPlayerState* PS);
+	void DrawMoney(class AOPPlayerState* PS, float Bottom);
 	void DrawTop(class AOPPlayerState* PS);
 	void DrawKillFeed(class AOPPlayerState* PS);
 	void DrawHints(class AOPCharacter* Me, class AOPPlayerState* PS);
 	void DrawNames(class AOPPlayerState* PS);
-	void DrawBuy(class AOPPlayerState* PS);
+	void DrawBuy(class AOPPlayerState* PS, class AOPCharacter* Own);
 	void DrawScoreboard(class AOPPlayerState* PS);
 	void DrawNet(class AOPPlayerState* PS);
+	void DrawArea(const class AOPCharacter* At);
 	void DrawSpectator(class AOPCharacter* View, class AOPCharacter* Own, class AOPPlayerState* PS);
-	void DrawLoading();
+	void DrawHurt(class AOPCharacter* Own);
+	void DrawLoading(const FOPLoadInfo& I);
 	// building blocks of the shared look (OPUi.h)
 	void Rect(float X, float Y, float Bw, float Bh, const FLinearColor& C);
-	void PanelBox(float X, float Y, float Bw, float Bh, const FLinearColor& Bg, const FLinearColor* Top = nullptr);
-	void TextBox(const FString& T, float X, float Y, float Bw, float Bh, int32 Size, const FLinearColor& C, int32 Align = 0);
-	float TextW(const FString& T, int32 Size);
-	void KeyCap(const FString& K, float X, float Y, float Hh, int32 Size, const FLinearColor& C, float* OutW = nullptr);
+	/** Panel with cut corners and a brass hairline; LineC with alpha 0 gives no line. */
+	void Panel(float X, float Y, float Bw, float Bh, const FLinearColor& Fill, const FLinearColor& LineC = OPUi::BrassDim);
+	void Lantern(float X, float Y, float Height, const FLinearColor& C, bool bLit, float GlowAlpha = 0.22f);
+	void BombIcon(float X, float Y, float Size, const FLinearColor& C);
+	/** Text centred vertically in a box; shrinks to fit the width (Bw > 0). Size in 1080p units. */
+	void TextBox(const FString& T, float X, float Y, float Bw, float Bh, int32 Size, const FLinearColor& C, int32 Align = 0, OPUi::EFace Face = OPUi::EFace::Medium);
+	float TextW(const FString& T, int32 Size, OPUi::EFace Face = OPUi::EFace::Medium);
+	/** Key cap; returns its width. */
+	float KeyCap(const FString& K, float X, float Y, float Hh, int32 Size, const FLinearColor& C);
+	float KeyCapW(const FString& K, float Hh, int32 Size);
 	float HudTime = 0.f;
+	/** Forced hint of the screenshot script (empty = the real one). */
+	FString DemoHint;
+
+#if !UE_BUILD_SHIPPING
+	/** -OPUiShots / -OPUiBg=<png;png>: test pictures of every interface state, see OPHUDDemo.cpp. */
+	bool DemoActive();
+	void DemoBackground();
+	/** Sets the fake state of the current picture (undone after the frame). */
+	void DemoApply(class AOPCharacter*& Own, class AOPCharacter*& View, class AOPPlayerState* PS, bool& bAlive);
+	void DemoRestore(class AOPCharacter* Own);
+	void DemoStep();
+	TArray<TFunction<void()>> DemoUndo;
+	int32 DemoShot = 0, DemoFrame = 0;
+	TArray<class UTexture2D*> DemoBg;   // rooted: a UPROPERTY cannot be dev-only
+	bool bDemoLoading = false;
+#endif
 };

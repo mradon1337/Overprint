@@ -178,13 +178,13 @@ void AOPPlayerController::QuitGame() { ConsoleCommand(TEXT("quit")); }
 void AOPPlayerController::PlayBots()
 {
 	SetMenuOpen(false);
-	UGameplayStatics::OpenLevel(this, FName(TEXT("/Engine/Maps/Entry")), true, TEXT("Bots=1"));
+	UGameplayStatics::OpenLevel(this, FName(TEXT("/Engine/Maps/Entry")), true, FString::Printf(TEXT("Bots=1?BotLevel=%d"), OPS().BotLevel));
 }
 
 void AOPPlayerController::HostGame(bool bBots)
 {
 	SetMenuOpen(false);
-	UGameplayStatics::OpenLevel(this, FName(TEXT("/Engine/Maps/Entry")), true, bBots ? TEXT("listen?Bots=1") : TEXT("listen?Bots=0"));
+	UGameplayStatics::OpenLevel(this, FName(TEXT("/Engine/Maps/Entry")), true, FString::Printf(TEXT("listen?Bots=%d?BotLevel=%d"), bBots ? 1 : 0, OPS().BotLevel));
 }
 
 void AOPPlayerController::JoinGame(const FString& Ip)

@@ -44,7 +44,7 @@ namespace
 		{ TEXT("Left"), TEXT("W lewo"), "A" }, { TEXT("Right"), TEXT("W prawo"), "D" },
 		{ TEXT("Jump"), TEXT("Skok"), "SpaceBar" }, { TEXT("Crouch"), TEXT("Kucanie"), "LeftControl" },
 		{ TEXT("Walk"), TEXT("Cichy chód"), "LeftShift" }, { TEXT("Fire"), TEXT("Strzał"), "LeftMouseButton" },
-		{ TEXT("Scope"), TEXT("Luneta / zoom"), "RightMouseButton" }, { TEXT("Reload"), TEXT("Przeładowanie"), "R" },
+		{ TEXT("Scope"), TEXT("Luneta / przybliżenie"), "RightMouseButton" }, { TEXT("Reload"), TEXT("Przeładowanie"), "R" },
 		{ TEXT("Use"), TEXT("Użyj (bomba)"), "E" },
 		{ TEXT("Slot1"), TEXT("Broń główna"), "One" }, { TEXT("Slot2"), TEXT("Pistolet"), "Two" },
 		{ TEXT("Slot3"), TEXT("Dym"), "Three" }, { TEXT("Slot4"), TEXT("Błysk"), "Four" }, { TEXT("Slot5"), TEXT("Ładunek"), "Five" },
@@ -70,7 +70,7 @@ void FOPSettings::ResetKeys()
 {
 	for (int32 i = 0; i < (int32)EOPAction::Count; ++i) { Keys[i][0] = FKey(GActions[i].Key0); Keys[i][1] = FKey(); }
 }
-void FOPSettings::ResetVideo() { Fov = 100.f; Gamma = 2.2f; MenuFps = 120; bShowStats = true; bLowLatency = true; }
+void FOPSettings::ResetVideo() { Fov = 100.f; Gamma = 2.2f; MenuFps = 120; bShowStats = true; bLowLatency = true; UiScale = 1.f; }
 void FOPSettings::ResetGraphics() { Preset = EOPGfxPreset::High; PresetValues(Preset, *this); }
 void FOPSettings::ResetMouse() { Sens = 1.f; ScopeMul = 0.4f; bInvertY = false; }
 void FOPSettings::ResetCrosshair() { XhColor = FColor(51, 255, 102); XhLen = 9.f; XhGap = 3.f; XhThick = 2.f; XhOpacity = 1.f; bXhDot = false; bXhOutline = true; bXhDynamic = true; }
@@ -91,6 +91,8 @@ void FOPSettings::DetectPreset()
 void FOPSettings::Clamp()
 {
 	Fov = FMath::Clamp(Fov, 80.f, 110.f);
+	UiScale = FMath::Clamp(UiScale, 0.8f, 1.2f);
+	BotLevel = FMath::Clamp(BotLevel, 0, 2);
 	Gamma = FMath::Clamp(Gamma, 1.6f, 2.8f);
 	MenuFps = (MenuFps <= 0) ? 0 : FMath::Clamp(MenuFps, 30, 1000);
 	RenderScale = FMath::Clamp(RenderScale, 50, 150);
@@ -116,6 +118,7 @@ void FOPSettings::Load()
 	auto I = [&](const TCHAR* K, int32& V) { int32 T; if (GConfig->GetInt(GSec, K, T, GGameUserSettingsIni)) V = T; };
 	auto B = [&](const TCHAR* K, bool& V) { bool T; if (GConfig->GetBool(GSec, K, T, GGameUserSettingsIni)) V = T; };
 	F(TEXT("Fov"), Fov); F(TEXT("Gamma"), Gamma); I(TEXT("MenuFps"), MenuFps); B(TEXT("ShowStats"), bShowStats); B(TEXT("LowLatencyOn"), bLowLatency); B(TEXT("CamShake"), bCamShake);
+	F(TEXT("UiScale"), UiScale); I(TEXT("BotLevel"), BotLevel);
 	int32 P = (int32)Preset; I(TEXT("Preset"), P); Preset = (EOPGfxPreset)FMath::Clamp(P, 0, 4);
 	I(TEXT("RenderScale"), RenderScale); I(TEXT("AA"), AA); I(TEXT("Shadows"), Shadows); I(TEXT("Decor"), Decor); I(TEXT("Effects"), Effects); I(TEXT("PostFx"), PostFx);
 	F(TEXT("Sensitivity"), Sens); F(TEXT("ScopeMul"), ScopeMul); B(TEXT("InvertY"), bInvertY);
@@ -146,6 +149,7 @@ void FOPSettings::Save() const
 	auto I = [&](const TCHAR* K, int32 V) { GConfig->SetInt(GSec, K, V, GGameUserSettingsIni); };
 	auto B = [&](const TCHAR* K, bool V) { GConfig->SetBool(GSec, K, V, GGameUserSettingsIni); };
 	F(TEXT("Fov"), Fov); F(TEXT("Gamma"), Gamma); I(TEXT("MenuFps"), MenuFps); B(TEXT("ShowStats"), bShowStats); B(TEXT("LowLatencyOn"), bLowLatency); B(TEXT("CamShake"), bCamShake);
+	F(TEXT("UiScale"), UiScale); I(TEXT("BotLevel"), BotLevel);
 	I(TEXT("Preset"), (int32)Preset);
 	I(TEXT("RenderScale"), RenderScale); I(TEXT("AA"), AA); I(TEXT("Shadows"), Shadows); I(TEXT("Decor"), Decor); I(TEXT("Effects"), Effects); I(TEXT("PostFx"), PostFx);
 	F(TEXT("Sensitivity"), Sens); F(TEXT("ScopeMul"), ScopeMul); B(TEXT("InvertY"), bInvertY);

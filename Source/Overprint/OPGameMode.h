@@ -57,6 +57,7 @@ protected:
 	UPROPERTY() TObjectPtr<AOPBomb> Bomb;
 	UPROPERTY() TArray<TObjectPtr<AOPBotController>> BotList;
 	TMap<TWeakObjectPtr<AController>, FSavedLoadout> Saved;
+	FString LoggedBotLevels;
 	bool bUseBots = true;
 	bool bWarmupArmed = false;
 	bool bResetLoadouts = true;   // next round starts with pistols only

@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "InputCoreTypes.h"
 #include "OPSettings.h"
+#include "OPUi.h"
 
 class AOPHUD; class AOPPlayerController;
 
@@ -64,7 +65,10 @@ private:
 	bool Over(float x, float y, float w, float h) const { return !bBlock && Mouse.X >= x && Mouse.X <= x + w && Mouse.Y >= y && Mouse.Y <= y + h; }
 	void Rect(float x, float y, float w, float h, const FLinearColor& C);
 	void Frame(float x, float y, float w, float h, const FLinearColor& C, float Th);
-	void Txt(const FString& T, float X, float Y, float Bw, float Bh, int32 Size, const FLinearColor& C, int32 Align = 0);
+	void Txt(const FString& T, float X, float Y, float Bw, float Bh, int32 Size, const FLinearColor& C, int32 Align = 0, OPUi::EFace Face = OPUi::EFace::Medium);
+	void Plate(float x, float y, float w, float h, const OPUi::FStyle& St);
+	/** A row of options of which one is selected. */
+	void Segments(FName Name, const TArray<FString>& Opts, int32 Cur, float x, float y, float w, float h, int32 Size, TFunction<void(int32)> Set, bool bEnabled = true);
 	FHit& Add(float x, float y, float w, float h, FName Name, int32 Kind, TFunction<void(float)> Fn);
 	FHit* Find(FName Name);
 	void DragTo(const FVector2D& Pos);
@@ -79,7 +83,7 @@ private:
 	struct FRowRect { float X, Y, W, H; };
 	FRowRect Row(const FString& Label, float LabelShare = 0.40f);
 	void Section(const FString& Title);
-	void Note(const FString& Text, int32 Lines = 1);
+	void Note(const FString& Text);
 	void Button(FName Name, const FString& Label, float x, float y, float w, float h, TFunction<void(float)> Fn, bool bPrimary = false, bool bEnabled = true);
 	void Toggle(FName Name, const FString& Label, bool bOn, TFunction<void(bool)> Set);
 	void Choice(FName Name, const FString& Label, const TArray<FString>& Opts, int32 Cur, TFunction<void(int32)> Set, bool bEnabled = true);
