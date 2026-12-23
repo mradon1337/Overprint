@@ -69,6 +69,8 @@ else {
   col = Team * 0.10; rough = 0.55;
 }
 col *= lerp(0.55, 1.12, saturate(N.z * 0.5 + 0.5)) * lerp(0.60, 1.0, ao);
+// own arms (Key = 1) sit right in front of the lens with a key light on them: darker cloth, or the sleeve draws the eye
+if (st < 2) col *= lerp(1.0, 0.42, Key);
 return float4(col, rough);
 """
 EMI = r"""
@@ -126,8 +128,8 @@ try:
     cam = lib.create_material_expression(m, unreal.MaterialExpressionCameraVectorWS, -900, 800)
     vc = lib.create_material_expression(m, unreal.MaterialExpressionVertexColor, -900, 900)
     uv = lib.create_material_expression(m, unreal.MaterialExpressionTextureCoordinate, -900, 1000)
-    col = custom(m, PRE + COL, ["Nrm", "UV", "VC", "Style", "C1", "C2", "Team"], -400, 300, unreal.CustomMaterialOutputType.CMOT_FLOAT4)
-    for k, n in (("Nrm", nrm), ("UV", uv), ("VC", vc), ("Style", st), ("C1", c1), ("C2", c2), ("Team", team)): lib.connect_material_expressions(n, "", col, k)
+    col = custom(m, PRE + COL, ["Nrm", "UV", "VC", "Style", "C1", "C2", "Team", "Key"], -400, 300, unreal.CustomMaterialOutputType.CMOT_FLOAT4)
+    for k, n in (("Nrm", nrm), ("UV", uv), ("VC", vc), ("Style", st), ("C1", c1), ("C2", c2), ("Team", team), ("Key", key)): lib.connect_material_expressions(n, "", col, k)
     wp = lib.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -1400, 1300)
     irr = mat_light.irradiance(m, wp, nrm, -1400, 1500)
     emi = custom(m, EMI, ["Nrm", "Cam", "Base", "VC", "Style", "Lift", "RimStr", "Team", "Glow", "Key", "Amb", "Dist"], -400, 800, unreal.CustomMaterialOutputType.CMOT_FLOAT3)

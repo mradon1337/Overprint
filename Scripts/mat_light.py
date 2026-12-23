@@ -77,6 +77,16 @@ def ensure_assets():
         except Exception as e:  # noqa
             print("mat_light: ERROR creating MPC: " + str(e))
             ok = False
+    mpc = unreal.load_asset(MPC_PATH)
+    vec = list(mpc.get_editor_property("vector_parameters"))
+    if not any(str(v.get_editor_property("parameter_name")) == "Muzzle" for v in vec):
+        p = unreal.CollectionVectorParameter()   # xyz = last muzzle flash, w = its world time (written by OPFx::MuzzleGlow)
+        p.set_editor_property("parameter_name", "Muzzle")
+        p.set_editor_property("default_value", unreal.LinearColor(0.0, 0.0, -100000.0, -100.0))
+        vec.append(p)
+        mpc.set_editor_property("vector_parameters", vec)
+        unreal.EditorAssetLibrary.save_asset(MPC_PATH)
+        print("mat_light: added Muzzle to " + MPC_PATH)
     return ok
 
 

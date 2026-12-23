@@ -400,6 +400,9 @@ def custom(mat, code, names, out_type, x, y):
 
 # soft knee: walls right next to a lantern stay coloured, never white
 KNEE = """
+float3 md = Muz.xyz - P;   // short warm glow around the last muzzle flash: 70 ms, 4.5 m, no real light
+float mf = saturate(1.0 - (T - Muz.w) / 0.07) * pow(saturate(1.0 - dot(md, md) / 202500.0), 2.0);
+E += float3(1.00, 0.60, 0.24) * 0.6 * mf * saturate(dot(N, md) / max(length(md), 1.0) * 0.6 + 0.4);
 E.r = min(E.r, E.g * 1.5 + 0.02);   // red bounce off roofs and awnings must not paint walls rose
 float l = dot(E, float3(0.30, 0.59, 0.11));
 float3 r = Base * E / (1.0 + max(l - 0.40, 0.0) * 1.6);
@@ -436,8 +439,10 @@ def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nban
     import mat_light
     mat_light.ensure_assets()
     E = mat_light.irradiance(mat, wpos_expr, normal_expr, -2700, 1500)
-    k = custom(mat, KNEE.replace("0.40, 0.0) * 1.6", "0.28, 0.0) * 2.4") if style == 8 else KNEE, ("E", "Base"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
+    k = custom(mat, KNEE.replace("0.40, 0.0) * 1.6", "0.28, 0.0) * 2.4") if style == 8 else KNEE, ("E", "Base", "P", "N", "Muz", "T"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
     lib.connect_material_expressions(E, "", k, "E"); lib.connect_material_expressions(base_rgb, "", k, "Base")
+    muz = mat_light._mpc(mat, "Muzzle", -1200, 1750); tm = lib.create_material_expression(mat, unreal.MaterialExpressionTime, -1200, 1830)
+    lib.connect_material_expressions(wpos_expr, "", k, "P"); lib.connect_material_expressions(normal_expr, "", k, "N"); lib.connect_material_expressions(muz, "", k, "Muz"); lib.connect_material_expressions(tm, "", k, "T")
     if style != 8: return k
     names = ("P", "N", "Cam", "NBank", "VR", "VG", "VB", "VF", "Org", "Inv", "Prm")
     wet = custom(mat, WET, names, unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 2300)
@@ -575,7 +580,7 @@ SLOTS = {
     "PaintGreen": (7, (0.18, 0.40, 0.38), (0.55, 0.38, 0.26), (0.4, 0.4, 0.4), 13.0, 0, 1.0, 1),
     "PaintBlue":  (7, (0.22, 0.28, 0.56), (0.55, 0.38, 0.26), (0.4, 0.4, 0.4), 14.0, 0, 1.0, 1),
     "PaintCream": (7, (0.68, 0.64, 0.70), (0.55, 0.38, 0.26), (0.4, 0.4, 0.4), 15.0, 0, 1.0, 1),
-    "Iron":       (4, (0.25, 0.27, 0.33), (0.50, 0.52, 0.62), (0.40, 0.26, 0.18), 16.0, 0, 1.0, 1),
+    "Iron":       (4, (0.33, 0.35, 0.43), (0.50, 0.52, 0.62), (0.40, 0.26, 0.18), 16.0, 0, 1.0, 1),
     "Fabric":     (5, (0.94, 0.62, 0.26), (0.24, 0.22, 0.46), (0.5, 0.5, 0.5), 17.0, 0, 1.0, 1),
     "FabricSand": (5, (0.22, 0.46, 0.50), (0.82, 0.74, 0.62), (0.5, 0.5, 0.5), 18.0, 0, 1.0, 1),
     "Banner":     (5, (0.22, 0.21, 0.48), (0.25, 0.24, 0.52), (0.5, 0.5, 0.5), 35.0, 0, 1.0, 1.6),
@@ -583,7 +588,7 @@ SLOTS = {
     "Sack":       (5, (0.62, 0.52, 0.44), (0.56, 0.47, 0.40), (0.5, 0.5, 0.5), 19.0, 0, 1.0, 0.18),
     "Lemon":      (2, (0.96, 0.74, 0.20), (0.90, 0.52, 0.12), (0.6, 0.4, 0.2), 22.0, 0, 0.3, 1),
     "Soil":       (1, (0.24, 0.19, 0.18), (0.20, 0.15, 0.15), (0.16, 0.16, 0.16), 23.0, 0, 0.3, 1),
-    "Water":      (7, (0.12, 0.20, 0.42), (0.30, 0.46, 0.72), (0.4, 0.4, 0.4), 24.0, 0, 1.0, 1),
+    "Water":      (7, (0.24, 0.36, 0.58), (0.38, 0.54, 0.80), (0.4, 0.4, 0.4), 24.0, 0, 1.0, 1),
     "WallBrick":  (9, (0.58, 0.40, 0.40), (0.46, 0.32, 0.38), (0.62, 0.60, 0.68), 28.0, 0, 1.0, 1),
     "WallPlank":  (10, (0.54, 0.38, 0.30), (0.42, 0.30, 0.26), (0.18, 0.16, 0.18), 29.0, 0, 1.0, 1),
     "EnamelCream": (11, (0.74, 0.70, 0.74), (0.9, 0.9, 0.9), (0.42, 0.38, 0.46), 30.0, 0, 1.0, 1),

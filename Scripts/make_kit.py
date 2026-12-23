@@ -303,8 +303,6 @@ def shutters(W, H, open_):
     if not open_:
         for sx in (-1, 1): m.add(shutter_leaf(lw - 0.5, H), t=(sx * (lw / 2), 6.0, 7))
         for sx in (-1, 1): m.box((sx * lw / 2 * 1.0, 5.2, 7 + H * 0.35), (lw - 1, 2.0, 2.0), r=0.5, mat=1, faces="YZzxX") if False else None
-        # iron latch bar
-        m.box((0, 11.2, 7 + H / 2), (W * 0.62, 1.4, 2.4), r=0.5, mat=1, faces="YZzxX", var=0.5)
     else:
         for sx in (-1, 1): m.add(shutter_leaf(lw - 0.5, H), R=rot(0, 0, 0), t=(sx * (W / 2 + 14 + lw / 2), 0.2, 7))
         for sx in (-1, 1):   # iron hinges

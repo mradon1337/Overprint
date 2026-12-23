@@ -87,7 +87,7 @@ namespace
 		const FVector PX(1, 0, 0), MX(-1, 0, 0), PY(0, 1, 0), MY(0, -1, 0);
 		// two long strings across the yard and two short ones: a canopy of light over the site entrance, dark corners in between stay readable by the moon
 		M.String(M.W(54.0f, 12.05f, 480.f), M.W(54.6f, 24.95f, 470.f), 75.f, 165.f, 11, 3, 1.5f, 6.f);
-		M.String(M.W(61.2f, 12.05f, 455.f), M.W(60.4f, 24.95f, 500.f), 80.f, 165.f, 12, 3, 1.5f, 6.f);
+		M.String(M.W(61.2f, 12.05f, 595.f), M.W(60.4f, 24.95f, 610.f), 50.f, 165.f, 12, 3, 1.5f, 6.f);
 		M.String(M.W(52.05f, 14.2f, 430.f), M.W(57.4f, 18.4f, 460.f), 45.f, 150.f, 13, 1, 1.3f, 5.5f);
 		M.String(M.W(57.6f, 18.6f, 460.f), M.W(62.95f, 23.4f, 420.f), 45.f, 150.f, 14, 1, 1.3f, 5.5f);
 		// wall lanterns
