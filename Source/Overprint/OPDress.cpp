@@ -69,6 +69,27 @@ namespace OPDr
 		if (N > 0) GProtDirty = true;
 		return N;
 	}
+	/** A painted mural takes the wall over: whatever small fitting stood inside its box goes (openings without a door, bands, cables, rods, lamps). */
+	int32 ClearForMural(const FBox& B0, TArray<FVector>& Openings)
+	{
+		static const TCHAR* const Pr[] = { TEXT("window"), TEXT("shutters"), TEXT("wall_niche"), TEXT("string_course"), TEXT("cable"), TEXT("tie_rod"), TEXT("drain_pipe"), TEXT("plaque"), TEXT("vent"), TEXT("meter_box"),
+			TEXT("conduit"), TEXT("pipe_"), TEXT("flue_"), TEXT("pilaster"), TEXT("buttress"), TEXT("awning"), TEXT("flower"), TEXT("bracket"), TEXT("banner"), TEXT("wall_lamp"), TEXT("$cube"), TEXT("$cyl"),
+			TEXT("na_mon"), TEXT("na_noren") };
+		const FBox B = B0.ExpandBy(FVector(-4.f));
+		const int32 N = GPlaced.RemoveAll([&](const FPlaced& P)
+		{
+			FVector Mn, Mx; if (FVector::DistSquared(P.T.GetLocation(), B.GetCenter()) > 900.f * 900.f || !LocalBounds(P.Piece, Mn, Mx)) return false;
+			FBox W(ForceInit); for (int32 k = 0; k < 8; ++k) W += P.T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
+			if (!W.Intersect(B)) return false;
+			const FString Nm = P.Piece.ToString();
+			if (Nm.StartsWith(TEXT("$")) && W.GetSize().GetMax() > 130.f) return false;   // large cubes are the painted house fronts themselves
+			if (Nm.StartsWith(TEXT("window"))) Openings.Add(P.T.GetLocation());
+			for (const TCHAR* Q : Pr) if (Nm.StartsWith(Q)) { UE_LOG(LogTemp, Verbose, TEXT("OPMURAL removed %s at %.0f,%.0f,%.0f"), *Nm, P.T.GetLocation().X, P.T.GetLocation().Y, P.T.GetLocation().Z); return true; }
+			return false;
+		});
+		if (N > 0) GProtDirty = true;
+		return N;
+	}
 	/** a piece of the base dressing that must never be covered (windows, doors, signs, letters, niches, landmarks).
 	 *  The boxes are kept between calls: the scenes ask about 1000 times and going through all pieces each time cost more than a second of loading. */
 	bool HitsProtected(const FBox& B0, FString& Hit, bool bAllowOpenings)

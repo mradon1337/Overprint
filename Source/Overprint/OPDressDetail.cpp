@@ -49,6 +49,7 @@ namespace
 #include "OPDressScenes.inc"
 TMap<FName, int32> OPDetStat;
 TArray<OPDressDetail::FSceneNat> OPDressDetail::GSceneNat;
+TArray<FBox> OPDressDetail::GMurals;
 namespace OPDressDetail
 {
 	using namespace OPDr;
@@ -561,7 +562,7 @@ namespace OPDressDetail
 	}
 	void Scenes(FCtx& C)
 	{
-		GSceneRecs.Reset(); GSceneNat.Reset();
+		GSceneRecs.Reset(); GSceneNat.Reset(); GMurals.Reset();
 		if (!Enabled() || FParse::Param(FCommandLine::Get(), TEXT("OPNoScenes"))) return;
 		AOPMap* M = C.Map; constexpr int32 GW = AOPMap::GW, GH = AOPMap::GH;
 		int32 NPut = 0, NSkip = 0, NRem = 0;
@@ -584,6 +585,7 @@ namespace OPDressDetail
 				const FTransform T(FRotator(0.f, Yaw, 0.f), Pos, FVector(L.Sx, L.Sy, L.Sz));
 				FVector Mn, Mx; if (!PieceBounds(FName(L.Piece), Mn, Mx)) { UE_LOG(LogTemp, Warning, TEXT("OPSCENE line %d: unknown piece %s"), li, L.Piece); continue; }
 				FBox B(ForceInit); for (int32 k = 0; k < 8; ++k) B += T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
+				const bool bMural = FString(L.Piece).StartsWith(TEXT("mu_")); if (bMural) GMurals.Add(FBox(B.Min - FVector(30.f, 30.f, 90.f), B.Max + FVector(30.f))); if (bMural) NRem += ClearForMural(B.ExpandBy(FVector(FMath::Abs(Nrm.X) * 22.f, FMath::Abs(Nrm.Y) * 22.f, 0.f)), Gone);
 				FString Hit; if (HitsProtected(B, Hit, FString(L.Note).Contains(TEXT("over")))) { ++NSkip; if (FString(L.Piece).StartsWith(TEXT("window")) || FString(L.Piece).StartsWith(TEXT("balcony"))) Gone.Add(Pos); UE_LOG(LogTemp, Verbose, TEXT("OPSCENE line %d (%s): SKIPPED, overlaps %s"), li, L.Piece, *Hit); continue; }
 				PutQ(FName(L.Piece), Pos, T.GetRotation(), T.GetScale3D(), SceneTint(L.Tint), NAME_None, NAME_None, (uint8)L.Cls, false, ARoof, GNone, -77, -1);
 				GSceneRecs.Add({ FName(L.Piece), T, L.Note, li }); ++NPut;
