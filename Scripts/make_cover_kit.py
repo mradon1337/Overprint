@@ -99,18 +99,17 @@ def p_tea():
 @cpiece("cv_baskets", ["CvBasket", "WoodDark", "CvOchre"], C1, "two woven square baskets with lids")
 def p_baskets():
     m = Mesh()
+    ridge = [(45.5, 0.0), (48.6, 1.2), (49.6, 4.0), (48.6, 6.8), (45.5, 8.0)]       # one rounded coil of wicker (y, z)
     for k, z0 in enumerate((0, 50)):
-        bx(m, (0, 0, z0 + 21), (93, 93, 42), 0, r=3.0, faces="xXyYz", var=0.3 + 0.4 * k)
-        bx(m, (0, 0, z0 + 45.5), (100, 100, 9), 0, r=2.5, var=0.8 - 0.4 * k)
+        bx(m, (0, 0, z0 + 21), (91, 91, 42), 0, faces="xXyYz", var=0.3 + 0.4 * k)
+        bx(m, (0, 0, z0 + 46), (100, 100, 8), 1, r=3.0, var=0.5)
         def face(f, i, z0=z0, k=k):
-            for x in (-30, 0, 30):
-                bx(f, (x, 47.4, z0 + 21), (4.5, 2.6, 41), 1, faces="xXY")
-            for j, z in enumerate((10, 30)):
-                for q in range(5):                                          # weave: alternating over / under
-                    x = -40 + q * 20
-                    bx(f, (x, 47.2 + (1.6 if (q + j) % 2 else 0.0), z0 + z), (19.5, 1.6, 17), 0 if (q + j) % 2 else 2, faces="xXYzZ", var=0.9 if (q + j) % 2 else 0.2)
-            if k == 1 and i % 2 == 0:
-                plate(f, [(-12, z0 + 30), (0, z0 + 18), (12, z0 + 30), (0, z0 + 40)], 50.0, 1)
+            for j in range(5):
+                f.extrude([(y, z0 + 1.2 + j * 8.2 + z) for y, z in ridge], -49.0 + (j % 2) * 0.6, 49.0 - (j % 2) * 0.6, mat=0, wear=0.0, var=0.25 + 0.6 * ((j + k) % 2), caps=False)
+            for x in (-31, 0, 31):
+                bx(f, (x, 49.4, z0 + 21), (3.4, 1.6, 42), 1, faces="xXY")
+            if i % 2 == 0:
+                plate(f, [(-11, z0 + 21), (0, z0 + 10), (11, z0 + 21), (0, z0 + 32)], 50.4, 2)
         around(m, face)
     return m
 
@@ -249,11 +248,11 @@ def p_cabinet():
     return m
 
 # ------------------------------------------------------------------ the great festival drum (100 x 200 x 200): landmark of site A
-@cpiece("cv_drum", ["WoodDark", "CvRed", "CvSkin", "CvBrass"], CL, "great festival drum in its frame (landmark, 1x2 m, 2 m)")
+@cpiece("cv_drum", ["WoodDark", "CvRed", "CvSkin", "CvBrass", "CvIndigo"], CL, "great festival drum in its frame (landmark, 1x2 m, 2 m)")
 def p_drum():
     m = Mesh()
     bx(m, (0, 0, 7), (100, 200, 14), 0, r=2.0, faces="xXyYZ")
-    bx(m, (0, 0, 100), (86, 190, 176), 0, faces="xXyY")
+    bx(m, (0, 0, 100), (86, 190, 176), 4, faces="xXyY")
     bx(m, (0, 0, 194), (100, 200, 12), 0, r=2.5)
     bx(m, (0, 0, 185), (94, 194, 6), 3, faces="xXyYz")
     for sx in (-1, 1):
