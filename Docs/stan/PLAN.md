@@ -6,10 +6,11 @@ Zacznij tutaj. Szczegóły obszarów są w tym folderze (`siec.md`, `mapa.md`, `
 | Gałąź | Kopia robocza | Stan |
 | --- | --- | --- |
 | `main` | `D:\Overprint` (zwykle otwarta jest gałąź robocza) | ostatnia wersja wydana graczowi |
-| `scalanie` | `D:\Overprint` | wszystko sprawdzone; stąd wersje od v0.5.0 do v0.6.0 |
+| `scalanie` | `D:\Overprint` | wszystko sprawdzone; stąd wersje od v0.5.0 do v0.7.0 |
 | `mapa_a`, `mapa_b`, `swiatlo_noc` | `Saved/Wk_ubranie`, `Wk_modele`, `Wk_styl` | scalone 23.12.2026, kopie wolne |
 | `boty4`, `glowa`, `sklep`, `mapa_c` (w `Wk_modele`) | `Saved/Wk_boty`, `Wk_postacie`, `Wk_naprawa` | scalone, kopie wolne |
 | `detal_sciany`, `detal_oslony` | `Saved/Wk_modele`, `Saved/Wk_ubranie` | scalone 23.12.2026 (v0.6.0), kopie wolne |
+| `bieg`, `postacie5`, `boty5`, `porzadki`, `detal2` | `Wk_postacie`, `Wk_boty`, `Wk_naprawa`, `Wk_modele` | scalone 23.12.2026 (v0.7.0), kopie wolne |
 
 Ozdoby stron mapy: strona A powstaje ze skryptu `Scripts/gen_scenes_a.py` (nie edytować `OPDressScenes_A.inc` ręcznie), strona B z `OPDressScenes_B.inc`, malowidła i pasy z `Scripts/gen_scenes_d.py` (`OPDressScenes_D.inc`). Osłony: `OPCover.cpp`, `Scripts/make_cover_kit.py`, `make_cover_materials.py`. Lampiony: `OPLanterns_A.inc`, `OPLanterns_B.inc`.
 Pomiar kosztu samej strony B: `-OPNoB`. Porównanie dwóch paczek na zmianę: `OLD=<folder paczki> bash Scripts/perfab_paczki.sh <rundy> <wynik.txt> <kamery...>`.
@@ -27,11 +28,11 @@ Stracilibyśmy konsolę, przełączniki testowe `-OP...` i logi (w silniku z lau
 `%LOCALAPPDATA%\Overprint\Saved` (dotychczasowe ustawienia gracza nie zostaną wczytane, `wydaj.sh` musiałby przestać kopiować `Saved/OPLight`). `wydaj_pk.sh`, `wydaj.sh` i testy na paczce wymagają Development.
 
 ## Następne kroki
-Zrobione po v0.5.0: sklep jako koło (`OPBuyWheel.h`, `OPHUDBuy.cpp`, ikony `Scripts/make_icons.py`, test `-OPWheelTest`), czytelne przeładowanie, ciężki pistolet, poziomy botów co ok. 67 %, kolorowe fronty w zakątkach (v0.5.1, v0.5.2); 12 modeli osłon, malowane ściany do zniszczenia, 11 malowideł, komplet drogowskazów (v0.6.0).
-1. Uwagi po graniu w v0.5.x i v0.6.0 (czułość wskaźnika w kole: `FOPBuyWheel::Reach` i `Dead`).
-2. Głowa a pole trafienia: skok p95 33 cm (przeskok klipu startu ok. 0,22 s), równy bieg p95 18 cm (tabela bez fazy kroku). Kucanie p95 15 cm.
-3. Postacie: z 35 m drużyny odróżnia głównie kolor, przeładowanie pistoletu z 15 m słabo widoczne.
-4. Mapa, słabsze miejsca: przerwy w sznurach lampionów, imbryk częściowo za skrzynią, płachta wózka i bele płaskie w nocnym świetle, `OPNATCHECK` zgłasza 88 uwag do zieleni (starsze).
+Zrobione po v0.5.0: sklep jako koło (`OPBuyWheel.h`, `OPHUDBuy.cpp`, ikony `Scripts/make_icons.py`, test `-OPWheelTest`), czytelne przeładowanie, ciężki pistolet, poziomy botów co ok. 67 %, kolorowe fronty w zakątkach (v0.5.1, v0.5.2); 12 modeli osłon, malowane ściany do zniszczenia, 11 malowideł, komplet drogowskazów (v0.6.0); głowa w miejscu pola trafienia, sylwetki drużyn, sprzątanie pamięci w czasie zakupów, atak botów razem (v0.7.0).
+1. Uwagi po graniu w v0.7.0 (czułość wskaźnika w kole: `FOPBuyWheel::Reach` i `Dead`).
+2. Głowa a pole trafienia (v0.7.0, paczka, PktLag 60, p95): równy bieg 1–2 cm, skok 2 cm, zmiana kucania 3–5 cm. Zostają pojedyncze spóźnione migawki, gdy przesunięte jest całe ciało. Bieg z bliska nieoceniony przez gracza.
+3. Postacie: z przodu na 35 m drużyny nadal odróżnia głównie kolor.
+4. Mapa: puste są zielona ściana przy Rynku (`s2_h`) i koniec Placu (`v_plac`), kreda na bruku ledwo widoczna. Boty: rzadko mszczą się za kolegę (18–21 %), ostatni bot nie gra na czas ani nie oszczędza broni, plany split i wolny podkładają w ok. 50 % rund.
 5. Z paczki 5 (porządki) zostało: testy i studio w plikach, których wtedy nie można było ruszać (`OPView.cpp` studio postaci i broni, `OPCharacter.cpp`, `OPBot*`, `OPDress*`, `OPKit*`, `OPLanterns*`, `OPCover*`, `OPWeapon*`, `OPAnim*`, `OPHeadModel*`), oraz decyzja o paczce Shipping.
 6. Płynność: klatka rozpoczęcia rundy (pojawienie się 10 postaci) trwa 10–12 ms na wątku gry, w czasie zakupów.
 

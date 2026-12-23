@@ -6,7 +6,7 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
 ## Stan na 23.12.2026
 - **Zacznij od `Docs/stan/PLAN.md`**: gałęzie, co działa, kolejność następnych kroków, na co czekamy.
 - Gra działa: mecz 5 na 5 z botami, runda z bombą, ekonomia, bronie, dźwięki, niszczenie, gra sieciowa (sprawdzona na jednym komputerze do 100 ms).
-- v0.5.0: styl Noc lampionów na całej mapie, nowe postacie i bronie, interfejs, mądrzejsze boty.
+- v0.7.0 (23.12.2026): styl Noc lampionów, własne osłony i malowidła, sylwetki drużyn, głowa zgodna z polem trafienia, sklep jako koło, mądrzejsze boty.
 - Specyfikacja (starsza niż decyzje poniżej): https://claude.ai/artifact/KiDDJSHTupr5XCPzxe5P77
 - Gdy specyfikacja mówi coś innego niż ten plik, obowiązuje ten plik.
 
