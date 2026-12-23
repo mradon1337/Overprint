@@ -745,7 +745,7 @@ void FOPTeamBrain::Rotate(AOPGameState* GS, double Now)
 	for (int32 k = 0; k < 2; ++k)
 	{
 		const int32 s = k ? 1 - First : First, o = 1 - s;
-		const bool bStrong = bBomb[s] || Seen[s] >= 2;
+		const bool bStrong = bBomb[s] || Seen[s] >= 2 || (!Off(4096) && Seen[s] >= 1 && Heard[s] >= 1);
 		if (!bStrong && Seen[s] < 1 && Heard[s] < 2) continue;
 		const int32 Known = Seen[s] + Heard[s];
 		const bool bAllIn = (bBomb[s] && Seen[s] >= 3) || (bStrong && Known >= FMath::Max(2, Atk.Num())); // nobody left to be anywhere else
@@ -770,7 +770,7 @@ void FOPTeamBrain::Rotate(AOPGameState* GS, double Now)
 		// never pull from a site that has its own visitors
 		const bool bOtherBusy = Seen[o] >= Seen[s] && Seen[o] > 0;
 		FRole* Pick = Mid;
-		if (!Pick && bStrong && (bBomb[s] || Seen[s] >= 2) && !bOtherBusy && (AtOther >= 2 || bAllIn)) Pick = Side;
+		if (!Pick && bStrong && (bBomb[s] || Seen[s] >= 2 || !Off(4096)) && !bOtherBusy && (AtOther >= 2 || bAllIn)) Pick = Side;
 		if (!Pick) continue;
 
 		const TArray<FOPSpot>& Sp = Nav.Sites[s].DefSpots;
@@ -779,7 +779,7 @@ void FOPTeamBrain::Rotate(AOPGameState* GS, double Now)
 			bool bTaken = false; for (const FRole& R : Roles) if (&R != Pick && R.Site == s && R.Kind != 2 && R.SpotCell == S2.Cell) bTaken = true;
 			if (bTaken) continue;
 			UE_LOG(LogTemp, Display, TEXT("OPBOT rotate %s -> site %d (seen=%d heard=%d bomb=%d want=%d have=%d other=%d)"), Pick->Kind == 2 ? TEXT("mid") : TEXT("site"), s, Seen[s], Heard[s], bBomb[s] ? 1 : 0, Want, Have, AtOther);
-			Pick->Site = s; Pick->Kind = 0; Pick->SpotCell = S2.Cell; Pick->SpotTarget = S2.Target; Pick->MovedAt = Now;
+			Pick->Site = s; Pick->Kind = 0; Pick->FallCell = -1; Pick->SpotCell = S2.Cell; Pick->SpotTarget = S2.Target; Pick->MovedAt = Now;
 			NextRot = Now + 1.5; // one at a time
 			if (FOPBotStats::bOn) FOPBotStats::RotateEvents++;
 			return;
@@ -1001,7 +1001,9 @@ FOPOrder FOPTeamBrain::ThinkDefend(AOPBotController* Bot, AOPCharacter* Me, cons
 	// holding the assigned angle
 	if (R.SpotCell >= 0)
 	{
+		if (!bPlanted && R.FallCell < 0 && R.Kind != 2 && GS->Phase == EOPRoundPhase::Live && OwnAlive > 1 && !Off(8192)) FallBack(Id, R.Site, Now);
 		O.Kind = EOPOrderKind::Hold; O.Pos = Nav.CellPos(R.SpotCell); O.Look = LookPoint(Nav, R.SpotTarget); O.Radius = 60.f; O.bClear = true; O.bQuiet = true; O.Tag = 1200 + R.SpotCell;
+		if (R.FallCell >= 0) { O.Pos = Nav.CellPos(R.FallCell); O.bClear = false; O.bQuiet = false; O.Tag = 1400 + R.FallCell; }
 		if (R.MovedAt > 0 && FVector::Dist2D(My, O.Pos) > 900.f) { O.bClear = false; O.bQuiet = false; } // on a rotation: run
 		// a push is coming at this site (two seen there, or the bomb): smoke off the way it comes, once per round and lane
 		UOPWeaponComponent* Wc = Me->Weapon;
@@ -1029,6 +1031,34 @@ FOPOrder FOPTeamBrain::ThinkDefend(AOPBotController* Bot, AOPCharacter* Me, cons
 	}
 	O.Kind = EOPOrderKind::Hold; O.Pos = Nav.Sites[R.Site].Center; O.Radius = 400.f; O.Tag = 1300;
 	return O;
+}
+
+// more attackers seen at his site than bots holding it: he steps back to the site spot farthest from them
+void FOPTeamBrain::FallBack(int32 Id, int32 Site, double Now)
+{
+	FOPNav& Nav = FOPNav::Get();
+	TSet<int32> Who; const FIntel* Last = nullptr;
+	for (const FIntel& I : Intel)
+		if (!I.bSound && I.Site == Site && I.Avail <= Now && Now - I.Seen < 4.0) { Who.Add(I.Who); if (!Last || I.Seen > Last->Seen) Last = &I; }
+	if (Who.Num() < 2) return;
+	int32 Holding = 0; FRole* Me = nullptr;
+	for (FRole& R : Roles)
+	{
+		if (R.Id == Id) Me = &R;
+		if (R.Kind != 2 && R.Site == Site)
+			for (int32 i = 0; i < NumBots; ++i)
+				if (AOPBotController* B = Bots[i].Get()) if ((int32)B->GetUniqueID() == R.Id) if (AOPCharacter* C = Cast<AOPCharacter>(B->GetPawn())) if (C->IsAlive()) ++Holding;
+	}
+	if (!Me || Holding >= Who.Num() || Holding >= OwnAlive) return; // nobody else to wait for
+	int32 Best = -1; float BestD = FVector::DistSquared2D(Nav.CellPos(Me->SpotCell), Last->Pos);
+	for (const FOPSpot& S : Nav.Sites[Site].DefSpots)
+	{
+		bool bTaken = false; for (const FRole& R : Roles) if (&R != Me && R.Site == Site && (R.SpotCell == S.Cell || R.FallCell == S.Cell)) bTaken = true;
+		const float D = FVector::DistSquared2D(Nav.CellPos(S.Cell), Last->Pos);
+		if (!bTaken && D > BestD) { BestD = D; Best = S.Cell; }
+	}
+	Me->FallCell = Best >= 0 ? Best : Me->SpotCell;
+	if (Best >= 0) UE_LOG(LogTemp, Display, TEXT("OPBOT fall back site %d holding=%d against=%d"), Site, Holding, Who.Num());
 }
 
 // ---------------------------------------------------------------- statistics

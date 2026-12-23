@@ -53,7 +53,7 @@ public:
 	static FOPTeamBrain& Get(EOPTeam T);
 	static void ResetAll();
 
-	struct FRole { int32 Id = 0; int32 Site = 0, Lane = 0, Rank = 0; int32 Kind = 0; /*0 normal 1 lurker 2 mid 3 breacher 5 lurker on his way in*/ int32 SpotCell = -1, SpotTarget = -1; double MovedAt = -100; /* last rotation */ };
+	struct FRole { int32 Id = 0; int32 Site = 0, Lane = 0, Rank = 0; int32 Kind = 0; /*0 normal 1 lurker 2 mid 3 breacher 5 lurker on his way in*/ int32 SpotCell = -1, SpotTarget = -1; double MovedAt = -100; /* last rotation */ int32 FallCell = -1; /* where a defender fell back to this round */ };
 	struct FIntel { FVector Pos = FVector::ZeroVector; double Seen = -100, Avail = 0; bool bSound = false; int32 Site = -1; int32 Who = 0; bool bCarrier = false; };
 
 	void Update(UWorld* W, AOPGameState* GS, double Now);        // once per frame
@@ -107,6 +107,7 @@ private:
 	class APlayerState* HumanUser() const;
 	void Watch(UWorld* W, AOPGameState* GS, double Now);
 	void Regroup(AOPGameState* GS, double Now);
+	void FallBack(int32 Id, int32 Site, double Now);             // outnumbered defender steps back to cover
 	void PickTaker(const class AOPBomb* Bomb, double Now);
 	void AssignBombSpots(const class AOPBomb* Bomb);
 	bool SaveOrder(AOPBotController* Bot, AOPCharacter* Me, const class AOPBomb* Bomb, double Now, FOPOrder& O);
