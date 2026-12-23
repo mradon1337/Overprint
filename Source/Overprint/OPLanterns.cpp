@@ -152,6 +152,9 @@ namespace
 		}
 	}
 
+#include "OPLanterns_A.inc"
+#include "OPLanterns_B.inc"
+
 	void Rules(FMaker& M)
 	{
 		AOPMap* Map = M.Map;
@@ -161,7 +164,7 @@ namespace
 		auto Far = [&](const FVector& P, float D) { for (const FVector& U : Used) if (FVector::Dist2D(U, P) < D) return false; return true; };
 		for (int32 y = 2; y < AOPMap::GH - 2; ++y) for (int32 x = 2; x < AOPMap::GW - 2; ++x)
 		{
-			if (!Open(x, y) || InCourt(x + 0.5f, y + 0.5f) || InLane(x + 0.5f, y + 0.5f)) continue;
+			if (!Open(x, y) || InCourt(x + 0.5f, y + 0.5f) || InLane(x + 0.5f, y + 0.5f) || InHandA(x + 0.5f, y + 0.5f) || InHandB(x + 0.5f, y + 0.5f)) continue;
 			const FVector C = Map->CellCenter(x, y);
 			if (!Far(C, 680.f)) continue;
 			for (int32 Ax = 0; Ax < 2; ++Ax)
@@ -179,7 +182,7 @@ namespace
 		}
 		for (int32 y = 2; y < AOPMap::GH - 2; ++y) for (int32 x = 2; x < AOPMap::GW - 2; ++x)
 		{
-			if (!Open(x, y) || InCourt(x + 0.5f, y + 0.5f) || InLane(x + 0.5f, y + 0.5f)) continue;
+			if (!Open(x, y) || InCourt(x + 0.5f, y + 0.5f) || InLane(x + 0.5f, y + 0.5f) || InHandA(x + 0.5f, y + 0.5f) || InHandB(x + 0.5f, y + 0.5f)) continue;
 			const FVector C = Map->CellCenter(x, y);
 			if (!Far(C, 720.f)) continue;
 			static const int32 D4[4][2] = { {1,0},{-1,0},{0,1},{0,-1} };
@@ -196,7 +199,7 @@ namespace
 	{
 		if (!Map) return;
 		FMaker M{ Map, L };
-		Courtyard(M); Lane(M); Rules(M);
+		Courtyard(M); Lane(M); HandA(M); HandB(M); Rules(M);
 		// lane crates get cloths and seals too (inside their own footprint), so the cover reads as goods of the festival, not as identical blocks
 		for (const FOPMapSlot& S : Map->GetSlots())
 		{
