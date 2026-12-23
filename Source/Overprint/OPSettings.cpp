@@ -51,6 +51,7 @@ namespace
 		{ TEXT("Slot1"), TEXT("Broń główna"), "One" }, { TEXT("Slot2"), TEXT("Pistolet"), "Two" },
 		{ TEXT("Slot3"), TEXT("Dym"), "Three" }, { TEXT("Slot4"), TEXT("Błysk"), "Four" }, { TEXT("Slot5"), TEXT("Ładunek"), "Five" },
 		{ TEXT("Buy"), TEXT("Sklep"), "B" }, { TEXT("Scoreboard"), TEXT("Tabela wyników"), "Tab" },
+		{ TEXT("Report"), TEXT("Zgłoś błąd"), "F8" },
 	};
 
 	void PresetValues(EOPGfxPreset P, FOPSettings& S)

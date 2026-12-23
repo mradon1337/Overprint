@@ -6,7 +6,7 @@
 enum class EOPAction : uint8
 {
 	Forward, Back, Left, Right, Jump, Crouch, Walk, Fire, Scope, Reload, Use,
-	Slot1, Slot2, Slot3, Slot4, Slot5, Buy, Scoreboard,
+	Slot1, Slot2, Slot3, Slot4, Slot5, Buy, Scoreboard, Report,
 	Count
 };
 

@@ -68,6 +68,13 @@ sklep i tabela w stylu menu, nazwy kolegów przez ściany (mniejsze i wyblakłe 
   przy 12 % High. Gracz może powtórzyć pomiar z menu.
 - Ekran ładowania trzyma 30 FPS (`-OPLoadCap=0` jak dawniej), żeby wątki budujące pipeline'y miały procesor. Zysk niepotwierdzony pomiarem (maszyna była obciążona).
 
+## „Zgłoś błąd” (F8, 23.12.2026) – `OPReport.h/.cpp`
+- W meczu, przy obserwowaniu i w czasie zakupów zapisuje do `Saved/Zgloszenia` obraz (`zgloszenie_001.png`, pełna rozdzielczość okna) i linię w `zgloszenia.txt`:
+  data, wersja (`ProjectVersion` z DefaultGame.ini, do podbijania przy wydaniu), data budowy, miejsce na mapie, pozycja i obrót kamery, do trzech elementów pod celownikiem
+  (siatka, rozmiar, materiał, pozycja; liczone po pudełkach siatek, bo dekoracje nie mają kolizji) i element z kolizją. Na HUD „Zapisano zgłoszenie 1”. Nic nie pauzuje.
+  W menu i przy wpisywaniu nie działa. Klawisz zmienia się w ustawieniach jak inne.
+- Test (nie w Shipping): `-OPViewAt=x,y,z,pitch,yaw` stawia kamerę dokładnie tam (napis można skopiować z pliku), `-OPReportOnce` naciska klawisz raz.
+
 ## Zimny start na próbę
 Kopia `Overprint.exe` pod nową nazwą dostaje pusty cache sterownika NVIDII (cache jest per nazwa programu), więc ładowanie trwa jak u nowego gracza, bez czyszczenia czyjegokolwiek cache.
 
