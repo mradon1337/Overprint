@@ -64,21 +64,21 @@ void OPApplyLook(FPostProcessSettings& PP)
 	const int32 Lv = OPLookLevel(); // 0 plain, 1 grading + bloom, 2 + contact AO (heavier extras)
 	PP.bOverride_AutoExposureMethod = true; PP.AutoExposureMethod = AEM_Manual;
 	PP.bOverride_AutoExposureApplyPhysicalCameraExposure = true; PP.AutoExposureApplyPhysicalCameraExposure = false;
-	PP.bOverride_AutoExposureBias = true; PP.AutoExposureBias = 0.f;
-	PP.bOverride_BloomIntensity = true; PP.BloomIntensity = Lv >= 1 ? 0.22f : 0.f;
-	PP.bOverride_BloomThreshold = true; PP.BloomThreshold = 1.05f;
+	PP.bOverride_AutoExposureBias = true; PP.AutoExposureBias = 0.25f;
+	PP.bOverride_BloomIntensity = true; PP.BloomIntensity = Lv >= 1 ? 0.55f : 0.f;   // the glow of the lanterns
+	PP.bOverride_BloomThreshold = true; PP.BloomThreshold = 0.75f;
 	PP.bOverride_ToneCurveAmount = true; PP.ToneCurveAmount = 1.f;
-	PP.bOverride_FilmSlope = true; PP.FilmSlope = Lv >= 1 ? 0.86f : 0.80f;
-	PP.bOverride_FilmToe = true; PP.FilmToe = Lv >= 1 ? 0.50f : 0.45f;
+	PP.bOverride_FilmSlope = true; PP.FilmSlope = 0.86f;
+	PP.bOverride_FilmToe = true; PP.FilmToe = 0.45f;   // open shadows: nobody may hide in black
 	PP.bOverride_FilmShoulder = true; PP.FilmShoulder = 0.28f;
-	PP.bOverride_ColorSaturation = true; PP.ColorSaturation = FVector4(1.12, 1.12, 1.12, 1.0);
+	PP.bOverride_ColorSaturation = true; PP.ColorSaturation = FVector4(1.10, 1.10, 1.10, 1.0);
 	if (Lv >= 1)
 	{
 		// warm highlights, cool shadows (split toning)
-		PP.bOverride_ColorGainHighlights = true; PP.ColorGainHighlights = FVector4(1.03, 1.0, 0.94, 1.0);
-		PP.bOverride_ColorGainShadows = true; PP.ColorGainShadows = FVector4(0.95, 0.99, 1.08, 1.0);
+		PP.bOverride_ColorGainHighlights = true; PP.ColorGainHighlights = FVector4(1.04, 1.0, 0.95, 1.0);
+		PP.bOverride_ColorGainShadows = true; PP.ColorGainShadows = FVector4(0.93, 0.97, 1.10, 1.0);
 	}
-	PP.bOverride_VignetteIntensity = true; PP.VignetteIntensity = Lv >= 1 ? 0.25f : 0.f;
+	PP.bOverride_VignetteIntensity = true; PP.VignetteIntensity = Lv >= 1 ? 0.28f : 0.f;
 	PP.bOverride_MotionBlurAmount = true; PP.MotionBlurAmount = 0.f;
 	PP.bOverride_AmbientOcclusionIntensity = true; PP.AmbientOcclusionIntensity = 0.f;   // screen AO did nothing in forward; contact darkening comes from the light volume
 	PP.bOverride_LensFlareIntensity = true; PP.LensFlareIntensity = 0.f;

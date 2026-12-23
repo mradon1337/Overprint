@@ -874,7 +874,7 @@ def p_bench():
         b.xform(R=rot_x(-8)); m.add(b, t=(0, -22.5, 56 + i * 12.5))
     return m
 
-@piece("stall_market", "arch", ["prop", "cover", "life"], ["WoodH", "Wood", "Fabric", "Lemon", "Iron"], coll=[(0, 0, 50, 100, 50, 50)], note="market stall 200x110: counter 100 high (cover), canopy above 215, crates of fruit on top")
+@piece("stall_market", "arch", ["prop", "cover", "life"], ["WoodH", "Wood", "Fabric", "Lemon", "Iron", "PaperAmber", "PaintCream", "Banner"], coll=[(0, 0, 50, 100, 50, 50)], note="festival food stall 200x110: counter 100 high (cover), striped canopy above 215 with lanterns under it, steamer baskets, dumplings and skewers")
 def p_stall():
     m = Mesh(); ao = gao(0.55, 80)
     for sx in (-1, 1):
@@ -890,30 +890,38 @@ def p_stall():
     # back shelf
     m.box((0, -36, 70), (176, 16, 4), r=1.0, mat=1, faces="XxYyZz", var=0.4)
     for sx in (-1, 1): m.box((sx * 88, -36, 36), (5, 12, 72), r=1.0, mat=1, faces="XxYyZz", var=0.5)
-    # canopy: sloping striped sheet with scalloped valance
+    # canopy: sloping sheet with a hanging valance in two colours
     can = Mesh()
     outer = [(0, 0), (30, -4), (60, -9), (90, -14), (110, -17), (111, -21), (110, -26)]
     outer = [(-46 + y * 0.84, 252 + z) for y, z in outer]
     inner = [(y, z - 1.6) for (y, z) in reversed(outer)]
     can.extrude(fillet(outer + inner, 0.4, 1), -104, 104, mat=2, crease=50, wear=0.0)
-    for ang in (-1, 1):
-        pass
     m.add(can)
-    for sx in (-1, 0, 1):
-        m.box((sx * 98, 0, 248), (3, 100, 3), r=0.7, mat=4, faces="XxYyZz", var=0.5) if False else None
-    m.box((0, -46, 251), (200, 3.4, 3.4), r=0.8, mat=4, faces="XxYyZz", var=0.5); m.box((0, 46, 224), (200, 3.4, 3.4), r=0.8, mat=4, faces="XxYyZz", var=0.5)
-    # fruit crates and lemons on the counter
-    for k, x in enumerate((-60, 10, 74)):
-        cr = Mesh(); cr.add(crate_mesh("c"), sc=0.5); m.add(cr, R=rot_z(k * 17 - 10), t=(x, 36, 102)) if False else None
-    for k, (x, rz) in enumerate(((-62, 8), (-14, -6), (34, 3))):
-        tr = Mesh()
-        tr.box((0, 0, 8), (42, 36, 16), r=1.4, mat=0, var=hash01(k, 3), faces="xXyYzZ")
-        tr.box((0, 0, 15.5), (36, 30, 4), r=2.0, seg=1, mat=3, var=0.6, faces="Z")
-        for i in range(6):
-            a_ = hash01(k, i, 1) * 6.283; rr = (hash01(k, i, 2) ** 0.5) * 12
-            fr = Mesh(); fr.revolve([(0, -3.2), (2.4, -1.6), (3.2, 0), (2.4, 1.6), (0, 3.4)], seg=5, closed=True, mat=3, crease=80)
-            fr.xform(R=rot(hash01(i, 5) * 40, hash01(i, 6) * 40, hash01(i, 7) * 360)); tr.add(fr, t=(math.cos(a_) * rr * 1.1, math.sin(a_) * rr * 0.9, 18.5))
-        m.add(tr, R=rot_z(rz), t=(x, 36 + (2 if k == 1 else 0), 102))
+    for i in range(10):
+        x = -93.6 + i * 20.8
+        m.box((x, 47.5, 222), (20.4, 1.0, 13 + 3 * (i % 2)), r=0, mat=2 if i % 2 else 7, faces="XxYyz", var=0.5)
+    m.box((0, -46, 251), (200, 3.4, 3.4), r=0.8, mat=4, faces="XxYyZz", var=0.5); m.box((0, 46, 228), (200, 3.4, 3.4), r=0.8, mat=4, faces="XxYyZz", var=0.5)
+    # three lanterns under the front rail (their light is baked, see OPLanterns)
+    for k, x in enumerate((-64, 0, 64)):
+        ln = Mesh(); ln.add(lan_round_mesh(16.0, 24.0), matmap={0: 4, 1: 5}); m.add(ln, t=(x, 43, 228))
+    # food on the counter, all lower than 18 cm: steamer baskets with dumplings, a tray of skewers, bowls
+    for k, (x, n) in enumerate(((-66, 3), (-34, 2))):
+        for j in range(n):
+            bk = Mesh(); bk.revolve([(0, 0), (13, 0), (13.6, 3.5), (13, 4.6), (12, 4.0), (0, 4.0)], seg=14, closed=True, mat=0, crease=55, var=hash01(k, j)); m.add(bk, t=(x, 36, 102 + j * 4.6))
+        for i in range(5):
+            a_ = i * 1.257; d_ = Mesh(); d_.revolve([(0, 0), (3.6, 0.6), (3.8, 2.6), (2.0, 4.6), (0, 5.4)], seg=7, closed=True, mat=6, crease=80)
+            m.add(d_, t=(x + math.cos(a_) * 6.5, 36 + math.sin(a_) * 6.5, 102 + n * 4.6 - 0.8))
+    m.box((14, 37, 103.5), (40, 26, 3), r=0.8, mat=4, faces="XxYyZz", var=0.5)
+    for i in range(6):
+        x = -2 + i * 6.4
+        m.box((x, 37, 106.4), (0.7, 34, 0.7), r=0, mat=1, faces="XxYyZz")
+        for j in range(3):
+            d_ = Mesh(); d_.revolve([(0, -2.6), (2.0, -1.4), (2.6, 0), (2.0, 1.4), (0, 2.6)], seg=6, closed=True, mat=3, crease=80); m.add(d_, t=(x, 30 + j * 6.5, 107))
+    for k, x in enumerate((52, 74)):
+        bw = Mesh(); bw.revolve([(0, 0), (6, 0), (10.5, 7), (10.0, 8), (8.6, 6.4), (0, 5.6)], seg=14, closed=True, mat=6, crease=55); m.add(bw, t=(x, 36 + (3 if k else -2), 102))
+        for i in range(7):
+            a_ = hash01(k, i, 1) * 6.283; rr = (hash01(k, i, 2) ** 0.5) * 6
+            fr = Mesh(); fr.revolve([(0, -2.4), (1.8, -1.2), (2.4, 0), (1.8, 1.2), (0, 2.6)], seg=5, closed=True, mat=3, crease=80); m.add(fr, t=(x + math.cos(a_) * rr, 36 + (3 if k else -2) + math.sin(a_) * rr, 109))
     return m
 
 def wheel_mesh(R_, th=5.0, spokes=6):

@@ -436,14 +436,14 @@ def make_paint(name="M_Paint", hemi=False, style_n=None):
     lib.connect_material_expressions(nz, "", m1, "A"); lib.connect_material_expressions(half, "", m1, "B")
     a1 = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -1000, 120)
     lib.connect_material_expressions(m1, "", a1, "A"); lib.connect_material_expressions(half, "", a1, "B")
-    gcol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 200); gcol.set_editor_property("constant", unreal.LinearColor(0.20, 0.16, 0.13, 0))
-    scol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 260); scol.set_editor_property("constant", unreal.LinearColor(0.26, 0.36, 0.56, 0))
+    gcol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 200); gcol.set_editor_property("constant", unreal.LinearColor(0.11, 0.08, 0.09, 0))
+    scol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 260); scol.set_editor_property("constant", unreal.LinearColor(0.10, 0.13, 0.30, 0))
     lp2 = lib.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -850, 200)
     lib.connect_material_expressions(gcol, "", lp2, "A"); lib.connect_material_expressions(scol, "", lp2, "B"); lib.connect_material_expressions(a1, "", lp2, "Alpha")
     if hemi:
         # A/B baseline only (M_PaintHemi): the old constant hemisphere ambient
-        gcol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 200); gcol.set_editor_property("constant", unreal.LinearColor(0.20, 0.16, 0.13, 0))
-        scol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 260); scol.set_editor_property("constant", unreal.LinearColor(0.26, 0.36, 0.56, 0))
+        gcol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 200); gcol.set_editor_property("constant", unreal.LinearColor(0.11, 0.08, 0.09, 0))
+        scol = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1000, 260); scol.set_editor_property("constant", unreal.LinearColor(0.10, 0.13, 0.30, 0))
         lp2 = lib.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -850, 200)
         lib.connect_material_expressions(gcol, "", lp2, "A"); lib.connect_material_expressions(scol, "", lp2, "B"); lib.connect_material_expressions(a1, "", lp2, "Alpha")
         amb = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -700, 220)
@@ -463,30 +463,40 @@ def make_paint(name="M_Paint", hemi=False, style_n=None):
 SKY = r"""
 #define H2(p) frac(sin(dot((p), float2(127.1, 311.7))) * 43758.5453)
 #define VN(p) lerp(lerp(H2(floor((p))), H2(floor((p)) + float2(1,0)), smoothstep(0,1,frac((p)).x)), lerp(H2(floor((p)) + float2(0,1)), H2(floor((p)) + float2(1,1)), smoothstep(0,1,frac((p)).x)), smoothstep(0,1,frac((p)).y))
+#define FBM(p) (VN(p) * 0.55 + VN((p) * 2.1 + 7.0) * 0.30 + VN((p) * 4.3 + 3.0) * 0.15)
 float3 d = normalize(-V);
 float h = d.z;
-float3 horizon = float3(0.98, 0.86, 0.70);
-float3 mid = float3(0.50, 0.74, 0.97);
-float3 zen = float3(0.16, 0.42, 0.88);
-float3 col = lerp(horizon, mid, smoothstep(0.0, 0.22, h));
-col = lerp(col, zen, smoothstep(0.18, 0.85, h));
-float sunAmt = saturate(dot(d, normalize(SunDir)));
-col += float3(1.0, 0.75, 0.4) * pow(sunAmt, 6.0) * 0.28;
-float disc = smoothstep(0.9985, 0.9992, sunAmt);
-col = lerp(col, float3(1.6, 1.4, 1.0), disc);
+// deep blue night: a faint warm haze of the town at the horizon, dark zenith
+float3 col = lerp(float3(0.085, 0.085, 0.19), float3(0.034, 0.050, 0.155), smoothstep(0.0, 0.22, h));
+col = lerp(col, float3(0.0060, 0.0110, 0.052), smoothstep(0.16, 0.80, h));
+col += float3(0.10, 0.045, 0.012) * (1.0 - smoothstep(0.0, 0.10, abs(h)));
+float3 md = normalize(SunDir);
+float m = dot(d, md);
+float ang = acos(clamp(m, -1.0, 1.0));
+// stars
+float3 sp = d * 280.0; float3 ic = floor(sp);
+float hh = frac(sin(dot(ic, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+float st = step(0.993, hh) * (1.0 - smoothstep(0.12, 0.40, length(frac(sp) - 0.5)));
+col += st * smoothstep(0.10, 0.35, h) * (0.15 + 0.55 * frac(hh * 91.0)) * float3(0.8, 0.9, 1.15) * smoothstep(0.12, 0.35, ang);
+// the great moon
+float aaa = max(fwidth(ang), 1e-4);
+const float R = 0.062;
+float disc = 1.0 - smoothstep(R - aaa, R + aaa, ang);
+float3 t1 = normalize(cross(md, float3(0, 0, 1))), t2 = cross(t1, md);
+float2 mp = float2(dot(d, t1), dot(d, t2)) / R;
+float crat = FBM(mp * 2.3 + 4.0), fine = VN(mp * 9.0 + 2.0);
+float3 moon = float3(0.78, 0.82, 0.90) * (0.62 + 0.55 * smoothstep(0.34, 0.66, crat)) * (0.92 + 0.16 * fine) * (1.0 - 0.35 * pow(saturate(length(mp)), 4.0));
+col = lerp(col, moon * 1.25, disc);
+col += (float3(0.16, 0.20, 0.36) * exp(-max(ang - R, 0.0) * 16.0) + float3(0.030, 0.044, 0.095) * exp(-max(ang - R, 0.0) * 3.0)) * (1.0 - disc);
+// thin high clouds, silver near the moon
 if (h > 0.0) {
-  float2 cp = d.xy / (h + 0.28) * 1.6 + float2(3.0, 1.0);
-  float fb = VN(cp * 1.1) * 0.55 + VN(cp * 2.3 + 7.0) * 0.30 + VN(cp * 5.1 + 3.0) * 0.15;
-  float w = max(fwidth(fb) * 1.5, 0.012);
-  float m = smoothstep(0.56 - w, 0.56 + w, fb) * smoothstep(0.02, 0.2, h);
-  float lit = smoothstep(0.56, 0.74, fb);
-  float3 cc = lerp(float3(1.0, 0.97, 0.93), float3(0.70, 0.78, 0.92), lit);
-  cc += float3(0.12, 0.08, 0.02) * pow(sunAmt, 3.0) * (1.0 - lit);
-  col = lerp(col, cc, m);
-} else {
-  col = lerp(horizon, float3(0.75, 0.70, 0.62), saturate(-h * 3.0));
-}
-if (!all(isfinite(col))) col = float3(0.5, 0.7, 0.95);
+  float2 cp = d.xy / (h + 0.25) * 1.2;
+  float f = FBM(cp * float2(0.8, 2.3) + 5.0);
+  float c = smoothstep(0.52, 0.76, f) * smoothstep(0.02, 0.16, h);
+  float3 cc = float3(0.020, 0.028, 0.080) + float3(0.20, 0.25, 0.42) * exp(-ang * 4.0);
+  col = lerp(col, cc, c * 0.65 * (1.0 - 0.6 * disc));
+} else col = lerp(col, float3(0.030, 0.035, 0.10), saturate(-h * 4.0));
+if (!all(isfinite(col))) col = float3(0.02, 0.03, 0.09);
 return max(col, 0.0);
 """
 

@@ -8,6 +8,14 @@
 #include "OPLight.h"
 #include "OPDress.h"
 #include "OPDressNature.h"
+#include "OPLanterns.h"
+#include "OPGrenade.h"
+#include "OPFx.h"
+#include "EngineUtils.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
+#include "OPCharacter.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "RHIStats.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -56,13 +64,13 @@ namespace
 	const FLook& LookOf(int32 A)
 	{
 		static const FLook L[7] = {
-			{ {0.95f,0.64f,0.44f}, {0.80f,0.42f,0.30f}, {0.97f,0.70f,0.50f}, {0.93f,0.86f,0.74f}, {0.60f,0.40f,0.30f}, {0.10f,0.58f,0.62f}, {0.98f,0.92f,0.80f}, {0.80f,0.50f,0.36f}, {0.70f,0.43f,0.32f}, EOPPaint::Plaster, 1.f },
-			{ {0.96f,0.86f,0.64f}, {0.82f,0.62f,0.42f}, {0.98f,0.90f,0.70f}, {0.93f,0.88f,0.78f}, {0.55f,0.45f,0.35f}, {0.14f,0.38f,0.74f}, {0.96f,0.96f,0.92f}, {0.84f,0.74f,0.56f}, {0.76f,0.66f,0.50f}, EOPPaint::Plaster, 1.f },
-			{ {0.95f,0.78f,0.50f}, {0.80f,0.55f,0.36f}, {0.97f,0.83f,0.58f}, {0.92f,0.86f,0.75f}, {0.58f,0.44f,0.32f}, {0.12f,0.55f,0.50f}, {0.80f,0.54f,0.30f}, {0.86f,0.79f,0.66f}, {0.77f,0.69f,0.56f}, EOPPaint::Plaster, 2.f },
-			{ {0.90f,0.67f,0.56f}, {0.72f,0.46f,0.36f}, {0.93f,0.72f,0.60f}, {0.93f,0.88f,0.80f}, {0.55f,0.38f,0.34f}, {0.10f,0.42f,0.58f}, {0.98f,0.82f,0.40f}, {0.80f,0.68f,0.58f}, {0.72f,0.60f,0.52f}, EOPPaint::Plaster, 1.f },
-			{ {0.98f,0.88f,0.58f}, {0.84f,0.62f,0.36f}, {1.00f,0.92f,0.66f}, {0.94f,0.88f,0.76f}, {0.58f,0.46f,0.30f}, {0.16f,0.40f,0.78f}, {0.82f,0.56f,0.28f}, {0.92f,0.82f,0.56f}, {0.46f,0.60f,0.62f}, EOPPaint::Plaster, 1.f },
-			{ {0.60f,0.82f,0.84f}, {0.40f,0.62f,0.68f}, {0.68f,0.88f,0.88f}, {0.94f,0.90f,0.82f}, {0.40f,0.46f,0.50f}, {0.88f,0.62f,0.26f}, {0.98f,0.96f,0.90f}, {0.84f,0.90f,0.90f}, {0.46f,0.66f,0.78f}, EOPPaint::Plaster, 1.f },
-			{ {0.84f,0.72f,0.58f}, {0.66f,0.52f,0.40f}, {0.78f,0.66f,0.52f}, {0.92f,0.86f,0.74f}, {0.50f,0.40f,0.32f}, {0.12f,0.50f,0.52f}, {0.95f,0.70f,0.30f}, {0.78f,0.70f,0.60f}, {0.68f,0.60f,0.50f}, EOPPaint::Stone, 1.f },
+			{ {0.56f,0.52f,0.70f}, {0.36f,0.34f,0.50f}, {0.56f,0.52f,0.70f}, {0.66f,0.63f,0.74f}, {0.36f,0.30f,0.36f}, {0.14f,0.44f,0.48f}, {0.94f,0.68f,0.26f}, {0.50f,0.50f,0.62f}, {0.42f,0.43f,0.56f}, EOPPaint::Plaster, 1.f },
+			{ {0.48f,0.54f,0.72f}, {0.36f,0.34f,0.50f}, {0.48f,0.54f,0.72f}, {0.66f,0.63f,0.74f}, {0.36f,0.30f,0.36f}, {0.14f,0.44f,0.48f}, {0.94f,0.68f,0.26f}, {0.50f,0.50f,0.62f}, {0.42f,0.43f,0.56f}, EOPPaint::Plaster, 1.f },
+			{ {0.52f,0.50f,0.68f}, {0.36f,0.34f,0.50f}, {0.52f,0.50f,0.68f}, {0.66f,0.63f,0.74f}, {0.36f,0.30f,0.36f}, {0.14f,0.44f,0.48f}, {0.94f,0.68f,0.26f}, {0.52f,0.52f,0.64f}, {0.44f,0.45f,0.58f}, EOPPaint::Plaster, 1.f },
+			{ {0.46f,0.58f,0.62f}, {0.36f,0.34f,0.50f}, {0.46f,0.58f,0.62f}, {0.66f,0.63f,0.74f}, {0.36f,0.30f,0.36f}, {0.14f,0.44f,0.48f}, {0.94f,0.68f,0.26f}, {0.48f,0.48f,0.60f}, {0.40f,0.41f,0.54f}, EOPPaint::Plaster, 1.f },
+			{ {0.58f,0.52f,0.66f}, {0.36f,0.34f,0.50f}, {0.58f,0.52f,0.66f}, {0.66f,0.63f,0.74f}, {0.36f,0.30f,0.36f}, {0.14f,0.44f,0.48f}, {0.94f,0.68f,0.26f}, {0.52f,0.52f,0.66f}, {0.44f,0.46f,0.60f}, EOPPaint::Plaster, 1.f },
+			{ {0.42f,0.54f,0.66f}, {0.36f,0.34f,0.50f}, {0.42f,0.54f,0.66f}, {0.66f,0.63f,0.74f}, {0.36f,0.30f,0.36f}, {0.14f,0.44f,0.48f}, {0.94f,0.68f,0.26f}, {0.50f,0.52f,0.66f}, {0.42f,0.44f,0.58f}, EOPPaint::Plaster, 1.f },
+			{ {0.54f,0.50f,0.60f}, {0.36f,0.34f,0.50f}, {0.54f,0.50f,0.60f}, {0.66f,0.63f,0.74f}, {0.36f,0.30f,0.36f}, {0.14f,0.44f,0.48f}, {0.94f,0.68f,0.26f}, {0.46f,0.46f,0.56f}, {0.40f,0.40f,0.50f}, EOPPaint::Stone, 1.f },
 		};
 		return L[FMath::Clamp(A, 0, 6)];
 	}
@@ -133,14 +141,15 @@ void AOPEnv::BuildAOTexture()
 
 void AOPEnv::BuildLighting()
 {
-	// sun: warm, cascaded shadows fitted to the map
-	const FRotator SunRot(-50.f, 35.f, 0.f);
+	// the moon: cool, low enough for long shadows and to stand in the sky over the rooftops; cascaded shadows fitted to the map
+	const FRotator SunRot(-30.f, 188.f, 0.f); SunLux = 1.15f;
+	const FLinearColor MoonColor(0.36f, 0.54f, 1.0f);
 	UDirectionalLightComponent* Sun = NewObject<UDirectionalLightComponent>(this, TEXT("Sun"));
 	Sun->SetMobility(EComponentMobility::Movable);
 	Sun->SetupAttachment(Root);
 	Sun->SetWorldRotation(SunRot);
 	Sun->SetIntensity(SunLux);
-	Sun->SetLightColor(FLinearColor(1.0f, 0.88f, 0.68f));
+	Sun->SetLightColor(MoonColor);
 	Sun->SetCastShadows(true);
 	Sun->DynamicShadowDistanceMovableLight = 6000.f;
 	Sun->DynamicShadowCascades = 3;
@@ -208,7 +217,9 @@ void AOPEnv::BuildLighting()
 	{
 		FOPLightParams LP;
 		LP.ToSun = -SunRot.Vector();
-		LP.SunRadiometry = FLinearColor(1.0f, 0.88f, 0.68f) * SunLux;
+		LP.SunRadiometry = MoonColor * SunLux;
+		LP.SkyZenith = OPNight::SkyLin; LP.SkyHorizon = FLinearColor(0.11f, 0.12f, 0.27f); LP.Gain = 1.5f; LP.EndFill = 0.3f;
+		OPLanterns::Lamps(Map, LP.Lamps);
 		FParse::Value(FCommandLine::Get(), TEXT("-OPLSunBounce="), LP.SunBounce); FParse::Value(FCommandLine::Get(), TEXT("-OPLSat="), LP.AlbedoSat); FParse::Value(FCommandLine::Get(), TEXT("-OPLAlbMax="), LP.AlbedoMax);
 		FParse::Value(FCommandLine::Get(), TEXT("-OPLEndFill="), LP.EndFill); FParse::Value(FCommandLine::Get(), TEXT("-OPLRays="), LP.Rays); FParse::Value(FCommandLine::Get(), TEXT("-OPLBounces="), LP.Bounces);
 		AOPMap* M = Map;
@@ -219,7 +230,7 @@ void AOPEnv::BuildLighting()
 			switch (K)
 			{
 			case EOPSurf::Floor: return (Lk.FloorA + Lk.FloorB) * 0.5f;
-			case EOPSurf::Crate: return FLinearColor(0.74f, 0.52f, 0.30f);
+			case EOPSurf::Crate: return FLinearColor(0.52f, 0.38f, 0.32f);
 			case EOPSurf::Breakable: return OPColor::Breakable;
 			default:
 			{
@@ -233,17 +244,17 @@ void AOPEnv::BuildLighting()
 		});
 	}
 
-	// light distance haze
+	// night haze: thin blue air towards the far end of the map and the town
 	UExponentialHeightFogComponent* Fog = NewObject<UExponentialHeightFogComponent>(this, TEXT("Fog"));
 	Fog->SetupAttachment(Root);
-	Fog->SetFogDensity(0.0025f);
+	Fog->SetFogDensity(0.0045f);
 	Fog->SetFogHeightFalloff(0.08f);
-	Fog->SetFogInscatteringColor(FLinearColor(0.66f, 0.78f, 0.95f));
+	Fog->SetFogInscatteringColor(FLinearColor(0.030f, 0.045f, 0.125f));
 	Fog->SetStartDistance(1800.f);
-	Fog->SetFogMaxOpacity(0.5f);
+	Fog->SetFogMaxOpacity(0.6f);
 	Fog->SetFogCutoffDistance(30000.f);
 	Fog->SetVolumetricFog(false);
-	Fog->SetDirectionalInscatteringColor(FLinearColor(1.0f, 0.78f, 0.5f)); Fog->SetDirectionalInscatteringExponent(10.f); Fog->SetDirectionalInscatteringStartDistance(1500.f);
+	Fog->SetDirectionalInscatteringColor(FLinearColor(0.07f, 0.11f, 0.24f)); Fog->SetDirectionalInscatteringExponent(8.f); Fog->SetDirectionalInscatteringStartDistance(1500.f);
 	Fog->RegisterComponent();
 	Keep.Add(Fog);
 
@@ -257,15 +268,13 @@ void AOPEnv::RefreshLook()
 {
 	const int32 Lv = OPLookLevel();
 	if (PPVol) OPApplyLook(PPVol->Settings);
-	if (SunComp)
-	{
-		// level 2: slowly moving soft cloud shadows (light function) and cheap, faint sun shafts
-		UMaterialInterface* Cl = Lv >= 2 ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Cloud.M_Cloud"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
-		SunComp->SetLightFunctionMaterial(Cl);
-		SunComp->SetEnableLightShaftBloom(Lv >= 2);
-		SunComp->BloomScale = 0.035f; SunComp->BloomThreshold = 0.f; SunComp->BloomTint = FColor(255, 228, 185);
-		SunComp->MarkRenderStateDirty();
-	}
+	// "Efekty obrazu" low: no mirrored lantern light on the wet paving (LightParams.z, read by the paving material)
+	if (UMaterialParameterCollection* C = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Light/MPC_OPLight.MPC_OPLight"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+		if (UMaterialParameterCollectionInstance* I = GetWorld()->GetParameterCollectionInstance(C))
+		{
+			FLinearColor V(1.f, 1.f, 1.f, 0.f); I->GetVectorParameterValue(TEXT("LightParams"), V);
+			V.B = Lv >= 1 ? 1.f : 0.f; I->SetVectorParameterValue(TEXT("LightParams"), V);
+		}
 }
 
 void AOPEnv::Decorate()
@@ -396,6 +405,7 @@ void AOPEnv::Decorate()
 	}
 	OPApplyWorld(GetWorld());
 	if (!bDressed) OPDressNature::Build(this, Root, Map);   // dressed maps get it from OPDress::Build
+	OPLanterns::Build(this, Root, Map);
 #if !UE_BUILD_SHIPPING
 	if (FParse::Param(FCommandLine::Get(), TEXT("OPNatureShow")))   // dev scene of the nature kit, far above the map (see OPKitNature.cpp)
 	{
@@ -484,13 +494,107 @@ void AOPEnv::TickPerf(float Dt)
 	}
 }
 
+/** Camera with a clear 16 m line, two characters at about 15 m: one spot in the sun, one in shade (sun direction of the present look, so all styles share the view). */
+bool AOPEnv::MakeTeamsView(FOPMapCam& Out)
+{
+	UWorld* W = GetWorld();
+	const FVector ToSun = -FRotator(-50.f, 35.f, 0.f).Vector();
+	auto Free = [&](const FVector& P, float Z) { int32 X, Y; if (!Map->WorldToCell(P, X, Y)) return false; const char C = Map->GetCell(X, Y); return (C == '.' || C == 'A' || C == 'B') && FMath::Abs(Map->FloorZ(X, Y) - Z) < 1.f; };
+	auto Lit = [&](const FVector& P) { FHitResult H; FCollisionQueryParams Q; return !W->LineTraceSingleByChannel(H, P + FVector(0, 0, 120.f), P + FVector(0, 0, 120.f) + ToSun * 4000.f, ECC_Visibility, Q); };
+	const FVector Site = Map->GetBombsiteCenter(0);
+	float Dist = 1400.f; FParse::Value(FCommandLine::Get(), TEXT("OPTeamDist="), Dist); Dist = FMath::Clamp(Dist, 400.f, 3500.f);
+	const int32 Run = FMath::CeilToInt(Dist / 100.f) + 1;
+	float Best = TNumericLimits<float>::Max(); FVector BP, BD, BL, BR; bool bOk = false;
+	for (int32 y = 3; y < AOPMap::GH - 3; ++y) for (int32 x = 3; x < AOPMap::GW - 3; ++x)
+	{
+		const FVector P = Map->CellCenter(x, y);
+		if (!Free(P, P.Z)) continue;
+		const float Score = FVector::Dist2D(P, Site);
+		if (Score >= Best) continue;
+		static const FVector Ds[4] = { FVector(1, 0, 0), FVector(-1, 0, 0), FVector(0, 1, 0), FVector(0, -1, 0) };
+		for (const FVector& D : Ds)
+		{
+			const FVector S(-D.Y, D.X, 0.f);
+			bool bFree = true;
+			for (int32 d = 0; d <= Run && bFree; ++d) for (int32 k = -1; k <= 1 && bFree; ++k) if (k == 0 || Dist <= 1400.f) bFree = Free(P + D * (d * 100.f) + S * (k * 130.f), P.Z);
+			if (!bFree) continue;
+			const FVector L = P + D * Dist - S * 75.f, R = P + D * (Dist + 100.f) + S * 95.f;
+			if (Lit(L) == Lit(R)) continue;
+		// props are not in the grid: both figures must really be in sight, head, chest and knees
+		const FVector Eye = P + FVector(0, 0, 165.f);
+		auto Seen = [&](const FVector& Q) { for (float Z : { 40.f, 120.f, 170.f }) for (float K : { -65.f, -30.f, 30.f, 65.f }) { FHitResult H; if (W->LineTraceSingleByChannel(H, Eye, Q + S * K + FVector(0, 0, Z), ECC_Visibility)) return false; } return true; };
+		if (!Seen(L) || !Seen(R)) continue;
+			Best = Score; BP = P; BD = D; BL = L; BR = R; bOk = true;
+		}
+	}
+	if (!bOk) { UE_LOG(LogTemp, Warning, TEXT("OPSTYLE no team view found")); return false; }
+	const bool bLeftLit = Lit(BL);
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const FVector P = (i == 0 ? BL : BR) + FVector(0, 0, 90.f);
+		const FRotator Rot = (-BD).Rotation() + FRotator(0.f, i == 0 ? 25.f : -20.f, 0.f);
+		const FTransform T(Rot, P);
+		AOPCharacter* D = W->SpawnActorDeferred<AOPCharacter>(AOPCharacter::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!D) continue;
+		D->AutoPossessAI = EAutoPossessAI::Disabled; D->bUseControllerRotationYaw = false; D->Dbg.bOn = true; D->Dbg.bEnemy = i == 0; D->Dbg.W = EOPWeaponId::HeavyRifle;
+		D->FinishSpawning(T); D->SetActorRotation(Rot);
+	}
+	Out.Name = TEXT("v_teams"); Out.Loc = BP + FVector(0, 0, 165.f); Out.Rot = BD.Rotation() + FRotator(-3.f, 0.f, 0.f);
+	UE_LOG(LogTemp, Display, TEXT("OPSTYLE teams view at (%.0f,%.0f): enemy %s, ally %s"), BP.X, BP.Y, bLeftLit ? TEXT("sun") : TEXT("shade"), bLeftLit ? TEXT("shade") : TEXT("sun"));
+	return true;
+}
+
 void AOPEnv::TickTour(float Dt)
 {
 	UWorld* W = GetWorld();
 	APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;
 	if (!PC || !Map) return;
-	const TArray<FOPMapCam>& Views = TourViews(Map);
+	// -OPShots="name,X,Y,Z,Yaw,Pitch;..." (dev): own cameras; X / Y in map cells (continuous), Z cm above that cell's floor. Names starting with "eye" use the player pawn, so the weapon is in view.
+	static TArray<FOPMapCam> Shots; static bool bShots = false;
+	if (!bShots)
+	{
+		bShots = true; FString Spec; FParse::Value(FCommandLine::Get(), TEXT("OPShots="), Spec, false);
+		TArray<FString> Items; Spec.ParseIntoArray(Items, TEXT(";"));
+		for (const FString& It : Items)
+		{
+			TArray<FString> P; It.ParseIntoArray(P, TEXT(",")); if (P.Num() < 6) continue;
+			const float X = FCString::Atof(*P[1]), Y = FCString::Atof(*P[2]);
+			FOPMapCam C; C.Name = FName(*P[0]);
+			C.Loc = FVector((X - AOPMap::GW * 0.5f) * 100.f, (Y - AOPMap::GH * 0.5f) * 100.f, Map->FloorZ((int32)X, (int32)Y) + FCString::Atof(*P[3]));
+			C.Rot = FRotator(FCString::Atof(*P[5]), FCString::Atof(*P[4]), 0.f); Shots.Add(C);
+		}
+	}
+	static TArray<FOPMapCam> Pick;
+	FString Want; FParse::Value(FCommandLine::Get(), TEXT("OPViews="), Want, false);
+	if (bTourInit && Pick.Num() == 0 && !Want.IsEmpty())
+	{
+		TArray<FString> Names; Want.ParseIntoArray(Names, TEXT(","));
+		for (const FString& Nm : Names)
+		{
+			if (Nm == TEXT("v_teams")) { FOPMapCam C; C.Name = TEXT("v_teams"); Pick.Add(C); continue; }
+			for (const FOPMapCam& V : TourViews(Map)) if (V.Name.ToString() == Nm) { Pick.Add(V); break; }
+		}
+	}
+	const TArray<FOPMapCam>& Views = Shots.Num() ? Shots : (Want.IsEmpty() || !bTourInit ? TourViews(Map) : Pick);
 	const int32 N = Views.Num();
+	// -OPDummies="x,y,e|a,yaw;..." (dev): standing figures for readability pictures, cells like -OPShots
+	static bool bDummies = false;
+	if (!bDummies && W->GetTimeSeconds() > 3.f)
+	{
+		bDummies = true; FString Spec; FParse::Value(FCommandLine::Get(), TEXT("OPDummies="), Spec, false);
+		TArray<FString> Items; Spec.ParseIntoArray(Items, TEXT(";"));
+		for (const FString& It : Items)
+		{
+			TArray<FString> P; It.ParseIntoArray(P, TEXT(",")); if (P.Num() < 4) continue;
+			const float X = FCString::Atof(*P[0]), Y = FCString::Atof(*P[1]);
+			const FRotator Rot(0.f, FCString::Atof(*P[3]), 0.f);
+			const FTransform T(Rot, FVector((X - AOPMap::GW * 0.5f) * 100.f, (Y - AOPMap::GH * 0.5f) * 100.f, Map->FloorZ((int32)X, (int32)Y) + 90.f));
+			AOPCharacter* D = W->SpawnActorDeferred<AOPCharacter>(AOPCharacter::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (!D) continue;
+			D->AutoPossessAI = EAutoPossessAI::Disabled; D->bUseControllerRotationYaw = false; D->Dbg.bOn = true; D->Dbg.bEnemy = P[2] == TEXT("e"); D->Dbg.W = EOPWeaponId::HeavyRifle;
+			D->FinishSpawning(T); D->SetActorRotation(Rot);
+		}
+	}
 	if (!bTourInit)
 	{
 		if (W->GetTimeSeconds() < 4.f) return;
@@ -502,13 +606,30 @@ void AOPEnv::TickTour(float Dt)
 		PC->SetViewTarget(TourCam);
 		if (PC->MyHUD) PC->MyHUD->bShowHUD = false;
 		TourStep = 0; TourWait = 0;
+		return;
 	}
 	if (TourStep >= N) { if (TourWait++ > 5) FPlatformMisc::RequestExit(false); return; }
-	const FOPMapCam& V = Views[TourStep];
+	if (TourWait == 0 && Views[TourStep].Name == TEXT("v_teams") && Pick.IsValidIndex(TourStep))
+	{
+		FOPMapCam C; if (MakeTeamsView(C)) Pick[TourStep] = C;
+		TourWait = -60;   // the figures need a moment to stand and their shaders to be ready
+	}
+	const FOPMapCam V = Views[TourStep];
 	PC->SetViewTarget(TourCam);
 	if (PC->MyHUD) PC->MyHUD->bShowHUD = false;
 	TourCam->SetActorLocationAndRotation(V.Loc, V.Rot);
+	if (APawn* Pw = PC->GetPawn(); Pw && V.Name.ToString().StartsWith(TEXT("eye")))
+	{
+		if (TourWait < 8) Pw->TeleportTo(V.Loc - FVector(0, 0, 75.f), FRotator(0.f, V.Rot.Yaw, 0.f), false, true);
+		PC->SetControlRotation(V.Rot); PC->SetViewTarget(Pw);
+		// dev pictures: "muzzle" / "flash" in the name fire those effects right before the shot
+		if (V.Name.ToString().Contains(TEXT("muzzle")) && TourWait >= 36) for (TActorIterator<AOPCharacter> It(W); It; ++It) It->OnShotVisual();
+		if (V.Name.ToString().Contains(TEXT("smoke")) && TourWait == 4)
+			if (AOPSmoke* Sm = W->SpawnActor<AOPSmoke>(AOPSmoke::StaticClass(), FVector(V.Loc.X, V.Loc.Y, V.Loc.Z - 165.f) + FRotator(0.f, V.Rot.Yaw, 0.f).Vector() * 650.f, FRotator::ZeroRotator)) Sm->ForceFullGrowthForTest();
+		if (V.Name.ToString().Contains(TEXT("flash")) && TourWait == 38) OPFx::FlashPop(W, V.Loc + V.Rot.Vector() * 600.f);
+	}
 	++TourWait;
+	if (TourWait == 0) ++TourWait;
 	if (TourWait == 40)
 	{
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/tour_%02d_%s.png"), TourStep, *V.Name.ToString()), false, false);

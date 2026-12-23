@@ -1,0 +1,19 @@
+#pragma once
+#include "CoreMinimal.h"
+class AOPMap; class AActor; class USceneComponent;
+
+/** One lantern light of the night look (world cm). It is baked into the light volume (OPLight), so it casts soft shadows and follows broken walls. */
+struct FOPLampDesc
+{
+	FVector3f Pos = FVector3f::ZeroVector;
+	FLinearColor Color = FLinearColor::Black;   // radiance at the lamp, linear
+	float RadiusM = 6.f;
+};
+
+/** Lanterns of the festival night: one layout used by both the light bake and the visible models. Decoration only: instanced meshes, no collision, no tick.
+ *  Courtyard A and the lane that leads to it are composed by hand, the rest of the map is filled by rules. Deterministic. */
+namespace OPLanterns
+{
+	void Lamps(AOPMap* Map, TArray<FOPLampDesc>& Out);
+	void Build(AActor* Owner, USceneComponent* Root, AOPMap* Map);
+}

@@ -182,6 +182,23 @@ struct UOPLightSubsystem::FImpl
 			Out[c * 4 + 0] = (*Ch[0])[c] * Inv;
 			for (int32 a = 1; a < 4; ++a) Out[c * 4 + a] = (*Ch[a])[c] * Inv * 2.f; // cosine-convolved L1: E/pi = a0 + 2 * mean(L w) . n
 		}
+		// direct light of the lanterns: a soft clamped-cosine lobe towards each visible lamp
+		for (const FOPLampDesc& Lm : P.Lamps)
+		{
+			const FVector3f V = (Lm.Pos - (FVector3f)Origin) / OPL_VoxCm - O;
+			const float Dv = V.Size(), Dm = Dv * OPL_VoxCm / 100.f;
+			if (Dm > Lm.RadiusM) continue;
+			const FVector3f Dir = V / FMath::Max(Dv, 1e-3f);
+			FHit H;
+			if (Trace(O, Dir, Dv - 0.5f, H)) continue;
+			const float Fall = FMath::Square(1.f - FMath::Square(Dm / Lm.RadiusM)) / (1.f + 0.5f * Dm * Dm);
+			const FVector3f E(Lm.Color.R * Fall, Lm.Color.G * Fall, Lm.Color.B * Fall);
+			for (int32 c = 0; c < 3; ++c)
+			{
+				Out[c * 4 + 0] += E[c] * 0.35f;
+				for (int32 a = 0; a < 3; ++a) Out[c * 4 + 1 + a] += E[c] * 0.55f * Dir[a];
+			}
+		}
 	}
 
 	/** Fills probes inside solid with the nearest baked values, then softens baked probes slightly (only valid neighbours). */
@@ -264,7 +281,8 @@ struct UOPLightSubsystem::FImpl
 	uint32 Hash() const
 	{
 		uint32 H = FCrc::MemCrc32(Vox.GetData(), Vox.Num());
-		H = FCrc::MemCrc32(&P, sizeof(FOPLightParams), H);
+		H = FCrc::MemCrc32(&P, STRUCT_OFFSET(FOPLightParams, Lamps), H);
+		if (P.Lamps.Num()) H = FCrc::MemCrc32(P.Lamps.GetData(), P.Lamps.Num() * sizeof(FOPLampDesc), H);
 		H = FCrc::MemCrc32(ColFV.GetData(), ColFV.Num() * sizeof(int16), H);
 		for (int32 k = 0; k < 4; ++k) H = FCrc::MemCrc32(Alb[k].GetData(), Alb[k].Num() * sizeof(FVector3f), H);
 		return H ^ 0x4F504C32u;
@@ -443,7 +461,7 @@ void UOPLightSubsystem::UpdateMpc(bool bReadyFlag)
 	const bool bHemi = FParse::Param(FCommandLine::Get(), TEXT("OPHemi"));
 	Inst->SetVectorParameterValue(TEXT("LightOrigin"), FLinearColor(I.Origin.X, I.Origin.Y, 0.f, 0.f));
 	Inst->SetVectorParameterValue(TEXT("LightInvExt"), FLinearColor(1.f / (I.PX * 50.f), 1.f / (I.PY * 50.f), 1.f / (OPL_K * 50.f), (bReadyFlag && !bHemi) ? 1.f : 0.f));
-	Inst->SetVectorParameterValue(TEXT("LightParams"), FLinearColor(GainOverride >= 0.f ? GainOverride : 1.f, MinOverride >= 0.f ? MinOverride : 1.f, 1.f, DbgView));
+	Inst->SetVectorParameterValue(TEXT("LightParams"), FLinearColor(GainOverride >= 0.f ? GainOverride : 1.f, MinOverride >= 0.f ? MinOverride : 1.f, OPLookLevel() >= 1 ? 1.f : 0.f, DbgView));
 }
 
 /** One texture per call (spread over frames): swaps the data inside the persistent asset. */

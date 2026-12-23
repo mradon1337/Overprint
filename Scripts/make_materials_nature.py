@@ -357,6 +357,7 @@ if (mode != 2) col = lerp(dot(col, float3(0.3, 0.59, 0.11)).xxx, col, 0.88);    
 col *= lerp(float3(0.92, 0.98, 1.06), float3(1.07, 1.02, 0.90), saturate(shade * 1.1 - 0.4));   // cool in the dark parts, warm in the light ones
 float ao = pow(saturate(VC.a), 1.15);
 col *= lerp(0.38, 1.05, ao);
+col *= float3(0.30, 0.48, 0.64);   // night: leaves sink into blue-green
 return float4(max(col, 0.0), m);
 """
 
@@ -504,6 +505,7 @@ else
 col *= (0.93 + 0.1 * thread) * (0.94 + 0.1 * mott);
 // folds shading from the mesh (vertex colour A = fold occlusion)
 col *= lerp(0.55, 1.05, saturate(VC.a));
+col *= float3(0.72, 0.70, 0.90);
 return max(col, 0.0);
 """
 
@@ -678,6 +680,14 @@ col *= lerp(shadeCol, sunCol, litf) * (st == 3 ? 1.0 : 1.0);
 float h = 1.0 - exp(-max(dist - 6000.0, 0.0) * HazeDens * 1.7);   // the nearest row (<60 m) stays crisp
 h = saturate(h * (0.6 + 0.8 * saturate(1.0 - WP.z / 24000.0)));
 col = lerp(col, HazeCol, h * HazeAmt);
+{ // night: the town is a quiet dark silhouette with a few amber windows
+  float l_ = dot(col, float3(0.3, 0.59, 0.11));
+  float3 c_ = floor(WP / float3(170.0, 170.0, 210.0)); float r_ = frac(sin(dot(c_, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+  float3 n_ = col * float3(0.050, 0.060, 0.17) + float3(0.004, 0.006, 0.022);
+  float win_ = (st == 0) ? step(0.86, r_) * step(l_, 0.30) : 0.0;
+  n_ = lerp(n_, float3(0.80, 0.40, 0.10), win_);
+  col = lerp(n_, float3(0.035, 0.040, 0.13), saturate((dist - 6000.0) / 36000.0) * 0.85);
+}
 return max(col, 0.0);
 """
 
@@ -957,9 +967,9 @@ def make_instances():
     far("MI_FarWall", 1, (0.88, 0.80, 0.66), (0.88, 0.80, 0.66))
     far("MI_FarGround", 1, (0.78, 0.70, 0.56), (0.7, 0.6, 0.48))
     # ---- life
-    mi("MI_Mote", "M_Mote", dict(Style=0, Alpha=0.5), dict(C1=(1.0, 0.92, 0.65)))
-    mi("MI_Smoke", "M_Mote", dict(Style=1, Alpha=0.45, Fade=1.0, Rise=2500.0), dict(C1=(0.92, 0.9, 0.88), C2=(0.65, 0.68, 0.74)))
-    mi("MI_Bird", "M_Bird", dict(Style=0), dict(C1=(0.10, 0.11, 0.14)))
+    mi("MI_Mote", "M_Mote", dict(Style=0, Alpha=0.85), dict(C1=(1.0, 0.62, 0.20)))
+    mi("MI_Smoke", "M_Mote", dict(Style=1, Alpha=0.45, Fade=1.0, Rise=2500.0), dict(C1=(0.16, 0.18, 0.28), C2=(0.09, 0.10, 0.18)))
+    mi("MI_Bird", "M_Bird", dict(Style=0), dict(C1=(0.02, 0.02, 0.05)))
     mi("MI_LeafDrift", "M_Bird", dict(Style=1), dict(C1=(0.78, 0.60, 0.26)))
     print("OK: instances")
 

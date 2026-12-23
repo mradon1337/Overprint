@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "Async/Future.h"
+#include "OPLanterns.h"
 #include "OPLight.generated.h"
 
 class AOPMap; class AOPBreakable; class UVolumeTexture; class UMaterialInstanceDynamic; class UMaterialParameterCollection;
@@ -23,6 +24,8 @@ struct FOPLightParams
 	float AlbedoMax = 0.55f; // clamp of the bounce albedo (per channel)
 	float EndFill = 0.30f;   // sky share added where a path ends (unresolved ambient)
 	float Pad = 0.f;
+	// lanterns baked into the volume (OPLanterns); must stay the last member (the hash covers the plain fields before it)
+	TArray<FOPLampDesc> Lamps;
 };
 
 /**

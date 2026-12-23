@@ -369,7 +369,7 @@ namespace OPMarksNS
 	void Lamp(const FFace& F, float U, float Z = 300.f)
 	{
 		if (!TakeRegion(F, U - 30.f, U + 30.f, 45.f, Z - 30.f, Z + 15.f)) return;
-		PutQ(FName("wall_lamp"), F.P(U, 0.f, Z), F.Q(), FVector(1.f), NAME_None, NAME_None, CSmall, false, KHigh);
+		// the lantern itself comes from OPLanterns (with baked light); the region stays reserved
 	}
 	void Pipe(const FFace& F, float U0, float Z = 0.f)
 	{
