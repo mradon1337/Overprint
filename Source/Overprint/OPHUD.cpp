@@ -795,12 +795,12 @@ void AOPHUD::DrawHUD()
 	{
 		// cost of the HUD on the game thread (-OPHudCost): average over 5 s
 		static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("OPHudCost"));
-		static double Acc = 0, Max = 0, Next = 0; static int32 N = 0;
+		static double Acc = 0, Max = 0, Next = 0; static int32 N = 0; static TArray<double> All;
 		if (bLog)
 		{
 			const double Ms = (FPlatformTime::Seconds() - T0) * 1000.0;
-			Acc += Ms; Max = FMath::Max(Max, Ms); ++N;
-			if (T0 >= Next && N > 0) { if (Next > 0) UE_LOG(LogTemp, Display, TEXT("OPHUDCOST %dx%d avg %.3f ms max %.3f ms frames %d"), (int32)W, (int32)H, Acc / N, Max, N); Next = T0 + 5.0; Acc = 0; Max = 0; N = 0; }
+			Acc += Ms; Max = FMath::Max(Max, Ms); ++N; All.Add(Ms);
+			if (T0 >= Next && N > 0) { if (Next > 0) All.Sort(); UE_LOG(LogTemp, Display, TEXT("OPHUDMED %.3f"), All[All.Num() / 2]); All.Reset(); UE_LOG(LogTemp, Display, TEXT("OPHUDCOST %dx%d avg %.3f ms max %.3f ms frames %d"), (int32)W, (int32)H, Acc / N, Max, N); Next = T0 + 5.0; Acc = 0; Max = 0; N = 0; }
 		}
 	}
 #endif
