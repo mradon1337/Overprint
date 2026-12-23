@@ -427,7 +427,7 @@ namespace
 					L->SetActorHiddenInGame(true); AOPCharacter* D = GetDummy(L); if (!D) return;
 					D->Dbg.bOn = true; D->Dbg.bDead = false; D->Dbg.Speed = 0; D->Dbg.bEnemy = false; D->Dbg.W = EOPWeaponId::HeavyRifle;
 					UWorld* W = L->GetWorld();
-					if (Wall) { FVector C = DummyPos + FRotator(0, DummyYaw, 0).RotateVector(FVector(0, -60.f, 0)); C.Z = DummyPos.Z - 90.f + 150.f; PlaceWall(W, C, FVector(900, 20, 300), DummyYaw, FLinearColor(0.85f, 0.80f, 0.70f)); }
+					if (Wall) { FVector C = DummyPos + FRotator(0, DummyYaw, 0).RotateVector(FVector(0, -60.f, 0)); C.Z = DummyPos.Z - 90.f + 45.f; PlaceWall(W, C, FVector(900, 20, 90), DummyYaw, FLinearColor(0.85f, 0.80f, 0.70f)); }
 					else if (StudioWall.IsValid()) { StudioWall->Destroy(); StudioWall = nullptr; }
 				}, 0.8f, false });
 				Steps.Add({ FString::Printf(TEXT("CORPSE v%d %s"), V, Wall ? TEXT("wall") : TEXT("flat")), [V](AOPCharacter* L)
@@ -437,7 +437,12 @@ namespace
 					const FRotator R(0, DummyYaw + 50.f, 0);
 					CamAt(L->GetWorld(), DummyPos + R.Vector() * 300.f + FVector(0, 0, 10.f), DummyPos + FVector(0, 0, -75.f), 60.f);
 				}, 3.2f });
-				Steps.Add({ TEXT("pause"), [](AOPCharacter*) {}, 0.4f, false });   // the screenshot is taken after the next Do: keep that one empty
+				// straight down: the wall is a thin line, anything beyond it has gone through
+				if (Wall) Steps.Add({ FString::Printf(TEXT("CORPSE v%d top"), V), [](AOPCharacter* L)
+				{
+					CamAt(L->GetWorld(), DummyPos + FVector(0.f, -1.f, 1400.f), DummyPos + FVector(0, 0, -90.f), 18.f);
+				}, 0.5f });
+				Steps.Add({ TEXT("pause"), [](AOPCharacter*) {}, 0.4f, false });
 			}
 	}
 	/** -OPStudioVis: enemy (defence body, red) and teammate (attack body) side by side at 5 / 15 / 35 m, three wall colours, diagonal of the platform. */

@@ -803,32 +803,38 @@ void AOPCharacter::UpdateCorpse(float DT)
 		// 90 degrees to the first direction with room (short traces against the static map at 40 and 100 cm, 190 cm long; the same on every client, no physics). If every side is blocked,
 		// take the roomiest one and slide the body away from the wall.
 		bCorpseInit = true; CorpseMeshRel0 = M->GetRelativeLocation(); CorpseMeshRot0 = M->GetRelativeRotation(); CorpseYaw = 0.f;
+#if !UE_BUILD_SHIPPING
+		const int32 V = FMath::Clamp(Dbg.bOn ? Dbg.Variant : DeathVariant, 0, 5);
+#else
 		const int32 V = FMath::Clamp(DeathVariant, 0, 5);
+#endif
 		const FVector Base = V <= 3 ? FVector(-1, 0, 0) : (V == 4 ? FVector(0, 1, 0) : FVector(0, -1, 0));
 		const float Yaw0 = VisualRoot ? VisualRoot->GetComponentRotation().Yaw : GetActorRotation().Yaw;
 		const FVector O = Cap->GetComponentLocation(); const double FloorZ = O.Z - Cap->GetScaledCapsuleHalfHeight();
 		FCollisionQueryParams QP(SCENE_QUERY_STAT(CorpseRoom), false, this);
-		auto Room = [&](float Extra) -> float
+		// the laid out body is centred on the hips: the head reaches ~100 cm in the fall direction, the feet ~105 cm the other way. Both have to be free.
+		constexpr float Ahead = 100.f, Behind = 105.f;
+		auto Free = [&](const FVector& D, float Len) -> float
 		{
-			const FVector D = FRotator(0, Yaw0 + Extra, 0).RotateVector(Base);
-			float Best = 190.f;
+			float Best = Len;
 			for (float H : { 40.f, 100.f })
 			{
 				FHitResult Hit; const FVector A(O.X, O.Y, FloorZ + H);
-				if (GetWorld()->LineTraceSingleByChannel(Hit, A, A + D * 190.f, ECC_WorldStatic, QP)) Best = FMath::Min(Best, Hit.Distance);
+				if (GetWorld()->LineTraceSingleByChannel(Hit, A, A + D * Len, ECC_WorldStatic, QP)) Best = FMath::Min(Best, Hit.Distance);
 			}
 			return Best;
 		};
 		const float Tries[4] = { 0.f, 90.f, -90.f, 180.f };
-		int32 Pick = -1; float BestRoom = -1.f, BestExtra = 0.f;
-		for (int32 k = 0; k < 4; ++k) { const float R = Room(Tries[k]); if (R >= 189.f) { Pick = k; break; } if (R > BestRoom) { BestRoom = R; BestExtra = Tries[k]; } }
-		if (Pick >= 0) CorpseYaw = Tries[Pick];
-		else
+		float BestMargin = -1e9f, Shift = 0.f;
+		for (int32 k = 0; k < 4; ++k)
 		{
-			CorpseYaw = BestExtra;
-			const FVector D = FRotator(0, Yaw0 + CorpseYaw, 0).RotateVector(Base);
-			M->AddWorldOffset(-D * FMath::Clamp(190.f - BestRoom, 0.f, 150.f));
+			const FVector D = FRotator(0, Yaw0 + Tries[k], 0).RotateVector(Base);
+			const float F = Free(D, Ahead), B = Free(-D, Behind);
+			const float Margin = FMath::Min(F - Ahead, B - Behind);
+			if (Margin > BestMargin) { BestMargin = Margin; CorpseYaw = Tries[k]; Shift = (F < Ahead) ? -(Ahead - F) : (Behind - B); }
+			if (Margin >= -1.f) break;
 		}
+		if (BestMargin < -1.f) M->AddWorldOffset(FRotator(0, Yaw0 + CorpseYaw, 0).RotateVector(Base) * FMath::Clamp(Shift, -100.f, 100.f));   // boxed in: slide off the nearer wall
 		if (CorpseYaw != 0.f) M->SetRelativeRotation(FRotator(CorpseMeshRot0.Pitch, CorpseMeshRot0.Yaw + CorpseYaw, CorpseMeshRot0.Roll));
 	}
 	if (bCorpseDone || CorpseT < 1.1f || !M || !M->GetSkeletalMeshRenderData() || !TPModel) return;
