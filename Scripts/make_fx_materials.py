@@ -285,7 +285,7 @@ float Amb = 1.0;   // AMBIENT swap point (lighting agent)
 c *= Amb;
 float nn = frac(52.9829189 * frac(dot(Parameters.SvPosition.xy, float2(0.06711056, 0.00583715))));
 float keep = (nn >= Dissolve) ? 1.0 : 0.0;
-return float4(c, keep);
+return float4(c * float3(0.46, 0.53, 0.70), keep);   // night: moonlit smoke, not a white lamp
 """
 
 def make_smoke():
@@ -333,7 +333,7 @@ float SR[18] = { R0.x, R0.y, R0.z, R1.x, R1.y, R1.z, R2.x, R2.y, R2.z, R3.x, R3.
 bool inside = false;
 [unroll] for (int j = 0; j < 16; ++j) inside = inside || (length(CamP - (Origin + G * SC[j])) < G * SR[j]);
 float a = inside ? smoothstep(25.0, 100.0, D) : 0.0;
-return float4(0.80, 0.82, 0.83, a);
+return float4(0.34, 0.40, 0.56, a);
 """
 
 def make_fog():
