@@ -56,6 +56,11 @@ namespace OPHead
 		}
 	};
 
-	/** Head box centre in the capsule frame (X forward, Y right, Z up from the capsule centre) for a pose. */
+	/** -OPHeadFree (not in shipping): the head swings with the clips as in v0.6.0 and the server uses the old take-off table. For comparisons. */
+	OVERPRINT_API bool Free();
+
+	/**
+	 * The drawn pose of other players puts its head exactly here (OPAnim.cpp, OPHeadHold), so this is what the server rewinds to.
+	 * Head box centre in the capsule frame (X forward, Y right, Z up from the capsule centre) for a pose. */
 	OVERPRINT_API FVector Centre(const FOPHitPose& Pose);
 }

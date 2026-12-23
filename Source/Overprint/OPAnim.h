@@ -79,6 +79,9 @@ struct FOPAnimProxy : public FAnimInstanceProxy
 	TArray<float> UpperW;
 	int32 BPelvis = INDEX_NONE, BSpine[4] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE }, BThigh[2] = { INDEX_NONE, INDEX_NONE }, BCalf[2] = { INDEX_NONE, INDEX_NONE }, BFoot[2] = { INDEX_NONE, INDEX_NONE }, BRoot = 0, BUpL = INDEX_NONE, BLoL = INDEX_NONE, BHandL = INDEX_NONE, BHandR = INDEX_NONE, BUpR = INDEX_NONE, BLoR = INDEX_NONE, BClav[2] = { INDEX_NONE, INDEX_NONE }, BNeck[3] = { INDEX_NONE, INDEX_NONE, INDEX_NONE };
 	float SmIK = 0.f;
+	int32 BSpine1 = INDEX_NONE;
+	/** Moves the pelvis by Delta (mesh space); with bPlantFeet the legs are solved back onto the animated foot positions. */
+	void MovePelvis(FCompactPose& P, const FVector& Delta, bool bPlantFeet) const;
 
 	virtual void UpdateAnimationNode(const FAnimationUpdateContext& InContext) override;
 	virtual bool Evaluate(FPoseContext& Output) override;
