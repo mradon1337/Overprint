@@ -341,7 +341,7 @@ gn.candles(55.2); gn.candles(70.4)
 # PODWORZE A and BRAMA A - "flower yard": green walls, a few warm lamps
 comment("PODWORZE A")
 yw, ye = Wst(100.0), Est(105.0)
-for u in (29.5, 34.0, 38.6): yw.nat("BougainWall", u, 0.0, 0.7, 0.45); yw.nat("BougainWall", u, 140.0, 0.6, 0.4)
+for u in (30.6, 34.0, 38.6): yw.nat("BougainWall", u, 0.0, 0.7, 0.45); yw.nat("BougainWall", u, 140.0, 0.6, 0.4)
 for u in (31.6, 36.2, 41.6): ye.nat("IvyWall", u, 0.0, 0.8, 0.4)
 ye.nat("BougainWall", 29.0, 0.0, 0.7, 0.45)
 yw.mon(31.8, 300.0, 0.8)

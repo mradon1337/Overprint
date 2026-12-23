@@ -66,9 +66,48 @@ namespace
 			const int32 K = Kind % 3;
 			Item(N[K], P, Yaw, Scale, K == 0 ? PAmber : (K == 1 ? POrange : PCream));
 		}
-		/** Sagging cord from A to B with lanterns every Step cm and Lights baked lamps spread along it. */
-		void String(const FVector& A, const FVector& B, float Sag, float Step, uint32 Seed, int32 NLight, float Power, float Radius)
+		/** Would any lantern of this cord hang in front of a painting? */
+		bool StringCovers(const FVector& A, const FVector& B, float Sag, float Step) const
 		{
+			const int32 N = FMath::Max(1, FMath::FloorToInt((B - A).Size() / Step));
+			for (int32 i = 1; i <= N; ++i)
+			{
+				const float T = (i - 0.5f) / N;
+				const FVector P = A + (B - A) * T - FVector(0, 0, Sag * 4.f * T * (1.f - T));
+				if (Covers(Map, P - FVector(0, 0, 38.f), 28.f, 36.f)) return true;
+			}
+			return false;
+		}
+		/** A cord that would cover a painting takes another route instead of losing lanterns: hung higher or tighter, or both ends moved
+		 *  along their walls. Ends that sit on a wall stay on a wall and below its top. */
+		void Reroute(FVector& A, FVector& B, float& Sag, float Step) const
+		{
+			if (!StringCovers(A, B, Sag, Step)) return;
+			const FVector D = (B - A).GetSafeNormal2D(), Side = FMath::Abs(D.X) > FMath::Abs(D.Y) ? FVector(0.f, 1.f, 0.f) : FVector(1.f, 0.f, 0.f);   // along the walls, so the ends stay on them
+			auto Wall = [&](const FVector& P, int32& X, int32& Y) { return Map->WorldToCell(P, X, Y) && Map->GetCell(X, Y) == '#'; };
+			auto Anchored = [&](const FVector& End, const FVector& Out, const FVector& New)
+			{
+				int32 X, Y, Nx, Ny, Ix, Iy;
+				if (!Wall(End + Out * 60.f, X, Y)) return false;          // a post or a roof: its place is fixed
+				if (!Wall(New + Out * 60.f, Nx, Ny) || Wall(New - Out * 10.f, Ix, Iy) || !Map->WorldToCell(New - Out * 10.f, Ix, Iy)) return false;
+				return New.Z <= FMath::Max((float)End.Z, Map->FloorZ(Ix, Iy) + Map->BuildingHeightM(Nx, Ny) * 100.f - 20.f);
+			};
+			static const float Shift[9] = { 0.f, 100.f, -100.f, 200.f, -200.f, 300.f, -300.f, 400.f, -400.f };
+			static const float Lift[7] = { 0.f, 50.f, 100.f, 150.f, 200.f, 260.f, 320.f };
+			for (const float S : Shift) for (const float Z : Lift) for (int32 Tight = 0; Tight < 2; ++Tight)
+			{
+				const FVector Move = Side * S + FVector(0, 0, Z), A2 = A + Move, B2 = B + Move;
+				const float Sag2 = Tight ? Sag * 0.4f : Sag;
+				if (!Move.IsZero() && (!Anchored(A, -D, A2) || !Anchored(B, D, B2))) continue;
+				if (StringCovers(A2, B2, Sag2, Step)) continue;
+				A = A2; B = B2; Sag = Sag2; return;
+			}
+			UE_LOG(LogTemp, Display, TEXT("OPLANTERNS no free route for the string at (%.0f,%.0f)-(%.0f,%.0f)"), A.X, A.Y, B.X, B.Y);
+		}
+		/** Sagging cord from A to B with lanterns every Step cm and Lights baked lamps spread along it. */
+		void String(FVector A, FVector B, float Sag, float Step, uint32 Seed, int32 NLight, float Power, float Radius)
+		{
+			Reroute(A, B, Sag, Step);
 			const FVector D = B - A; const float Len = D.Size(); const int32 N = FMath::Max(1, FMath::FloorToInt(Len / Step));
 			auto At = [&](float T) { return A + D * T - FVector(0, 0, Sag * 4.f * T * (1.f - T)); };
 			const int32 NSeg = FMath::Max(2, N + 1);

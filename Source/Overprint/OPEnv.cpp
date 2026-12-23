@@ -678,6 +678,11 @@ void AOPEnv::TickTour(float Dt)
 	}
 	++TourWait;
 	if (TourWait == 0) ++TourWait;
+	{	// draw calls of every tour view (median of frames 24..39 standing still), for before / after comparisons
+		static TArray<int32> Tc;
+		if (TourWait >= 24 && TourWait < 40) Tc.Add(GNumDrawCallsRHI[0]);
+		if (TourWait == 39 && Tc.Num()) { Tc.Sort(); UE_LOG(LogTemp, Display, TEXT("OPTOURCALLS %02d %s %d"), TourStep, *V.Name.ToString(), Tc[Tc.Num() / 2]); Tc.Reset(); }
+	}
 	if (TourWait == 40)
 	{
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/tour_%02d_%s.png"), TourStep, *V.Name.ToString()), false, false);

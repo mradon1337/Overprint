@@ -103,7 +103,7 @@ static const FSceneLine GSceneLines[] = {
 	{ TEXT("RP"), TEXT("Laundry_6"), 37.f, 56.03f, 0.f, 500.f, 0.f, 41.5f, 58.95f, 1.f, TEXT(""), 1, TEXT("laundry at 5 m, in front") },
 	{ TEXT("RP"), TEXT("Lights_6"), 37.f, 56.03f, 0.f, 560.f, 0.f, 43.8f, 58.95f, 1.f, TEXT(""), 1, TEXT("lights at 5.6 m, further back") },
 	// --- arch: ivy over one side
-	{ TEXT("N"), TEXT("IvyWall"), 45.9f, 55.2f, 180.f, 0.f, 0.f, 0.9f, 0.5f, 1.f, TEXT(""), 1, TEXT("ivy on the arch pier") },
+	{ TEXT("N"), TEXT("IvyWall"), 45.92f, 54.76f, 180.f, 0.f, 0.f, 0.6f, 0.2f, 1.f, TEXT(""), 1, TEXT("ivy on the arch pier") },
 
 	// --- beyond the arch: two more market tents over cover cells, with goods on top (cover cells only: nothing stands in the open)
 	{ TEXT("KF"), TEXT("market_tent_300"), 61.f, 55.f, 0.f, 0.f, 0.f, 0.634f, 0.634f, 1.f, TEXT(""), 1, TEXT("tent over the 2x2 cover") },

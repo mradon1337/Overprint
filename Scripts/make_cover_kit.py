@@ -45,18 +45,19 @@ def around(m, fn, angles=(0, 90, 180, 270)):
     for i, a in enumerate(angles):
         f = Mesh(); fn(f, i); m.add(f, R=rot_z(a))
 
-def strip(m, xs, ys, z0, z1, mat, var=0.5, bulge=0.0):
+def strip(m, xs, ys, z0, z1, mat, var=0.5, bulge=0.0, sh=None, lvl=(1.0, 1.0, 1.0)):
     """band on a face (+Y): columns at xs with depth ys, from height z0(x) to z1(x); bulge rounds it outwards at mid height."""
     n = len(xs); zz0 = z0 if isinstance(z0, list) else [z0] * n; zz1 = z1 if isinstance(z1, list) else [z1] * n
     for i in range(n - 1):
         dx = xs[i + 1] - xs[i]; nn = (-(ys[i + 1] - ys[i]) / dx, 1.0, 0.0)
         levels = ((0.0, 0.0, -0.8), (0.5, bulge, 0.0), (1.0, 0.0, 0.8)) if bulge else ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
         rows = []
-        for t, d, tz in levels:
+        for li, (t, d, tz) in enumerate(levels):
             row = []
             for k in (i, i + 1):
                 z = zz0[k] + (zz1[k] - zz0[k]) * t
-                row.append(m.v((xs[k], ys[k] + d, z), (nn[0], 1.0, tz), (xs[k] * 0.01, z * 0.01), (1.0, 1.0, var, 1.0)))
+                g = (sh[k] if sh else 1.0) * lvl[li if bulge else li * 2]
+                row.append(m.v((xs[k], ys[k] + d, z), (nn[0], 1.0, tz), (xs[k] * 0.01, z * 0.01), (1.0, g, var, 1.0)))
             rows.append(row)
         for a, b in zip(rows, rows[1:]): m.quad(a[0], a[1], b[1], b[0], mat)
 
@@ -183,10 +184,15 @@ def p_bales():
                     ids = []
                     for x, y, z, ny, nz in ((xs[c], dep[c] + yo[r], zs[r], 1, (yo[r] - yo[r + 1]) / 8.0), (xs[c + 1], dep[c + 1] + yo[r], zs[r], 1, (yo[r] - yo[r + 1]) / 8.0),
                                             (xs[c + 1], dep[c + 1] + yo[r + 1], zs[r + 1], 1, (yo[r] - yo[r + 1]) / 8.0), (xs[c], dep[c] + yo[r + 1], zs[r + 1], 1, (yo[r] - yo[r + 1]) / 8.0)):
-                        ids.append(f.v((x, y, z), ((dep[c] - dep[c + 1]) / 9.0, ny, nz), (x * 0.01, z * 0.01), (1.0, 1.0, 0.5, 1.0)))
+                        col_ = c if x == xs[c] else c + 1
+                        g = (0.55 if dep[col_] < 46.5 else (0.82 if dep[col_] < 48.5 else 1.0)) * (0.55, 0.78, 0.97, 1.0, 0.95, 0.72)[zs.index(z)]
+                        ids.append(f.v((x, y, z), ((dep[c] - dep[c + 1]) / 9.0, ny, nz), (x * 0.01, z * 0.01), (1.0, g, 0.5, 1.0)))
                     f.quad(ids[0], ids[1], ids[2], ids[3], mat)
             if i % 2 == k % 2:
                 disc(f, 0, z0 + 25, 9.5, 50.3, 2, n=12); disc(f, 0, z0 + 25, 7.0, 50.45, other, n=12); disc(f, 0, z0 + 25, 2.5, 50.6, 2, n=8)
+            for zc, lift in ((z0 + 14, 1.6), (z0 + 36, -1.4)):                          # soft creases of the folded cloth
+                zs0 = [zc + lift * math.sin(c * 1.7 + k) - 1.3 for c in range(len(xs))]
+                strip(f, xs, [d_ + 0.25 for d_ in dep], zs0, [z_ + 2.6 for z_ in zs0], mat, sh=[0.35] * len(xs))
             for x in (-25, 25):
                 strip(f, [x - 2.2, x, x + 2.2], [46.6, 48.6, 46.6], z0 + 1.5, z0 + 48.5, 2)
         around(m, face)
@@ -219,11 +225,16 @@ def p_cart():
         ys = [49.9, 45.4, 49.6, 45.0, 49.4, 45.6, 49.8, 45.2, 49.5, 45.4, 49.9]
         hem = [68, 73, 66, 72, 65, 71, 67, 74, 66, 72, 68]
         if i % 2 == 0: hem = [h + 9 for h in hem]                                  # the wheel sides hang shorter
-        for q in range(10): strip(f, xs[q:q + 2], ys[q:q + 2], hem[q:q + 2], [98.0, 98.0], 4 if ys[q + 1] > ys[q] else 1)   # lit side of each fold
+        sh = [1.0 if y > 47.0 else 0.80 for y in ys]                                   # valleys dark, ridges light
+        for q in range(10):
+            mid = [hem[q] + 8, hem[q + 1] + 8]
+            strip(f, xs[q:q + 2], ys[q:q + 2], hem[q:q + 2], mid, 1, sh=sh[q:q + 2], lvl=(0.70, 0.80, 0.88))       # the hanging edge in its own shade
+            strip(f, xs[q:q + 2], ys[q:q + 2], mid, [90.0, 90.0], 1, sh=sh[q:q + 2], lvl=(0.88, 0.95, 1.0))
+            strip(f, xs[q:q + 2], ys[q:q + 2], [90.0, 90.0], [98.0, 98.0], 1, sh=sh[q:q + 2], lvl=(1.0, 1.0, 1.0))
         for x in (-30, 30):                                                          # rope lashing down to the bed
             line(f, (x, 99.5), (x + (6 if x < 0 else -6), 66), 3.4, 50.2, 0)
             disc(f, x + (6 if x < 0 else -6), 66, 3.4, 50.3, 3, n=8)
-        line(f, (-48, 82), (48, 86), 3.0, 50.0, 0)
+        line(f, (-48, 85), (48, 89), 3.0, 50.2, 4)
     around(m, cloth)
     for x in (-30, 30): bx(m, (x, 0, 99.7), (3.4, 99, 0.7), 0, faces="Z")
     def shafts(f, i):
@@ -268,7 +279,11 @@ def p_tools():
         for x in (-30, -6): bx(f, (x, 48.2, 68), (3, 4.2, 18), 1, faces="xXYzZ")
         line(f, (14, 74), (30, 24), 4.5, 48.0, 1); ring(f, 12, 79, 3.5, 8, 48.4, 1, n=10)    # wrench
     def rope(f, i):
-        for n_, r0 in enumerate((9, 15, 21)): ring(f, 0, 45, r0, r0 + 5.0, 47.0 + n_ * 0.7, 2, n=12)
+        for n_, (r0, dx_, dz_) in enumerate(((19.0, 0.0, 0.0), (14.0, 1.5, -1.0), (9.5, -0.5, 0.5))):
+            o = Mesh(); o.revolve([(r0 + 2.6, 0.0), (r0 + 1.8, 3.0), (r0, 4.1), (r0 - 1.8, 3.0), (r0 - 2.6, 0.0)], seg=14, mat=2, wear=0.0, var=0.3 + 0.2 * n_)
+            o.C = [(c[0], 0.40 if p[2] < 1.0 else (0.75 if p[2] < 3.0 else 1.0), c[2], c[3]) for p, c in zip(o.P, o.C)]   # dark in the grooves between the strands
+            o.xform(R=rot_x(-90)); o.xform(t=(dx_, 45.6 + n_ * 0.3, 44 + dz_)); f.add(o)
+        disc(f, 0.5, 44.5, 7.0, 45.9, 3, n=12)
         bx(f, (0, 48.6, 66), (9, 3.0, 16), 1, faces="xXYzZ")
         line(f, (14, 30), (24, 8), 4.2, 48.0, 2)
     around(m, saw, (0,)); around(m, mallet, (180,)); around(m, rope, (90, 270))

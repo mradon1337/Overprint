@@ -8,6 +8,8 @@
 #include "Misc/CommandLine.h"
 #include "HAL/PlatformTime.h"
 
+TArray<FBox2D> GArchBoxes;   // stone arch modules of this build (filled by OPDress): greenery on a jamb is on a wall too
+
 namespace OPDN
 {
 	enum : uint8 { CCore = 0, CMid = 1, CSmall = 2 };
@@ -89,7 +91,20 @@ namespace OPDressNature
 				for (int32 k = 0; k < 8; ++k) L += Tp.TransformPosition(P->BoundsMin + FVector((k & 1) ? P->Size.X : 0.f, (k & 2) ? P->Size.Y : 0.f, (k & 4) ? P->Size.Z : 0.f));
 				return B.Intersect(L);
 			})) return; }
-			const FTransform T(FRotator(0.f, Yaw, 0.f), Pos, Sc);
+			FVector At = Pos, S2 = Sc;
+			// climbers stand at most 24 cm off their wall (the fairness limit is 25 cm)
+			if (FCString::Strstr(Name, TEXT("IvyWall")) || FCString::Strstr(Name, TEXT("BougainWall"))) S2.X = FMath::Min(S2.X, 24.f / FMath::Max(1.f, P->BoundsMin.X + P->Size.X));
+			// things spanning a lane hang with their lowest point 2.65 m or more over the floor under them
+			if (Kind == 2 && !FCString::Strstr(Name, TEXT("Cypress")))
+			{
+				int32 X, Y;
+				if (Map->WorldToCell(At, X, Y))
+				{
+					const float Low = FBox(P->BoundsMin, P->BoundsMin + P->Size).TransformBy(FTransform(FRotator(0.f, Yaw, 0.f), At, S2)).Min.Z;
+					At.Z += FMath::Max(0.f, Map->FloorZ(X, Y) + 265.f - Low);
+				}
+			}
+			const FTransform T(FRotator(0.f, Yaw, 0.f), At, S2);
 			if (G.Add(Name, T, Var, Cls)) GRec.Add({ P, T, Cls, Kind });
 		};
 		auto WallTop = [&](int32 X, int32 Y) -> float
@@ -353,6 +368,7 @@ namespace OPDressNature
 				int32 X, Y; if (!Map->WorldToCell(R.T.GetLocation(), X, Y)) continue;
 				const float Fz = Map->FloorZ(X, Y);
 				if (B.Max.Z < Fz + 55.f) continue;     // knee-high things do not hide anyone
+				if (B.Min.Z >= Fz + 220.f) continue;   // neither does anything wholly over head height (balcony pots, upper window boxes)
 				// depth from the wall: distance of each XY corner to the nearest '#' cell
 				float Depth = 0.f;
 				for (int32 s = 0; s < 4; ++s)
@@ -368,6 +384,7 @@ namespace OPDressNature
 						const float Ex = FMath::Max(0.f, FMath::Abs(Q.X - Cc.X) - 50.f), Ey = FMath::Max(0.f, FMath::Abs(Q.Y - Cc.Y) - 50.f);
 						Dm = FMath::Min(Dm, FMath::Sqrt(Ex * Ex + Ey * Ey));
 					}
+					for (const FBox2D& A : GArchBoxes) Dm = FMath::Min(Dm, (float)FMath::Sqrt(A.ComputeSquaredDistanceToPoint(FVector2D(Q.X, Q.Y))));
 					Depth = FMath::Max(Depth, Dm);
 				}
 				if (Depth > 27.f) { UE_LOG(LogTemp, Warning, TEXT("OPNATCHECK too deep (%.0f cm): %s at %.0f %.0f z %.0f"), Depth, R.P->Name, R.T.GetLocation().X, R.T.GetLocation().Y, R.T.GetLocation().Z); ++Bad; }

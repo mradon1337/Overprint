@@ -28,8 +28,9 @@ struct FB
 		M.Lamp(Face + N * 62.f - FVector(0, 0, 40.f), LCream, Power, 6.5f);
 	}
 	/** Sagging cord with lanterns every Step cm. Kind 0 = cream boxes and a few cream rounds (side B), 1 = market mix (orange, amber, cream), 2 = shoes. */
-	void Str(const FVector& A, const FVector& B, float Sag, float Step, uint32 Seed, int32 NLight, float Power, float Radius, int32 Kind = 0)
+	void Str(FVector A, FVector B, float Sag, float Step, uint32 Seed, int32 NLight, float Power, float Radius, int32 Kind = 0)
 	{
+		if (Kind != 2) M.Reroute(A, B, Sag, Step);
 		const FVector D = B - A; const float Len = D.Size(); const int32 N = FMath::Max(1, FMath::FloorToInt(Len / Step));
 		auto P = [&](float T) { return A + D * T - FVector(0, 0, Sag * 4.f * T * (1.f - T)); };
 		const int32 NSeg = FMath::Max(2, FMath::Min(N + 1, 8));

@@ -63,3 +63,12 @@ Czas rundy 100 s wystarcza na dojście (16 s) + podłożenie + rotację (15 s) +
 ## Pieczenie światła (GPU Lightmass) — ocena wstępna (bez zmian)
 - Plugin: `D:\UE_5.9\Engine\Plugins\Experimental\GPULightmass` (eksperymentalny, edytorowy). Wymaga `r.AllowStaticLighting=True` i aktorów StaticMesh w poziomie `.umap`, czyli skryptu edytorowego, który zapisze te same dane (`map_layout.json`, `GetBlocks()`).
 - Zniszczalne (ISM, ruchome) nie mogą mieć wypieczonego światła. Ryzyka: eksperymentalny plugin, dwa tryby oświetlenia, czas pieczenia mapy 112 x 100 m. NIE zweryfikowane uruchomieniem.
+
+## Druga runda detali (gałąź detal2, 23.12.2026)
+
+- Sznury lampionów, które zasłaniałyby mural, zmieniają trasę (przesunięcie wzdłuż ścian, wyżej albo ciaśniej) zamiast tracić lampiony (`Reroute` w `OPLanterns.cpp`).
+- OPNATCHECK: PASS. Pnącza nie wystają ponad 24 cm, pranie nad przejściem wisi od 265 cm w górę, rzeczy w całości powyżej 220 cm nie są liczone (nikogo nie zasłaniają), kamienne łuki liczą się jak ściana. Przestawione: bluszcz na filarze łuku, bugenwilla przy narożniku.
+- Osłony (`make_cover_kit.py`): fałdy i jaśniejsze płótno wozu, cieniowane bele, zwój liny na skrzyni narzędziowej jako wypukłe pierścienie. Kolizje bez zmian.
+- Mural czajniczka przeniesiony, żeby nie zasłaniała go skrzynia; mniejsza tablica ogłoszeń przy wejściu na A.
+- Nowe (`make_kit_murals.py`, sceny w `gen_scenes_d.py`): mural z paradą łodzi (3 miejsca), stojaki z suszącymi się lampionami (6, od 2,7 m), skrawki papieru, rysunki kredą i kratki ściekowe na gołym bruku.
+- `OPTOURCALLS` w logu obchodu (`tourwk.sh`) podaje medianę wywołań rysowania dla każdego ujęcia.
