@@ -1,6 +1,7 @@
 #include "OPHUD.h"
 
 // Test pictures of the interface (not in Shipping).
+// -OPLevelTest              starts further matches from the menu functions with other bot levels (check OPBOTLEVEL in the log)
 // -OPUiBg=<a.png;b.png;...>  paints a picture over the game world (night background while the town still has its day look)
 // -OPUiShots                 walks through every HUD state, takes a screenshot of each (Saved/Shots/ui_<W>x<H>_<name>.png) and quits.
 // The fake state exists only while the HUD draws one frame and is put back right after, so the match itself never sees it.
@@ -10,6 +11,7 @@
 #include "OPWeaponComponent.h"
 #include "OPGameState.h"
 #include "OPLoading.h"
+#include "OPSettings.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -26,6 +28,25 @@ namespace
 		TEXT("spectating"), TEXT("round_end_win"), TEXT("round_end_loss"), TEXT("loading") };
 	constexpr int32 GNum = UE_ARRAY_COUNT(GNames);
 	constexpr int32 GWarm = 240, GHold = 45;   // frames before the first picture and per picture
+}
+
+// every new world is a new HUD, so the state is static
+void AOPHUD::DemoLevels()
+{
+	static const bool bOn = FParse::Param(FCommandLine::Get(), TEXT("OPLevelTest"));
+	if (!bOn || !PC || OPLoading::IsActive(GetWorld()) || GetWorld()->GetTimeSeconds() < 10.f) return;
+	static TWeakObjectPtr<UWorld> Done;
+	static int32 Stage = 0;
+	if (Done.Get() == GetWorld()) return;
+	Done = GetWorld();
+	const int32 Before = OPS().BotLevel;
+	static const int32 Levels[3] = { 2, 0, 1 };
+	static int32 Saved = -1;
+	if (Saved < 0) Saved = Before;
+	if (Stage >= 3) { OPS().BotLevel = Saved; UE_LOG(LogTemp, Display, TEXT("OPLEVELTEST done")); PC->ConsoleCommand(TEXT("quit")); return; }
+	OPS().BotLevel = Levels[Stage];
+	UE_LOG(LogTemp, Display, TEXT("OPLEVELTEST match %d: %s with level %d"), Stage + 2, Stage == 1 ? TEXT("host") : TEXT("play"), Levels[Stage]);
+	if (Stage++ == 1) PC->HostGame(true); else PC->PlayBots();
 }
 
 bool AOPHUD::DemoActive()

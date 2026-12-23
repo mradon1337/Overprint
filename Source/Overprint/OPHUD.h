@@ -71,6 +71,7 @@ protected:
 	void DemoApply(class AOPCharacter*& Own, class AOPCharacter*& View, class AOPPlayerState* PS, bool& bAlive);
 	void DemoRestore(class AOPCharacter* Own);
 	void DemoStep();
+	void DemoLevels();
 	TArray<TFunction<void()>> DemoUndo;
 	int32 DemoShot = 0, DemoFrame = 0;
 	TArray<class UTexture2D*> DemoBg;   // rooted: a UPROPERTY cannot be dev-only

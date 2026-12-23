@@ -793,6 +793,7 @@ void AOPHUD::DrawHUD()
 	if (PC->bMenu) Menu.Draw(this);
 #if !UE_BUILD_SHIPPING
 	if (Menu.TestRunning()) Menu.TestTick(this);
+	DemoLevels();
 	if (bDemoShots) { DemoRestore(Own); DemoStep(); }
 #endif
 }

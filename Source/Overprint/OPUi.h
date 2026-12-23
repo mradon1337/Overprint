@@ -19,7 +19,7 @@ namespace OPUi
 	// ---- surfaces
 	inline const FLinearColor Ink = Col(20, 17, 48), InkDeep = Col(11, 9, 30),
 		Panel = Col(20, 17, 48, 0.97f),        // menu, sheets
-		Sheet = Col(20, 17, 48, 0.94f),        // shop, scoreboard over the game
+		Sheet = Col(20, 17, 48, 0.975f),        // shop, scoreboard over the game
 		HudPanel = Col(17, 14, 42, 0.86f),     // over the game picture; opaque enough for a bright lamp behind
 		HudChip = Col(17, 14, 42, 0.78f),
 		Row = Col(214, 200, 255, 0.055f), RowAlt = Col(214, 200, 255, 0.10f),
