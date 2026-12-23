@@ -266,7 +266,7 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 {
 	const FOPAnimLib& L = FOPAnimLib::Get();
 	const FBoneContainer& BC = Out.Pose.GetBoneContainer();
-	if (CacheBC != &BC || CacheSerial != BC.GetSerialNumber()) RebuildCache(BC);
+	if (CacheBC != &BC || CacheSerial != BC.GetSerialNumber()) { RebuildCache(BC); LastPose.Reset(); }
 	const FOPAnimSetData& S = L.Set[(int32)In.Set];
 	Out.ResetToRefPose();
 	if (!S.Idle) return true;
@@ -309,6 +309,16 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 				FTransform& R = Out.Pose[FCompactPoseBoneIndex(0)];
 				R = FTransform(Q, FVector(-PelRot.X * W, -PelRot.Y * W, (12.f - MinZ) * W)) * R;
 			}
+			// from the pose the body had a moment ago (mid stride, mid jump, leaning) into the clip, without a jump between them
+			const float Blend = FMath::SmoothStep(0.f, 0.22f, DeathT);
+			if (Blend < 1.f && LastPose.Num() == Out.Pose.GetNumBones())
+				for (int32 i = 0; i < LastPose.Num(); ++i)
+				{
+					const FCompactPoseBoneIndex I(i);
+					FTransform T0 = LastPose[i];
+					T0.BlendWith(Out.Pose[I], Blend);
+					Out.Pose[I] = T0;
+				}
 			return true;
 		}
 	}
@@ -417,7 +427,8 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 		if (Q.GetAngle() > MaxLean) Q = FQuat(Q.GetRotationAxis(), MaxLean);
 		const FQuat Third = FQuat::Slerp(FQuat::Identity, Q, 1.f / 3.f);
 		for (int32 B : { BSpine1, BSpine[0], BSpine[1] }) RotateCS(P, FCompactPoseBoneIndex(B), Third);
-		for (int32 i = 0; i < 2; ++i) if (BClav[i] != INDEX_NONE) RotateCS(P, FCompactPoseBoneIndex(BClav[i]), Q.Inverse());   // the gun keeps its direction
+		for (int32 B : { BUpL, BUpR }) if (B != INDEX_NONE) RotateCS(P, FCompactPoseBoneIndex(B), Q.Inverse());   // the gun keeps its direction
+		if (BNeck[0] != INDEX_NONE) RotateCS(P, FCompactPoseBoneIndex(BNeck[0]), FQuat::Slerp(FQuat::Identity, Q.Inverse(), 0.5f));
 		{
 			// and so does the head: its orientation (and with it the offset to the box centre) is that of the clip
 			const FQuat Parent = CSOf(P, P.GetParentBoneIndex(Head)).GetRotation();
@@ -460,14 +471,32 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 		const float U = FMath::Clamp(ArmsT / ArmsLen, 0.f, 1.f);
 		const float W = OPReload::Window(U, 0.f, 0.12f, 0.86f, 1.f) * ReloadW;
 		const float Jolt = OPReload::Click(U) * ReloadW;
-		RotateCS(P, FCompactPoseBoneIndex(BUpR), FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(14.f * W)));
-		RotateCS(P, FCompactPoseBoneIndex(BLoR), FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(30.f * W + 9.f * Jolt)));
-		RotateCS(P, FCompactPoseBoneIndex(BHandR), FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(26.f * W)));
+		// a pistol is small: it goes up beside the head with the muzzle to the sky, or the reload cannot be seen at 15 m
+		const bool bPistol = In.Set == EOPAnimSet::Pistol;
+		if (bPistol)
+		{
+			const FCompactPoseBoneIndex UpR(BUpR), LoR(BLoR), HaR(BHandR);
+			FTransform RU = CSOf(P, UpR), RL = CSOf(P, LoR), RH = CSOf(P, HaR);
+			const FQuat HandRot = RH.GetRotation();
+			const FVector Goal = RH.GetLocation() + FVector(-30.f, -12.f, 15.f + 4.f * Jolt) * W;
+			AnimationCore::SolveTwoBoneIK(RU, RL, RH, RL.GetLocation() + FVector(-30.f * W, 0.f, -30.f * W), Goal, false, 1.0, 1.0);
+			RH.SetRotation(FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(68.f * W)) * HandRot);
+			P[UpR] = RU.GetRelativeTransform(CSOf(P, P.GetParentBoneIndex(UpR)));
+			P[LoR] = RL.GetRelativeTransform(RU);
+			P[HaR] = RH.GetRelativeTransform(RL);
+			P[UpR].NormalizeRotation(); P[LoR].NormalizeRotation(); P[HaR].NormalizeRotation();
+		}
+		else
+		{
+			RotateCS(P, FCompactPoseBoneIndex(BUpR), FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(14.f * W)));
+			RotateCS(P, FCompactPoseBoneIndex(BLoR), FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(30.f * W + 9.f * Jolt)));
+			RotateCS(P, FCompactPoseBoneIndex(BHandR), FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(26.f * W)));
+		}
 
 		const FCompactPoseBoneIndex Up(BUpL), Lo(BLoL), Ha(BHandL);
 		FTransform TU = CSOf(P, Up), TL = CSOf(P, Lo), TH = CSOf(P, Ha);
 		const FVector AtGun = CSOf(P, FCompactPoseBoneIndex(BHandR)).GetLocation() + FVector(5.f, 6.f, -9.f);
-		const FVector AtBelt = CSOf(P, FCompactPoseBoneIndex(BPelvis)).GetLocation() + FVector(30.f, 12.f, -2.f);   // mesh space: +X left, +Y forward
+		const FVector AtBelt = CSOf(P, FCompactPoseBoneIndex(BPelvis)).GetLocation() + (bPistol ? FVector(44.f, 8.f, -12.f) : FVector(30.f, 12.f, -2.f));   // mesh space: +X left, +Y forward
 		const float Down = OPReload::Window(U, 0.16f, 0.38f, 0.48f, 0.68f);
 		FVector Goal = FMath::Lerp(AtGun, AtBelt, Down);
 		Goal.Z += 7.f * Jolt;
@@ -478,6 +507,11 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 		P[Lo] = TL.GetRelativeTransform(TU);
 		P[Ha] = TH.GetRelativeTransform(TL);
 		P[Up].NormalizeRotation(); P[Lo].NormalizeRotation(); P[Ha].NormalizeRotation();
+	}
+	if (!bFP)
+	{
+		LastPose.SetNum(Out.Pose.GetNumBones(), EAllowShrinking::No);
+		for (int32 i = 0; i < LastPose.Num(); ++i) LastPose[i] = Out.Pose[FCompactPoseBoneIndex(i)];
 	}
 	return true;
 }

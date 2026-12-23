@@ -847,6 +847,16 @@ void AOPCharacter::UpdateCorpse(float DT)
 		}
 		if (BestMargin < -1.f) M->AddWorldOffset(FRotator(0, Yaw0 + CorpseYaw, 0).RotateVector(Base) * FMath::Clamp(Shift, -100.f, 100.f));   // boxed in: slide off the nearer wall
 		if (CorpseYaw != 0.f) M->SetRelativeRotation(FRotator(CorpseMeshRot0.Pitch, CorpseMeshRot0.Yaw + CorpseYaw, CorpseMeshRot0.Roll));
+		// killed in mid-jump: the capsule stays where it was (movement is off), so the drawn body has to fall by itself
+		CorpseDrop = 0.f; CorpseFallen = 0.f;
+		FHitResult Under;
+		if (GetWorld()->LineTraceSingleByChannel(Under, O, FVector(O.X, O.Y, FloorZ - 400.0), ECC_WorldStatic, QP)) CorpseDrop = FMath::Max(0.f, (float)(FloorZ - Under.ImpactPoint.Z));
+	}
+	if (M && CorpseFallen < CorpseDrop)
+	{
+		const float Want = FMath::Min(CorpseDrop, 490.f * CorpseT * CorpseT);
+		M->AddWorldOffset(FVector(0, 0, CorpseFallen - Want));
+		CorpseFallen = Want;
 	}
 	if (bCorpseDone || CorpseT < 1.1f || !M || !M->GetSkeletalMeshRenderData() || !TPModel) return;
 	const FSkeletalMeshLODRenderData& LOD = M->GetSkeletalMeshRenderData()->LODRenderData[0];
@@ -873,7 +883,7 @@ void AOPCharacter::UpdateCorpse(float DT)
 			}
 			MinZ = FMath::Min(MinZ, MT.TransformPosition(Pos).Z);
 		}
-	const double Floor = Cap->GetComponentLocation().Z - Cap->GetScaledCapsuleHalfHeight();
+	const double Floor = Cap->GetComponentLocation().Z - Cap->GetScaledCapsuleHalfHeight() - CorpseDrop;
 	M->AddWorldOffset(FVector(0, 0, Floor + 0.5 - MinZ));
 	// weapon beside the body, flat, grip on the floor
 	const FVector Right = FRotator(0, GetActorRotation().Yaw + CorpseYaw, 0).RotateVector(FVector(0, 1, 0));

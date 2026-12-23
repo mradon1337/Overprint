@@ -139,3 +139,14 @@ Zostaje: wybicie ma w animacji przeskok ok. 26 cm przy 0.22 s (klip JumpStart ->
 - Slabo: p95 zmiany kucania i biegu mocno zalezy od biegu testu (spoznione migawki); "kucanie na stojaco w trakcie zmiany" p95 wyszlo gorzej w obu biegach (15-18 cm wobec 4-7).
 - Koszt 9 postaci (studio, 6 par na przemian): niemierzalny (roznice klatki od -0.05 do +0.45 ms, mediana ok. +0.02 ms).
 - Obrazy: `D:/Overprint/Saved/Podglad/bieg/zestaw.png`.
+
+## Sylwetki druzyn i poza w ruchu (23.12, galaz postacie5)
+- Atakujacy: szpiczasty kaptur (boki sciagniete ku gorze), plaszcz z tylu do kolan rozszerzany w A, przednie poly do kolan. Obroncy: szerszy plaski kapelusz, poziome belki na naramiennikach, skrzynka-latarnia na plecach, jasniejsze sukno i krotszy przod (dwie odsloniete nogi). Trojkaty LOD0: 46074 -> 45864 (atak), 51389 -> 52067 (+1,3 %), LOD1/2 bez zmian, te same 4 materialy.
+- Gorne granice siatki (cm od ziemi): atak 188,5 (czubek kaptura, 5,5 cm nad pudlem glowy), obrona 186,3. Brzeg kapelusza wystaje ok. 2-3 cm poza pudlo glowy.
+- Przeladowanie pistoletu u innych: prawa reka wychodzi w bok i w gore, lufa do nieba, lewa dalej do pasa; czasy bez zmian, karabin bez zmian.
+- Smierc: 0,22 s przejscia z ostatniej zywej pozy do klipu; po smierci w powietrzu cialo opada na podloge (wczesniej wisialo na wysokosci kapsuly).
+- Trzymanie glowy: zamiast obojczykow odkrecane sa ramiona, szyja bierze polowe obrotu. Hitboksy i OPHead bez zmian.
+- Studio: `-OPStudioMotion` (ruch, cykl biegu, ladowanie, smierc), `-OPMapShots -OPStudioRoles` (obie druzyny na prawdziwej mapie, 5/15/35 m).
+- Drill (PktLag 60, p95 cm, ogolem / bieg / zmiana predkosci / powietrze / zmiana kucania): nowy kod trzy biegi 4,0/2,6/8,4/3,4/13,1; 1,7/5,4/9,5/2,6/17,1; 2,1/0,7/6,2/1,3/8,9; kontrolny ze stara animacja 2,1/1,1/6,8/2,8/7,0; dawny "bieg B" 1,3/2,2/6,7/1,7/9,2.
+- Slabo: kucanie w chodzie podczas zmiany ma p95 14-23 cm w trzech biegach (kontrolny 2,7; mala proba, ok. 30); widok obserwatora z oczu postaci pokazuje od srodka/tylu jej kaptur (cialo obserwowanego nie jest ukrywane); slizg stop nie byl mierzony.
+- Obrazy: `D:/Overprint/Saved/Podglad/postacie5/zestaw.png`, `kierunki.png`.

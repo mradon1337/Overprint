@@ -84,6 +84,7 @@ def merged(team, tris):
     set_colors(dm, body_colors(dm, bidx, names))
     gm = build_attack(build_envs()) if team == "Attack" else build_defend(build_envs())
     n = append_gear(dm, gm, bidx)
+    print("PY: %s gear bounds x %.1f %.1f y %.1f %.1f z %.1f %.1f" % ((team,) + tuple(f(p[i] for p in gm.P) for i in range(3) for f in (min, max))))
     if tris and dm.get_triangle_count() > tris:
         unreal.GeometryScript_MeshSimplification.apply_simplify_to_triangle_count(dm, tris, unreal.GeometryScriptSimplifyMeshOptions())
     print("PY: %s lod tris %d (gear tris %d)" % (team, dm.get_triangle_count(), len(gm.T)))
