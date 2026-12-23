@@ -83,6 +83,15 @@ void HandA(FMaker& M)
 	M.Candles(M.W(91.40f, 11.18f, 0.f), 0.00f);
 	M.Lamp(M.W(89.50f, 14.50f, 260.00f), LAmber, 1.40f, 6.50f);
 	M.Candles(M.W(94.82f, 11.60f, 0.f), 90.00f);
+	M.Candles(M.W(85.50f, 17.18f, 0.f), 0.00f);
+	M.Candles(M.W(87.50f, 17.18f, 0.f), 0.00f);
+	M.Candles(M.W(89.40f, 17.18f, 0.f), 0.00f);
+	M.Candles(M.W(84.82f, 11.60f, 0.f), 90.00f);
+	M.Candles(M.W(84.82f, 14.00f, 0.f), 90.00f);
+	M.Candles(M.W(84.82f, 16.50f, 0.f), 90.00f);
+	M.Lamp(M.W(87.50f, 17.90f, 110.00f), LAmber, 1.70f, 5.00f);
+	M.Lamp(M.W(84.10f, 14.00f, 110.00f), LAmber, 1.70f, 5.00f);
+	M.Lamp(M.W(84.10f, 17.40f, 140.00f), LCream, 1.00f, 4.50f);
 	// A SHORT: parasols over the ramp
 	M.L.Cords.Add({ M.W(74.02f, 31.80f, 463.00f), M.W(77.98f, 31.80f, 463.00f) });
 	M.Item(TEXT("na_parasol"), M.W(75.45f, 31.80f, 459.00f), 0.00f, 1.00f, FName(TEXT("PaperAmber")), false);
@@ -268,6 +277,8 @@ void HandA(FMaker& M)
 	M.Bracket(M.W(42.60f, 12.00f, 285.00f), FVector(0, 1, 0), 1, 2.20f);
 	M.Bracket(M.W(45.00f, 17.00f, 285.00f), FVector(-1, 0, 0), 0, 2.20f);
 	M.Bracket(M.W(36.00f, 12.60f, 285.00f), FVector(1, 0, 0), 2, 2.20f);
+	M.Bracket(M.W(45.00f, 14.80f, 285.00f), FVector(-1, 0, 0), 1, 2.40f);
+	M.Lamp(M.W(43.60f, 15.00f, 300.00f), LAmber, 1.60f, 6.00f);
 	M.Candles(M.W(36.60f, 12.18f, 0.f), 0.00f);
 	M.Candles(M.W(44.82f, 12.60f, 0.f), 90.00f);
 	M.Bracket(M.W(24.00f, 33.80f, 285.00f), FVector(1, 0, 0), 0, 1.80f);

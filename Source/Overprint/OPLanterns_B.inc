@@ -245,6 +245,9 @@ void Yards(FB& B)
 			B.Cord(Moon, End); B.Box(FMath::Lerp(Moon, End, 0.55f), 0.9f, i * 20.f);
 		}
 	}
+	// warm light on the corner with the A sign (lanterns well clear of the letter) and in the two dim yards
+	B.Br(73.f, 45.8f, B.PX, 260.f, 1.6f); B.Br(70.3f, 53.f, B.PY, 260.f, 1.6f); B.M.Lamp(B.At(74.6f, 50.f, 260.f), LAmber, 1.3f, 5.f);
+	B.M.Lamp(B.At(101.5f, 61.f, 230.f), LAmber, 1.4f, 5.5f); B.M.Lamp(B.At(101.5f, 72.f, 230.f), LCream, 1.4f, 5.5f); B.M.Lamp(B.At(20.f, 61.f, 240.f), LAmber, 1.2f, 5.f);
 	// ---- the warehouse yard
 	B.Str(B.At(18.1f, 71.f, 480.f), B.At(30.9f, 79.5f, 500.f), 85.f, 210.f, 601, 4, 1.2f, 6.f);
 	B.Str(B.At(30.9f, 71.f, 500.f), B.At(18.1f, 80.f, 470.f), 85.f, 210.f, 602, 4, 1.2f, 6.f);

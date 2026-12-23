@@ -324,11 +324,7 @@ namespace OPDressDetail
 				const float R = H01(Hs, 70, k);
 				const float U = U0 + 90.f + H01(Hs, 71, k) * FMath::Max(1.f, Len - 180.f);
 				if (H >= 480.f && R < 0.20f * RichK && Fits(U - 30.f, U + 30.f, Base + 300.f, Base + 365.f)) { Wall(FName("wall_lamp"), U, 0.f, Base + 320.f, FVector(1.f), OPDetailWhite, NAME_None, CSmall); AddOcc(U - 30.f, U + 30.f, Base + 300.f, Base + 365.f); }
-				else if (H >= 560.f && R < 0.2f + Pr.Tie * 0.5f * RichK && Fits(U - 95.f, U + 95.f, Base + 340.f, Base + 380.f))
-				{
-					const float Z = Base + 345.f + H01(Hs, 72, k) * FMath::Max(0.f, H - 345.f - 140.f); if (Z + 15.f > T - 90.f) continue;
-					if (Fits(U - 95.f, U + 95.f, Z - 15.f, Z + 15.f)) { Wall(FName("tie_rod_a"), U, 3.f, Z, FVector(1.f), OPDetailWhite, NAME_None, CSmall); AddOcc(U - 95.f, U + 95.f, Z - 15.f, Z + 15.f); }
-				}
+				// no iron tie rods: high on a moonlit wall their thin anchors read as grave crosses
 			}
 			// tiles: a short row of 1-3 enamel pictures above 2.3 m
 			const int32 Nt = FMath::RoundToInt(Len / 560.f);
