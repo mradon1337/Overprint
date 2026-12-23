@@ -337,11 +337,17 @@ void AOPBotController::Fight(AOPCharacter* Me, float Dt, double Now)
 	const FVector Eye = Me->GetEye();
 	const FVector ToT = Pt - Eye; const float Dist = FMath::Max(ToT.Size(), 1.f);
 
+	// looking at him for seconds and never getting a shot off (a long way off the hand wanders wider than the man):
+	// settle down, or two men stare at each other until the clock runs out
+	if (!bVis || bTriggerDown || Now - FoughtAt > 0.5) StandoffSince = Now;
+	FoughtAt = Now;
+
 	if (Now >= NextOffsetAt)
 	{
 		const float Spd = Tgt ? Tgt->GetVelocity().Size2D() : 0.f;
 		float Err = L.BaseErr + Dist * L.ErrPerDist + Spd * L.ErrPerSpeed;
 		Err = FMath::Max(L.MinErr, Err / (1.f + OnTargetTime * L.ErrDecay));
+		if (Now - StandoffSince > 3.0) Err *= 0.4f;
 		AimOffset = FVector2D(Rnd.FRandRange(-Err, Err), Rnd.FRandRange(-Err, Err) * 0.8f);
 		NextOffsetAt = Now + 0.2;
 	}

@@ -36,9 +36,11 @@ public:
 	bool IsStuck() const { return !bArrived && (StuckCycles > 0 || StuckStage >= 2); }
 	/** Goals dropped this round because the bot could not get to them; the brain picks another spot. */
 	int32 GetGiveUps() const { return GiveUps; }
+	int32 GetOrderTag() const { return Order.Tag; }
 	FVector SharedPos = FVector::ZeroVector; double SharedTime = -100;
 	FVector Heard = FVector::ZeroVector; double HeardTime = -100;
 	double LastEnemySeen = -100;
+	double StandoffSince = 0, FoughtAt = -100; // a fight with no shot: how long it has been going on
 	double RoundStartAt = 0;
 
 protected:

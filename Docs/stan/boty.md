@@ -1,4 +1,4 @@
-# Boty (gałąź `boty4`)
+# Boty (gałąź `boty5`)
 
 Pliki: `OPPath.*` (siatka, A*, kolejka, analiza mapy), `OPBotBrain.*` (mózg drużyny, poziomy, statystyki), `OPBotController.*` (pojedynczy bot: zmysły, ruch, celowanie).
 
@@ -17,7 +17,10 @@ W nawiasie liczba na 60 rund (normalny na normalnego). Wyłączniki do pomiarów
 - **Przegrupowanie** (ok. 8): 3 widzianych obrońców na site'cie albo pierwszy z ataku zginął tam bez wymiany, żywych co najmniej 3 i czas starcza: atak przechodzi na drugi site. Próg wejścia losowy wg poziomu (25 / 65 / 85 %).
 - **Wymiana** (ok. 135 wysłań; 18-22 % zabójstw to wymiany, przed zmianą 19 %): po śmierci kolegi najbliższy wolny bot wchodzi w to miejsce (35 / 75 / 90 %).
 - **Lurker** (ok. 32): dochodzi 4 s po kontakcie reszty albo 16 s po czasie wejścia.
-- **Bomba**: upuszczoną podnosi bot z najkrótszą drogą; podkłada w najbliższym miejscu, przy osłonie kolegi po 0,7 s ciszy.
+- **Bomba**: po upuszczoną idzie jeden bot (najkrótsza droga; zmiana tylko, gdy ktoś jest o 8 pól bliżej; ratujący broń nie idzie). Podkłada w najbliższym miejscu: przy jednym koledze na site'cie po 0,7 s ciszy, przy dwóch po 0,3 s.
+- **Wejście razem**: kto jest o ponad 6 pól przed ostatnim z natarcia, czeka, aż ktoś stanie na site'cie albo drużyna przeczeka łącznie 7 s (jeden zegar na rundę). Czekanie na granat bez zmian, odstępy w kolejce 0,15 s zamiast 0,45 s.
+- **Smoke obrony** (nowe): obrońca, którego drużyna widzi na jego site'cie dwóch napastników albo bombę, rzuca smoke na najwęższe miejsce tej linii, którą ostatnio kogoś widziano.
+- **Gapienie bez strzału**: gdy walka trwa ponad 3 s bez ani jednego strzału, rozrzut ręki spada do 40 % (daleko losowy błąd był większy niż cel i bot, zwłaszcza ze snajperką, stał i patrzył nawet 30 s). To zmiana w celowaniu, działa tylko w takim impasie.
 - **Po podłożeniu**: atak zajmuje pozycje z widokiem na bombę (ok. 100 przydziałów), na słyszane rozbrajanie odwraca się do bomby (rzadko, 0-2). Obrona odbija ze smoke (ok. 5) i flashem (ok. 8).
 - **Ratowanie** (ok. 20 ratowań, ok. 40 ucieczek przed wybuchem): gdy nie da się zdążyć albo zostało dużo mniej ludzi, bot z karabinem chowa się poza widokiem, 28 m od zagrożenia, jeśli znajdzie takie pole. Łatwy nie ratuje przy przewadze liczebnej. Z człowiekiem w drużynie boty nie odpuszczają z powodu liczby.
 - **Człowiek w drużynie**: bot schodzi z drogi, gdy człowiek w niego wchodzi (test `-OPGiveWayTest`: 36 ustąpień w 20 rund); gdy człowiek rozbraja, boty tylko kryją; człowiek na site'cie liczy się w liczebności.
@@ -57,19 +60,27 @@ Normalny bez zmian. Łatwy trochę lepszy (szybsza reakcja, mniejszy błąd, `Fi
 ## Celowanie
 Obrót pełną prędkością poziomu daleko od celu, przy celu zwalnia: `AimEase` (1/s) razy pozostały kąt. Łatwy 17, normalny 22, trudny 27.
 
-## Wyniki (23.12.2026, normalny na normalnego, mapa z v0.5.0, po 240 rund, `-benchmark -fps=60 -nullrhi`)
-| | przed | po |
+## Wyniki (23.12.2026, gałąź `boty5`, przed = 847a8ac, `-benchmark -fps=60 -nullrhi`)
+| | przed (240 rund) | po (360 rund) |
 | --- | --- | --- |
-| Wygrane ataku | 52 % | 48 % (serie: 43-55 %) |
-| Rundy z podłożeniem | 56 % | 53 % |
-| Zacięcia | 2 (i 1 w serii trudny na normalnego) | 0 (0 w 1000 rund wszystkich serii po naprawie) |
-| Czas botów na klatkę | 0,049-0,062 ms (z zapisem śladu) | 0,044-0,046 ms |
+| Wygrane ataku | 53 % | 49 % (serie po 60: 45-53 %) |
+| Rundy z podłożeniem | 57 % | 64 % (serie: 50-80 %) |
+| Rundy przegrane na czas | 0 | 0 |
+| Kolegów przy pierwszym wchodzącym po 3 s (razem z nim / żywych) | 2,21 / 3,41 | 2,73 / 3,67 |
+| Wejście w pojedynkę przy 2+ żywych | 27 % | 17 % |
+| Zacięcia | 0 | 0 |
+| Czas botów na klatkę | 0,040-0,048 ms | 0,034-0,035 ms (inne obciążenie komputera, wzrostu nie widać) |
+
+Poziomy (przed poprawką wyboru bota po bombę, która nie dotyka walki; po 200 rund na parę): normalny z łatwym 72 % wygranych, trudny z normalnym 65 %. Przed zmianami (po 80 rund): 65 % i 70 %.
+
+Rundy bez podłożenia to głównie przegrane strzelaniny (ok. 80 % kończy się śmiercią całego ataku), często już na site'cie.
+
+Rundy na pełne 100 s: w symulacji wersji wyjściowej nie wystąpiły, więc meczu z paczki nie odtworzyłem. W wersjach pośrednich było ich 2-4 na 360 i miały dwie przyczyny, obie naprawione: gapienie bez strzału i zmiana bota idącego po bombę co pół sekundy (dwaj-czterej chodzili w tę i z powrotem przez kilkadziesiąt sekund). W statystykach linia `OPDIAG` opisuje każdą rundę (podłożenie, czas, wejście na site, leżąca bomba, rozkazy żywych).
 
 ## Otwarte
-- Podłożenia poniżej celu 60 %.
-- Obronione rundy przez czas prawie nie występują; wynik pojedynczej serii 60 rund waha się o ok. 10 rund.
+- Wymiana: zostawiona bez zmian (18-21 % zabójstw), próba z większym zasięgiem i szansą nic nie dała.
+- Ostatni żywy: bez zmian (ratowanie jak wyżej).
+- Plan split i wolny podkładają rzadziej niż pozostałe (ok. 50 %).
 - Rozbrajanie przez człowieka (boty kryją) nie sprawdzone w grze; nikt nie ocenił zachowań na oko w oknie.
-- Plan split i wolny podkładają rzadziej niż pozostałe (31-41 %).
-- Ratowanie przy mniejszej liczbie często chowa bota blisko miejsca, w którym już stał.
 - Skrót przez zniszczalną ścianę (breach) nie występuje w meczach (0 w testach).
 - Brak wyboru poziomu w menu.
