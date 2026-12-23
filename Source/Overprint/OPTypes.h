@@ -49,6 +49,7 @@ struct FOPHitPose
 	float RawPitch = 0.f, RawSpeed = 0.f;   // unfiltered, only for the -OPHeadOld comparison
 	uint8 AnimSet = 1;   // EOPAnimSet
 	bool bAir = false;
+	float AirT = 0.f, LandT = 99.f;   // s since take-off / since touching down: the jump and landing clips move the head
 	bool bAlive = false;
 };
 

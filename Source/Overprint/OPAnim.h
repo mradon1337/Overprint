@@ -69,9 +69,9 @@ struct FOPAnimProxy : public FAnimInstanceProxy
 	FOPAnimInput In;
 
 	float PitchSign = -1.f; float DeathTipSign = 1.f; float FPBaseT = 0.0f; float Phase = 0.f, SmSpeed = 0.f, SmAngle = 0.f, SmDrop = 0.f, SmPitch = 0.f;
-	float FireT = 99.f, EquipT = 99.f, EquipLen = 0.4f, ReloadT = 0.f, ReloadW = 0.f, AirT = 0.f, LandT = 99.f, DeathT = 0.f, IdleT = 0.f;
+	float FireT = 99.f, EquipT = 99.f, EquipLen = 0.4f, ReloadT = 0.f, ReloadW = 0.f, ArmsT = 0.f, ArmsLen = 2.2f, AirT = 0.f, LandT = 99.f, DeathT = 0.f, IdleT = 0.f;
 	uint32 LastEquip = 0, LastFire = 0;
-	bool bWasFalling = false, bInit = false;
+	bool bWasFalling = false, bInit = false, bWasReloading = false;
 	EOPAnimSet LastSet = EOPAnimSet::Unarmed;
 
 	// bone cache (rebuilt when the bone container changes)
@@ -98,4 +98,6 @@ public:
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
 	/** The smoothed state the pose is built from (what is drawn). */
 	void GetSmoothed(float& Speed, float& Angle, float& Drop, float& Pitch);
+	/** Times of the jump and landing clips as drawn. */
+	void GetAirLand(float& AirT, float& LandT);
 };

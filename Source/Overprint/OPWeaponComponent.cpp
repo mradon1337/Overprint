@@ -170,13 +170,16 @@ static bool OPDrawnPose(const AOPCharacter* V, FOPHitPose& Out)
 	if (!V->VisualRoot) return false;
 	Out.Location = V->VisualRoot->GetComponentLocation();
 	Out.Yaw = V->VisualRoot->GetComponentRotation().Yaw;
-	Out.HalfHeight = V->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	Out.HalfHeight = V->bVisState ? V->VisHalfHeight : V->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();   // as drawn, like the position
 	Out.bAlive = V->IsAlive();
 	// the smoothed animation state the frame really draws (the head box follows it, see OPHeadModel.h)
 	const FOPHitPose G = V->GetHitPose();
-	Out.AnimSet = G.AnimSet; Out.bAir = G.bAir; Out.Pitch = G.Pitch; Out.Speed = G.Speed;
+	Out.AnimSet = G.AnimSet; Out.bAir = V->bVisState ? V->bVisAir : G.bAir; Out.Pitch = G.Pitch; Out.Speed = G.Speed;
 	if (const UOPAnimInstance* AI = V->GetMesh() ? Cast<UOPAnimInstance>(V->GetMesh()->GetAnimInstance()) : nullptr)
+	{
 		const_cast<UOPAnimInstance*>(AI)->GetSmoothed(Out.Speed, Out.Angle, Out.Drop, Out.Pitch);
+		const_cast<UOPAnimInstance*>(AI)->GetAirLand(Out.AirT, Out.LandT);
+	}
 	return true;
 }
 

@@ -530,6 +530,12 @@ namespace
 				Steps.Add({ FString::Printf(TEXT("RTP %s %dm 0"), N, Dist), [Place](AOPCharacter* L) { Place(L, true); }, 0.15f });
 				for (int32 k = 1; k < 9; ++k) Steps.Add({ FString::Printf(TEXT("RTP %s %dm %d"), N, Dist, k), [](AOPCharacter*) {}, 0.12f });
 				Steps.Add({ TEXT("settle"), [Place](AOPCharacter* L) { Place(L, false); }, 0.5f, false });
+				if (Dist != 5) continue;
+				// the reload cut off half way (weapon switched): the arms have to fade back, not jump
+				Steps.Add({ TEXT("settle"), [Place](AOPCharacter* L) { Place(L, true); }, 0.8f, false });
+				Steps.Add({ FString::Printf(TEXT("RTP %s cut 0"), N), [](AOPCharacter*) {}, 0.01f });
+				Steps.Add({ FString::Printf(TEXT("RTP %s cut 1"), N), [Place](AOPCharacter* L) { Place(L, false); }, 0.01f });
+				for (int32 k = 2; k < 6; ++k) Steps.Add({ FString::Printf(TEXT("RTP %s cut %d"), N, k), [](AOPCharacter*) {}, 0.01f });
 			}
 	}
 	void BuildMap(AOPCharacter* Local)
@@ -621,6 +627,22 @@ namespace
 				}, 1.3f, false });
 				for (int32 k = 0; k < 14; ++k)
 					Steps.Add({ Tag, [Tag](AOPCharacter*) { if (StudioDummy.IsValid()) StudioDummy->LogHeadTable(Tag); }, 0.075f, false });
+			}
+			// take-off and landing over time: every frame for ~0.9 s after leaving the ground / touching it
+			for (int32 Phase2 = 0; Phase2 < 2; ++Phase2)
+			{
+				const bool bUp = Phase2 == 0;
+				const FString Tag = FString::Printf(TEXT("set%d %s dir0"), Set, bUp ? TEXT("takeoff") : TEXT("landing"));
+				auto Put = [W](AOPCharacter* L, bool bAir)
+				{
+					L->SetActorHiddenInGame(true); AOPCharacter* D = GetDummy(L); if (!D) return;
+					D->Dbg.bOn = true; D->Dbg.W = W; D->Dbg.Speed = 0.f; D->Dbg.Angle = 0.f; D->Dbg.Pitch = 0.f; D->Dbg.bCrouch = false; D->Dbg.bDead = false; D->Dbg.bAir = bAir;
+					Cam(L, 0.f);
+				};
+				Steps.Add({ TEXT("settle"), [Put, bUp](AOPCharacter* L) { Put(L, !bUp); }, 1.3f, false });
+				Steps.Add({ Tag, [Put, bUp](AOPCharacter* L) { Put(L, bUp); }, 0.001f, false });
+				for (int32 k = 0; k < 300; ++k)
+					Steps.Add({ Tag, [Tag](AOPCharacter*) { if (StudioDummy.IsValid()) StudioDummy->LogHeadTable(Tag); }, 0.004f, false });
 			}
 		}
 	}

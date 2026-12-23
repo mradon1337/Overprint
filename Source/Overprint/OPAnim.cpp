@@ -111,6 +111,12 @@ void UOPAnimInstance::GetSmoothed(float& Speed, float& Angle, float& Drop, float
 	Speed = P.SmSpeed; Angle = FMath::Fmod(P.SmAngle + 360.f, 360.f); Drop = P.SmDrop; Pitch = P.SmPitch;
 }
 
+void UOPAnimInstance::GetAirLand(float& AirT, float& LandT)
+{
+	const FOPAnimProxy& P = GetProxyOnGameThread<FOPAnimProxy>();
+	AirT = P.AirT; LandT = P.LandT;
+}
+
 // ---------------------------------------------------------------- proxy
 
 namespace
@@ -206,6 +212,9 @@ void FOPAnimProxy::UpdateAnimationNode(const FAnimationUpdateContext& Ctx)
 	if (In.EquipCounter != LastEquip || In.Set != LastSet) { LastEquip = In.EquipCounter; LastSet = In.Set; EquipT = 0.f; EquipLen = FMath::Max(0.15f, In.DrawTime); }
 	else EquipT += Dt;
 	if (In.bReloading) ReloadT += Dt; else ReloadT = 0.f;
+	// the arm motion others see keeps its phase when the reload is cut off (weapon switch), so it fades out instead of popping
+	if (In.bReloading) { if (!bWasReloading) ArmsT = 0.f; ArmsT += Dt; ArmsLen = FMath::Max(0.3f, In.ReloadTime); }
+	bWasReloading = In.bReloading;
 	ReloadW = FMath::FInterpConstantTo(ReloadW, In.bReloading ? 1.f : 0.f, Dt, 9.f);
 
 	if (In.bFalling) { AirT += Dt; LandT = 99.f; }
@@ -418,11 +427,11 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 
 	// ---- reload seen by others: gun muzzle up and canted, the left hand goes down to the belt and comes back with a magazine.
 	// Arm bones only: head, spine and legs (what the hit boxes follow) stay as they are.
-	if (!bFP && ReloadW > 0.01f && In.bReloading && In.Set != EOPAnimSet::Unarmed && BUpL != INDEX_NONE && BLoL != INDEX_NONE && BHandL != INDEX_NONE && BHandR != INDEX_NONE && BLoR != INDEX_NONE && BUpR != INDEX_NONE && BPelvis != INDEX_NONE)
+	if (!bFP && ReloadW > 0.01f && In.Set != EOPAnimSet::Unarmed && BUpL != INDEX_NONE && BLoL != INDEX_NONE && BHandL != INDEX_NONE && BHandR != INDEX_NONE && BLoR != INDEX_NONE && BUpR != INDEX_NONE && BPelvis != INDEX_NONE)
 	{
 		FCompactPose& P = Out.Pose;
-		const float U = FMath::Clamp(ReloadT / FMath::Max(0.3f, In.ReloadTime), 0.f, 1.f);
-		const float W = OPReload::Window(U, 0.f, 0.12f, 0.86f, 1.f);
+		const float U = FMath::Clamp(ArmsT / ArmsLen, 0.f, 1.f);
+		const float W = OPReload::Window(U, 0.f, 0.12f, 0.86f, 1.f) * ReloadW;
 		const float Jolt = OPReload::Click(U);
 		RotateCS(P, FCompactPoseBoneIndex(BUpR), FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(14.f * W)));
 		RotateCS(P, FCompactPoseBoneIndex(BLoR), FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(30.f * W + 9.f * Jolt)));

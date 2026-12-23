@@ -15,7 +15,7 @@ struct FOPLagSnap
 	UPROPERTY() uint16 Yaw = 0;
 	UPROPERTY() uint8 HalfH = 90;
 	UPROPERTY() uint8 Pitch = 128;   // aim pitch, (p + 90) * 255 / 180
-	UPROPERTY() uint8 Flags = 0;     // bit 0: in the air
+	UPROPERTY() uint8 Flags = 0;     // bit 0: in the air; bit 1: nothing had changed until the tick before this one (hold the previous snapshot until then)
 	UPROPERTY() double Time = 0;
 };
 
@@ -73,7 +73,7 @@ protected:
 	UFUNCTION() void OnRep_Snap();
 
 private:
-	struct FRec { double T = 0; FVector L = FVector::ZeroVector; float Yaw = 0, HH = 90, Pitch = 0; bool bAir = false; };
+	struct FRec { double T = 0; FVector L = FVector::ZeroVector; float Yaw = 0, HH = 90, Pitch = 0; bool bAir = false, bFromRest = false; };
 	FOPPoseRing History;
 	OPHead::FSmoother Smooth;   // server: animation state filtered like the drawing
 #if !UE_BUILD_SHIPPING
@@ -81,6 +81,8 @@ private:
 #endif
 	TArray<FRec> Snaps;
 	double LastSnapSend = -10;
+	float SvAirT = 0.f, SvLandT = 99.f; bool bSvWasAir = false;   // server: jump / landing clip times, as the animation counts them
+	bool bSnapMoved = false;   // server: the pose changed on the previous tick
 	/** Places VisualRoot from Snaps at time RT (in the clock the snaps are stamped with). */
 	void UpdateVisual(double RT);
 	// listen host: Snaps stamped with the remote player's own move time stamps, so uneven packet arrival does not show

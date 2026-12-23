@@ -1,6 +1,8 @@
 #include "OPLagCompComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "OPCharacter.h"
+#include "Engine/NetDriver.h"
+#include "Engine/PackageMapClient.h"
 #include "OPHeadModel.h"
 #include "Net/UnrealNetwork.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -18,6 +20,12 @@ namespace
 
 #if !UE_BUILD_SHIPPING
 /** -OPHeadLog: head box (server) and drawn head (client) over time, compared by Scripts/headbox_an.py. */
+/** The same id for a character on the server and on a client (its network GUID), so the analysis never pairs two different players. */
+static FString OPLogId(const AActor* A)
+{
+	const UNetDriver* D = A && A->GetWorld() ? A->GetWorld()->GetNetDriver() : nullptr;
+	return D && D->GuidCache.IsValid() ? D->GuidCache->GetNetGUID(A).ToString() : FString(TEXT("-"));
+}
 static bool OPHeadLogOn() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OPHeadLog")); return b; }
 #endif
 
@@ -73,6 +81,8 @@ bool FOPPoseRing::Get(double Time, FOPHitPose& Out) const
 			Out.Drop = FMath::Lerp(Older.Drop, Newer.Drop, A);
 			Out.RawPitch = FMath::Lerp(Older.RawPitch, Newer.RawPitch, A); Out.RawSpeed = FMath::Lerp(Older.RawSpeed, Newer.RawSpeed, A);
 			Out.AnimSet = Older.AnimSet; Out.bAir = Older.bAir;
+			// these count up from the older entry (they restart at take-off and landing, so they cannot be blended with the newer one)
+			Out.AirT = Older.bAir ? Older.AirT + (float)(Time - Older.Time) : 0.f; Out.LandT = Older.bAir ? 99.f : Older.LandT + (float)(Time - Older.Time);
 			Out.bAlive = Older.bAlive;
 			return true;
 		}
@@ -227,7 +237,7 @@ void UOPLagCompComponent::OnRep_Snap()
 	{ const double G = (Snap.Time - Snaps.Last().T) * 1000.0; DbgGapSum += G; DbgGapMax = FMath::Max(DbgGapMax, G); ++DbgGapN; }
 #endif
 	FRec R;
-	R.T = Snap.Time; R.L = FVector(Snap.Loc); R.Yaw = Snap.Yaw * (360.f / 65536.f); R.HH = Snap.HalfH; R.Pitch = (float)Snap.Pitch * (180.f / 255.f) - 90.f; R.bAir = (Snap.Flags & 1) != 0;
+	R.T = Snap.Time; R.L = FVector(Snap.Loc); R.Yaw = Snap.Yaw * (360.f / 65536.f); R.HH = Snap.HalfH; R.Pitch = (float)Snap.Pitch * (180.f / 255.f) - 90.f; R.bAir = (Snap.Flags & 1) != 0; R.bFromRest = (Snap.Flags & 2) != 0;
 	Snaps.Add(R);
 	if (Snaps.Num() > 32) Snaps.RemoveAt(0, Snaps.Num() - 32, EAllowShrinking::No);
 }
@@ -250,13 +260,16 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		// the same filter chain as the drawing: the head box follows the smoothed animation state, not the raw one
 		Smooth.Step(DeltaTime, P.Location, P.Yaw, P.Pitch, P.HalfHeight);
 		P.Speed = Smooth.Speed; P.Angle = Smooth.Angle; P.Pitch = Smooth.Pitch; P.Drop = Smooth.Drop;
+		if (P.bAir) { SvAirT += DeltaTime; SvLandT = 99.f; }
+		else { SvLandT = bSvWasAir ? 0.f : FMath::Min(SvLandT + DeltaTime, 99.f); SvAirT = 0.f; }
+		bSvWasAir = P.bAir; P.AirT = SvAirT; P.LandT = SvLandT;
 		History.Push(P);
 #if !UE_BUILD_SHIPPING
 		if (OPHeadLogOn() && P.bAlive && Now - LastHeadLog > 0.0075)
 		{
 			LastHeadLog = Now;
 			const FVector HC = P.Location + FRotator(0.f, P.Yaw, 0.f).RotateVector(FOPHitShapes::MakeFromPose(P).HeadCenter);
-			UE_LOG(LogTemp, Display, TEXT("OPHS %s %.4f %.1f %.1f %.1f %.1f %.1f %.0f %.1f %.1f %.1f %.1f %d"), *C->GetName(), Now, P.Location.X, P.Location.Y, P.Location.Z, P.Yaw, RawPitch, C->GetVelocity().Size2D(), P.HalfHeight, HC.X, HC.Y, HC.Z, C->GetCharacterMovement() && C->GetCharacterMovement()->IsFalling() ? 1 : 0);
+			UE_LOG(LogTemp, Display, TEXT("OPHS %s %.4f %.1f %.1f %.1f %.1f %.1f %.0f %.1f %.1f %.1f %.1f %d %s"), *C->GetName(), Now, P.Location.X, P.Location.Y, P.Location.Z, P.Yaw, RawPitch, C->GetVelocity().Size2D(), P.HalfHeight, HC.X, HC.Y, HC.Z, C->GetCharacterMovement() && C->GetCharacterMovement()->IsFalling() ? 1 : 0, *OPLogId(C));
 		}
 #endif
 
@@ -268,11 +281,14 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		{
 			FOPLagSnap S;
 			S.Loc = FVector_NetQuantize100(P.Location);
-			S.Yaw = Yaw; S.HalfH = HH; S.Pitch = Pit; S.Flags = P.bAir ? 1 : 0; S.Time = Now;
+			// a change after a rest: the client must not spread it over the whole time since the previous snapshot (it was sent long ago)
+			const bool bFromRest = bChanged && (!bSnapMoved || (Snap.Flags & 2) != 0 && Snap.Time == Now);
+			S.Yaw = Yaw; S.HalfH = HH; S.Pitch = Pit; S.Flags = (P.bAir ? 1 : 0) | (bFromRest ? 2 : 0); S.Time = Now;
 			Snap = S;
 			LastSnapSend = Now;
 		}
 		if (C->GetNetMode() == NM_ListenServer && C->GetRemoteRole() == ROLE_AutonomousProxy && !C->IsLocallyControlled()) UpdateHostVisual(C);
+		bSnapMoved = bChanged;
 	}
 	else if (C->GetLocalRole() == ROLE_SimulatedProxy)
 	{
@@ -281,12 +297,12 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		if (FEst* E = GEst.Find(TWeakObjectPtr<const UWorld>(W))) { E->Drawn = RT; E->DrawnFrame = GFrameCounter; }
 #if !UE_BUILD_SHIPPING
 		const double Now = W->GetTimeSeconds();
-		if (OPHeadLogOn() && C->IsAlive() && C->VisualRoot && Now - LastHeadLog > 0.03 && C->GetMesh() && C->GetMesh()->WasRecentlyRendered(0.1f))
+		if (OPHeadLogOn() && C->IsAlive() && C->VisualRoot && Now - LastHeadLog > 0.03 && C->GetMesh() && C->GetMesh()->WasRecentlyRendered(0.03f))
 		{
 			LastHeadLog = Now;   // the bones are evaluated and the root has just been moved: this is what the frame draws
 			const FTransform HT = C->GetMesh()->GetSocketTransform(TEXT("head")); const FVector HP = HT.GetLocation(), RL = C->VisualRoot->GetComponentLocation(); const FQuat HQ = HT.GetRotation();
-			UE_LOG(LogTemp, Display, TEXT("OPHC %s %.4f %.1f %.1f %.1f %.4f %.4f %.4f %.4f %.1f %.1f %.1f %.1f %.1f %.1f %d %d %.1f %d %.1f"), *C->GetName(), GetRenderTime(W), HP.X, HP.Y, HP.Z, HQ.X, HQ.Y, HQ.Z, HQ.W, RL.X, RL.Y, RL.Z,
-				C->VisualRoot->GetComponentRotation().Yaw, FRotator::NormalizeAxis(C->GetBaseAimRotation().Pitch), DeltaTime * 1000.f, C->GetCharacterMovement() && C->GetCharacterMovement()->IsFalling() ? 1 : 0, C->bVisAir ? 1 : 0, C->VisHalfHeight, C->bVisState ? 1 : 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+			UE_LOG(LogTemp, Display, TEXT("OPHC %s %.4f %.1f %.1f %.1f %.4f %.4f %.4f %.4f %.1f %.1f %.1f %.1f %.1f %.1f %d %d %.1f %d %.1f %s"), *C->GetName(), GetRenderTime(W), HP.X, HP.Y, HP.Z, HQ.X, HQ.Y, HQ.Z, HQ.W, RL.X, RL.Y, RL.Z,
+				C->VisualRoot->GetComponentRotation().Yaw, FRotator::NormalizeAxis(C->GetBaseAimRotation().Pitch), DeltaTime * 1000.f, C->GetCharacterMovement() && C->GetCharacterMovement()->IsFalling() ? 1 : 0, C->bVisAir ? 1 : 0, C->VisHalfHeight, C->bVisState ? 1 : 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), *OPLogId(C));
 		}
 #endif
 	}
@@ -327,26 +343,36 @@ void UOPLagCompComponent::UpdateVisual(double RT)
 	AOPCharacter* C = Cast<AOPCharacter>(GetOwner());
 	if (!C || Snaps.Num() == 0 || !C->IsAlive() || !C->VisualRoot) return;
 
+	// time the older snapshot of a pair really held until: after a rest the change happened in the last server tick before the newer one
+	constexpr double ServerTick = 1.0 / 128.0;
+#if !UE_BUILD_SHIPPING
+	static const bool bNoFix = FParse::Param(FCommandLine::Get(), TEXT("OPHeadNoFix"));   // measurement: draw as before the crouch fixes
+#else
+	constexpr bool bNoFix = false;
+#endif
+	auto HeldUntil = [](const FRec& Older, const FRec& Newer) { return Newer.bFromRest && !bNoFix ? FMath::Max(Older.T, Newer.T - ServerTick) : Older.T; };
 	int32 A = INDEX_NONE;
 	for (int32 i = Snaps.Num() - 1; i >= 0; --i) if (Snaps[i].T <= RT) { A = i; break; }
 
-	FVector Loc; float Yaw; float HHv, Pitv;
+	FVector Loc; float Yaw; float HHv, Pitv; bool bAirV;
 	if (A == INDEX_NONE)
 	{
-		Loc = Snaps[0].L; Yaw = Snaps[0].Yaw; HHv = Snaps[0].HH; Pitv = Snaps[0].Pitch;
+		Loc = Snaps[0].L; Yaw = Snaps[0].Yaw; HHv = Snaps[0].HH; Pitv = Snaps[0].Pitch; bAirV = Snaps[0].bAir;
 	}
 	else if (A == Snaps.Num() - 1)
 	{
 		const FRec& R = Snaps[A];
-		Loc = R.L; Yaw = R.Yaw; HHv = R.HH; Pitv = R.Pitch;
+		Loc = R.L; Yaw = R.Yaw; HHv = R.HH; Pitv = R.Pitch; bAirV = R.bAir;
 		if (A > 0)
 		{
 			const FRec& Pv = Snaps[A - 1];
-			const double Span = R.T - Pv.T;
+			const double Span = R.T - HeldUntil(Pv, R);
 			if (Span > 1e-4 && FVector::Dist(R.L, Pv.L) < 300.0)
 			{
-				const double Dt = FMath::Min(RT - R.T, 0.05);
-				Loc += (R.L - Pv.L) / Span * Dt;
+				FVector Vel = (R.L - Pv.L) / Span;
+				// a crouch moves the capsule centre in one step and a landing ends the fall: neither is a velocity to carry on
+				if (!bNoFix && (R.HH != Pv.HH || (Pv.bAir && !R.bAir))) Vel.Z = 0.0;
+				Loc += Vel * FMath::Min(RT - R.T, 0.05);
 			}
 		}
 	}
@@ -354,10 +380,12 @@ void UOPLagCompComponent::UpdateVisual(double RT)
 	{
 		const FRec& R0 = Snaps[A];
 		const FRec& R1 = Snaps[A + 1];
+		bAirV = R0.bAir;
 		if (FVector::Dist(R0.L, R1.L) > 300.0) { Loc = R0.L; Yaw = R0.Yaw; HHv = R0.HH; Pitv = R0.Pitch; }
 		else
 		{
-			const float Al = (float)FMath::Clamp((RT - R0.T) / FMath::Max(1e-6, R1.T - R0.T), 0.0, 1.0);
+			const double T0 = HeldUntil(R0, R1);
+			const float Al = (float)FMath::Clamp((RT - T0) / FMath::Max(1e-6, R1.T - T0), 0.0, 1.0);
 			Loc = FMath::Lerp(R0.L, R1.L, Al);
 			Yaw = R0.Yaw + FMath::FindDeltaAngleDegrees(R0.Yaw, R1.Yaw) * Al;
 			HHv = FMath::Lerp(R0.HH, R1.HH, Al); Pitv = FMath::Lerp(R0.Pitch, R1.Pitch, Al);
@@ -365,5 +393,13 @@ void UOPLagCompComponent::UpdateVisual(double RT)
 	}
 	C->VisualRoot->SetWorldLocationAndRotation(Loc, FRotator(0.f, Yaw, 0.f));
 	static const bool bOld = FParse::Param(FCommandLine::Get(), TEXT("OPHeadOld"));
-	C->VisHalfHeight = HHv; C->VisAimPitch = Pitv; C->bVisState = !bOld; C->bVisAir = A != INDEX_NONE ? Snaps[A].bAir : Snaps[0].bAir;   // crouch and aim as they were at the render time, like the position
+	C->VisHalfHeight = HHv; C->VisAimPitch = Pitv; C->bVisState = !bOld; C->bVisAir = bAirV;   // crouch and aim as they were at the render time, like the position
+	// the feet stay on the floor of the render time too: the engine offsets the mesh by the newest replicated crouch state, which is not the drawn one
+	if (!bOld && !bNoFix && C->GetMesh())
+	{
+		FVector MeshAt = C->GetMesh()->GetRelativeLocation();
+		if (!FMath::IsNearlyEqual(MeshAt.Z, (double)-HHv, 0.01)) { MeshAt.Z = -HHv; C->GetMesh()->SetRelativeLocation(MeshAt); }
+		// the engine writes the relative offset without moving the component: with a body that stands still it would stay drawn where it was
+		else if (FMath::Abs(C->GetMesh()->GetComponentLocation().Z - (Loc.Z - HHv)) > 0.5) C->GetMesh()->UpdateComponentToWorld();
+	}
 }

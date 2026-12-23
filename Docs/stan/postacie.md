@@ -112,3 +112,14 @@ Przyczyny z pomiaru koordynatora: (a) kierunek ruchu, (b) wygladzanie animacji v
 - Studio: nowe `-OPStudioReloadTP` (przeladowanie widziane z 5 i 15 m).
 - Glowa (nettest `rel`, PktLag=60): ogolem 0.8/4.1 cm; w rownym biegu 5.1/14.3 cm (40 probek) - cel 3/7 w biegu nadal niespelniony (w poprzedniej rundzie 3.0/14.2).
 - Zdjecia: `D:/Overprint/Saved/Podglad/postacie2/zestaw.png`.
+
+## Glowa przy kucaniu i skoku (23.12, galaz glowa)
+- Pomiar: `OPHS`/`OPHC` maja teraz na koncu identyfikator sieciowy postaci; `Scripts/headbox_an.py` paruje po nim (dopasowanie "najblizsza postac" mylilo sie w ok. 10% probek).
+- Przyczyna 1: ekstrapolacja przez skok wysokosci kapsuly przy kucnieciu (-25 cm w jednym tiku = -3200 cm/s). Teraz pion nie jest ekstrapolowany przez zmiane HH i ladowanie.
+- Przyczyna 2: `HalfH` kapsuly (replikowane od razu) i narysowane HH z migawek rozjezdzaly siatke o 25 cm. Siatka jest ustawiana z narysowanego HH i od razu przeliczana.
+- Przyczyna 3: migawka po bezruchu byla interpolowana przez cala przerwe (bit bFromRest w Flags).
+- Przyczyna 4: klipy ladowania i wybicia ruszaja glowa (do 28-35 cm), a serwer mial jedna wartosc. Tabele w czasie `GHeadTakeoff/GHeadLand` (co 50 ms), `FOPHitPose::AirT/LandT`.
+- `bEnableUpdateRateOptimizations` wylaczone na ciele: daleka postac rysowala pose sprzed kilku klatek.
+- Przelaczenie broni w trakcie przeladowania: rece u innych wygaszaja sie z zachowana faza (studio `-OPStudioReloadTP`, sekwencja "cut").
+- `-OPHeadNoFix` (tylko nie-shipping) wraca do starego zachowania klienta (bez poprawek 1-3).
+- `headtable.py`: studio czasem pomija jedna konfiguracje (set2 walk dir7); skrypt zostawia wtedy poprzednia wartosc.
