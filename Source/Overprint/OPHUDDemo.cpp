@@ -1,6 +1,8 @@
 #include "OPHUD.h"
 
 // Test pictures of the interface (not in Shipping).
+// -OPHitShots               real shots in a live match: the player hits a bot (body, head, kill) and bots hit the player (Saved/Shots/hit_*.png)
+// -OPXhSheet                crosshair at several thicknesses over an amber and an indigo patch (Saved/Shots/xh_<W>x<H>.png)
 // -OPLevelTest              starts further matches from the menu functions with other bot levels (check OPBOTLEVEL in the log)
 // -OPUiBg=<a.png;b.png;...>  paints a picture over the game world (night background while the town still has its day look)
 // -OPUiShots                 walks through every HUD state, takes a screenshot of each (Saved/Shots/ui_<W>x<H>_<name>.png) and quits.
@@ -12,6 +14,10 @@
 #include "OPGameState.h"
 #include "OPLoading.h"
 #include "OPSettings.h"
+#include "EngineUtils.h"
+#include "GameFramework/Controller.h"
+
+void OPDrawCrosshair(AOPHUD* Hud, float Cx, float Cy, float SpreadPx, float Scale);
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -28,6 +34,95 @@ namespace
 		TEXT("spectating"), TEXT("round_end_win"), TEXT("round_end_loss"), TEXT("loading") };
 	constexpr int32 GNum = UE_ARRAY_COUNT(GNames);
 	constexpr int32 GWarm = 240, GHold = 45;   // frames before the first picture and per picture
+}
+
+void AOPHUD::DemoXhSheet()
+{
+	static const bool bOn = FParse::Param(FCommandLine::Get(), TEXT("OPXhSheet"));
+	static int32 Frame = 0;
+	if (!bOn || !PC || OPLoading::IsActive(GetWorld())) return;
+	const float Thick[5] = { 1.f, 2.f, 3.f, 4.f, 6.f };
+	const float Saved = OPS().XhThick;
+	for (int32 Row = 0; Row < 2; ++Row)
+		for (int32 i = 0; i < 5; ++i)
+		{
+			const float Cw = 90.f, X0 = W * 0.5f - 225.f + i * Cw, Y0 = H * 0.5f - 90.f + Row * 90.f;
+			DrawRect(Row == 0 ? FLinearColor(FColor(255, 186, 80)) : FLinearColor(FColor(30, 24, 70)), X0, Y0, Cw, 90.f);
+			OPS().XhThick = Thick[i];
+			OPDrawCrosshair(this, X0 + Cw * 0.5f, Y0 + 45.f, 0.f, S / OPS().UiScale);
+		}
+	OPS().XhThick = Saved;
+	++Frame;
+	if (Frame == 200) FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/xh_%dx%d.png"), (int32)W, (int32)H), true, false);
+	if (Frame == 230) PC->ConsoleCommand(TEXT("quit"));
+}
+
+// The whole path is the real one: trigger, server trace, ClientHitConfirm; a bot's ServerDamage, ClientHurtFrom. Only the positions are staged.
+void AOPHUD::DemoHits()
+{
+	static const bool bOn = FParse::Param(FCommandLine::Get(), TEXT("OPHitShots"));
+	if (!bOn || !PC || OPLoading::IsActive(GetWorld())) return;
+	static int32 Stage = 0, Frame = 0;
+	static TWeakObjectPtr<AOPCharacter> Foe[3];
+	static double Seen = -10;
+	static bool bShot = false;
+	const AOPGameState* GS = GetWorld()->GetGameState<AOPGameState>();
+	AOPCharacter* Me = Cast<AOPCharacter>(PC->GetPawn());
+	if (!GS || !Me || !Me->Weapon || GS->Phase != EOPRoundPhase::Live) return;
+	if (!Foe[0].IsValid())
+	{
+		int32 N = 0;
+		for (TActorIterator<AOPCharacter> It(GetWorld()); It && N < 3; ++It)
+			if (*It != Me && It->IsAlive() && It->GetTeam() != Me->GetTeam()) Foe[N++] = *It;
+		if (N < 3) return;
+	}
+	Me->Health = 100;
+	auto Shot = [this](const TCHAR* Name)
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/hit_%dx%d_%s.png"), (int32)W, (int32)H, Name), true, false);
+		UE_LOG(LogTemp, Display, TEXT("OPHITSHOT %s marks %d"), Name, HurtMarks.Num());
+	};
+	auto Place = [&](int32 i, float AngleDeg, float Dist)
+	{
+		AOPCharacter* F = Foe[i].Get();
+		if (!F) return;
+		if (F->GetController()) { F->GetController()->SetActorTickEnabled(false); F->GetController()->StopMovement(); }
+		F->Weapon->SetTrigger(false);
+		F->SetActorLocation(Me->GetActorLocation() + FRotator(0, PC->GetControlRotation().Yaw + AngleDeg, 0).Vector() * Dist, false, nullptr, ETeleportType::TeleportPhysics);
+	};
+	++Frame;
+	static const TCHAR* Names[3] = { TEXT("body"), TEXT("head"), TEXT("kill") };
+	if (Stage < 3)
+	{
+		AOPCharacter* F = Foe[0].Get();
+		if (!F) return;
+		if (Frame < 100)
+		{
+			Place(0, 0.f, 380.f);
+			Place(1, 150.f, 900.f); Place(2, -150.f, 900.f);
+			const FVector To = F->GetActorLocation() + FVector(0, 0, Stage == 1 ? 68.f : 15.f) - Me->GetEye();
+			PC->SetControlRotation(To.Rotation());
+			if (Frame == 60) { F->Health = Stage == 2 ? 1 : 100; Seen = Me->Weapon->LastHitTime; bShot = false; Me->Weapon->SetTrigger(true); }
+			if (Frame == 63) Me->Weapon->SetTrigger(false);
+			if (Frame > 60 && !bShot && Me->Weapon->LastHitTime > Seen) { bShot = true; Shot(Names[Stage]); }
+		}
+		else { Frame = 0; ++Stage; if (!bShot) UE_LOG(LogTemp, Display, TEXT("OPHITSHOT missed %s"), Names[Stage - 1]); }
+		return;
+	}
+	// being shot: from the right, twice from about the left (merged), from behind; then the view turns
+	auto Hit = [&](int32 i, float Angle, float Dmg)
+	{
+		Place(i, Angle, 500.f);
+		if (Foe[i].IsValid()) Me->ServerDamage(Dmg, Foe[i]->GetController(), EOPWeaponId::HeavyRifle, false);
+	};
+	if (Frame == 30) Hit(1, 90.f, 5.f);
+	if (Frame == 34) Shot(TEXT("from_right"));
+	if (Frame == 200) { Hit(1, -100.f, 5.f); }
+	if (Frame == 204) { Hit(1, -80.f, 5.f); Hit(2, 180.f, 5.f); }
+	if (Frame == 210) Shot(TEXT("left_and_behind"));
+	if (Frame == 214) PC->SetControlRotation(PC->GetControlRotation() + FRotator(0, -90.f, 0));
+	if (Frame == 218) Shot(TEXT("turned_left"));
+	if (Frame == 300) PC->ConsoleCommand(TEXT("quit"));
 }
 
 // every new world is a new HUD, so the state is static

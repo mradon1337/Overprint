@@ -298,6 +298,7 @@ void AOPCharacter::ServerDamage(float Amount, AController* From, EOPWeaponId Wea
 		if (FromPS && MyTeam != EOPTeam::None && FromPS->Team == MyTeam) return;
 	}
 	Health = FMath::Max(0, Health - FMath::CeilToInt(Amount));
+	if (From && !bSelf && WeaponId != EOPWeaponId::None && From->GetPawn() && IsPlayerControlled()) ClientHurtFrom(FRotator::CompressAxisToByte((From->GetPawn()->GetActorLocation() - GetActorLocation()).Rotation().Yaw));
 	if (OPIsLocalPlayerPawn(this)) OPPlaySound2D(this, EOPSound::HitBody, 0.5f); // victim on the listen host (no OnRep there)
 	if (Health > 0) return;
 	if (AOPPlayerState* PS = GetPlayerState<AOPPlayerState>()) PS->bAlive = false;

@@ -126,7 +126,9 @@ void AOPHUD::TextBox(const FString& T, float X, float Y, float Bw, float Bh, int
 	Text(T, Ax, Y + Bh * 0.5f - Size * S * 0.60f, Size, C, Align, Face);
 }
 
-float AOPHUD::KeyCapW(const FString& K, float Hh, int32 Size) { return FMath::RoundToFloat(FMath::Max(Hh, TextW(K, Size, EFace::Bold) + 14.f * S)); }
+static int32 KeySize(int32 Size, float S) { return FMath::RoundToInt(Size * FMath::Clamp(0.9f / S, 1.f, 1.2f)); }
+
+float AOPHUD::KeyCapW(const FString& K, float Hh, int32 Size) { return FMath::RoundToFloat(FMath::Max(Hh, TextW(K, KeySize(Size, S), EFace::Bold) + 14.f * S)); }
 
 float AOPHUD::KeyCap(const FString& K, float X, float Y, float Hh, int32 Size, const FLinearColor& C)
 {
@@ -134,7 +136,7 @@ float AOPHUD::KeyCap(const FString& K, float X, float Y, float Hh, int32 Size, c
 	const float Th = FMath::Max(1.f, 2.f * S);
 	Rect(X, Y, Wd, Hh, OPUi::Col(214, 200, 255, 0.11f));
 	Rect(X, Y + Hh - Th, Wd, Th, A(OPUi::Brass, 0.8f));
-	TextBox(K, X, Y, Wd, Hh - S, Size, C, 1, EFace::Bold);
+	TextBox(K, X, Y, Wd, Hh - S, KeySize(Size, S), C, 1, EFace::Bold);
 	return Wd;
 }
 
@@ -162,25 +164,99 @@ void AOPHUD::DrawCrosshair(AOPCharacter* Ch)
 	const float PxPerRad = (W * 0.5f) / FMath::Tan(FMath::DegreesToRadians(Fov * 0.5f));
 	// the crosshair keeps its size whatever the interface scale says
 	OPDrawCrosshair(this, Cx, Cy, FMath::Tan(FMath::DegreesToRadians(Spread)) * PxPerRad, S / OPS().UiScale);
+}
 
+// Drawn apart from the crosshair so that a scoped sniper shot shows it too.
+void AOPHUD::DrawHitMarker(AOPCharacter* Ch)
+{
+	UOPWeaponComponent* Wp = Ch ? Ch->Weapon.Get() : nullptr;
+	if (!Wp) return;
 	const double Age = GetWorld()->GetTimeSeconds() - Wp->LastHitTime;
-	if (Age >= 0 && Age < (Wp->LastHitKind >= 2 ? 0.35 : 0.15))
+	const bool bKill = Wp->LastHitKind >= 2, bHead = !bKill && Wp->bLastHitHead;
+	if (Age < 0 || Age >= (bKill ? 0.35 : 0.15)) return;
+	// body: small white cross; head: longer yellow one with a square on each tip; kill: heavy amber one inside a ring. Dark edge under all of them.
+	const FVector2D C0(W * 0.5f, H * 0.5f);
+	const FLinearColor Hc = bKill ? OPUi::Amber : (bHead ? FLinearColor(1.f, 0.83f, 0.05f, 1.f) : FLinearColor(1.f, 1.f, 1.f, 1.f));
+	const float In = (bKill ? 11.f : (bHead ? 10.f : 8.f)) * S, Out = (bKill ? 25.f : (bHead ? 22.f : 16.f)) * S;
+	const float Th = FMath::Max(2.f, (bKill ? 4.5f : (bHead ? 3.f : 2.f)) * S), Edge = FMath::Max(1.5f, 1.5f * S);
+	OPDraw::FTris T;
+	for (int32 Pass = 0; Pass < 2; ++Pass)
 	{
-		// body: white, head: warm yellow, kill: larger amber marker that stays a bit longer (never team colours); dark edge for bright lamps
-		const bool bKill = Wp->LastHitKind >= 2;
-		const FLinearColor Hc = bKill ? OPUi::Amber : (Wp->bLastHitHead ? FLinearColor(1.f, 0.9f, 0.3f, 1.f) : White);
-		const float Grow = bKill ? 1.5f : (Wp->bLastHitHead ? 1.2f : 1.f);
-		const float In = 6 * S * Grow, Out = 14 * S * Grow, Th = FMath::Max(2.f, 2 * S) * (bKill ? 1.4f : 1.f);
-		OPDraw::FTris T;
-		for (int32 Pass = 0; Pass < 2; ++Pass)
-			for (int32 i = 0; i < 4; ++i)
+		const float E = Pass == 0 ? Edge : 0.f;
+		const FLinearColor Col = Pass == 0 ? FLinearColor(0.f, 0.f, 0.f, 0.85f) : Hc;
+		for (int32 i = 0; i < 4; ++i)
+		{
+			const FVector2D D((i & 1) ? 0.7071f : -0.7071f, (i & 2) ? 0.7071f : -0.7071f);
+			OPDraw::Line(T, C0 + D * (In - E), C0 + D * (Out + E), Th + 2.f * E, Col);
+			if (bHead)
 			{
-				const FVector2D D((i & 1) ? 1.f : -1.f, (i & 2) ? 1.f : -1.f), C0(Cx, Cy);
-				const float E = Pass == 0 ? FMath::Max(1.f, S) : 0.f;
-				OPDraw::Line(T, C0 + D * (In - E), C0 + D * (Out + E), Th + 2.f * E, Pass == 0 ? FLinearColor(0, 0, 0, 0.75f) : Hc);
+				const FVector2D Tip = C0 + D * (Out + 3.f * S);
+				const float R = 3.5f * S + E;
+				const FVector2D P[4] = { Tip + FVector2D(-R, 0), Tip + FVector2D(0, -R), Tip + FVector2D(R, 0), Tip + FVector2D(0, R) };
+				OPDraw::Poly(T, P, 4, Col);
 			}
-		OPDraw::Draw(Canvas, T);
+		}
+		if (bKill)
+		{
+			const float R = (34.f + float(Age) * 30.f) * S;
+			for (int32 i = 0; i < 32; ++i)
+			{
+				const float A0 = 2.f * PI * i / 32.f, A1 = 2.f * PI * (i + 1) / 32.f;
+				OPDraw::Line(T, C0 + FVector2D(FMath::Cos(A0), FMath::Sin(A0)) * R, C0 + FVector2D(FMath::Cos(A1), FMath::Sin(A1)) * R, 2.f * S + 2.f * E, Col);
+			}
+		}
 	}
+	OPDraw::Draw(Canvas, T);
+}
+
+void AOPHUD::AddHurtMark(float WorldYaw)
+{
+	const double Now = GetWorld()->GetRealTimeSeconds();
+	for (FHurtMark& M : HurtMarks)
+		if (FMath::Abs(FMath::FindDeltaAngleDegrees(M.Yaw, WorldYaw)) < 35.f)
+		{
+			// several hits from about the same side are one mark, a bit heavier
+			M.Yaw = WorldYaw; M.At = Now; M.Power = FMath::Min(1.45f, M.Power + 0.2f);
+			return;
+		}
+	if (HurtMarks.Num() >= 6) HurtMarks.RemoveAt(0);
+	HurtMarks.Add({ WorldYaw, Now, 1.f });
+}
+
+// short curved marks around the crosshair that point to where the shots came from; they turn with the view and fade in about a second
+void AOPHUD::DrawHurtMarks(AOPCharacter* Own)
+{
+	HurtMarks.RemoveAll([this](const FHurtMark& M) { return HudTime - M.At > 1.1; });
+	if (!Own || Own->Health <= 0 || !PC || HurtMarks.Num() == 0) return;
+	const float View = PC->GetControlRotation().Yaw;
+	const FVector2D C0(W * 0.5f, H * 0.5f);
+	OPDraw::FTris T;
+	for (const FHurtMark& M : HurtMarks)
+	{
+		const float Alpha = FMath::Clamp(float(1.1 - (HudTime - M.At)) / 0.5f, 0.f, 1.f);
+		const float Mid = FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(View, M.Yaw));
+		const float Half = FMath::DegreesToRadians(24.f), R = 92.f * S, Thick = 11.f * S * M.Power;
+		for (int32 Pass = 0; Pass < 2; ++Pass)
+		{
+			const float E = Pass == 0 ? FMath::Max(1.5f, 1.5f * S) : 0.f;
+			const FLinearColor Col = Pass == 0 ? FLinearColor(0.f, 0.f, 0.f, 0.7f * Alpha) : A(OPUi::Danger, Alpha);
+			FVector2D PrevIn, PrevOut;
+			for (int32 i = 0; i <= 16; ++i)
+			{
+				const float U = i / 8.f - 1.f, An = Mid + U * (Half + E / R);
+				const FVector2D D(FMath::Sin(An), -FMath::Cos(An));
+				const float Wide = Thick * (1.f - 0.8f * U * U) * 0.5f + E;
+				const FVector2D In = C0 + D * (R - Wide), Out = C0 + D * (R + Wide);
+				if (i > 0)
+				{
+					OPDraw::Tri(T, PrevIn, PrevOut, Out, Col, Col, Col);
+					OPDraw::Tri(T, PrevIn, Out, In, Col, Col, Col);
+				}
+				PrevIn = In; PrevOut = Out;
+			}
+		}
+	}
+	OPDraw::Draw(Canvas, T);
 }
 
 void AOPHUD::DrawMoney(AOPPlayerState* PS, float Bottom)
@@ -317,7 +393,7 @@ void AOPHUD::DrawTop(AOPPlayerState* PS)
 		for (int32 i = 0; i < N; ++i)
 		{
 			const bool bLit = bMirror ? i < Alive : i >= N - Alive;
-			OPDraw::Lantern(Ln, FVector2D(Mc + (i - (N - 1) * 0.5f) * Step, Y + 27.f * S), 32.f * S, C, bLit, 0.20f);
+			OPDraw::Lantern(Ln, FVector2D(Mc + (i - (N - 1) * 0.5f) * Step, Y + 27.f * S), FMath::Max(32.f * S, FMath::Min(29.f, 36.f * S)), C, bLit, 0.20f);
 		}
 	};
 	if (LnKey != TopLanternsKey)
@@ -650,7 +726,7 @@ void AOPHUD::DrawHurt(AOPCharacter* Own)
 	// health lost since the last frame: the edges flash; low health keeps a thin warm edge. The centre of the screen stays untouched.
 	if (!Own) return;
 	const int32 Hp = Own->Health;
-	if (HurtPawn.Get() != Own) { HurtPawn = Own; LastHp = Hp; HurtAt = -10; }
+	if (HurtPawn.Get() != Own) { HurtPawn = Own; LastHp = Hp; HurtAt = -10; HurtMarks.Reset(); }
 	if (Hp < LastHp) { HurtAt = HudTime; HurtAmount = FMath::Clamp((LastHp - Hp) / 60.f, 0.25f, 1.f); }
 	LastHp = Hp;
 	const float Fl = FMath::Clamp(1.f - float(HudTime - HurtAt) / 0.5f, 0.f, 1.f) * HurtAmount;
@@ -697,6 +773,13 @@ void AOPHUD::DrawLoading(const FOPLoadInfo& I)
 	TextBox(FString::Printf(TEXT("%d s"), (int32)I.Elapsed), Lx, Y + 22.f * S, Bw, 30.f * S, OPUi::TBody, OPUi::Muted, 2);
 	TextBox(TEXT("Dzieje się to przy pierwszym uruchomieniu po aktualizacji. Kolejne starty są szybsze."), Lx, H - 112.f * S, W - 2.f * Lx, 30.f * S, OPUi::TLabel, OPUi::Muted);
 	TextBox(TEXT("Esc – menu i wyjście z gry"), Lx, H - 82.f * S, Cw, 30.f * S, OPUi::TLabel, A(OPUi::Muted, 0.75f));
+}
+
+// declared in OPCharacter.h; here because only the HUD cares
+void AOPCharacter::ClientHurtFrom_Implementation(uint8 Yaw)
+{
+	const APlayerController* P = Cast<APlayerController>(GetController());
+	if (P && P->IsLocalController()) if (AOPHUD* Hud = P->GetHUD<AOPHUD>()) Hud->AddHurtMark(FRotator::DecompressAxisFromByte(Yaw));
 }
 
 void AOPHUD::DrawHUD()
@@ -764,7 +847,8 @@ void AOPHUD::DrawHUD()
 		if (OPS().bShowStats) DrawNet(PS);
 		DrawArea(bAlive ? Own : View);    // callout of the place where the viewed player stands
 		DrawNames(PS);
-		if (View) { DrawCrosshair(View); }
+		if (View) { DrawCrosshair(View); DrawHitMarker(View); }
+		if (bAlive) DrawHurtMarks(Own);
 		if (bAlive) { DrawStatus(Own, PS); DrawHints(Own, PS); }
 		else DrawSpectator(View, Own, PS);
 		// shop and scoreboard shrink as a whole when a small screen and a large interface scale leave too little height
@@ -809,6 +893,8 @@ void AOPHUD::DrawHUD()
 #if !UE_BUILD_SHIPPING
 	if (Menu.TestRunning()) Menu.TestTick(this);
 	DemoLevels();
+	DemoHits();
+	DemoXhSheet();
 	if (bDemoShots) { DemoRestore(Own); DemoStep(); }
 #endif
 }

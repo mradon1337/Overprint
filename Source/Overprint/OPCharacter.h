@@ -45,6 +45,8 @@ public:
 	/** Owning client only: white screen. HUD reads GetFlashAlpha (0..1). Bots: IsBlind on the server. */
 	UFUNCTION(Client, Reliable) void ClientFlash(float Strength, float Duration, FVector_NetQuantize Pos);
 	float GetFlashAlpha() const;
+	/** Owning client only: a shot hit, coming from this world yaw (0..255 of a circle). Drawn by the HUD; body in OPHUD.cpp. */
+	UFUNCTION(Client, Unreliable) void ClientHurtFrom(uint8 Yaw);
 	/** After-image of the flash: dark blob where the grenade was (world pos), 0 when none. */
 	float GetAfterImage(FVector& OutWorldPos) const;
 	void ServerSetBlind(float Duration) { BlindUntil = GetWorld()->GetTimeSeconds() + Duration; }

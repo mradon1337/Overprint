@@ -37,9 +37,9 @@ void OPDrawCrosshair(AOPHUD* Hud, float Cx, float Cy, float SpreadPx, float Scal
 	const float Gap = X.bXhDynamic ? FMath::Max(X.XhGap * Scale, SpreadPx) : X.XhGap * Scale;
 	const float Len = X.XhLen * Scale;
 	const float T = FMath::Max(1.f, FMath::RoundToFloat(X.XhThick * Scale));
-	const float O = FMath::Max(1.f, FMath::RoundToFloat(Scale));
+	const float O = FMath::Max(1.f, FMath::CeilToFloat(Scale - 0.1f));
 	FLinearColor Col = FLinearColor::FromSRGBColor(X.XhColor); Col.A = X.XhOpacity;
-	const FLinearColor Blk(0.f, 0.f, 0.f, 0.9f * X.XhOpacity);
+	const FLinearColor Blk(0.f, 0.f, 0.f, X.XhOpacity);
 	const float Ox = FMath::RoundToFloat(Cx), Oy = FMath::RoundToFloat(Cy);
 	auto Bar = [&](float x, float y, float w, float h)
 	{
@@ -486,7 +486,7 @@ void FOPMenu::DrawMain()
 	Txt(TEXT("5 na 5 · bomba"), X + 2.f * S, y, Cwd, 30.f * S, 22, OPUi::Amber, 0, OPUi::EFace::Bold);
 	y += 52.f * S;
 
-	Hud->Panel(X - 28.f * S, y - 18.f * S, Cwd + 56.f * S, (bError ? 572.f : 520.f) * S, OPUi::Col(14, 11, 36, 0.88f), OPUi::BrassDim);
+	Hud->Panel(X - 28.f * S, y - 18.f * S, Cwd + 56.f * S, (bError ? 606.f : 554.f) * S, OPUi::Col(14, 11, 36, 0.88f), OPUi::BrassDim);
 
 	// difficulty of the bots of the next match
 	Txt(TEXT("TRUDNOŚĆ BOTÓW"), X + 2.f * S, y, Cwd, 24.f * S, 17, OPUi::Muted, 0, OPUi::EFace::Bold);

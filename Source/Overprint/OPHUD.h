@@ -15,6 +15,7 @@ class OVERPRINT_API AOPHUD : public AHUD
 {
 	GENERATED_BODY()
 public:
+	void AddHurtMark(float WorldYaw);
 	virtual void DrawHUD() override;
 	/** Esc menu (main page + settings), see OPMenu.h. */
 	FOPMenu Menu;
@@ -49,6 +50,11 @@ protected:
 	void DrawArea(const class AOPCharacter* At);
 	void DrawSpectator(class AOPCharacter* View, class AOPCharacter* Own, class AOPPlayerState* PS);
 	void DrawHurt(class AOPCharacter* Own);
+	void DrawHurtMarks(class AOPCharacter* Own);
+	void DrawHitMarker(class AOPCharacter* Ch);
+	// where the last shots came from: world yaw, time (real seconds), strength of merged hits
+	struct FHurtMark { float Yaw; double At; float Power; };
+	TArray<FHurtMark, TInlineAllocator<6>> HurtMarks;
 	void DrawLoading(const FOPLoadInfo& I);
 	// building blocks of the shared look (OPUi.h)
 	void Rect(float X, float Y, float Bw, float Bh, const FLinearColor& C);
@@ -75,6 +81,8 @@ protected:
 	void DemoRestore(class AOPCharacter* Own);
 	void DemoStep();
 	void DemoLevels();
+	void DemoHits();
+	void DemoXhSheet();
 	TArray<TFunction<void()>> DemoUndo;
 	int32 DemoShot = 0, DemoFrame = 0;
 	TArray<class UTexture2D*> DemoBg;   // rooted: a UPROPERTY cannot be dev-only
