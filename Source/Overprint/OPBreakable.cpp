@@ -97,7 +97,8 @@ void AOPBreakable::BeginPlay()
 		if (UMaterialInterface* KM = FOPKit::Material(TEXT("WallPlank"))) Mesh->SetMaterial(0, KM);
 		// one design for every breakable thing (dark frame, iron bands, festival sign), in three colours. The pattern is bound to the
 		// wall's own centre and size (material parameters), so holes never move it; the faces opened by damage show raw timber.
-		if (UMaterialInterface* BM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Kit/Materials/M_Breakable.M_Breakable"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+		static const bool bOldLook = FParse::Param(FCommandLine::Get(), TEXT("OPOldBreak"));   // cost comparison
+		if (UMaterialInterface* BM = bOldLook ? nullptr : LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Kit/Materials/M_Breakable.M_Breakable"), nullptr, LOAD_NoWarn | LOAD_Quiet))
 		{
 			const FVector At = GetActorLocation(), Half = FVector(Size) * 0.5f;
 			const int32 Variant = (int32)(((uint32)FMath::RoundToInt(At.X / 100.f) / 5u + (uint32)FMath::RoundToInt(At.Y / 100.f) / 3u) % 3u);

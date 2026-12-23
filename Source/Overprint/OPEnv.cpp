@@ -482,6 +482,14 @@ void AOPEnv::TickPerf(float Dt)
 		{
 			if (!TourCam) { FActorSpawnParameters P; P.ObjectFlags |= RF_Transient; TourCam = W->SpawnActor<ACameraActor>(FVector::ZeroVector, FRotator::ZeroRotator, P); if (ACameraActor* C = Cast<ACameraActor>(TourCam)) { C->GetCameraComponent()->SetFieldOfView(100.f); C->GetCameraComponent()->bConstrainAspectRatio = false; } }
 			for (const FOPMapCam& V : TourViews(Map)) if (V.Name.ToString().Contains(CamArg)) { TourCam->SetActorLocationAndRotation(V.Loc, V.Rot); break; }
+			if (CamArg == TEXT("brk1m"))   // worst case of the breakable walls: one fills the screen from arm's length
+				for (AOPBreakable* B : Map->GetBreakables())
+				{
+					if (!B || FMath::Max(B->GetSize().X, B->GetSize().Y) < 300.f) continue;
+					const FVector At = B->GetActorLocation(), N = B->GetSize().X < B->GetSize().Y ? FVector(1, 0, 0) : FVector(0, 1, 0);
+					const FVector Eye = FVector(At.X, At.Y, At.Z - B->GetSize().Z * 0.5f + 165.f) + N * 112.f;
+					TourCam->SetActorLocationAndRotation(Eye, (-N).Rotation()); break;
+				}
 			PC->SetViewTarget(TourCam); if (PC->MyHUD) PC->MyHUD->bShowHUD = false;
 		}
 	}
