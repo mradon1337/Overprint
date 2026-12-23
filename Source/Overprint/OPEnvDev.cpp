@@ -50,7 +50,7 @@ namespace
 	const TArray<FOPMapCam>& TourViews(AOPMap* Map)
 	{
 		static TArray<FOPMapCam> V;
-		if (V.Num() == 0 && Map) { V = Map->GetCams(); OPDress::AppendTourViews(Map, V);
+		if (V.Num() == 0 && Map) { V = Map->GetCams(); OPDress::AppendTourViews(Map, V); if (FParse::Param(FCommandLine::Get(), TEXT("OPWallDump"))) for (const FOPMapCam& C : V) UE_LOG(LogTemp, Display, TEXT("OPTOURCAM %s %.0f %.0f %.0f %.1f %.1f"), *C.Name.ToString(), C.Loc.X, C.Loc.Y, C.Loc.Z, C.Rot.Yaw, C.Rot.Pitch);
 		{
 			FString Only; if (FParse::Value(FCommandLine::Get(), TEXT("OPTourOnly="), Only))   // -OPTourOnly=s1_+s2_ keeps only the views whose name contains one of the parts
 			{

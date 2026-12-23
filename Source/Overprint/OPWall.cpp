@@ -13,9 +13,9 @@ namespace
 	const FRule Rules[] = {
 		{ TEXT("cornice"), KLine }, { TEXT("string_course"), KLine }, { TEXT("roof_eave"), KLine }, { TEXT("frieze"), KLine },
 		{ TEXT("wall_letter"), KSign }, { TEXT("mu_"), KMural },
-		{ TEXT("door_canopy"), KBalcony }, { TEXT("door_"), KStruct }, { TEXT("shopfront"), KStruct }, { TEXT("gate_"), KStruct }, { TEXT("arch_"), KStruct }, { TEXT("arcade"), KStruct }, { TEXT("na_fest_gate"), KStruct },
+		{ TEXT("door_canopy"), KNever }, { TEXT("door_"), KStruct }, { TEXT("shopfront"), KStruct }, { TEXT("gate_"), KStruct }, { TEXT("arch_"), KStruct }, { TEXT("arcade"), KStruct }, { TEXT("na_fest_gate"), KStruct },
 		{ TEXT("window_"), KWindow }, { TEXT("shutters"), KAttach }, { TEXT("curtain"), KAttach }, { TEXT("bars_"), KAttach }, { TEXT("balcony"), KBalcony },
-		{ TEXT("awning_b"), KNever }, { TEXT("bracket_pot"), KNever }, { TEXT("buttress_a"), KNever }, { TEXT("awning"), KAwning }, { TEXT("na_noren"), KNoren },
+		{ TEXT("awning_b"), KNever }, { TEXT("cable_run"), KNever }, { TEXT("bracket_pot"), KNever }, { TEXT("buttress_a"), KNever }, { TEXT("awning"), KAwning }, { TEXT("na_noren"), KNoren },
 		{ TEXT("wall_lamp"), KLamp }, { TEXT("lan_bracket"), KLamp }, { TEXT("banner"), KBanner },
 		{ TEXT("na_mon"), KEmblem }, { TEXT("nb_clock"), KEmblem }, { TEXT("nb_bell"), KEmblem }, { TEXT("nb_sign"), KEmblem }, { TEXT("sign_"), KEmblem },
 		{ TEXT("na_boat"), KFest }, { TEXT("na_oars"), KFest }, { TEXT("na_net"), KFest },
@@ -119,7 +119,7 @@ namespace
 		for (const FIt& S : GSigns)
 		{
 			FBox P = S.Box.ExpandBy(FVector(-6.f));
-			if (S.N >= 0) { const FVector Far = Dirs[S.N] * 260.f; P += P.ShiftBy(Far); }
+			if (S.N >= 0) { const FVector Far = Dirs[S.N] * (It.Name.StartsWith(TEXT("arch_")) ? 260.f : 450.f); P += P.ShiftBy(Far); }
 			if (!P.Intersect(It.Box) || (It.Kind == KSign && It.Box.GetCenter().Equals(S.Box.GetCenter(), 30.f))) continue;
 			// seen from the front: a flat thing on a side wall only shows its edge and covers nothing
 			const FVector In = P.Overlap(It.Box).GetSize(); const float Across = S.N < 0 ? 100.f : FVector::DotProduct(In, Tangent(S.N));
@@ -188,6 +188,18 @@ namespace
 		}
 		return FString();
 	}
+	/** A pot or a tuft must stand on something: the ground, a balcony or a window sill. */
+	bool Hanging(const FBox& Box)
+	{
+		int32 X, Y; const FVector C = Box.GetCenter();
+		if (!GMap->WorldToCell(C, X, Y)) return false;
+		const char Ch = GMap->GetCell(X, Y);
+		if (Ch != '.' && Ch != 'A' && Ch != 'B' && Ch != 'T' && Ch != 'D') return false;
+		if (Box.Min.Z < GMap->FloorZ(X, Y) + 40.f) return false;
+		for (const FIt& O : GItems)
+			if ((O.Kind == KBalcony || O.Kind == KWindow) && O.Box.ExpandBy(FVector(8.f, 8.f, 0.f)).Intersect(FBox(FVector(Box.Min.X, Box.Min.Y, Box.Min.Z - 15.f), FVector(Box.Max.X, Box.Max.Y, Box.Min.Z + 5.f)))) return false;
+		return true;
+	}
 	bool Drop(const FIt& It, const FString& Why)
 	{
 		++GDrop; ++GDropBy.FindOrAdd(FString(KindName[It.Kind]));
@@ -238,7 +250,18 @@ namespace OPWall
 	{
 		Move = FVector::ZeroVector; ScaleZ = 1.f;
 		const EKind K = KindOf(Name);
-		if (!GMap || K == KNone) return true;
+		if (GMap && K == KNone && FParse::Param(FCommandLine::Get(), TEXT("OPWallDump"))) UE_LOG(LogTemp, Display, TEXT("OPWALLIT %s none n-1 %.0f %.0f %.0f %.0f %.0f %.0f"), *Name, Box.Min.X, Box.Min.Y, Box.Min.Z, Box.Max.X, Box.Max.Y, Box.Max.Z);
+		if (!GMap) return true;
+		if (K == KNone)                          // pots and flowers on ledges still may not stand in front of a sign
+		{
+			FIt P; P.Name = Name; P.Box = Box;
+			if (GFix && (Name.StartsWith(TEXT("PotPlant")) || Name.StartsWith(TEXT("WallFlowers"))))
+			{
+				if (BlocksSign(P)) return Drop(P, TEXT("covers a sign"));
+				if (Hanging(Box)) return Drop(P, TEXT("a pot in the air"));
+			}
+			return true;
+		}
 		FIt It; It.Name = Name; It.Kind = K; It.Box = Box;
 		if (K == KNever)
 		{
@@ -246,9 +269,14 @@ namespace OPWall
 			It.Kind = KNever;
 		}
 		const bool bAnchored = K != KRope && Anchor(It, Out);
+		if (GFix && K == KSign && bAnchored)     // a medallion near a corner moves onto the wall
+		{
+			const float Du = It.U0 < It.FaceA ? It.FaceA - It.U0 : (It.U1 > It.FaceB ? It.FaceB - It.U1 : 0.f);
+			if (Du != 0.f) { It = Shifted(It, Du); Move = Tangent(It.N) * Du; ++GMoved; }
+		}
 		if (K == KSign)                      // every medallion counts, also one on a face the grid does not know
 			{
-				FIt S = It; S.Box = Box;
+				FIt S = It;
 				if (!bAnchored) for (int32 i = 0; i < 4; ++i) if (FVector::DotProduct(Out, Dirs[i]) > 0.9f) S.N = i;
 				GSigns.Add(S);
 			}
@@ -343,6 +371,7 @@ namespace OPWall
 		for (int32 i = 0; i < GItems.Num(); ++i)
 		{
 			const FIt& It = GItems[i];
+			if (It.Kind == KSign && It.N >= 0 && (It.U0 < It.FaceA - 3.f || It.U1 > It.FaceB + 3.f)) Say(It, FString::Printf(TEXT("cut by a corner (%.0f cm past)"), FMath::Max(It.FaceA - It.U0, It.U1 - It.FaceB)));
 			if (It.Kind == KLine || It.Kind == KSign) continue;
 			if (It.Kind == KNever) { Say(It, TEXT("piece that reads as an error (blade awning, empty bracket, stump)")); continue; }
 			if (It.Kind == KAttach && It.Name.StartsWith(TEXT("shutters")))

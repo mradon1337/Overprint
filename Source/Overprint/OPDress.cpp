@@ -183,6 +183,13 @@ namespace OPDr
 		for (int32 i = 0; i < GPlaced.Num(); ++i) if (!Gone[i]) { if (n != i) GPlaced[n] = GPlaced[i]; ++n; }
 		GPlaced.SetNum(n);
 		GProtDirty = true;
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPWallDump")))
+			for (const FPlaced& P : GPlaced)
+			{
+				const FString Nm = P.Piece.ToString(); FVector Mn, Mx; if (!LocalBounds(P.Piece, Mn, Mx)) continue;
+				const FBox W = FBox(Mn, Mx).TransformBy(P.T);
+				UE_LOG(LogTemp, Display, TEXT("OPWALLALL %s cube n-1 %.0f %.0f %.0f %.0f %.0f %.0f"), *Nm, W.Min.X, W.Min.Y, W.Min.Z, W.Max.X, W.Max.Y, W.Max.Z);
+			}
 	}
 
 	// ------------------------------------------------------------------------------------------------ flush into chunked instanced meshes

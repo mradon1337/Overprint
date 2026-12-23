@@ -25,7 +25,6 @@ static const FSceneLine GSceneLines[] = {
 	{ TEXT("K"), TEXT("balcony_a"), 59.5f, 25.f, -90.f, 336.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 0, TEXT("balcony over") },
 	{ TEXT("N"), TEXT("FlowerBox"), 53.5f, 24.26f, -90.f, 382.f, 0.f, 0.9f, 1.25f, 1.f, TEXT(""), 1, TEXT("flower box on the rail") },
 	{ TEXT("N"), TEXT("FlowerBox"), 59.5f, 24.26f, -90.f, 382.f, 0.f, 0.9f, 1.25f, 1.f, TEXT(""), 1, TEXT("flower box on the rail") },
-	{ TEXT("RP"), TEXT("Laundry_6"), 53.5f, 24.3f, 0.f, 540.f, 0.f, 55.5f, 24.3f, 1.f, TEXT(""), 1, TEXT("laundry between the balconies") },
 	{ TEXT("K"), TEXT("string_course"), 52.5f, 25.f, -90.f, 300.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("string course") },
 	{ TEXT("K"), TEXT("string_course"), 53.5f, 25.f, -90.f, 300.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("string course") },
 	{ TEXT("K"), TEXT("string_course"), 54.5f, 25.f, -90.f, 300.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("string course") },

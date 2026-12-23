@@ -28,17 +28,30 @@ namespace
 	 *  along the wall (up to 45 degrees to either side), eye height, 6 m away. */
 	bool Covers(AOPMap* Map, const FVector& P, float R, float H)
 	{
+		for (const FOPMapCam& Cam : Map->GetCams())          // the first thing a player sees: from the spawns nothing hides a sign, however far
+			if (Cam.Name.ToString().StartsWith(TEXT("spawn")))
+				for (const FKeep& K : GKeep)
+				{
+					const FVector Dv = P - Cam.Loc;
+					const float Den = FVector::DotProduct(Dv, K.N), Num = FVector::DotProduct(K.Face - Cam.Loc, K.N);
+					if (Num > -100.f || Den > -1.f || Num < -6000.f) continue;
+					const float S = Num / Den; if (S < 1.f) continue;
+					const FVector Hit = Cam.Loc + Dv * S;
+					if (FMath::Abs(FVector::DotProduct(Hit - K.Face, FVector(-K.N.Y, K.N.X, 0.f))) > K.HalfW + R * S) continue;
+					if (Hit.Z + H * S < K.Z0 || Hit.Z - H * S > K.Z1) continue;
+					return true;
+				}
 		for (const FKeep& K : GKeep)
 		{
 			const float D = FVector::DotProduct(P - K.Face, K.N);
-			if (D < -10.f || D > 260.f) continue;
+			if (D < -10.f || D > 450.f) continue;
 			const FVector T(-K.N.Y, K.N.X, 0.f);
 			const float U = FVector::DotProduct(P - K.Face, T);
 			const FVector Front = K.Face + K.N * 100.f;
 			const float Eye = Map->FloorZ(FMath::FloorToInt(Front.X / 100.f + AOPMap::GW * 0.5f), FMath::FloorToInt(Front.Y / 100.f + AOPMap::GH * 0.5f)) + 165.f;
-			const float Qz = P.Z + (P.Z - Eye) * FMath::Max(D, 0.f) / (600.f - D);
+			const float Qz = P.Z + (P.Z - Eye) * FMath::Max(D, 0.f) / (1000.f - D);
 			if (Qz + H < K.Z0 || Qz - H > K.Z1) continue;
-			const float Side = FMath::Max(D, 0.f);   // tan 45 degrees
+			const float Side = FMath::Clamp(D, 0.f, 260.f);   // tan 45 degrees
 			if (U + Side + R < -K.HalfW || U - Side - R > K.HalfW) continue;
 			return true;
 		}
@@ -360,6 +373,7 @@ namespace OPLanterns
 		for (const FItem& I : L.Items)
 		{
 			if (I.bExtra && !bExtras) continue;
+			if (FParse::Param(FCommandLine::Get(), TEXT("OPWallDump"))) UE_LOG(LogTemp, Display, TEXT("OPWALLALL %s item n-1 %.0f %.0f %.0f %.0f %.0f %.0f"), *I.Piece.ToString(), I.Loc.X - 30.f, I.Loc.Y - 30.f, I.Loc.Z - 30.f, I.Loc.X + 30.f, I.Loc.Y + 30.f, I.Loc.Z + 30.f);
 			(I.bShadow ? PShadow : P).Add(I.Piece, FTransform(FRotator(0.f, I.Yaw, 0.f), I.Loc, FVector(I.Scale)), FLinearColor::White, I.Paper);
 		}
 		P.Flush(); P.ChunkCm = 0.f;
