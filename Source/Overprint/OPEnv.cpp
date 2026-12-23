@@ -678,6 +678,8 @@ void AOPEnv::TickTour(float Dt)
 	}
 	++TourWait;
 	if (TourWait == 0) ++TourWait;
+	// -OPTourClean: no characters in the pictures and in the draw call figures (bots walking past change them by more than a hundred)
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPTourClean"))) for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It) It->SetActorHiddenInGame(true);
 	{	// draw calls of every tour view (median of frames 24..39 standing still), for before / after comparisons
 		static TArray<int32> Tc;
 		if (TourWait >= 24 && TourWait < 40) Tc.Add(GNumDrawCallsRHI[0]);
