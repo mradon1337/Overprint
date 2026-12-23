@@ -1,5 +1,5 @@
-#include "OPVisuals.h"
 #include "OPSettings.h"
+#include "OPVisuals.h"
 #include "RHI.h"
 #include "OPSound.h"
 #include "OPEnv.h"
