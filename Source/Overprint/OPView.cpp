@@ -605,7 +605,7 @@ namespace
 					UOPWeaponModel* Mdl = NewObject<UOPWeaponModel>(H); H->SetRootComponent(Mdl); Mdl->RegisterComponent();
 					const FVector At = DummyPos + FVector(0, 0, 30.f);
 					H->SetActorLocation(At); Mdl->SetModel((EOPModel)(i + 1), false);
-					const float Len[10] = { 30.f, 40.f, 72.f, 108.f, 104.f, 146.f, 18.f, 16.f, 22.f, 44.f };
+					const float Len[10] = { 56.f, 66.f, 80.f, 108.f, 104.f, 146.f, 42.f, 40.f, 52.f, 72.f };
 					const float Mid[10] = { 4.f, 8.f, 4.f, 20.f, 12.f, 30.f, 0.f, 0.f, 0.f, 0.f };
 					Lamp(Wo, At + FVector(-60.f, 40.f, 50.f), 3.f, 300.f);
 					const FVector Tg = At + FVector(0, Mid[i], 0);

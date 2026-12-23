@@ -81,7 +81,7 @@ def smg():
     tube(b, 34.6, 35.4, 8.3, 1.7, mat=ACC, seg=14)
     for sg in (1, -1): bx(b, (sg * 2.25, 9.0, 8.4), (0.16, 8.0, 0.8), r=0.07, mat=ACC, var=1.0, wear=0.0)      # lit slit
     # vertical foregrip + underside
-    ext(b, [(18.0, 0.0), (22.0, 0.0), (22.0, -1.6), (18.6, -1.6)], -1.8, 1.8, mat=BODY, rad=0.4)
+    ext(b, [(15.6, 6.0), (22.0, 6.0), (22.0, -1.6), (18.6, -1.6), (15.6, 2.0)], -1.8, 1.8, mat=BODY, rad=0.4)   # joins the foregrip to the receiver
     ext(b, [(18.4, -1.2), (21.6, -1.2), (21.2, -9.6), (18.6, -9.6)], -1.5, 1.5, mat=ACC, rad=0.7, var=0.4)
     for i in range(5): bx(b, (0, 20.0, -2.5 - i * 1.3), (3.25, 0.25, 0.35), r=0.05, mat=BODY, var=0.05, wear=0.0)
     # collapsed stock (wire frame) and buffer
