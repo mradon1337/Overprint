@@ -28,3 +28,14 @@ Zob. raport: najsłabsze elementy to stall_market/cart_hand (za dużo trójkąt�
 - Materia�y dla niszczalnych �cian 25 cm: MI_Kit_WallBrick (ceg�a 25x12,5) i MI_Kit_WallPlank (deski 12,5, gwo�dzie co 25 cm), dzia�aj� na sze�cianach jak MI_Kit_Plaster* (Cube=1).
 - Scena pokazowa C (galeria) w OPKitShow, uj�cia C_* (1 m, 5 m, 20 m).
 - �wiat�o: zostaje punkt wymiany add_ambient_kit(); mat_light.py wymaga asset�w /Game/Light i podsystemu z ga��zi swiatlo, nie ma go tu.
+
+## Osłony i zniszczalne ściany (gałąź `detal_oslony`, 23.12.2026)
+- 12 modeli `cv_*`: skrzynia lampionnika, skrzynia herbaciana, kosze, skrzynki z rybami, bele sukna, wózek pod płótnem, skrzynia woźniców (1 m);
+  stojak z lampionami, kredens kupca (2 m); wielki bęben i platforma festiwalowa (site A), skrzynia z kotwicą (site B), po 1x2x2 m.
+  Zwykłe skrzynie zostają na ok. 1/3 pól. Kolizja, siatka i boty bez zmian; każdy model wypełnia swoją bryłę (płaski wierzch, pełny rdzeń).
+- Wybór modelu na polu: `Source/Overprint/OPCover.cpp` (strefy po nazwie obszaru + tabela `Spots` z punktami orientacyjnymi). `-OPNoCover` przywraca stare skrzynie (zdjęcia „przed”, porównania).
+- Siatki: `Scripts/make_cover_kit.py` (tabela `OPKitTable_cover.inc`), materiały: `Scripts/make_cover_materials.py`
+  (instancje `MI_Kit_Cv*` na istniejących masterach i `M_Breakable`). Po zmianie: `bash Scripts/kitrun_py.sh <skrypt>`; nie ma ich w `kit.sh`.
+- Zniszczalne ściany i skrzynie: jeden wzór (ciemna rama, dwie żelazne obręcze, medalion festiwalowy), trzy kolory (morski z falami, rdzawy z lampionem,
+  indygo ze słońcem). Wzór liczony w materiale od środka i rozmiaru ściany (MID w `AOPBreakable::BeginPlay`), więc dziury go nie przesuwają; odsłonięte boki pokazują surowe drewno.
+- Zdjęcia kontrolne: `-OPCoverShot` (`OPCoverShot.cpp`, tylko poza Shipping): każdy model z bliska i ściany całe / rozbite do `Saved/Shots/cv_*`, `br_*`.
