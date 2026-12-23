@@ -12,6 +12,7 @@
 #include "OPGameMode.h"
 #include "OPBomb.h"
 #include "OPMap.h"
+#include "OPDress.h"
 #include "EngineUtils.h"
 #include "OPVisuals.h"
 #include "OPSound.h"
@@ -318,13 +319,23 @@ void AOPCharacter::TickFootSounds(float DT)
 	StepLastPos = Pos;
 	StepSpeed += (Dist2D / DT - StepSpeed) * FMath::Min(1.f, DT / 0.08f);
 
+	auto Play = [&](bool bLand)
+	{
+		FOPStep St; St.bLand = bLand; St.bLeft = (++StepCount & 1) != 0;
+		St.Take = StepTake += (FMath::FRand() < 0.3f ? 2 : 1);   // never the same take twice in a row, and no fixed round
+		if (const AOPMap* Map = AOPMap::Get(GetWorld()))
+		{
+			int32 X, Y;
+			// planks inside the houses, and whatever stands on the ground and can be walked on (crates, carts)
+			St.bWood = OPDress::WoodFloor(Map->AreaKey(Foot)) || (Map->WorldToCell(Foot, X, Y) && !Map->IsRampCell(X, Y) && Foot.Z > Map->FloorZ(X, Y) + 30.f);
+		}
+		OPPlayStep(this, St, Foot, bOwn, bOwn ? (bLand ? 0.6f : 0.45f) : 1.f);
+	};
 	if (bFalling) { AirTime += DT; StepDist = 0.f; }
 	else
 	{
 		if (bStepWasFalling && AirTime > 0.3f) // real jump or fall, not a small step
-		{
-			if (bOwn) OPPlaySound2D(this, EOPSound::Land, 0.6f); else OPPlaySound(this, EOPSound::Land, Foot);
-		}
+			Play(true);
 		AirTime = 0.f;
 		// walking (max 312 cm/s with every weapon) and crouching are silent, running (min 500 cm/s) is not
 		if (StepSpeed > 400.f)
@@ -333,7 +344,7 @@ void AOPCharacter::TickFootSounds(float DT)
 			if (StepDist >= 190.f)
 			{
 				StepDist -= 190.f;
-				if (bOwn) OPPlaySound2D(this, EOPSound::Step, 0.5f); else OPPlaySound(this, EOPSound::Step, Foot);
+				Play(false);
 			}
 		}
 		else StepDist = FMath::Min(StepDist, 95.f);
