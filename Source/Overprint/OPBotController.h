@@ -40,6 +40,7 @@ public:
 	FVector SharedPos = FVector::ZeroVector; double SharedTime = -100;
 	FVector Heard = FVector::ZeroVector; double HeardTime = -100;
 	double LastEnemySeen = -100;
+	double StandoffSince = 0, FoughtAt = -100; // a fight with no shot: how long it has been going on
 	double RoundStartAt = 0;
 
 protected:
