@@ -286,7 +286,7 @@ void AOPEnv::RefreshLook()
 			// the new material layers (contact, lantern highlights, close detail) run on High / Ultra only; the muted palette costs nothing and is always on
 			auto On = [](const TCHAR* Off) { return FParse::Param(FCommandLine::Get(), Off) ? 0.f : 1.f; };
 			const float H = Lv >= 2 ? 1.f : 0.f;
-			I->SetVectorParameterValue(TEXT("Look"), FLinearColor(H * On(TEXT("OPNoContact")), H * On(TEXT("OPNoSpec")), H * On(TEXT("OPNoDetail")), On(TEXT("OPNoHue"))));
+			I->SetVectorParameterValue(TEXT("Look"), FLinearColor(H * On(TEXT("OPNoContact")), H * On(TEXT("OPNoSpec")), H * On(TEXT("OPNoCloseDetail")), On(TEXT("OPNoHue"))));
 		}
 }
 

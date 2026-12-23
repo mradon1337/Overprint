@@ -328,6 +328,7 @@ if (K.z > 0.5 && st != 6 && st != 12) {
   float blot = NB4(q / 57.0 + sd + 21.0).g - 0.5, smudge = lerp(0.5, VN(q / 7.0 + sd + 3.0), saturate(1.0 - aa / 3.0)) - 0.5;
   if (st == 3) rough = 0.52; else if (st == 7) rough = min(rough, 0.46); else if (st == 11) rough = 0.17; else if (st == 4) rough = min(rough, 0.40);
   else if (st == 1) rough = 0.72; else if (st == 2) rough -= 0.18;
+  if (st == 5) col *= 0.93 + 0.34 * saturate(blot + 0.25) + 0.10 * smudge;   // cloth: soft folds of light, not one flat colour
   if (st != 5 && st != 8) rough += blot * 0.45 + smudge * 0.16 - edge * 0.22;
   if (st == 8) rough = rough < 0.48 ? 0.22 : rough - 0.12 + blot * 0.3;   // wet patches glint, dry setts stay soft
 }

@@ -367,5 +367,6 @@ def save_static_mesh(path, name, m, materials, lod_ratios=(1.0, 0.4, 0.15), min_
     if sm is None: raise RuntimeError("create failed " + name)
     for i, mid in enumerate(mats0):
         sm.set_material(i, materials[mid])
+    sm.set_editor_property("allow_cpu_access", True)   # OPLightContact reads the triangles at load time, also in the packaged game
     unreal.EditorAssetLibrary.save_asset(full)
     return counts
