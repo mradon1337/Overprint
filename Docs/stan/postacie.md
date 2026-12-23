@@ -101,4 +101,6 @@ Przyczyny z pomiaru koordynatora: (a) kierunek ruchu, (b) wygladzanie animacji v
 - Studio (tylko nie-shipping): `-OPNight` (przyciemnia dzienne miasto, do zdjec), `-OPStudioFP`, `-OPStudioSeries`, `-OPStudioProfiles`, `-OPStudioHands`, `-OPStudioCorpse` (z rzutem z gory), `-OPStudioVis` (5/15/25/35 m), `-OPStudioQuit`. Zdjecia uruchamiac z mapa `/Engine/Maps/Entry?Bots=0`, inaczej runda przestawia kamere (MSYS_NO_PATHCONV=1).
 - Zwloki: miejsce sprawdzane w obie strony (glowa 100 cm, stopy 105 cm od bioder).
 - Zdjecia: `D:/Overprint/Saved/Podglad/noc_postacie/`.
+- Pomiary 23.12: koszt 10 postaci (paczka Development, 1080p, minima z 4 przebiegow na przemian z v0.4.0): GPU 1.04 vs 1.30 ms, game 0.73 vs 0.74 ms.
+  Siec (PktLag=60): 44/46 trafien potwierdzonych (2 odrzucone: blok sciany), 8 wpisow OPNET corr (max 22.7 cm; kod ruchu nie zmieniany, bez biegu porownawczego z v0.4.0). Glowa: ogolem 0.7/4.3 cm (mediana/p95), w biegu 3.0/14.2 cm - cel p95 8 cm NIESPELNIONY.
 
