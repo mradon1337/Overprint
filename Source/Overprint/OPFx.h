@@ -27,6 +27,8 @@ namespace OPFx
 	OVERPRINT_API void Shell(const UWorld* W, const FVector& CamPos, const FVector& Right, const FVector& Up, const FVector& Fwd);
 	/** Flash grenade pop. */
 	OVERPRINT_API void FlashPop(const UWorld* W, const FVector& P);
+	/** Warm glow on the surfaces near a muzzle flash (read by the map materials, no real light). */
+	OVERPRINT_API void MuzzleGlow(const UWorld* W, const FVector& P, bool bOwn);
 	/** Smoke grenade pop (the volume itself is AOPSmoke). */
 	OVERPRINT_API void SmokePop(const UWorld* W, const FVector& P);
 	/** Bomb: big stylised blast, shock ring, dust wave along the ground, smoke column, chips. */

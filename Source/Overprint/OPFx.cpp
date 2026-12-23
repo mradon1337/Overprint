@@ -1,4 +1,6 @@
 #include "OPFx.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
 #include "OPVisuals.h"
 #include "OPSettings.h"
 #include "OPBreakable.h"
@@ -225,9 +227,24 @@ namespace OPFx
 		Spr(*S, W, Chip, 0.55f, C + F * 26.f + R * 13.f - U * 8.f, R * FMath::FRandRange(110.f, 170.f) + U * FMath::FRandRange(70.f, 130.f) - F * 20.f, 0.5f, 980.f, FLinearColor(0.96f, 0.76f, 0.3f), 1.f);
 	}
 
-	void FlashPop(const UWorld* W, const FVector& P)
+	void MuzzleGlow(const UWorld* W, const FVector& P, bool bOwn)
+	{
+		if (!W || !W->IsGameWorld() || W->GetNetMode() == NM_DedicatedServer) return;
+		static TWeakObjectPtr<UMaterialParameterCollection> Mpc;
+		if (!Mpc.IsValid()) Mpc = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Light/MPC_OPLight.MPC_OPLight"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!Mpc.IsValid()) return;
+		static double OwnUntil = 0.0; const double Now = W->GetTimeSeconds();
+		if (bOwn) OwnUntil = Now + 0.07; else if (Now < OwnUntil && OwnUntil - Now <= 0.07) return;   // one glow: the own gun goes first
+		if (UMaterialParameterCollectionInstance* I = const_cast<UWorld*>(W)->GetParameterCollectionInstance(Mpc.Get()))
+			I->SetVectorParameterValue(TEXT("Muzzle"), FLinearColor(P.X, P.Y, P.Z, (float)Now));
+	}
+
+	void FlashPop(const UWorld* W, const FVector& At)
 	{
 		FOPFxState* S = Get(W); if (!S) return;
+		// the big sprites must not be cut off by the floor: keep their centre high enough above it
+		FVector P = At; FHitResult Floor;
+		if (W->LineTraceSingleByChannel(Floor, At + FVector(0, 0, 5.f), At - FVector(0, 0, 240.f), ECC_Visibility)) P.Z = FMath::Max(P.Z, Floor.ImpactPoint.Z + 240.f);
 		Spr(*S, W, Glow, 0.20f, P, FVector::ZeroVector, 420.f, 0.f, FLinearColor(1.f, 1.f, 0.97f), 1.f);
 		Spr(*S, W, Star, 0.26f, P, FVector::ZeroVector, 520.f, 0.f, FLinearColor(1.f, 0.97f, 0.8f), 1.f);
 		Spr(*S, W, Ring, 0.34f, P, FVector(0, 0, 1), 520.f, 0.14f, FLinearColor(1.f, 1.f, 0.95f), 0.9f);

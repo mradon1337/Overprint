@@ -235,6 +235,7 @@ AOPSmoke::AOPSmoke()
 	bAlwaysRelevant = true;
 	SetReplicateMovement(false);
 	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PostUpdateWork;   // after the camera update: the fog bubble sits where the frame is drawn from
 	SetNetUpdateFrequency(2.f);
 	SetCanBeDamaged(false);
 
@@ -407,7 +408,7 @@ void AOPSmoke::EndPlay(const EEndPlayReason::Type Reason)
 void AOPSmoke::UpdateScale()
 {
 	const float G = GetGrowth();
-	Body->SetVisibility(G > 0.001f, true);
+	Body->SetVisibility(G > 0.001f, false);
 	Body->SetRelativeScale3D(FVector(FMath::Max(G, 0.001f)));
 	if (ShellMat)
 	{
@@ -421,20 +422,32 @@ void AOPSmoke::UpdateScale()
 		if (ShellMat) ShellMat->SetScalarParameterValue(TEXT("G"), G);
 		if (FogMat) FogMat->SetScalarParameterValue(TEXT("G"), G);
 	}
-	// fog bubble follows the viewer's camera while it is inside the union (same for players and spectators)
-	bool bIn = false;
+	// the viewer's camera (players and spectators alike): a full-screen fog fades in from 70 cm outside the smoke and is complete
+	// 20 cm outside, before the near plane (up to ~18 cm at the screen corners) can cut a hole into the shell. With the fog
+	// complete the shell of this smoke is not drawn at all, so from inside there is no polygon and no clipped edge to see.
+	float Amt = 0.f; FVector Cam = FVector::ZeroVector;
 	if (FogMat && G > 0.05f)
 	{
 		const UWorld* W = GetWorld();
 		const APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;
 		if (PC && PC->PlayerCameraManager)
 		{
-			const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
-			bIn = ContainsPoint(Cam);
-			if (bIn) Fog->SetWorldLocationAndRotation(Cam, FQuat::Identity), Fog->SetWorldScale3D(FVector(1.2f));
+			Cam = PC->PlayerCameraManager->GetCameraLocation();
+			const FVector O = GetActorLocation();
+			float Depth = -1e9f;   // how far inside the union the camera is (negative: outside)
+			for (const FSphere& S : Spheres) Depth = FMath::Max(Depth, S.R * G - (float)FVector::Dist(Cam, O + S.C * G));
+			Amt = FMath::Clamp((Depth + 70.f) / 50.f, 0.f, 1.f);
 		}
 	}
-	if (Fog->IsVisible() != bIn) Fog->SetVisibility(bIn);
+	const bool bFog = Amt > 0.002f;
+	if (bFog)
+	{
+		Fog->SetWorldLocationAndRotation(Cam, FQuat::Identity); Fog->SetWorldScale3D(FVector(1.2f));
+		FogMat->SetScalarParameterValue(TEXT("Amt"), Amt);
+	}
+	if (Fog->IsVisible() != bFog) Fog->SetVisibility(bFog);
+	const bool bShell = G > 0.001f && Amt < 0.999f;
+	if (Inst->IsVisible() != bShell) Inst->SetVisibility(bShell);
 }
 
 void AOPSmoke::Tick(float DeltaSeconds)

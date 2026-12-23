@@ -586,10 +586,17 @@ void UOPLightSubsystem::Tick(float)
 	if (I.Pending.Num() == 0) return;
 	// apply voxel changes of the pending breakables (no job is running, so the worker never sees a half-written state)
 	FIntVector Mn(INT32_MAX), Mx(INT32_MIN); bool bAny = false;
+	TArray<TWeakObjectPtr<const AOPBreakable>> Later;
 	for (const TWeakObjectPtr<const AOPBreakable>& Wp : I.Pending)
 	{
 		const AOPBreakable* B = Wp.Get(); if (!B) continue;
 		const FIntVector G = B->GetGridSize(); const FVector Size = B->GetSize(); const FVector Loc = B->GetActorLocation();
+		// walls broken far apart are re-baked one after another: a box around all of them would cover half the map
+		if (bAny)
+		{
+			const int32 Cx = FMath::FloorToInt((Loc.X - I.Origin.X) / OPL_VoxCm), Cy = FMath::FloorToInt((Loc.Y - I.Origin.Y) / OPL_VoxCm), Reach = 2 * 12 * OPL_PerProbe;
+			if (Cx < Mn.X - Reach || Cx > Mx.X + Reach || Cy < Mn.Y - Reach || Cy > Mx.Y + Reach) { Later.Add(Wp); continue; }
+		}
 		for (int32 z = 0; z < G.Z; ++z) for (int32 y = 0; y < G.Y; ++y) for (int32 x = 0; x < G.X; ++x)
 		{
 			const FVector Wpos = Loc - Size * 0.5f + FVector((x + 0.5f) * 25.f, (y + 0.5f) * 25.f, (z + 0.5f) * 25.f);
@@ -602,7 +609,7 @@ void UOPLightSubsystem::Tick(float)
 			Mn.X = FMath::Min(Mn.X, vx); Mn.Y = FMath::Min(Mn.Y, vy); Mx.X = FMath::Max(Mx.X, vx); Mx.Y = FMath::Max(Mx.Y, vy);
 		}
 	}
-	I.Pending.Reset();
+	I.Pending = MoveTemp(Later);
 	if (!bAny) return;
 	const int32 Rad = 12;   // probes within 6 m horizontally (bounce light reaches further, but with little energy)
 	const FIntVector PMn(FMath::Max(0, Mn.X / OPL_PerProbe - Rad), FMath::Max(0, Mn.Y / OPL_PerProbe - Rad), 0), PMx(FMath::Min(I.PX - 1, Mx.X / OPL_PerProbe + Rad), FMath::Min(I.PY - 1, Mx.Y / OPL_PerProbe + Rad), OPL_K - 1);

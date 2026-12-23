@@ -77,6 +77,16 @@ def ensure_assets():
         except Exception as e:  # noqa
             print("mat_light: ERROR creating MPC: " + str(e))
             ok = False
+    mpc = unreal.load_asset(MPC_PATH)
+    vec = list(mpc.get_editor_property("vector_parameters"))
+    if not any(str(v.get_editor_property("parameter_name")) == "Muzzle" for v in vec):
+        p = unreal.CollectionVectorParameter()   # xyz = last muzzle flash, w = its world time (written by OPFx::MuzzleGlow)
+        p.set_editor_property("parameter_name", "Muzzle")
+        p.set_editor_property("default_value", unreal.LinearColor(0.0, 0.0, -100000.0, -100.0))
+        vec.append(p)
+        mpc.set_editor_property("vector_parameters", vec)
+        unreal.EditorAssetLibrary.save_asset(MPC_PATH)
+        print("mat_light: added Muzzle to " + MPC_PATH)
     return ok
 
 
@@ -115,7 +125,7 @@ float3 n = normalize(N);
 float3 E = float3(dot(TR.yzw, n) + TR.x, dot(TG.yzw, n) + TG.x, dot(TB.yzw, n) + TB.x);
 E = max(E, 0.0) * Prm.x;
 // fallback: plain hemisphere (night), used before the bake is ready and outside the volume
-float3 hemi = lerp(float3(0.09, 0.07, 0.09), float3(0.10, 0.13, 0.30), n.z * 0.5 + 0.5);
+float3 hemi = lerp(float3(0.095, 0.078, 0.10), float3(0.105, 0.125, 0.27), n.z * 0.5 + 0.5);
 float2 o = max(max(-UVW.xy, UVW.xy - 1.0), 0.0) / max(Inv.xy, 1e-8);
 float w = saturate(1.0 - max(o.x, o.y) / 200.0) * Inv.w;
 E = lerp(hemi, max(E, hemi * 0.25), w);
@@ -159,7 +169,7 @@ def irradiance(mat, wpos_expr, normal_expr, x=-1400, y=1500, wpos_out="", normal
     _lib.connect_material_expressions(inv, "", irr, "Inv")
     _lib.connect_material_expressions(prm, "", irr, "Prm")
     mn = _lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, x + 800, y + 800)
-    mn.set_editor_property("constant", unreal.LinearColor(0.085, 0.10, 0.21, 0.0))   # night blue floor: no corner may hide a player
+    mn.set_editor_property("constant", unreal.LinearColor(0.112, 0.108, 0.180, 0.0))   # night blue floor: no corner may hide a player
     _lib.connect_material_expressions(mn, "", irr, "MinE")
     return irr
 

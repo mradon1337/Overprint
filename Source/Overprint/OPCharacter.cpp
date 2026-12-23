@@ -526,6 +526,7 @@ void AOPCharacter::OnShotVisual()
 	KickVel -= 55.f;
 	if (TPModel) TPModel->FlashMuzzle();
 	if (FPModel) FPModel->FlashMuzzle();
+	OPFx::MuzzleGlow(GetWorld(), GetMuzzleWorld(), IsLocallyControlled() && IsPlayerControlled());
 }
 
 FVector AOPCharacter::GetMuzzleWorld() const
@@ -650,7 +651,7 @@ namespace
 {
 	constexpr float EnemyGlow = 1.55f, AllyGlow = 0.95f;
 	constexpr float EnemyRim = 0.70f, AllyRim = 0.38f;
-	constexpr float OwnArmsGlow = 0.22f, OwnArmsRim = 0.10f;
+	constexpr float OwnArmsGlow = 0.13f, OwnArmsRim = 0.10f;
 }
 
 void AOPCharacter::RefreshColors()

@@ -533,7 +533,7 @@ namespace OPDressDetail
 				bool bOk = true; for (int32 dy = -1; dy <= 1 && bOk; ++dy) for (int32 dx = -1; dx <= 1; ++dx) if (M->GetCell(x + dx, y + dy) != '.') { bOk = false; break; }
 				if (!bOk) continue;
 				Put(NCyl, FVector(P.X, P.Y, Z0 + 0.95f), 0.f, FVector(0.78f, 0.78f, 0.008f), FLinearColor(0.8f, 0.78f, 0.74f), FName("StoneDark"), NAME_None, CSmall, false, AFlat, GNone, -1, -1);
-				Put(NCyl, FVector(P.X, P.Y, Z0 + 1.2f), 0.f, FVector(0.62f, 0.62f, 0.006f), FLinearColor::White, FName("Iron"), NAME_None, CSmall, false, AFlat, GNone, -1, -1);
+				Put(NCyl, FVector(P.X, P.Y, Z0 + 1.2f), 0.f, FVector(0.62f, 0.62f, 0.006f), FLinearColor(1.6f, 1.6f, 1.6f), FName("Iron"), NAME_None, CSmall, false, AFlat, GNone, -1, -1);
 				for (int32 k = 0; k < 3; ++k) Box(FVector(P.X, P.Y, Z0 + 1.55f), 60.f * k + 15.f, FVector(48.f, 2.4f, 0.4f), FName("Iron"), FLinearColor(0.7f, 0.7f, 0.7f), CSmall, false, AFlat);
 			}
 		}

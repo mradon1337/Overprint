@@ -272,7 +272,7 @@ else if (st == 8) {
   float pudA = smoothstep(0.515, 0.60, low2);
   float water = smoothstep(0.25, 0.65, pudA * 1.35 - dome * 0.35 + joint * 0.25);
   col *= lerp(float3(1.0, 1.0, 1.0), float3(0.56, 0.62, 0.78), water) * lerp(1.0, 0.85, pudA);
-  rough = lerp(lerp(0.44 + 0.20 * h2, 0.68, joint), 0.36, water);
+  rough = lerp(lerp(0.52 + 0.20 * h2, 0.72, joint), 0.46, water);
 }
 else if (st == 12) {
   // lit paper (lanterns) and flames: hot core facing the eye, paper ribs, darker rim
@@ -323,7 +323,7 @@ col *= 1.0 + edgeLight * (st == 0 ? 0.4 : 0.0);
 col *= lerp(1.0, VC.g, 0.9);
 col *= 1.0 + EdgeAmt * 0.0;
 col = max(col, 0.0);
-if (st != 6 && st != 12) { float lumc = dot(col, float3(0.30, 0.59, 0.11)); float cap = (st == 11) ? 0.72 : 0.60; col *= min(1.0, cap / max(lumc, 1e-4)); }
+if (st != 6 && st != 12) { float lumc = dot(col, float3(0.30, 0.59, 0.11)); float cap = (st == 11) ? 0.72 : ((st == 8) ? 0.36 : 0.60); col *= min(1.0, cap / max(lumc, 1e-4)); }
 if (!all(isfinite(col))) col = C1;
 return float4(col, clamp(rough, 0.05, 1.0));
 """
@@ -400,11 +400,15 @@ def custom(mat, code, names, out_type, x, y):
 
 # soft knee: walls right next to a lantern stay coloured, never white
 KNEE = """
+float3 md = Muz.xyz - P;   // short warm glow around the last muzzle flash: 70 ms, 4.5 m, no real light
+float mf = saturate(1.0 - (T - Muz.w) / 0.07) * pow(saturate(1.0 - dot(md, md) / 202500.0), 2.0);
+E += float3(1.00, 0.60, 0.24) * 0.6 * mf * saturate(dot(N, md) / max(length(md), 1.0) * 0.6 + 0.4);
+E.r = min(E.r, E.g * 1.5 + 0.02);   // red bounce off roofs and awnings must not paint walls rose
 float l = dot(E, float3(0.30, 0.59, 0.11));
 float3 r = Base * E / (1.0 + max(l - 0.40, 0.0) * 1.6);
 // pink belongs to the enemy: amber lamp light plus deep blue night mixes to rose on pale surfaces, so green is never left behind
 float low = min(r.r, r.b);   // only where red AND blue both lead green (rose, magenta); oranges and blues are untouched
-if (r.g < low) r.g = lerp(r.g, low, 0.75);
+if (r.g < low) r.g = low;   // plum under amber lamps turns rose: green never trails, so plum walls read slate-violet at most
 return r;
 """
 # wet ground: the light volume sampled along the mirrored view ray (warm smears towards the lanterns), only where water stands or the stones are smooth
@@ -426,7 +430,8 @@ float pud = smoothstep(0.515, 0.60, low2);
 float stone = Texture2DSample(NBank, NBankSampler, P.xy / float2(1500.0, 260.0)).a;
 float fres = 0.05 + 0.95 * pow(1.0 - saturate(-V.z), 4.0);
 float3 refl = E * (0.25 + 1.6 * warm) + float3(0.020, 0.028, 0.075);
-return refl * fres * lerp(0.10 + 0.15 * stone, 1.2, pud);
+float3 w = refl * fres * lerp(0.10 + 0.15 * stone, 1.2, pud);
+return w / (1.0 + 3.0 * dot(w, float3(0.30, 0.59, 0.11)));   // never a white sheet
 """
 
 def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nbank_expr):
@@ -434,8 +439,10 @@ def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nban
     import mat_light
     mat_light.ensure_assets()
     E = mat_light.irradiance(mat, wpos_expr, normal_expr, -2700, 1500)
-    k = custom(mat, KNEE, ("E", "Base"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
+    k = custom(mat, KNEE.replace("0.40, 0.0) * 1.6", "0.28, 0.0) * 2.4") if style == 8 else KNEE, ("E", "Base", "P", "N", "Muz", "T"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
     lib.connect_material_expressions(E, "", k, "E"); lib.connect_material_expressions(base_rgb, "", k, "Base")
+    muz = mat_light._mpc(mat, "Muzzle", -1200, 1750); tm = lib.create_material_expression(mat, unreal.MaterialExpressionTime, -1200, 1830)
+    lib.connect_material_expressions(wpos_expr, "", k, "P"); lib.connect_material_expressions(normal_expr, "", k, "N"); lib.connect_material_expressions(muz, "", k, "Muz"); lib.connect_material_expressions(tm, "", k, "T")
     if style != 8: return k
     names = ("P", "N", "Cam", "NBank", "VR", "VG", "VB", "VF", "Org", "Inv", "Prm")
     wet = custom(mat, WET, names, unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 2300)
@@ -544,7 +551,7 @@ def make_master(style):
     lib.connect_material_property(tot, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     spec = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -100, 700); spec.set_editor_property("r", 0.3)
     lib.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
-    spec.set_editor_property("r", 0.5 if style == 6 else (0.18 if style == 8 else 0.25))
+    spec.set_editor_property("r", 0.5 if style == 6 else (0.10 if style == 8 else 0.25))
     lib.recompile_material(mat)
     unreal.EditorAssetLibrary.save_asset(full)
     try:
@@ -561,19 +568,19 @@ SLOTS = {
     "PlasterSea": (0, (0.34, 0.54, 0.54), (0.54, 0.52, 0.60), (0.24, 0.34, 0.44), 3.0, 0, 1.0, 1),
     "PlasterRose": (0, (0.36, 0.50, 0.68), (0.54, 0.50, 0.60), (0.30, 0.30, 0.44), 26.0, 0, 1.0, 1),
     "Trim":       (0, (0.68, 0.64, 0.74), (0.56, 0.53, 0.64), (0.36, 0.36, 0.50), 27.0, 0, 0.8, 1),
-    "Stone":      (1, (0.60, 0.58, 0.72), (0.52, 0.50, 0.64), (0.34, 0.38, 0.48), 4.0, 0, 1.0, 1),
-    "StoneDark":  (1, (0.42, 0.41, 0.54), (0.34, 0.33, 0.46), (0.24, 0.28, 0.38), 5.0, 0, 1.0, 1),
-    "Terracotta": (2, (0.20, 0.34, 0.42), (0.24, 0.22, 0.42), (0.20, 0.30, 0.30), 6.0, 0, 1.0, 1),
-    "Clay":       (2, (0.56, 0.38, 0.34), (0.44, 0.30, 0.32), (0.30, 0.26, 0.30), 7.0, 0, 1.0, 1),
-    "Wood":       (3, (0.66, 0.46, 0.33), (0.62, 0.43, 0.31), (0.50, 0.46, 0.50), 8.0, 0, 1.0, 1),
-    "WoodH":      (3, (0.66, 0.46, 0.33), (0.62, 0.43, 0.31), (0.50, 0.46, 0.50), 9.0, 1, 1.0, 1),
-    "WoodDark":   (3, (0.52, 0.37, 0.30), (0.50, 0.35, 0.29), (0.58, 0.54, 0.58), 10.0, 0, 1.0, 1),
+    "Stone":      (1, (0.58, 0.57, 0.68), (0.50, 0.49, 0.61), (0.34, 0.38, 0.48), 4.0, 0, 1.0, 1),
+    "StoneDark":  (1, (0.43, 0.41, 0.53), (0.35, 0.33, 0.45), (0.24, 0.28, 0.38), 5.0, 0, 1.0, 1),
+    "Terracotta": (2, (0.42, 0.30, 0.38), (0.33, 0.27, 0.40), (0.20, 0.30, 0.30), 6.0, 0, 1.0, 1),
+    "Clay":       (2, (0.50, 0.37, 0.38), (0.42, 0.31, 0.37), (0.30, 0.26, 0.30), 7.0, 0, 1.0, 1),
+    "Wood":       (3, (0.73, 0.52, 0.39), (0.68, 0.49, 0.37), (0.50, 0.46, 0.50), 8.0, 0, 1.0, 1),
+    "WoodH":      (3, (0.73, 0.52, 0.39), (0.68, 0.49, 0.37), (0.50, 0.46, 0.50), 9.0, 1, 1.0, 1),
+    "WoodDark":   (3, (0.59, 0.43, 0.37), (0.56, 0.41, 0.35), (0.58, 0.54, 0.58), 10.0, 0, 1.0, 1),
     "PaintTeal":  (7, (0.14, 0.44, 0.48), (0.55, 0.38, 0.26), (0.4, 0.4, 0.4), 11.0, 0, 1.0, 1),
     "PaintTealH": (7, (0.14, 0.44, 0.48), (0.55, 0.38, 0.26), (0.4, 0.4, 0.4), 12.0, 1, 1.0, 1),
     "PaintGreen": (7, (0.18, 0.40, 0.38), (0.55, 0.38, 0.26), (0.4, 0.4, 0.4), 13.0, 0, 1.0, 1),
     "PaintBlue":  (7, (0.22, 0.28, 0.56), (0.55, 0.38, 0.26), (0.4, 0.4, 0.4), 14.0, 0, 1.0, 1),
     "PaintCream": (7, (0.68, 0.64, 0.70), (0.55, 0.38, 0.26), (0.4, 0.4, 0.4), 15.0, 0, 1.0, 1),
-    "Iron":       (4, (0.15, 0.16, 0.20), (0.50, 0.52, 0.62), (0.40, 0.26, 0.18), 16.0, 0, 1.0, 1),
+    "Iron":       (4, (0.33, 0.35, 0.43), (0.50, 0.52, 0.62), (0.40, 0.26, 0.18), 16.0, 0, 1.0, 1),
     "Fabric":     (5, (0.94, 0.62, 0.26), (0.24, 0.22, 0.46), (0.5, 0.5, 0.5), 17.0, 0, 1.0, 1),
     "FabricSand": (5, (0.22, 0.46, 0.50), (0.82, 0.74, 0.62), (0.5, 0.5, 0.5), 18.0, 0, 1.0, 1),
     "Banner":     (5, (0.22, 0.21, 0.48), (0.25, 0.24, 0.52), (0.5, 0.5, 0.5), 35.0, 0, 1.0, 1.6),
@@ -581,7 +588,7 @@ SLOTS = {
     "Sack":       (5, (0.62, 0.52, 0.44), (0.56, 0.47, 0.40), (0.5, 0.5, 0.5), 19.0, 0, 1.0, 0.18),
     "Lemon":      (2, (0.96, 0.74, 0.20), (0.90, 0.52, 0.12), (0.6, 0.4, 0.2), 22.0, 0, 0.3, 1),
     "Soil":       (1, (0.24, 0.19, 0.18), (0.20, 0.15, 0.15), (0.16, 0.16, 0.16), 23.0, 0, 0.3, 1),
-    "Water":      (7, (0.12, 0.20, 0.42), (0.30, 0.46, 0.72), (0.4, 0.4, 0.4), 24.0, 0, 1.0, 1),
+    "Water":      (7, (0.24, 0.36, 0.58), (0.38, 0.54, 0.80), (0.4, 0.4, 0.4), 24.0, 0, 1.0, 1),
     "WallBrick":  (9, (0.58, 0.40, 0.40), (0.46, 0.32, 0.38), (0.62, 0.60, 0.68), 28.0, 0, 1.0, 1),
     "WallPlank":  (10, (0.54, 0.38, 0.30), (0.42, 0.30, 0.26), (0.18, 0.16, 0.18), 29.0, 0, 1.0, 1),
     "EnamelCream": (11, (0.74, 0.70, 0.74), (0.9, 0.9, 0.9), (0.42, 0.38, 0.46), 30.0, 0, 1.0, 1),
@@ -589,7 +596,7 @@ SLOTS = {
     "EnamelTeal": (11, (0.14, 0.42, 0.50), (0.9, 0.9, 0.9), (0.04, 0.20, 0.28), 32.0, 0, 1.0, 1),
     "EnamelBlue": (11, (0.18, 0.28, 0.56), (0.9, 0.9, 0.9), (0.06, 0.12, 0.30), 33.0, 0, 1.0, 1),
     "EnamelGold": (11, (0.94, 0.68, 0.26), (0.9, 0.9, 0.9), (0.55, 0.34, 0.10), 34.0, 0, 1.0, 1),
-    "Paving":     (8, (0.51, 0.52, 0.63), (0.40, 0.43, 0.55), (0.48, 0.45, 0.52), 25.0, 0, 1.0, 1),
+    "Paving":     (8, (0.50, 0.50, 0.57), (0.40, 0.41, 0.50), (0.48, 0.45, 0.52), 25.0, 0, 1.0, 1),
     "Glass":      (6, (0.08, 0.10, 0.22), (0.22, 0.30, 0.52), (0.5, 0.5, 0.5), 20.0, 0, 1.0, 1),
     "Lamp":       (12, (1.0, 0.62, 0.20), (1.0, 0.90, 0.60), (0.5, 0.5, 0.5), 21.0, 0, 1.0, 1),
     "PaperAmber": (12, (1.0, 0.64, 0.20), (1.0, 0.88, 0.55), (0.5, 0.5, 0.5), 37.0, 0, 1.0, 1),

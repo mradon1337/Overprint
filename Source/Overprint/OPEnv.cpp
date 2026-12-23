@@ -143,7 +143,7 @@ void AOPEnv::BuildLighting()
 {
 	// the moon: cool, low enough for long shadows and to stand in the sky over the rooftops; cascaded shadows fitted to the map
 	const FRotator SunRot(-30.f, 188.f, 0.f); SunLux = 1.15f;
-	const FLinearColor MoonColor(0.36f, 0.54f, 1.0f);
+	const FLinearColor MoonColor(0.50f, 0.62f, 1.0f);
 	UDirectionalLightComponent* Sun = NewObject<UDirectionalLightComponent>(this, TEXT("Sun"));
 	Sun->SetMobility(EComponentMobility::Movable);
 	Sun->SetupAttachment(Root);
@@ -218,7 +218,7 @@ void AOPEnv::BuildLighting()
 		FOPLightParams LP;
 		LP.ToSun = -SunRot.Vector();
 		LP.SunRadiometry = MoonColor * SunLux;
-		LP.SkyZenith = OPNight::SkyLin; LP.SkyHorizon = FLinearColor(0.11f, 0.12f, 0.27f); LP.Gain = 1.5f; LP.EndFill = 0.3f;
+		LP.SkyZenith = FLinearColor(0.078f, 0.092f, 0.168f); LP.SkyHorizon = FLinearColor(0.135f, 0.120f, 0.215f); LP.Gain = 1.5f; LP.EndFill = 0.3f;
 		OPLanterns::Lamps(Map, LP.Lamps);
 		FParse::Value(FCommandLine::Get(), TEXT("-OPLSunBounce="), LP.SunBounce); FParse::Value(FCommandLine::Get(), TEXT("-OPLSat="), LP.AlbedoSat); FParse::Value(FCommandLine::Get(), TEXT("-OPLAlbMax="), LP.AlbedoMax);
 		FParse::Value(FCommandLine::Get(), TEXT("-OPLEndFill="), LP.EndFill); FParse::Value(FCommandLine::Get(), TEXT("-OPLRays="), LP.Rays); FParse::Value(FCommandLine::Get(), TEXT("-OPLBounces="), LP.Bounces);
@@ -249,12 +249,12 @@ void AOPEnv::BuildLighting()
 	Fog->SetupAttachment(Root);
 	Fog->SetFogDensity(0.0045f);
 	Fog->SetFogHeightFalloff(0.08f);
-	Fog->SetFogInscatteringColor(FLinearColor(0.030f, 0.045f, 0.125f));
+	Fog->SetFogInscatteringColor(FLinearColor(0.032f, 0.044f, 0.110f));
 	Fog->SetStartDistance(1800.f);
 	Fog->SetFogMaxOpacity(0.6f);
 	Fog->SetFogCutoffDistance(30000.f);
 	Fog->SetVolumetricFog(false);
-	Fog->SetDirectionalInscatteringColor(FLinearColor(0.07f, 0.11f, 0.24f)); Fog->SetDirectionalInscatteringExponent(8.f); Fog->SetDirectionalInscatteringStartDistance(1500.f);
+	Fog->SetDirectionalInscatteringColor(FLinearColor(0.075f, 0.110f, 0.230f)); Fog->SetDirectionalInscatteringExponent(8.f); Fog->SetDirectionalInscatteringStartDistance(1500.f);
 	Fog->RegisterComponent();
 	Keep.Add(Fog);
 
@@ -622,7 +622,27 @@ void AOPEnv::TickTour(float Dt)
 		FOPMapCam C; if (MakeTeamsView(C)) Pick[TourStep] = C;
 		TourWait = -60;   // the figures need a moment to stand and their shaders to be ready
 	}
-	const FOPMapCam V = Views[TourStep];
+	FOPMapCam V = Views[TourStep];
+	// dev pictures of the smoke border: "smk_<cm inside, negative = outside>_<yaw off>" puts the camera that far from the edge of a full smoke 6 m ahead
+	if (V.Name.ToString().Contains(TEXT("smk")))
+	{
+		static TWeakObjectPtr<AOPSmoke> Test;
+		const FVector Fwd = FRotator(0.f, V.Rot.Yaw, 0.f).Vector();
+		if (TourWait == 0)
+		{
+			for (TActorIterator<AOPSmoke> It(W); It; ++It) It->Destroy();
+			Test = W->SpawnActor<AOPSmoke>(AOPSmoke::StaticClass(), FVector(V.Loc.X, V.Loc.Y, V.Loc.Z - 165.f) + Fwd * 600.f, FRotator::ZeroRotator);
+			if (Test.IsValid()) Test->ForceFullGrowthForTest();
+		}
+		if (Test.IsValid())
+		{
+			TArray<FString> Part; V.Name.ToString().ParseIntoArray(Part, TEXT("_"));
+			const float Off = Part.Num() > 1 ? FCString::Atof(*Part[1]) : 0.f, YawOff = Part.Num() > 2 ? FCString::Atof(*Part[2]) : 0.f;
+			float T = 0.f; while (T < 700.f && !Test->ContainsPoint(V.Loc + Fwd * T)) T += 0.5f;
+			V.Loc += Fwd * (T + Off);
+			V.Rot.Yaw += YawOff;
+		}
+	}
 	PC->SetViewTarget(TourCam);
 	if (PC->MyHUD) PC->MyHUD->bShowHUD = false;
 	TourCam->SetActorLocationAndRotation(V.Loc, V.Rot);
@@ -635,6 +655,14 @@ void AOPEnv::TickTour(float Dt)
 		if (V.Name.ToString().Contains(TEXT("smoke")) && TourWait == 4)
 			if (AOPSmoke* Sm = W->SpawnActor<AOPSmoke>(AOPSmoke::StaticClass(), FVector(V.Loc.X, V.Loc.Y, V.Loc.Z - 165.f) + FRotator(0.f, V.Rot.Yaw, 0.f).Vector() * 650.f, FRotator::ZeroRotator)) Sm->ForceFullGrowthForTest();
 		if (V.Name.ToString().Contains(TEXT("flash")) && TourWait == 38) OPFx::FlashPop(W, V.Loc + V.Rot.Vector() * 600.f);
+		if (V.Name.ToString().Contains(TEXT("impact")) && TourWait == 39)
+			for (int32 i = 0; i < 5; ++i)
+			{
+				const FVector Dir = (V.Rot + FRotator(-4.f - i, -14.f + 7.f * i, 0.f)).Vector(); FHitResult H;
+				if (!W->LineTraceSingleByChannel(H, V.Loc, V.Loc + Dir * 5000.f, ECC_Visibility)) continue;
+				OPFx::Tracer(W, V.Loc + V.Rot.RotateVector(FVector(60.f, 25.f, -20.f)), H.ImpactPoint, true, EOPWeaponId(0));
+				OPFx::Impact(W, H.ImpactPoint, H.ImpactNormal, EOPSurface(0), EOPWeaponId(0));
+			}
 	}
 	++TourWait;
 	if (TourWait == 0) ++TourWait;

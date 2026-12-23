@@ -71,12 +71,12 @@ void OPApplyLook(FPostProcessSettings& PP)
 	PP.bOverride_FilmSlope = true; PP.FilmSlope = 0.86f;
 	PP.bOverride_FilmToe = true; PP.FilmToe = 0.45f;   // open shadows: nobody may hide in black
 	PP.bOverride_FilmShoulder = true; PP.FilmShoulder = 0.28f;
-	PP.bOverride_ColorSaturation = true; PP.ColorSaturation = FVector4(1.10, 1.10, 1.10, 1.0);
+	PP.bOverride_ColorSaturation = true; PP.ColorSaturation = FVector4(1.08, 1.08, 1.08, 1.0);
 	if (Lv >= 1)
 	{
 		// warm highlights, cool shadows (split toning)
 		PP.bOverride_ColorGainHighlights = true; PP.ColorGainHighlights = FVector4(1.04, 1.0, 0.95, 1.0);
-		PP.bOverride_ColorGainShadows = true; PP.ColorGainShadows = FVector4(0.93, 0.97, 1.10, 1.0);
+		PP.bOverride_ColorGainShadows = true; PP.ColorGainShadows = FVector4(0.98, 0.99, 1.05, 1.0);
 	}
 	PP.bOverride_VignetteIntensity = true; PP.VignetteIntensity = Lv >= 1 ? 0.28f : 0.f;
 	PP.bOverride_MotionBlurAmount = true; PP.MotionBlurAmount = 0.f;

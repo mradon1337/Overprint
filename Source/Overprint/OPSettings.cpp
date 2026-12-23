@@ -1,3 +1,4 @@
+#include "OPVisuals.h"
 #include "OPSettings.h"
 #include "RHI.h"
 #include "OPSound.h"
@@ -271,6 +272,9 @@ void OPApplyGraphics(UWorld*)
 	if (LastAA >= 0 && LastAA != S.AA) OPLoading::Restart();
 	LastAA = S.AA;
 	SetCV(TEXT("r.ScreenPercentage"), (float)S.RenderScale);
+	// the "Efekty obrazu" level alone decides bloom and vignette (the values themselves are in OPApplyLook)
+	SetCVi(TEXT("r.BloomQuality"), OPLookLevel() >= 2 ? 1 : 0);
+	SetCVi(TEXT("r.Tonemapper.Quality"), OPLookLevel() >= 1 ? 2 : 0);
 	SetCVi(TEXT("r.AntiAliasingMethod"), S.AA == 0 ? 0 : (S.AA == 1 ? 1 : 3));
 	SetCVi(TEXT("r.MSAACount"), S.AA == 2 ? 2 : 4);
 	static const int32 Res[4] = { 256, 512, 1024, 2048 };

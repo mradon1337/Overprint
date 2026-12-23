@@ -229,10 +229,10 @@ namespace OPDr
 	{
 		// night town: slate, blue-violet, sea green, some ochre that glows under the lanterns (screen colours); group x house
 		static const float T[4][4][3] = {
-			{ { .44f, .50f, .70f }, { .37f, .47f, .68f }, { .62f, .66f, .76f }, { .62f, .52f, .42f } },
-			{ { .36f, .55f, .60f }, { .62f, .65f, .74f }, { .37f, .48f, .68f }, { .44f, .52f, .70f } },
-			{ { .36f, .47f, .66f }, { .40f, .56f, .56f }, { .61f, .53f, .43f }, { .62f, .64f, .78f } },
-			{ { .46f, .52f, .70f }, { .58f, .61f, .72f }, { .38f, .53f, .60f }, { .40f, .50f, .67f } } };
+			{ { .46f, .51f, .63f }, { .45f, .45f, .60f }, { .64f, .65f, .70f }, { .64f, .52f, .40f } },
+			{ { .38f, .55f, .56f }, { .64f, .65f, .70f }, { .44f, .44f, .59f }, { .46f, .52f, .62f } },
+			{ { .41f, .48f, .62f }, { .40f, .56f, .52f }, { .63f, .53f, .42f }, { .63f, .63f, .72f } },
+			{ { .48f, .52f, .63f }, { .60f, .61f, .68f }, { .40f, .53f, .57f }, { .45f, .46f, .59f } } };
 		const float* V = T[FMath::Clamp(Grp, 0, 3)][K & 3];
 		return ToPlaster(V[0], V[1], V[2]);
 	}
@@ -759,8 +759,6 @@ namespace OPDr
 					Box(Cell(i, j) + FVector(0, 0, k * 100.f + 50.f), 0.f, FVector(94.f, 94.f, 96.f), FName("WoodDark"), White, CCore, false);   // solid core: the slatted crate must not look see-through
 					const float Rv = OPDressDetail::Enabled() ? H01(Hs, k, 31) : 1.f;
 						if (Rv < 0.16f) Put(FName("crate_e"), Cell(i, j) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Hs, k, 5) * 4.f), FVector(1.f), Tn, S0, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
-						else if (Rv < 0.30f) Put(FName("crate_f"), Cell(i, j) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Hs, k, 5) * 4.f), FVector(1.f), Tn, NAME_None, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
-						else if (Rv < 0.38f && Tag != TEXT("cart")) Put(FName("tarp_a"), Cell(i, j) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Hs, k, 5) * 4.f), FVector(1.f), Tn, NAME_None, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
 						else if (R < 0.6f) Put(FName("crate_d"), Cell(i, j) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Hs, k, 5) * 4.f), FVector(1.f), Tn, S0, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
 					else Put(FName("crate_a"), Cell(i, j) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Hs, k, 5) * 4.f), FVector(100.f / 99.f, 100.f / 101.f, 100.f / 102.5f), Tn, S0, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
 				}
@@ -1304,7 +1302,7 @@ namespace OPDress
 			{ TEXT("v_zaulek"), 36.f, 43.f, 0.f, -1.f }, { TEXT("v_along_w"), 30.f, 21.5f, 0.f, -1.f }, { TEXT("v_along_e"), 58.f, 21.f, 180.f, -1.f }, { TEXT("v_dziedz"), 52.f, 17.f, 20.f, -2.f },
 			{ TEXT("v_siteA_att"), 70.f, 16.f, 0.f, -3.f }, { TEXT("v_siteA_def"), 90.f, 17.f, 190.f, -3.f }, { TEXT("v_siteA_heaven"), 90.f, 14.f, 180.f, -4.f },
 			{ TEXT("v_arkady"), 56.f, 71.5f, 0.f, -2.f }, { TEXT("v_siteB_att"), 71.f, 71.5f, 20.f, -3.f }, { TEXT("v_siteB_def"), 85.f, 82.f, 215.f, -4.f }, { TEXT("v_studnia"), 76.f, 80.f, 40.f, -8.f },
-			{ TEXT("v_kreta"), 40.f, 88.5f, 0.f, -1.f }, { TEXT("v_szewska"), 30.f, 75.5f, 0.f, -2.f }, { TEXT("v_sklad_b"), 12.f, 74.f, 0.f, -2.f }, { TEXT("v_pasaz_a"), 9.f, 28.f, 90.f, -2.f },
+			{ TEXT("v_kreta"), 40.f, 88.5f, 0.f, -1.f }, { TEXT("v_szewska"), 30.f, 75.5f, 0.f, -2.f }, { TEXT("v_sklad_b"), 12.f, 74.f, 0.f, -2.f }, { TEXT("v_pasaz_a"), 20.5f, 29.f, 90.f, -2.f },
 			{ TEXT("v_plac"), 64.f, 52.f, 90.f, -2.f }, { TEXT("v_garaz"), 106.f, 49.5f, 180.f, -2.f }, { TEXT("v_przejazd"), 80.f, 46.f, 180.f, -2.f },
 			// scene views (hand-placed scenes, OPDressScenes.inc)
 			{ TEXT("s1_b"), 53.5f, 15.3f, 63.f, -2.f }, { TEXT("s1_c"), 61.f, 14.f, 112.f, -2.f }, { TEXT("s1_d"), 53.f, 23.f, -22.f, -2.f }, { TEXT("s1_e"), 58.f, 22.f, 170.f, -2.f }, { TEXT("s1_f"), 62.f, 17.f, 150.f, -2.f }, { TEXT("s1_g"), 55.5f, 22.3f, 5.f, -2.f }, { TEXT("s1_h"), 57.f, 14.f, 40.f, -2.f },

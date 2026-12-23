@@ -69,6 +69,8 @@ else {
   col = Team * 0.10; rough = 0.55;
 }
 col *= lerp(0.55, 1.12, saturate(N.z * 0.5 + 0.5)) * lerp(0.60, 1.0, ao);
+// own arms (Key = 1) sit right in front of the lens with a key light on them: darker cloth, or the sleeve draws the eye
+if (st < 2) col *= lerp(1.0, 0.55, Key);
 return float4(col, rough);
 """
 EMI = r"""
@@ -79,7 +81,7 @@ int st = (int)(Style + 0.5);
 float ao = saturate(VC.g);
 float3 b = Base.rgb;
 // shared irradiance (mat_light) with a cool night floor, so the darkest corner still shows the form
-float3 amb = max(Amb * 1.2, lerp(float3(0.11, 0.09, 0.13), float3(0.16, 0.22, 0.40), N.z * 0.5 + 0.5));
+float3 amb = max(Amb * 1.2, lerp(float3(0.16, 0.13, 0.16), float3(0.23, 0.27, 0.42), N.z * 0.5 + 0.5));
 float3 e = b * amb * 1.5 * lerp(0.6, 1.0, ao) + b * Lift * 0.3;
 // painted two-tone: a warm lantern bounce from one side
 e += b * float3(1.00, 0.52, 0.18) * 0.55 * saturate(dot(N, float3(0.64, 0.48, -0.20)));
@@ -93,7 +95,11 @@ if (st >= 2) {
 }
 else if (st == 1 && VC.b > 0.93) e = float3(1.00, 0.50, 0.09) * (0.85 + 0.3 * NdV);   // paper lantern on the belt
 // faction rim: every part of the body carries the outline colour, strongest at grazing angles
-e += Team * RimStr * f;
+// gentle boost with distance (full at about 35 m): a wider, brighter rim and a faint team fill, so a far figure still pops.
+// Nothing is added outside the mesh and the values stay near the old ones, so bloom does not fatten the silhouette.
+float far = smoothstep(800.0, 3500.0, Dist);
+if (st >= 2) e *= 1.0 + 0.30 * far;
+e += Team * RimStr * (lerp(f, pow(1.0 - NdV, 2.0), far * 0.6) * (1.0 + 0.25 * far) + 0.07 * far);
 return e;
 """
 MET = r"""
@@ -122,12 +128,15 @@ try:
     cam = lib.create_material_expression(m, unreal.MaterialExpressionCameraVectorWS, -900, 800)
     vc = lib.create_material_expression(m, unreal.MaterialExpressionVertexColor, -900, 900)
     uv = lib.create_material_expression(m, unreal.MaterialExpressionTextureCoordinate, -900, 1000)
-    col = custom(m, PRE + COL, ["Nrm", "UV", "VC", "Style", "C1", "C2", "Team"], -400, 300, unreal.CustomMaterialOutputType.CMOT_FLOAT4)
-    for k, n in (("Nrm", nrm), ("UV", uv), ("VC", vc), ("Style", st), ("C1", c1), ("C2", c2), ("Team", team)): lib.connect_material_expressions(n, "", col, k)
+    col = custom(m, PRE + COL, ["Nrm", "UV", "VC", "Style", "C1", "C2", "Team", "Key"], -400, 300, unreal.CustomMaterialOutputType.CMOT_FLOAT4)
+    for k, n in (("Nrm", nrm), ("UV", uv), ("VC", vc), ("Style", st), ("C1", c1), ("C2", c2), ("Team", team), ("Key", key)): lib.connect_material_expressions(n, "", col, k)
     wp = lib.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -1400, 1300)
     irr = mat_light.irradiance(m, wp, nrm, -1400, 1500)
-    emi = custom(m, EMI, ["Nrm", "Cam", "Base", "VC", "Style", "Lift", "RimStr", "Team", "Glow", "Key", "Amb"], -400, 800, unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    for k, n in (("Nrm", nrm), ("Cam", cam), ("Base", col), ("VC", vc), ("Style", st), ("Lift", lift), ("RimStr", rims), ("Team", team), ("Glow", glow), ("Key", key), ("Amb", irr)): lib.connect_material_expressions(n, "", emi, k)
+    emi = custom(m, EMI, ["Nrm", "Cam", "Base", "VC", "Style", "Lift", "RimStr", "Team", "Glow", "Key", "Amb", "Dist"], -400, 800, unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    cpos = lib.create_material_expression(m, unreal.MaterialExpressionCameraPositionWS, -1100, 1180)
+    dist = lib.create_material_expression(m, unreal.MaterialExpressionDistance, -900, 1150)
+    lib.connect_material_expressions(wp, "", dist, "A"); lib.connect_material_expressions(cpos, "", dist, "B")
+    for k, n in (("Dist", dist), ("Nrm", nrm), ("Cam", cam), ("Base", col), ("VC", vc), ("Style", st), ("Lift", lift), ("RimStr", rims), ("Team", team), ("Glow", glow), ("Key", key), ("Amb", irr)): lib.connect_material_expressions(n, "", emi, k)
     met = custom(m, MET, ["VC", "Style"], -400, 1100, unreal.CustomMaterialOutputType.CMOT_FLOAT1)
     lib.connect_material_expressions(vc, "", met, "VC"); lib.connect_material_expressions(st, "", met, "Style")
     mrgb = lib.create_material_expression(m, unreal.MaterialExpressionComponentMask, -100, 250)

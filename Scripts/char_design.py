@@ -182,7 +182,7 @@ def build_attack(E):
         fa = E["farm_" + sd]; m.cur = [("lowerarm_" + sd, 1.0)]
         shell(m, E, "farm_" + sd, 1, fa.s1 - 1, 0.6, CLOTH, hfun=lambda u, v: 0.35 * abs(math.sin(v * 26 + u * 7)))
         limb_band(m, fa, 3, 6, 1.5, mat=M_ARM, var=LEATHER)
-        limb_band(m, fa, fa.s1 - 10, fa.s1 - 5.5, 1.3, mat=M_TEAM)
+        limb_band(m, fa, fa.s1 - 8.6, fa.s1 - 6.4, 1.2, mat=M_TEAM)
         limb_band(m, fa, fa.s1 - 4.5, fa.s1 - 1, 1.2, mat=M_ARM, var=BRASS)
         fists(m, E, sd)
     # ---- legs: baggy trousers, wrapped shins with a glowing strip, soft boots
