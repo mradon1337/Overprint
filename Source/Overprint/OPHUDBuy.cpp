@@ -59,6 +59,10 @@ void AOPHUD::BuyIcon(int32 Icon, float X, float Y, float Wd, const FLinearColor&
 
 void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 {
+#if !UE_BUILD_SHIPPING
+	// -OPHudCost: what the open wheel costs on the game thread (median of 200 frames)
+	struct FCost { double T0 = FPlatformTime::Seconds(); ~FCost() { static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("OPHudCost")); static TArray<double> All; if (!bLog) return; All.Add((FPlatformTime::Seconds() - T0) * 1000.0); if (All.Num() >= 200) { All.Sort(); UE_LOG(LogTemp, Display, TEXT("OPWHEELCOST median %.3f ms"), All[100]); All.Reset(); } } } Cost;
+#endif
 	const UOPWeaponComponent* Wp = Own ? Own->Weapon.Get() : nullptr;
 	const FOPBuyWheel& Wh = PC->Wheel;
 	const int32 Money = PS ? PS->Money : 0;
