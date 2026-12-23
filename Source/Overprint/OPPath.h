@@ -18,6 +18,7 @@ struct FOPSiteNav
 	TArray<FOPSpot> PostSpots;    // attackers after the plant: see the bomb, watch retake lanes
 	TArray<FOPSpot> RetakeStage;  // defenders gather here (out of sight of the site)
 	TArray<FOPSpot> SiteSweep;    // attackers clear the site from here
+	FOPRoute MidRoute;            // from the middle to the site (the second arm of a split)
 	float AtkDist = 0.f, DefDist = 0.f; // cells from spawn
 };
 
@@ -84,7 +85,12 @@ public:
 	// ---- analysis (valid after EnsureCurrent on a real map)
 	FOPSiteNav Sites[2];
 	TArray<float> DistAtk, DistDef, DistSite[2];  // path cells from the attack spawn, defend spawn, site centre
-	TArray<FOPSpot> MidSpots; int32 Fork = -1;
+	TArray<FOPSpot> MidDef, MidAtk;   // holding spots of each side that watch the middle
+	TArray<int32> Cross;              // where the two teams meet between the spawns (one per middle lane)
+	/** Spots that see the planted bomb (crossfire of the attackers, retake of the defenders), best first. */
+	void BombSpots(int32 BombCell, int32 Site, TArray<FOPSpot>& Out) const;
+	/** Nearest cell at least MinDist cm from Threat and out of its sight (saving a weapon, leaving the blast). */
+	int32 HideCell(int32 From, int32 Threat, float MinDist) const;
 	TArray<int32> AtkSpawnCells, DefSpawnCells;
 	double AnalysisMs = 0.0;
 	bool GridLOS(int32 A, int32 B, float EyeH = 160.f) const;
@@ -117,6 +123,8 @@ private:
 	void BuildDt();
 	void Invalidate();
 	void Analyze(const AOPMap* Map);
+	void AnalyzeMid(const AOPMap* Map);
+	FOPRoute MakeRoute(const FOPPathResult& R, int32 Site) const;
 	void BeginSearch(const FReq& R);
 	int32 StepSearch(int32 MaxExp);  // 0 running, 1 found, 2 failed
 	void Finish(bool bFound, FOPPathResult& Out);

@@ -602,11 +602,155 @@ void FOPNav::PickSpots(TArray<FOPSpot>& Cands, int32 Max, int32 MinSpace, TArray
 	}
 }
 
+FOPRoute FOPNav::MakeRoute(const FOPPathResult& R, int32 Site) const
+{
+	FOPRoute Rt; Rt.Cells = R.Cells; Rt.Len = R.Len;
+	int32 Ent = -1; for (int32 i = 0; i < R.Cells.Num(); ++i) if (SiteId[R.Cells[i]] == Site) { Ent = i; break; }
+	if (Ent < 0) Ent = R.Cells.Num() - 1;
+	Rt.Entry = R.Cells[Ent];
+	int32 Best = Ent, BestDt = 255;
+	for (int32 i = FMath::Max(0, Ent - 14); i <= Ent; ++i) if (Dt[R.Cells[i]] <= BestDt) { BestDt = Dt[R.Cells[i]]; Best = i; }
+	Rt.Choke = R.Cells[Best];
+	return Rt;
+}
+
+// The middle is found from the two spawns: the way from one to the other that keeps off the sites, and on it the
+// cell both teams reach at the same time. A second lane is searched beside the first.
+void FOPNav::AnalyzeMid(const AOPMap* Map)
+{
+	if (!AtkSpawnCells.Num() || !DefSpawnCells.Num() || !DistSite[0].Num() || !DistSite[1].Num()) return;
+	auto NearSite = [&](int32 c) { return FMath::Min(DistSite[0][c], DistSite[1][c]); };
+	Crowd[0].Init(0, N);
+	for (int32 i = 0; i < N; ++i) if ((Walk[i] & 1) && NearSite(i) < 20.f) Crowd[0][i] = 255;
+	TArray<int32> Window; // cells of the middle lanes around the crossings: what a mid holder watches
+	float Shortest = 0;
+	for (int32 k = 0; k < 3 && Cross.Num() < 2; ++k)
+	{
+		FOPPathResult R;
+		if (!FindSync(CellPos(AtkSpawnCells[0]), CellPos(DefSpawnCells[0]), 0, OPPF_CostMaps, R) || R.Cells.Num() < 20) break;
+		if (k == 0) Shortest = R.Len; else if (R.Len > Shortest * 1.6f) break;
+		int32 Best = 0; float BestD = 1e9f;
+		for (int32 i = 0; i < R.Cells.Num(); ++i) { const float d = FMath::Abs(DistAtk[R.Cells[i]] - DistDef[R.Cells[i]]); if (d < BestD) { BestD = d; Best = i; } }
+		const int32 C = R.Cells[Best];
+		bool bNew = NearSite(C) >= 16.f; for (int32 o : Cross) if (SpaceDist(o, C) < 8) bNew = false;
+		if (bNew)
+		{
+			Cross.Add(C); Window.Add(C);
+			for (int32 i = FMath::Max(0, Best - 9); i <= FMath::Min(R.Cells.Num() - 1, Best + 9); i += 3) Window.Add(R.Cells[i]);
+		}
+		for (int32 i = 8; i < R.Cells.Num() - 8; ++i)
+		{
+			const int32 c = R.Cells[i], cx = c % W, cy = c / W;
+			for (int32 dy = -3; dy <= 3; ++dy) for (int32 dx = -3; dx <= 3; ++dx)
+			{ const int32 x = cx + dx, y = cy + dy; if (x >= 0 && y >= 0 && x < W && y < H) Crowd[0][y * W + x] = 255; }
+		}
+	}
+	Crowd[0].Init(0, N);
+	if (!Cross.Num()) return;
+
+	TArray<FOPSpot> Cand[2];
+	for (int32 c = 0; c < N; ++c)
+	{
+		if (!(Walk[c] & 1) || NearSite(c) < 10.f) continue;
+		const float da = DistAtk[c], dd = DistDef[c];
+		int32 Side = -1;
+		if (dd < da - 5.f && dd < 75.f) Side = 1; else if (da < dd - 3.f && da > 18.f && da < 90.f) Side = 0;
+		if (Side < 0) continue;
+		const FVector P = CellPos(c);
+		if (Map->IsInBuyZone(EOPTeam::Attack, P) || Map->IsInBuyZone(EOPTeam::Defend, P)) continue;
+		int32 Target = -1;
+		for (int32 T : Window) { const int32 d = SpaceDist(c, T); if (d >= 7 && d <= 34 && GridLOS(c, T)) { Target = T; break; } }
+		if (Target < 0) continue;
+		// a way back: a cell close by, not further from home, where the crossing cannot see
+		const TArray<float>& Home = Side ? DistDef : DistAtk;
+		bool bBack = false; const int32 cx = c % W, cy = c / W;
+		for (int32 dy = -4; dy <= 4 && !bBack; ++dy) for (int32 dx = -4; dx <= 4 && !bBack; ++dx)
+		{
+			const int32 x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= W || y >= H) continue;
+			const int32 j = y * W + x; if ((Walk[j] & 1) && Home[j] <= Home[c] + 0.5f && !GridLOS(j, Target)) bBack = true;
+		}
+		if (!bBack) continue;
+		FOPSpot Sp; Sp.Cell = c; Sp.Target = Target;
+		Sp.Score = 3.f - Exposure(c) * 0.3f + (Dt[c] == 1 ? 1.f : 0.f) - FMath::Abs(SpaceDist(c, Target) - 16) * 0.05f;
+		Cand[Side].Add(Sp);
+	}
+	PickSpots(Cand[1], 5, 4, MidDef);
+	PickSpots(Cand[0], 5, 3, MidAtk);
+
+	// from the middle to each site, not round through the defenders' spawn
+	for (int32 s = 0; s < 2; ++s)
+	{
+		if (Sites[s].CenterCell < 0) continue;
+		Crowd[0].Init(0, N);
+		for (int32 i = 0; i < N; ++i) if ((Walk[i] & 1) && DistDef[i] < 16.f) Crowd[0][i] = 255;
+		FOPPathResult R;
+		if (FindSync(CellPos(Cross[0]), Sites[s].Center, 0, OPPF_CostMaps, R) && R.Cells.Num() > 12) Sites[s].MidRoute = MakeRoute(R, s);
+		Crowd[0].Init(0, N);
+	}
+	for (int32 i = 0; i < Cross.Num(); ++i) UE_LOG(LogTemp, Display, TEXT("OPBOT mid cross %d,%d atk=%.0f def=%.0f %s"), Cross[i] % W, Cross[i] / W, DistAtk[Cross[i]], DistDef[Cross[i]], *Map->AreaName(CellPos(Cross[i])).ToString());
+	for (int32 k = 0; k < 2; ++k) for (const FOPSpot& Sp : k ? MidDef : MidAtk)
+		UE_LOG(LogTemp, Display, TEXT("OPBOT mid spot %s %d,%d (%s) watches %d,%d (%s) score=%.1f"), k ? TEXT("def") : TEXT("atk"), Sp.Cell % W, Sp.Cell / W, *Map->AreaName(CellPos(Sp.Cell)).ToString(), Sp.Target % W, Sp.Target / W, *Map->AreaName(CellPos(Sp.Target)).ToString(), Sp.Score);
+	for (int32 s = 0; s < 2; ++s)
+	{
+		FString Way; FName Last;
+		for (int32 c : Sites[s].MidRoute.Cells) { const FName A = Map->AreaName(CellPos(c)); if (A != Last) { Way += TEXT(" ") + A.ToString(); Last = A; } }
+		UE_LOG(LogTemp, Display, TEXT("OPBOT mid route to site %d (%d cells):%s"), s, Sites[s].MidRoute.Cells.Num(), *Way);
+	}
+}
+
+void FOPNav::BombSpots(int32 BombCell, int32 Site, TArray<FOPSpot>& Out) const
+{
+	Out.Reset();
+	if (BombCell < 0 || Site < 0 || Site > 1) return;
+	const FOPSiteNav& S = Sites[Site];
+	TArray<FOPSpot> Cand;
+	const int32 bx = BombCell % W, by = BombCell / W, R = 24;
+	for (int32 y = FMath::Max(0, by - R); y <= FMath::Min(H - 1, by + R); ++y)
+		for (int32 x = FMath::Max(0, bx - R); x <= FMath::Min(W - 1, bx + R); ++x)
+		{
+			const int32 c = y * W + x;
+			if (!(Walk[c] & 1)) continue;
+			const int32 d = SpaceDist(c, BombCell);
+			if (d < 4 || !GridLOS(c, BombCell)) continue;
+			int32 Target = -1; for (const FOPRoute& Dr : S.DefRoutes) if (SpaceDist(c, Dr.Entry) >= 4 && GridLOS(c, Dr.Entry)) { Target = Dr.Entry; break; }
+			FOPSpot Sp; Sp.Cell = c; Sp.Target = Target >= 0 ? Target : BombCell;
+			Sp.Score = 3.f - Exposure(c, 8, 16) * 0.3f + (Dt[c] == 1 ? 1.f : 0.f) + (Target >= 0 ? 1.2f : 0.f) - FMath::Abs(d - 12) * 0.05f;
+			Cand.Add(Sp);
+		}
+	PickSpots(Cand, 9, 4, Out);
+}
+
+int32 FOPNav::HideCell(int32 From, int32 Threat, float MinDist) const
+{
+	const int32 S = Snap(From);
+	if (!bValid || S < 0 || Threat < 0) return -1;
+	const FVector T = CellPos(Threat);
+	TArray<uint8> Seen; Seen.Init(0, N);
+	TArray<int32> Open; Open.Reserve(1024); Open.Add(S); Seen[S] = 1;
+	int32 Far = -1;
+	for (int32 h = 0; h < Open.Num() && h < 4000; ++h)
+	{
+		const int32 I = Open[h];
+		if (FVector::Dist2D(CellPos(I), T) >= MinDist)
+		{
+			if (Far < 0) Far = I;
+			if (!GridLOS(I, Threat)) return I;
+		}
+		for (int32 d = 0; d < 8; ++d)
+		{
+			if (!(Edge[I] & (1 << d))) continue;
+			const int32 J = I + DY[d] * W + DX[d];
+			if (!Seen[J]) { Seen[J] = 1; Open.Add(J); }
+		}
+	}
+	return Far;
+}
+
 void FOPNav::Analyze(const AOPMap* Map)
 {
 	const double T0 = FPlatformTime::Seconds();
 	for (int32 s = 0; s < 2; ++s) { Sites[s] = FOPSiteNav(); }
-	MidSpots.Reset(); Fork = -1; AtkSpawnCells.Reset(); DefSpawnCells.Reset();
+	MidDef.Reset(); MidAtk.Reset(); Cross.Reset(); AtkSpawnCells.Reset(); DefSpawnCells.Reset();
 	for (int32 i = 0; i < 5; ++i)
 	{
 		AtkSpawnCells.AddUnique(Snap(CellOf(Map->GetSpawn(EOPTeam::Attack, i).GetLocation())));
@@ -644,14 +788,7 @@ void FOPNav::Analyze(const AOPMap* Map)
 					int32 Same = 0; for (int32 c : R.Cells) if (Crowd[0][c] >= 200) ++Same;
 					if (Same > R.Cells.Num() * 0.6f) break;
 				}
-				FOPRoute Rt; Rt.Cells = R.Cells; Rt.Len = R.Len;
-				int32 Ent = -1; for (int32 i = 0; i < R.Cells.Num(); ++i) if (SiteId[R.Cells[i]] == s) { Ent = i; break; }
-				if (Ent < 0) Ent = R.Cells.Num() - 1;
-				Rt.Entry = R.Cells[Ent];
-				int32 Best = Ent, BestDt = 255;
-				for (int32 i = FMath::Max(0, Ent - 14); i <= Ent; ++i) if (Dt[R.Cells[i]] <= BestDt) { BestDt = Dt[R.Cells[i]]; Best = i; }
-				Rt.Choke = R.Cells[Best];
-				Rts.Add(Rt);
+				Rts.Add(MakeRoute(R, s));
 				// block this lane for the next search (not near the ends)
 				for (int32 i = 12; i < R.Cells.Num() - 10; ++i)
 				{
@@ -740,26 +877,11 @@ void FOPNav::Analyze(const AOPMap* Map)
 		}
 	}
 
-	// fork of the two attack lanes and a mid holder
-	if (Sites[0].AtkRoutes.Num() && Sites[1].AtkRoutes.Num())
-	{
-		const TArray<int32>& A = Sites[0].AtkRoutes[0].Cells; const TArray<int32>& B = Sites[1].AtkRoutes[0].Cells;
-		int32 i = 0; while (i < A.Num() && i < B.Num() && SpaceDist(A[i], B[i]) <= 1) ++i;
-		Fork = A[FMath::Clamp(i, 0, A.Num() - 1)];
-		TArray<FOPSpot> Cand;
-		for (int32 c = 0; c < N; ++c)
-		{
-			if (!(Walk[c] & 1) || InBuy(c)) continue;
-			const int32 d = SpaceDist(c, Fork); if (d < 6 || d > 45 || DistDef[c] > 75.f || !GridLOS(c, Fork)) continue;
-			FOPSpot Sp; Sp.Cell = c; Sp.Target = Fork; Sp.Score = 3.f - Exposure(c) * 0.3f + (Dt[c] == 1 ? 1.f : 0.f) - FMath::Abs(d - 14) * 0.05f - DistDef[c] * 0.02f;
-			Cand.Add(Sp);
-		}
-		PickSpots(Cand, 4, 3, MidSpots);
-	}
+	AnalyzeMid(Map);
 	AnalysisMs = (FPlatformTime::Seconds() - T0) * 1000.0;
-	UE_LOG(LogTemp, Display, TEXT("OPBOT analysis %.1f ms: sites A cells=%d atkRoutes=%d defRoutes=%d defSpots=%d plant=%d post=%d sweep=%d | B cells=%d atkRoutes=%d defRoutes=%d defSpots=%d plant=%d post=%d sweep=%d | mid=%d fork=%d"),
+	UE_LOG(LogTemp, Display, TEXT("OPBOT analysis %.1f ms: sites A cells=%d atkRoutes=%d defRoutes=%d defSpots=%d plant=%d post=%d sweep=%d | B cells=%d atkRoutes=%d defRoutes=%d defSpots=%d plant=%d post=%d sweep=%d | mid def=%d atk=%d lanes=%d"),
 		AnalysisMs, Sites[0].Cells.Num(), Sites[0].AtkRoutes.Num(), Sites[0].DefRoutes.Num(), Sites[0].DefSpots.Num(), Sites[0].PlantSpots.Num(), Sites[0].PostSpots.Num(), Sites[0].SiteSweep.Num(),
-		Sites[1].Cells.Num(), Sites[1].AtkRoutes.Num(), Sites[1].DefRoutes.Num(), Sites[1].DefSpots.Num(), Sites[1].PlantSpots.Num(), Sites[1].PostSpots.Num(), Sites[1].SiteSweep.Num(), MidSpots.Num(), Fork);
+		Sites[1].Cells.Num(), Sites[1].AtkRoutes.Num(), Sites[1].DefRoutes.Num(), Sites[1].DefSpots.Num(), Sites[1].PlantSpots.Num(), Sites[1].PostSpots.Num(), Sites[1].SiteSweep.Num(), MidDef.Num(), MidAtk.Num(), Cross.Num());
 }
 
 // ------------------------------------------------------------------ benchmark

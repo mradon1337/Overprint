@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "OPTypes.h"
+#include "OPPath.h"
 class AOPBotController; class AOPCharacter; class AOPGameState; class AOPMap; class UWorld;
 
 /** Skill levels 0 easy, 1 normal, 2 hard. */
@@ -40,6 +41,7 @@ struct FOPOrder
 	FVector ThrowAim = FVector::ZeroVector;
 	int32 ThrowLane = -1, ThrowSite = 0;
 	int32 Tag = 0;
+	bool bSave = false;                  // saving: keeps running, shoots back only close up or when hit
 };
 
 enum class EOPBuy : uint8 { Pistol, Eco, Half, Full };
@@ -51,7 +53,7 @@ public:
 	static FOPTeamBrain& Get(EOPTeam T);
 	static void ResetAll();
 
-	struct FRole { int32 Id = 0; int32 Site = 0, Lane = 0, Rank = 0; int32 Kind = 0; /*0 normal 1 lurker 2 mid 3 breacher*/ int32 SpotCell = -1, SpotTarget = -1; double MovedAt = -100; /* last rotation */ };
+	struct FRole { int32 Id = 0; int32 Site = 0, Lane = 0, Rank = 0; int32 Kind = 0; /*0 normal 1 lurker 2 mid 3 breacher 5 lurker on his way in*/ int32 SpotCell = -1, SpotTarget = -1; double MovedAt = -100; /* last rotation */ };
 	struct FIntel { FVector Pos = FVector::ZeroVector; double Seen = -100, Avail = 0; bool bSound = false; int32 Site = -1; int32 Who = 0; bool bCarrier = false; };
 
 	void Update(UWorld* W, AOPGameState* GS, double Now);        // once per frame
@@ -63,7 +65,7 @@ public:
 
 	EOPTeam Team = EOPTeam::None;
 	int32 Round = -1; bool bRoundPlanned = false;
-	int32 Plan = 0; /*0 default, 1 A, 2 B, 2 split=3*/ int32 PlanSite = 0; double GoAt = 0; bool bGo = false; double PushAt = 0;
+	int32 Plan = 0; /*0 default, 1 A, 2 B, 3 split, 4 mid control then split*/ int32 PlanSite = 0; double GoAt = 0; bool bGo = false; double PushAt = 0;
 	int32 CommitSite = -1;                                          // site chosen at execute time
 	TArray<FRole> Roles; TArray<FIntel> Intel;
 	EOPBuy BuyType = EOPBuy::Pistol; int32 SniperTaken = 0, SmokesBought = 0, ChargesBought = 0;
@@ -71,6 +73,21 @@ public:
 	int32 Alive = 0;
 	double NextRot = 0;                     // defenders: next time a rotation may happen (world time, reset every round)
 	int32 LastPlanSite = -1, SiteRepeat = 0; // attack: not the same site more than three times in a row
+	// ---- what the team knows about the round (deaths and living counts are on every player's screen)
+	struct FDeath { FVector Pos = FVector::ZeroVector; double T = 0; bool bJudged = false; };
+	TArray<FDeath> Deaths;                  // own team, this round
+	TSet<int32> Living; TMap<int32, FVector> LastPos; // own characters alive last frame, where they were
+	int32 OwnAlive = 0, EnemyAlive = 0; double EnemyDiedAt = -100, NextWatch = 0;
+	// trade, regroup, lurker, split
+	int32 Trader = -1; FVector TradePos = FVector::ZeroVector, TradeLook = FVector::ZeroVector; double TradeUntil = 0;
+	bool bRegrouped = false, bRegroupRolled = false, bDefuseSeen = false, bHumanOn = false; double ContactAt = 0, LaneWaitUntil = 0, DefuseUntil = 0;
+	// dropped bomb
+	int32 BombTaker = -1, DropCell = -1; double NextTakerAt = 0; TArray<float> DistDrop;
+	// planted bomb: spots that see it, one per bot
+	TArray<FOPSpot> BombSpot; TMap<int32, int32> SpotOf; bool bSpotsDone = false;
+	// saving: bot id -> cell it saves in, what it keeps away from
+	TMap<int32, TPair<int32, FVector>> Savers;
+
 	// retake
 	bool bRetakeGo = false; double RetakeSince = 0; int32 RetakeSite = -1; int32 Defuser = -1;
 	TArray<float> DistBomb;                 // path cells from the planted bomb
@@ -82,6 +99,14 @@ private:
 	void PlanRound(UWorld* W, AOPGameState* GS, double Now);
 	void PlanBuy(UWorld* W, AOPGameState* GS);
 	void PickDefuser(double Left);
+	class APlayerState* HumanUser() const;
+	void Watch(UWorld* W, AOPGameState* GS, double Now);
+	void Regroup(AOPGameState* GS, double Now);
+	void PickTaker(const class AOPBomb* Bomb, double Now);
+	void AssignBombSpots(const class AOPBomb* Bomb);
+	bool SaveOrder(AOPBotController* Bot, AOPCharacter* Me, const class AOPBomb* Bomb, double Now, FOPOrder& O);
+	bool TradeOrder(AOPBotController* Bot, AOPCharacter* Me, double Now, FOPOrder& O);
+	FOPOrder HoldBombSpot(AOPBotController* Bot);
 	void Rotate(AOPGameState* GS, double Now);
 	FOPOrder ThinkAttack(AOPBotController* Bot, AOPCharacter* Me, const FRole& R, double Now);
 	FOPOrder ThinkDefend(AOPBotController* Bot, AOPCharacter* Me, const FRole& R, double Now);
@@ -101,6 +126,9 @@ struct FOPBotStats
 	static int32 BuyCount[4]; static int32 SmokesThrown, FlashesThrown, Breaches, Retakes, RotateEvents;
 	static int32 LastPhase; static double RoundStart; static bool bPlantedThis;
 	static double FrameAcc; static uint64 AccFrame;
+	// measurements added for the behaviour work: trades, rifles that survived a lost round, dropped bomb
+	static int32 Trades, AllKills, RiflesSaved, BombDrops, BombPicks; static double BombPickSum, BombDropAt;
+	static int32 MidPlans, TradeOrders, Regroups, LurkJoins, Saves, BlastLeaves, DefuseResponses, RetakeSmokes, RetakeFlashes, GiveWays, HeldFire, HumanDefuses, PostSpotPlants;
 	// wall clock per frame, time to the first site entry, plant / defuse attempts
 	static double LastWall, WallSum, SiteSum, PlantAtSum; static int64 WallFrames; static int32 SiteRounds, PlantStarts, DefuseStarts; static bool bSiteThis, bUsingNow;
 	static void AddBotMs(double Ms);

@@ -79,9 +79,14 @@ protected:
 	// path following
 	TArray<FVector> Path; int32 PathIdx = 0; FVector PathDest = FVector::ZeroVector; uint32 Ticket = 0; double PathAt = 0, PathAskedAt = 0; bool bPathFail = false;
 	FVector MoveDir = FVector::ForwardVector;
+	// making way for a human in a narrow place; looking again before a shot
+	bool TickGiveWay(AOPCharacter* Me, float Dt, double Now);
+	bool CheckLine(AOPCharacter* Me, AOPCharacter* Tgt) const;
+	FVector GiveDir = FVector::ZeroVector; double GiveUntil = 0, NextGiveAt = 0, NextLineAt = 0;
 	// stuck
 	FVector StuckRef = FVector::ZeroVector; double StuckSince = 0; double StuckCheckAt = 0; int32 StuckStage = 0; bool bStuckLogged = false; float StuckSecs = 0;
 	double LastWantMove = 0; double AvoidUntil = 0; bool bRecover = false; int32 StuckCycles = 0, GiveUps = 0;
+	double CentreUntil = 0;
 	TArray<FVector> Detour, Retreat; int32 DetourIdx = 0, RetreatIdx = 0; double DetourUntil = 0;
 	// perception / combat
 	TArray<TWeakObjectPtr<AOPCharacter>> Allies, Enemies;
