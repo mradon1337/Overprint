@@ -209,8 +209,8 @@ void AOPHUD::DrawStatus(AOPCharacter* Ch, AOPPlayerState* PS)
 		Rect(X + Pad + i * Sw, By, Sw - 3.f * S, 7.f * S, OPUi::Track);
 		if (F > 0.f) Rect(X + Pad + i * Sw, By, (Sw - 3.f * S) * F, 7.f * S, Hc);
 	}
-	DrawMoney(PS, Y - 8.f * S);
-	if (Ch->bHasBomb)
+	if (!PC->bBuyMenu) DrawMoney(PS, Y - 8.f * S);
+	if (Ch->bHasBomb && !PC->bBuyMenu)
 	{
 		const float Cw = TextW(TEXT("NOSISZ BOMBĘ"), 20, EFace::Bold) + 62.f * S, Hh = 40.f * S, Cyy = Y - 56.f * S - Hh;
 		Panel(X, Cyy, Cw, Hh, OPUi::HudChip, OPUi::Amber);
@@ -468,7 +468,7 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 	const float Head = 84.f * S, Sec = 32.f * S;
 	const float Ph = Head + 2.f * Sec + 8 * (Rh + Gp) + 44.f * S;
 	// stays clear of the money and health panels at any interface scale
-	const float Y0 = FMath::Max(100.f * S, FMath::Min(H * 0.5f - Ph * 0.5f, H - 184.f * S - Ph));
+	const float Y0 = FMath::Max(84.f * S, FMath::Min(H * 0.5f - Ph * 0.5f, H - 150.f * S - Ph));
 	Panel(X, Y0, Pw, Ph, OPUi::Sheet, OPUi::Brass);
 	const float Ix = X + 20.f * S, Iw = Pw - 40.f * S;
 	const int32 MoneyNow = PS ? PS->Money : 0;
@@ -754,8 +754,10 @@ void AOPHUD::DrawHUD()
 		if (View) { DrawCrosshair(View); }
 		if (bAlive) { DrawStatus(Own, PS); DrawHints(Own, PS); }
 		else DrawSpectator(View, Own, PS);
-		if (PC->bBuyMenu && !PC->bMenu) DrawBuy(PS, Own);
-		if (PC->bScoreboard && !PC->bMenu) DrawScoreboard(PS);
+		// shop and scoreboard shrink as a whole when a small screen and a large interface scale leave too little height
+		const float HudS = S;
+		if (PC->bBuyMenu && !PC->bMenu) { S = FMath::Min(HudS, H / 880.f); DrawBuy(PS, Own); S = HudS; }
+		if (PC->bScoreboard && !PC->bMenu) { S = FMath::Min(HudS, H / 880.f); DrawScoreboard(PS); S = HudS; }
 	}
 
 	if (Own && Own->IsAlive())
