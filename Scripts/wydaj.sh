@@ -9,7 +9,7 @@ rc "$W\\Saved\\Release\\Overprint-$V" /XF 'Manifest_*.txt' '*.pdb'
 cp Docs/wydanie/LICENCJA.txt $R/Overprint-$V/
 find $R/Overprint-$V -iname Saved -o -iname "*.pdb" -o -iname "*.log"
 (cd $R; /c/Windows/System32/tar.exe -a -c -f Overprint-$V-win64.zip Overprint-$V; mkdir -p proba-$V; /c/Windows/System32/tar.exe -x -f Overprint-$V-win64.zip -C proba-$V; diff -rq Overprint-$V proba-$V/Overprint-$V && echo ZGODNE)
-timeout 170 $R/proba-$V/Overprint-$V/Overprint/Binaries/Win64/Overprint.exe -RenderOffscreen -windowed -ResX=1920 -ResY=1080 -unattended -nosound -OPWatch -abslog=$ROOT/Saved/Logs/zip.log >/dev/null 2>&1
+timeout 170 $R/proba-$V/Overprint-$V/Overprint/Binaries/Win64/Overprint.exe -RenderOffscreen -windowed -ResX=1920 -ResY=1080 -unattended -nosound -OPWatch -OPShots=30 -abslog=$ROOT/Saved/Logs/zip.log >/dev/null 2>&1
 grep -hE "OPLOAD done|OPMATCH round|Fatal|Ensure|Error:" Saved/Logs/zip.log | grep -v EnhancedInput | cut -c1-160
 grep -q "OPMATCH round" Saved/Logs/zip.log || { echo "STOP: brak rundy"; exit 1; }
 set -o pipefail
