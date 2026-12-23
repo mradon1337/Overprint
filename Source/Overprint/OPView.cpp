@@ -441,34 +441,35 @@ namespace
 			}
 	}
 	/** -OPStudioVis: enemy (defence body, red) and teammate (attack body) side by side at 5 / 15 / 35 m, three wall colours, diagonal of the platform. */
+	// -OPStudioVis: attack and defence body side by side at 5 / 15 / 25 / 35 m, in the dark and in lantern light, both viewer colours; night wall colours (slate, plum, teal)
 	void BuildVis()
 	{
-		struct FWallCol { const TCHAR* N; FLinearColor C; };
-		const FWallCol Walls[3] = { { TEXT("cream"), FLinearColor(0.85f, 0.78f, 0.62f) }, { TEXT("lightblue"), FLinearColor(0.55f, 0.68f, 0.82f) }, { TEXT("sage"), FLinearColor(0.50f, 0.62f, 0.45f) } };
-		for (const FWallCol& Wc : Walls)
-			for (int32 Dist : { 5, 15, 35 })
-			{
-				const FLinearColor Col = Wc.C;
-				Steps.Add({ FString::Printf(TEXT("VIS %s %dm"), Wc.N, Dist), [Dist, Col](AOPCharacter* L)
+		const FLinearColor Walls[2] = { FLinearColor(0.20f, 0.24f, 0.36f), FLinearColor(0.34f, 0.22f, 0.30f) };
+		for (int32 Lit = 0; Lit < 2; ++Lit)
+			for (int32 Dist : { 5, 15, 25, 35 })
+				for (int32 Sw = 0; Sw < 2; ++Sw)
 				{
-					L->SetActorHiddenInGame(true); UWorld* W = L->GetWorld();
-					AOPCharacter* A = GetDummy(L); if (!A) return;
-					if (!Dummy2.IsValid()) Dummy2 = SpawnDummy(W, true, true);
-					AOPCharacter* B = Dummy2.Get(); if (!B) return;
-					A->Dbg.bOn = true; A->Dbg.bEnemy = false; A->Dbg.bDefend = false; A->Dbg.bDead = false; A->Dbg.Speed = 0; A->Dbg.W = EOPWeaponId::HeavyRifle;
-					B->Dbg.bOn = true; B->Dbg.bEnemy = true; B->Dbg.bDefend = true; B->Dbg.bDead = false; B->Dbg.Speed = 0; B->Dbg.W = EOPWeaponId::HeavyRifle;
-					const float Z0 = DummyPos.Z - 90.f;
-					const FVector Dir = FVector(-1, -1, 0).GetSafeNormal(), Side = FVector(-Dir.Y, Dir.X, 0);
-					const FVector CamP = FVector(1700, 1700, Z0 + 160.f);
-					const FVector Mid = FVector(CamP.X, CamP.Y, Z0 + 90.f) + Dir * (Dist * 100.f);
-					const float Yaw = (-Dir).Rotation().Yaw + 25.f;   // facing the camera, turned a little
-					A->SetActorLocationAndRotation(Mid - Side * 70.f, FRotator(0, Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
-					B->SetActorLocationAndRotation(Mid + Side * 70.f, FRotator(0, Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
-					PlaceWall(W, Mid + Dir * 180.f + FVector(0, 0, 210.f), FVector(1800, 20, 600), Dir.Rotation().Yaw + 90.f, Col);
-					CamAt(W, CamP, FVector(Mid.X, Mid.Y, Z0 + 120.f), 100.f);
-				}, 1.5f });
-				Steps.Add({ TEXT("pause"), [](AOPCharacter*) {}, 0.4f, false });
-			}
+					const FLinearColor Col = Walls[Sw];
+					Steps.Add({ FString::Printf(TEXT("VIS %s %dm attack=%s"), Lit ? TEXT("lit") : TEXT("dark"), Dist, Sw ? TEXT("enemy") : TEXT("ally")), [Dist, Lit, Sw, Col](AOPCharacter* L)
+					{
+						L->SetActorHiddenInGame(true); UWorld* W = L->GetWorld(); ApplyNight(W); HideHud(W, true); NoLamps();
+						AOPCharacter* A = GetDummy(L); if (!A) return;
+						if (!Dummy2.IsValid()) Dummy2 = SpawnDummy(W, true, true);
+						AOPCharacter* B = Dummy2.Get(); if (!B) return;
+						A->Dbg.bOn = true; A->Dbg.bEnemy = Sw != 0; A->Dbg.bDefend = false; A->Dbg.bDead = false; A->Dbg.Speed = 0; A->Dbg.W = EOPWeaponId::HeavyRifle;
+						B->Dbg.bOn = true; B->Dbg.bEnemy = Sw == 0; B->Dbg.bDefend = true; B->Dbg.bDead = false; B->Dbg.Speed = 0; B->Dbg.W = EOPWeaponId::HeavyRifle;
+						const float Z0 = DummyPos.Z - 90.f;
+						const FVector Dir = FVector(-1, -1, 0).GetSafeNormal(), Side = FVector(-Dir.Y, Dir.X, 0);
+						const FVector CamP = FVector(1700, 1700, Z0 + 162.f);
+						const FVector Mid = FVector(CamP.X, CamP.Y, Z0 + 90.f) + Dir * (Dist * 100.f);
+						const float Yaw = (-Dir).Rotation().Yaw + 25.f;   // facing the camera, turned a little
+						A->SetActorLocationAndRotation(Mid - Side * 70.f, FRotator(0, Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
+						B->SetActorLocationAndRotation(Mid + Side * 70.f, FRotator(0, Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
+						PlaceWall(W, Mid + Dir * 180.f + FVector(0, 0, 210.f), FVector(1800, 20, 600), Dir.Rotation().Yaw + 90.f, Col);
+						if (Lit) { Lamp(W, Mid - Dir * 140.f + Side * 170.f + FVector(0, 0, 170.f), 40.f); Lamp(W, Mid + Dir * 100.f - Side * 150.f + FVector(0, 0, 190.f), 30.f); }
+						CamAt(W, CamP, FVector(Mid.X, Mid.Y, Z0 + 120.f), 103.f);
+					}, 1.5f });
+				}
 	}
 	void BuildMap(AOPCharacter* Local)
 	{
@@ -477,7 +478,7 @@ namespace
 		for (TObjectIterator<UDirectionalLightComponent> It; It; ++It) if (It->GetWorld() == W && It->GetForwardVector().Z < -0.1f) { SunDir = It->GetForwardVector(); break; }
 		struct FSpot { FVector P, Dir; bool bSun; };
 		TArray<FSpot> Sun, Shade;
-		const FVector Dirs[4] = { FVector(1, 0, 0), FVector(-1, 0, 0), FVector(0, 1, 0), FVector(0, -1, 0) };
+		const FVector Dirs[8] = { FVector(1, 0, 0), FVector(-1, 0, 0), FVector(0, 1, 0), FVector(0, -1, 0), FVector(0.7071f, 0.7071f, 0), FVector(-0.7071f, 0.7071f, 0), FVector(0.7071f, -0.7071f, 0), FVector(-0.7071f, -0.7071f, 0) };
 		for (int32 y = 2; y < AOPMap::GH - 2; ++y) for (int32 x = 2; x < AOPMap::GW - 2; ++x)
 		{
 			const FVector P = AOPMap::GetCellCenter(x, y);
@@ -485,12 +486,21 @@ namespace
 			for (const FVector& Dv : Dirs)
 			{
 				bool bFree = true;
-				for (int32 d = 1; d <= 36 && bFree; ++d) bFree = Map->IsWalkable(P + Dv * (d * 100.f));
+				// walkable all the way and on one level: the whole body has to be in sight, not only what sticks out over a step
+				auto FloorZ = [W](const FVector& At) { FHitResult F; return W->LineTraceSingleByChannel(F, At + FVector(0, 0, 220.f), At - FVector(0, 0, 500.f), ECC_Visibility) ? F.ImpactPoint.Z : -1e6f; };
+				const float Z = FloorZ(P);
+				for (int32 d = 1; d <= 36 && bFree; ++d) bFree = Map->IsWalkable(P + Dv * (d * 100.f)) && FMath::Abs(FloorZ(P + Dv * (d * 100.f)) - Z) < 12.f;
+				const FVector Sd(-Dv.Y, Dv.X, 0.f);
+				for (const float Off : { -60.f, 60.f }) for (const float Hgt : { 90.f, 160.f })
+				{
+					FHitResult F; const FVector From(P.X, P.Y, Z + 162.f);
+					if (bFree && W->LineTraceSingleByChannel(F, From, FVector(P.X, P.Y, Z + Hgt) + Dv * 3600.f + Sd * Off, ECC_Visibility)) bFree = false;
+				}
 				if (!bFree) continue;
 				FHitResult H; const bool bBlocked = W->LineTraceSingleByChannel(H, P + FVector(0, 0, 150), P + FVector(0, 0, 150) - SunDir * 4000.f, ECC_Visibility);
 				TArray<FSpot>& L = bBlocked ? Shade : Sun;
 				bool bFar = true; for (const FSpot& S : L) if (FVector::Dist2D(S.P, P) < 1500.f) bFar = false;
-				if (bFar && L.Num() < 2) L.Add({ P, Dv, !bBlocked });
+				if (bFar && L.Num() < 2) L.Add({ FVector(P.X, P.Y, Z), Dv, !bBlocked });
 				break;
 			}
 		}
