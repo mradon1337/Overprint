@@ -6,6 +6,7 @@ DEFINE_LOG_CATEGORY(LogOP);
 #include "Engine/World.h"
 #include "Misc/CoreDelegates.h"
 #include "OPLagCompComponent.h"
+#include "OPFrameLog.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 FString& OPNetMessage() { static FString Message; return Message; }
@@ -49,6 +50,7 @@ public:
 		});
 #if !UE_BUILD_SHIPPING
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPLagSelfTest"))) UOPLagCompComponent::RunSelfTest();
+		OPFrameLogStart();
 #endif
 	}
 };
