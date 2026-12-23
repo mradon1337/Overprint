@@ -66,6 +66,10 @@ sklep i tabela w stylu menu, nazwy kolegów przez ściany (mniejsze i wyblakłe 
   Pomiary `-OPBench`, `-OPPerf`, `-OPTour`, `-OPMenuShots`, `-OPNoLoading` nie dobierają poziomu. Log: `OPGFX`.
 - Ograniczenie: pomiar robiony na zajętej karcie (inne gry, kompilacje) wypada za wysoko i daje niższy poziom; na tym komputerze przy 84 % obcego obciążenia wyszło Low,
   przy 12 % High. Gracz może powtórzyć pomiar z menu.
+- Zmierzone 23.12.2026 (1440p): RTX 4070 Ti przy wolnej karcie High 3,3–3,7 ms (dostaje High); Radeon zintegrowany High 83, Medium 61, Low 33 ms (dostaje Low).
+  Na Radeonie koszt Medium/High 0,74 i Low/High 0,40; na 4070 Ti 0,66 i 0,59. Ze skalą `-OPGfxAutoScale` na Radeonie sprawdzone wszystkie trzy wyniki: 3,67 ms High, 4,76 Medium, 6,63 Low.
+- Pierwszy start (ok. 26–61 s zależnie od obciążenia) to prawie wyłącznie kompilacja ok. 2300–2600 pipeline'ów przez sterownik; światło (ok. 2,5 s, na zajętym procesorze dużo więcej)
+  liczy się w tym czasie w tle. Zmiana poziomu po pomiarze buduje brakujące pipeline'y jeszcze raz (w próbie 0,8 s).
 - Ekran ładowania trzyma 30 FPS (`-OPLoadCap=0` jak dawniej), żeby wątki budujące pipeline'y miały procesor. Zysk niepotwierdzony pomiarem (maszyna była obciążona).
 
 ## „Zgłoś błąd” (F8, 23.12.2026) – `OPReport.h/.cpp`
