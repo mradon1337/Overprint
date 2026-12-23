@@ -131,6 +131,8 @@ def p_baskets():
                 ys = [48.6 if (j + row) % 2 == 0 else 45.0 for j in range(6)]
                 za = z0 + 1.0 + row * 8.4
                 strip(f, xs, ys, za, za + 7.4, 0, var=0.35 + 0.3 * ((row + k) % 2), bulge=1.4)
+                for j in range(1, 5):                                                # the upright stakes show where a strand passes under
+                    if (j + row) % 2: plate(f, [(xs[j] - 3.0, za - 1.0), (xs[j] + 3.0, za - 1.0), (xs[j] + 3.0, za + 8.4), (xs[j] - 3.0, za + 8.4)], 47.6, 1)
         around(m, face)
         for sx in (-1, 1):
             for sy in (-1, 1):
