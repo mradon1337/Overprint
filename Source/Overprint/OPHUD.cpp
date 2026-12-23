@@ -779,6 +779,10 @@ void AOPHUD::DrawLoading(const FOPLoadInfo& I)
 void AOPCharacter::ClientHurtFrom_Implementation(uint8 Yaw)
 {
 	const APlayerController* P = Cast<APlayerController>(GetController());
+#if !UE_BUILD_SHIPPING
+	static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("OPNetLog"));
+	if (bLog) UE_LOG(LogTemp, Display, TEXT("OPHURTFROM yaw %.0f"), FRotator::DecompressAxisFromByte(Yaw));
+#endif
 	if (P && P->IsLocalController()) if (AOPHUD* Hud = P->GetHUD<AOPHUD>()) Hud->AddHurtMark(FRotator::DecompressAxisFromByte(Yaw));
 }
 
