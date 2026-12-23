@@ -11,11 +11,23 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/App.h"
+#include "HAL/PlatformTime.h"
 
 namespace
 {
-	struct FEst { double Offset = 0; double LastRender = 0; double Drawn = 0; uint64 DrawnFrame = 0; bool bInit = false; };
+	// Offset = server time - real time (FPlatformTime). Not the world time: that one stands still during a long frame (loading, a hitch), while the
+	// packets of that time are processed before it advances, so the estimate came out ahead by the length of the frame (+320 ms after joining).
+	// Newest = the latest server stamp received from anybody: nothing is drawn (or shot at) further ahead of it than one snapshot.
+	struct FEst { double Offset = 0; double Newest = 0; double LastRender = 0; double Drawn = 0; uint64 DrawnFrame = 0; bool bInit = false; };
 	TMap<TWeakObjectPtr<const UWorld>, FEst> GEst;
+#if !UE_BUILD_SHIPPING
+	// -OPNetOld (on both ends): the clock and the sending as in v0.7.0, so before and after can be measured with the same binaries
+	bool OPNetOld() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OPNetOld")); return b; }
+#else
+	constexpr bool OPNetOld() { return false; }
+#endif
+	double LocalClock(const UWorld* W) { return OPNetOld() ? W->GetTimeSeconds() : FApp::GetCurrentTime(); }
 }
 
 #if !UE_BUILD_SHIPPING
@@ -148,7 +160,11 @@ double UOPLagCompComponent::GetRenderTime(const UWorld* World)
 	if (World->GetNetMode() != NM_Client) return Now;
 	FEst* E = GEst.Find(TWeakObjectPtr<const UWorld>(World));
 	if (!E || !E->bInit) return Now;
-	const double R = FMath::Max(Now + E->Offset - InterpDelay, E->LastRender);
+	// The clock runs on real frame time. When nothing has arrived for longer than InterpDelay (jitter, loss, a stalled server) it stops one tick
+	// after the newest stamp: the server keeps only what really happened, so anything drawn further ahead would not be what it rewinds to.
+	constexpr double Ahead = 0.010;
+	const double Clock = LocalClock(World) + E->Offset - InterpDelay;
+	const double R = FMath::Max(OPNetOld() ? Clock : FMath::Min(Clock, E->Newest + Ahead), E->LastRender);
 	E->LastRender = R;
 	return R;
 }
@@ -167,7 +183,7 @@ double UOPLagCompComponent::DbgGapSum = 0; double UOPLagCompComponent::DbgGapMax
 double UOPLagCompComponent::DebugOffset(const UWorld* World)
 {
 	const FEst* E = GEst.Find(TWeakObjectPtr<const UWorld>(World));
-	return E && E->bInit ? E->Offset : 0.0;
+	return E && E->bInit ? E->Offset + LocalClock(World) - World->GetTimeSeconds() : 0.0;   // as before: server time - this world's time
 }
 
 void UOPLagCompComponent::OnRep_Snap()
@@ -175,12 +191,13 @@ void UOPLagCompComponent::OnRep_Snap()
 	UWorld* W = GetWorld();
 	if (!W) return;
 	if (Snap.Time <= 0.0) return; // default value before the first real snapshot
-	const double Now = W->GetTimeSeconds();
-	const double Sample = Snap.Time - Now;
+	// real time now, never earlier than the packet's arrival: a late packet gives too small a sample, none gives too large a one
+	const double Sample = Snap.Time - (OPNetOld() ? W->GetTimeSeconds() : FPlatformTime::Seconds());
 	for (auto It = GEst.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
 	FEst& E = GEst.FindOrAdd(TWeakObjectPtr<const UWorld>(W));
 	if (!E.bInit) { E.bInit = true; E.Offset = Sample; }
 	else E.Offset += (Sample - E.Offset) * (Sample > E.Offset ? 0.3 : 0.01);
+	E.Newest = FMath::Max(E.Newest, Snap.Time);
 
 	if (Snaps.Num() > 0 && Snap.Time <= Snaps.Last().T) return;
 #if !UE_BUILD_SHIPPING
@@ -228,7 +245,9 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		const uint8 HH = (uint8)FMath::Clamp(FMath::RoundToInt(P.HalfHeight), 0, 255);
 		const uint8 Pit = (uint8)FMath::Clamp(FMath::RoundToInt((FMath::Clamp(RawPitch, -90.f, 90.f) + 90.f) * (255.f / 180.f)), 0, 255);
 		const bool bChanged = FVector::DistSquared(FVector(Snap.Loc), P.Location) > 0.0025 || Snap.Yaw != Yaw || Snap.HalfH != HH || Snap.Pitch != Pit || (Snap.Flags & 1) != (P.bAir ? 1 : 0);
-		if (bChanged || Now - LastSnapSend > 0.25)
+		// bSnapMoved && !bChanged: the pose has just stopped changing. Say so at once: without this snapshot the client carries the last
+		// velocity on for 50 ms past a sudden stop (28 cm at a run) and keeps the body there until the next heartbeat.
+		if (bChanged || (bSnapMoved && !OPNetOld()) || Now - LastSnapSend > 0.25)
 		{
 			FOPLagSnap S;
 			S.Loc = FVector_NetQuantize100(P.Location);
