@@ -313,7 +313,11 @@ void AOPPlayerController::UpdateSpectate(float DeltaTime)
 	{
 		DeadTime = 0.f;
 		SpecTarget = nullptr;
-		if (GetViewTarget() != Me && !OPStudioActive()) SetViewTarget(Me);   // the studio drives its own camera
+		bool bStudio = false;
+#if !UE_BUILD_SHIPPING
+		bStudio = OPStudioActive();   // the studio drives its own camera
+#endif
+		if (GetViewTarget() != Me && !bStudio) SetViewTarget(Me);
 		return;
 	}
 	AOPGameState* GS = W->GetGameState<AOPGameState>();

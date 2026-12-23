@@ -3,7 +3,8 @@
 # something the game needs: the program, the containers, the engine's map and shapes, or any asset of Content/ that git tracks.
 WIN=$1; SRC=$2; STAMP=$3; BAD=0
 miss() { echo "PACKAGE MISSING: $*"; BAD=1; }
-for f in Overprint.exe Overprint/Binaries/Win64/Overprint.exe Overprint/Content/Paks/Overprint-Windows.pak \
+EXE=Overprint/Binaries/Win64/Overprint.exe; [ -s "$WIN/$EXE" ] || EXE=Overprint/Binaries/Win64/Overprint-Win64-Shipping.exe
+for f in Overprint.exe $EXE Overprint/Content/Paks/Overprint-Windows.pak \
   Overprint/Content/Paks/Overprint-Windows.ucas Overprint/Content/Paks/Overprint-Windows.utoc Overprint/Content/Paks/global.ucas Overprint/Content/Paks/global.utoc; do
   if [ ! -s "$WIN/$f" ]; then miss "$f"
   elif [ -n "$STAMP" ] && [ "${f##*.}" != exe ] && [ ! "$WIN/$f" -nt "$STAMP" ]; then miss "$f (older than this build: left over from an earlier one)"; fi
