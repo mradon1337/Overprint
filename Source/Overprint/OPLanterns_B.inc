@@ -232,6 +232,18 @@ void Yards(FB& B)
 	B.Str(B.At(73.1f, 42.f, 450.f), B.At(77.9f, 46.5f, 450.f), 40.f, 170.f, 503, 1, 1.2f, 5.f);
 	B.Br(67.f, 49.f, B.PX); B.Br(69.f, 46.f, B.MX); B.Br(78.f, 51.f, B.MX); B.Br(78.f, 55.5f, B.MX); B.Br(68.f, 59.f, B.MY); B.Br(73.5f, 59.f, B.MY); B.Br(73.f, 45.f, B.PX); B.Br(68.f, 41.f, B.PY);
 	B.Candle(77.82f, 41.6f, 90.f); B.Candle(67.2f, 58.7f, 2.f);
+	// the landmark of the plaza: one great paper moon lantern on crossed cords, four small boxes around it
+	{
+		const FVector Moon = B.At(73.5f, 55.5f, 600.f);
+		B.M.Item(TEXT("lan_round"), Moon, 0.f, 3.4f, PCream);
+		B.M.Lamp(Moon - FVector(0, 0, 230.f), LCream, 2.4f, 10.f);
+		static const float E[4][2] = { {68.f, 58.9f}, {77.9f, 58.f}, {77.9f, 51.f}, {72.f, 52.6f} };
+		for (int32 i = 0; i < 4; ++i)
+		{
+			const FVector End = B.At(E[i][0], E[i][1], 700.f);
+			B.Cord(Moon, End); B.Box(FMath::Lerp(Moon, End, 0.55f), 0.9f, i * 20.f);
+		}
+	}
 	// ---- the warehouse yard
 	B.Str(B.At(18.1f, 71.f, 480.f), B.At(30.9f, 79.5f, 500.f), 85.f, 210.f, 601, 4, 1.2f, 6.f);
 	B.Str(B.At(30.9f, 71.f, 500.f), B.At(18.1f, 80.f, 470.f), 85.f, 210.f, 602, 4, 1.2f, 6.f);
