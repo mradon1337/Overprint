@@ -14,6 +14,8 @@ Skopiuj je z własnej instalacji silnika (`UE_5.9/Templates/TemplateResources`) 
 - `Content/Characters/Mannequins`
 - `Content/Weapons/Pistol` i `Content/Weapons/Rifle`
 - `Content/LevelPrototyping`
+- `Content/Characters/Team` (własna zbroja, ale ciało pod nią to uproszczony manekin Epica; powstaje ze `Scripts/make_char.py`)
+- `Scripts/manny_data.json` (wierzchołki manekina)
 
 ## Budowanie
 

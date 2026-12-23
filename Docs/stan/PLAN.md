@@ -43,3 +43,4 @@ Pomiar kosztu samej strony B: `-OPNoB`. Porównanie dwóch paczek na zmianę: `S
 - Tekst na Canvasie wymaga `UFont`; sam font Slate jest po cichu pomijany.
 - Wydajność ozdób (zmierzone 23.12.2026): małe grupy instancji (8–11 m) są tańsze niż duże, bo procesor pomija całe grupy za ścianami; łączenie rzadkich elementów w jedną grupę na mapę pogarsza wynik. `-OPCompStat` wypisuje grupy i wywołania rysowania.
 - Pomiar etapów klatki w paczce: `-csvCaptureFrames=9000 -csvGpuStats -dpcvars=r.GPUCsvStatsEnabled=1` (w edytorze plik CSV nie powstaje).
+- Każdy nowy plik zrobiony z modeli Epica (także przerobiony) dopisać do `EPIC` w `Scripts/publish.sh`. Siatki `Characters/Team` mają pod zbroją ciało Manny.
