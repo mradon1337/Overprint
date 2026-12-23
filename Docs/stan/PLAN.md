@@ -12,12 +12,19 @@ Zacznij tutaj. Szczegóły obszarów są w tym folderze (`siec.md`, `mapa.md`, `
 | `detal_sciany`, `detal_oslony` | `Saved/Wk_modele`, `Saved/Wk_ubranie` | scalone 23.12.2026 (v0.6.0), kopie wolne |
 
 Ozdoby stron mapy: strona A powstaje ze skryptu `Scripts/gen_scenes_a.py` (nie edytować `OPDressScenes_A.inc` ręcznie), strona B z `OPDressScenes_B.inc`, malowidła i pasy z `Scripts/gen_scenes_d.py` (`OPDressScenes_D.inc`). Osłony: `OPCover.cpp`, `Scripts/make_cover_kit.py`, `make_cover_materials.py`. Lampiony: `OPLanterns_A.inc`, `OPLanterns_B.inc`.
-Pomiar kosztu samej strony B: `-OPNoB`. Porównanie dwóch paczek na zmianę: `Saved/perfab.sh` (poza repozytorium).
+Pomiar kosztu samej strony B: `-OPNoB`. Porównanie dwóch paczek na zmianę: `OLD=<folder paczki> bash Scripts/perfab_paczki.sh <rundy> <wynik.txt> <kamery...>`.
 
 ## Wydawanie wersji
-1. `bash Saved/pktest.sh origin/scalanie Dist_test <nazwa>` (paczka i mecz botów), obejrzeć zrzuty.
-2. Skopiować do `Dist` (gdy gra nie działa), z pamięcią światła `Saved/OPLight`, bez reszty `Saved`.
-3. (Kroki 2 i 3 robi `Saved/wydaj.sh <wersja> "opis"`, po przestawieniu `main`.) `main` na `scalanie`, `bash Scripts/publish.sh vX.Y.Z "opis"`, ZIP z `Docs/wydanie/LICENCJA.txt`, rozpakować i uruchomić, `gh release create`.
+1. `bash Scripts/wydaj_pk.sh scalanie`: paczka do `Dist_test`, test koła, mecz botów. Ze zrzutami: `bash Scripts/pktest.sh origin/scalanie Dist_test <nazwa>`.
+2. Przestawić `main` na `scalanie`, przygotować `Saved/Release/opis-vX.Y.Z.md`.
+3. `bash Scripts/wydaj.sh vX.Y.Z "opis"`: ZIP z licencją, rozpakowanie i próba, `publish.sh`, `gh release create`, kopia do `Dist` (gdy gra nie działa).
+
+`package.sh` buduje domyślnie bieżący commit `D:\Overprint` i kończy się błędem, gdy cook albo `Scripts/package_check.sh` (program, kontenery, każdy zasób z `Content/`) nie przejdzie.
+`publish.sh` wysyła tylko to, co obejmuje `Scripts/publish_lista.txt`; lista plików Epica (`EPIC`) działa jak dotąd. Nowy folder w repozytorium trzeba dopisać do listy.
+
+Paczka Shipping (nie włączona): cel `Overprint Win64 Shipping` kompiluje się (program 175 MB zamiast 345 MB), `package.sh Shipping` go zbuduje, samej paczki nie próbowano.
+Stracilibyśmy konsolę, przełączniki testowe `-OP...` i logi (w silniku z launchera nie da się ich włączyć), a ustawienia i pamięć światła przeniosłyby się do
+`%LOCALAPPDATA%\Overprint\Saved` (dotychczasowe ustawienia gracza nie zostaną wczytane, `wydaj.sh` musiałby przestać kopiować `Saved/OPLight`). `wydaj_pk.sh`, `wydaj.sh` i testy na paczce wymagają Development.
 
 ## Następne kroki
 Zrobione po v0.5.0: sklep jako koło (`OPBuyWheel.h`, `OPHUDBuy.cpp`, ikony `Scripts/make_icons.py`, test `-OPWheelTest`), czytelne przeładowanie, ciężki pistolet, poziomy botów co ok. 67 %, kolorowe fronty w zakątkach (v0.5.1, v0.5.2); 12 modeli osłon, malowane ściany do zniszczenia, 11 malowideł, komplet drogowskazów (v0.6.0).
@@ -25,7 +32,8 @@ Zrobione po v0.5.0: sklep jako koło (`OPBuyWheel.h`, `OPHUDBuy.cpp`, ikony `Scr
 2. Głowa a pole trafienia: skok p95 33 cm (przeskok klipu startu ok. 0,22 s), równy bieg p95 18 cm (tabela bez fazy kroku). Kucanie p95 15 cm.
 3. Postacie: z 35 m drużyny odróżnia głównie kolor, przeładowanie pistoletu z 15 m słabo widoczne.
 4. Mapa, słabsze miejsca: przerwy w sznurach lampionów, imbryk częściowo za skrzynią, płachta wózka i bele płaskie w nocnym świetle, `OPNATCHECK` zgłasza 88 uwag do zieleni (starsze).
-5. Paczka 5 z `Docs/rewizja/LISTA.md` (porządki w kodzie). Pięć stanów grafiki (PSO) powstaje dopiero w pierwszej rundzie.
+5. Z paczki 5 (porządki) zostało: testy i studio w plikach, których wtedy nie można było ruszać (`OPView.cpp` studio postaci i broni, `OPCharacter.cpp`, `OPBot*`, `OPDress*`, `OPKit*`, `OPLanterns*`, `OPCover*`, `OPWeapon*`, `OPAnim*`, `OPHeadModel*`), oraz decyzja o paczce Shipping.
+6. Płynność: klatka rozpoczęcia rundy (pojawienie się 10 postaci) trwa 10–12 ms na wątku gry, w czasie zakupów.
 
 ## Czekamy na użytkownika
 - Ocena ruchu, nowego powrotu odrzutu, strzelania i dźwięków. (Obraz w 1440p: na ten moment w porządku, 22.12. Dalej według planu, zmiany po graniu.)
@@ -35,6 +43,7 @@ Zrobione po v0.5.0: sklep jako koło (`OPBuyWheel.h`, `OPHUDBuy.cpp`, ikony `Scr
 - Pomiar GPU bez okna waha się o 1 ms przez zmiany taktowania karty; porównywać na zmianę i patrzeć na minima.
 - Pierwszy start z czystego ZIP-a przygotowuje ok. 2000 stanów grafiki: 70–120 s na zajętym komputerze. Limit ekranu ładowania podniesiony do 300 s (po v0.3.0).
 - Obcy, otwarty edytor blokuje budowanie przez Live Coding: skrypty używają `-NoHotReloadFromIDE`, gra testowa `-NoLiveCoding`.
+- `-OPFrameLog[=ms]` spisuje klatki dłuższe niż 8 ms po ekranie ładowania, z czasami wątków, PSO, GC, ładowaniami i spawnami (`OPFRAME`). Stany grafiki z nazwą przejścia: `-LogCmds="LogPSOHitching Verbose" -dpcvars=r.PSO.RuntimeCreationHitchThreshold=-1`.
 - `-OPDressCheck` kończy grę po sprawdzeniu, więc zdjęcia (`-OPTour`) robić osobno. Wynik `-OPMapCheck` pojawia się tylko razem z `-OPWatch`.
 - Nazwy postaci (`OPCharacter_3`) są inne u klienta i na serwerze; w logach parować po położeniu.
 - Wyniki sieci i FPS z obciążonego komputera nic nie znaczą. Regułę odrzucania biegów ustalić przed testem.

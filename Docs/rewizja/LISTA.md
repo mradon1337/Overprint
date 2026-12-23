@@ -49,6 +49,8 @@ Znaleziska pochodzą z czytania kodu. **S** = główna sesja sprawdziła miejsce
 ## Paczka 5: porządki
 Sterowniki testów, studio i pomiary poza plikami gry; publish.sh z listą dozwolonych folderów zamiast zakazanych; package.sh domyślnie z HEAD i z kontrolą brakujących plików; `pktest.sh` do `Scripts`; usunięcie jednorazowych skryptów; aktualizacja dokumentów; paczka Shipping zamiast Development; błąd w pomiarze szarpania (nawias w komentarzu, OPPlayerController.cpp:346).
 
+Stan 23.12.2026 (gałąź `porzadki`): zrobione poza paczką Shipping (tylko zbadana, patrz `stan/PLAN.md`) i przenoszeniem testów z plików wtedy zajętych. Błąd szarpania był już naprawiony wcześniej (commit d695168).
+
 ## Ocena
 Podstawa jest do zachowania: ruch, tabela broni, ekonomia, wyszukiwanie dróg, niszczenie i efekty. Żaden plik nie wymaga pisania od nowa.
 Uwaga do raportu cz. 4, punkt 5: samo budowanie w package.sh jest sprawdzane, bez kontroli jest tylko pakowanie.
