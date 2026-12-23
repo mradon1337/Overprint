@@ -271,7 +271,7 @@ void AOPHUD::DemoApply(AOPCharacter*& Own, AOPCharacter*& View, AOPPlayerState* 
 		else if (Name == TEXT("wheel_pistols")) Point(0, 1);
 		else if (Name == TEXT("wheel_rifles")) Point(2, 1);
 		else if (Name == TEXT("wheel_grenades")) { Wp->Flashes = 1; Point(3, 1); }
-		else if (Name == TEXT("wheel_expensive")) { PS->Money = 800; Point(2, 2); }
+		else if (Name == TEXT("wheel_expensive")) { PS->Money = 800; Point(2, 2); PC->Wheel.Deny = TEXT("Za mało pieniędzy"); PC->Wheel.DenyAt = GetWorld()->GetRealTimeSeconds(); }
 		else if (Name == TEXT("wheel_owned")) { Wp->Pistol = EOPWeaponId::HeavyPistol; Point(0, 0); }
 	}
 	else if (Name == TEXT("scoreboard")) { PC->bScoreboard = true; }

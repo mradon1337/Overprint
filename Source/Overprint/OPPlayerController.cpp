@@ -223,6 +223,7 @@ void AOPPlayerController::SetBuyOpen(bool bOpen)
 		if (C->Weapon) { C->Weapon->SetTrigger(false); C->Weapon->SetScope(false); }
 		Wheel.Level(-1);
 		Wheel.OpenedAt = GetWorld()->GetRealTimeSeconds();
+		Wheel.Deny = nullptr;
 	}
 	bBuyMenu = bOpen;
 }
@@ -235,7 +236,16 @@ void AOPPlayerController::WheelPick(int32 Sector)
 	const EOPItem Item = FOPBuyWheel::Items(Cat)[Wheel.Cat < 0 ? 0 : Sector];
 	const AOPCharacter* C = GetOPChar();
 	const AOPPlayerState* PS = GetPlayerState<AOPPlayerState>();
-	if (!C || !PS || !FOPBuyWheel::CanBuy(C->Weapon, Item, PS->Money)) return;
+	if (!C || !PS) return;
+	// the same rules as on the server, so that a refused pick says why at once
+	int32 Max = 1;
+	const AOPMap* Map = AOPMap::Get(GetWorld());
+	const TCHAR* Deny = Map && !Map->IsInBuyZone(PS->Team, C->GetActorLocation()) ? TEXT("Jesteś poza strefą zakupów")
+		: FOPBuyWheel::Unavailable(C->Weapon, Item) ? TEXT("Masz już ciężki pistolet")
+		: FOPBuyWheel::Have(C->Weapon, Item, Max) >= Max ? TEXT("Już to masz")
+		: PS->Money < OPItemPrice(Item) ? TEXT("Za mało pieniędzy") : nullptr;
+	Wheel.Deny = Deny;
+	if (Deny) { Wheel.DenyAt = GetWorld()->GetRealTimeSeconds(); OPPlaySound2D(this, EOPSound::DryFire); return; }
 	ServerBuy(Item);
 	// after a weapon back to the categories; grenades stay, so a second flash is one more press
 	if (Wheel.Cat >= 0 && Item < EOPItem::Smoke) Wheel.Level(-1);

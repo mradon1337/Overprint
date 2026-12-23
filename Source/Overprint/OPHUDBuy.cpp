@@ -171,7 +171,7 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 			const float Val[3] = { St.BodyDamage, St.RPM, (float)St.Mag }, Top[3] = { 115.f, 900.f, 30.f };
 			for (int32 i = 0; i < 3; ++i)
 			{
-				const float Y = Cy + (12.f + i * 26.f) * S, Lw = i == 2 ? 180.f * S : 196.f * S, Lx = Cx - Lw * 0.5f;
+				const float Y = Cy + (12.f + i * 26.f) * S, Lw = 188.f * S, Lx = Cx - Lw * 0.5f;
 				TextBox(Lab[i], Lx, Y, 80.f * S, 20.f * S, 15, OPUi::Muted, 0, EFace::Medium);
 				const float Bx = Lx + 86.f * S, Bw = Lw - 86.f * S - 38.f * S;
 				Rect(Bx, Y + 7.f * S, Bw, 6.f * S, OPUi::Track);
@@ -203,10 +203,13 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 	// ---- how to use it, keys from the settings
 	S = FMath::Max(Ws, 0.75f * HudS);
 	const FString Key = OPKeyName(OPS().Keys[(int32)EOPAction::Buy][0]);
-	const FString Hint = Wh.Cat < 0 ? FString::Printf(TEXT("1–%d – kategoria   ·   LPM – wybierz   ·   PPM, %s, Esc – zamknij"), N, *Key)
+	FString Hint = Wh.Cat < 0 ? FString::Printf(TEXT("1–%d – kategoria   ·   LPM – wybierz   ·   PPM, %s, Esc – zamknij"), N, *Key)
 		: FString::Printf(TEXT("1–%d – kup   ·   LPM – kup wskazane   ·   PPM – wróć   ·   %s, Esc – zamknij"), N, *Key);
+	// a refused pick answers here for a moment
+	const bool bDeny = Wh.Deny && GetWorld()->GetRealTimeSeconds() - Wh.DenyAt < 1.5;
+	if (bDeny) Hint = Wh.Deny;
 	const float Hw = TextW(Hint, OPUi::TLabel, EFace::Medium) + 36.f * S, Hh = 34.f * S, Hy = Cy + 380.f * Ws + 10.f * S;
-	Panel(Cx - Hw * 0.5f, Hy, Hw, Hh, OPUi::HudChip, OPUi::BrassDim);
-	TextBox(Hint, Cx - Hw * 0.5f, Hy, Hw, Hh, OPUi::TLabel, OPUi::Muted, 1);
+	Panel(Cx - Hw * 0.5f, Hy, Hw, Hh, OPUi::HudChip, bDeny ? OPUi::Danger : OPUi::BrassDim);
+	TextBox(Hint, Cx - Hw * 0.5f, Hy, Hw, Hh, OPUi::TLabel, bDeny ? OPUi::Danger : OPUi::Muted, 1);
 	S = HudS;
 }

@@ -13,6 +13,8 @@ struct FOPBuyWheel
 	int32 Cat = -1;                         // -1: categories
 	FVector2D Ptr = FVector2D::ZeroVector;  // raw mouse, y up is negative
 	double OpenedAt = 0;                    // real seconds, for the short opening
+	const TCHAR* Deny = nullptr;            // why the last pick was refused, shown for a moment
+	double DenyAt = -10;
 
 	static TArray<EOPItem, TInlineAllocator<3>> Items(int32 C)
 	{
@@ -62,9 +64,4 @@ struct FOPBuyWheel
 	}
 	/** The free pistol cannot be bought back over the heavy one (the server refuses, the rules stay). */
 	static bool Unavailable(const UOPWeaponComponent* W, EOPItem It) { return W && It == EOPItem::Pistol && W->Pistol != EOPWeaponId::Pistol; }
-	static bool CanBuy(const UOPWeaponComponent* W, EOPItem It, int32 Money)
-	{
-		int32 Max = 1;
-		return !Unavailable(W, It) && Have(W, It, Max) < Max && Money >= OPItemPrice(It);
-	}
 };
