@@ -587,6 +587,14 @@ namespace OPDressDetail
 				FBox B(ForceInit); for (int32 k = 0; k < 8; ++k) B += T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
 				const bool bMural = FString(L.Piece).StartsWith(TEXT("mu_")); if (bMural) GMurals.Add(FBox(B.Min - FVector(30.f, 30.f, 90.f), B.Max + FVector(30.f))); if (bMural) NRem += ClearForMural(B.ExpandBy(FVector(FMath::Abs(Nrm.X) * 22.f, FMath::Abs(Nrm.Y) * 22.f, 0.f)), Gone);
 				FString Hit; if (HitsProtected(B, Hit, FString(L.Note).Contains(TEXT("over")))) { ++NSkip; if (FString(L.Piece).StartsWith(TEXT("window")) || FString(L.Piece).StartsWith(TEXT("balcony"))) Gone.Add(Pos); UE_LOG(LogTemp, Verbose, TEXT("OPSCENE line %d (%s): SKIPPED, overlaps %s"), li, L.Piece, *Hit); continue; }
+				// the eye-level layer also keeps clear of the doors, shopfronts and hanging cloth that earlier scene lines put up
+				if (FString(L.Piece).StartsWith(TEXT("dt_")) && GSceneRecs.ContainsByPredicate([&](const FSceneRec& R)
+				{
+					const FString N = R.Piece.ToString(); if (!(N.StartsWith(TEXT("door_")) || N.StartsWith(TEXT("shopfront")) || N.StartsWith(TEXT("shutters")) || N.StartsWith(TEXT("window")) || N.StartsWith(TEXT("wall_niche")) || N.StartsWith(TEXT("na_noren")) || N.StartsWith(TEXT("pilaster")) || N.StartsWith(TEXT("buttress")) || N.StartsWith(TEXT("na_boat")))) return false;
+					FVector A0, A1; if (!PieceBounds(R.Piece, A0, A1)) return false;
+					FBox O(ForceInit); for (int32 k = 0; k < 8; ++k) O += R.T.TransformPosition(FVector((k & 1) ? A1.X : A0.X, (k & 2) ? A1.Y : A0.Y, (k & 4) ? A1.Z : A0.Z));
+					return O.Intersect(B.ExpandBy(FVector(-6.f)));
+				})) { ++NSkip; continue; }
 				PutQ(FName(L.Piece), Pos, T.GetRotation(), T.GetScale3D(), SceneTint(L.Tint), NAME_None, NAME_None, (uint8)L.Cls, false, ARoof, GNone, -77, -1);
 				GSceneRecs.Add({ FName(L.Piece), T, L.Note, li }); ++NPut;
 			}

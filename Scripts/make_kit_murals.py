@@ -27,6 +27,13 @@ def make_paints():
             lib_.set_material_instance_scalar_parameter_value(mi, pn, v)
         unreal.EditorAssetLibrary.save_asset(full)
 
+def rod_(m, a, b, r, mat, seg=6):
+    d = sub(b, a); up = (0, 0, 1) if abs(d[2]) < 0.95 * length(d) else (0, 1, 0)
+    m.sweep(circle(r, seg), [a, b], up=up, mat=mat, crease=60)
+
+def lathe_(m, prof, mat, at, seg=12):
+    o = Mesh(); o.revolve(prof, seg=seg, closed=True, mat=mat, crease=55, wear=0.0); m.add(o, t=at)
+
 def mpiece(name, slots, note="", tags=("wall",), lods=(1.0, 0.6, 0.35)):
     def deco(fn):
         PIECES.append(dict(name=name, group="arch", tags=list(tags), slots=slots, coll=[], fn=fn, lods=lods, note=note)); MU.append(name); return fn
@@ -325,6 +332,116 @@ def p_teapot():
     for k, (x, z) in enumerate(((-22, 176), (20, 186), (112, 156))):
         stroke(m, bez((x, z), (x - 28, z + 24), (x + 30, z + 34), (x - 2, z + 62)), [1] + [8] * 13 + [6, 4, 3, 2, 1], L2, 1, 620 + k, 0.4)
     stroke(m, [(-138 + 23 * i, 8 + 3 * math.sin(i * 1.7)) for i in range(13)], [1] + [8] * 11 + [1], L1, 0, 625)
+    return m
+
+
+# ---------------------------------------------------------------- eye level: dado, panelling, boards, tools (never more than 15 cm proud)
+def box(m, c, s, mat, r=0.6, var=0.5, rotz=0.0, faces="xXYzZ"):
+    m.box(c, s, r=r, mat=mat, faces=faces, var=var, rotz=rotz)
+
+def band(name, base, ink, style, note):
+    @mpiece(name, [base, ink], note, lods=(1.0, 0.5, 0.25))
+    def fn():
+        m = Mesh(); rnd = random.Random(len(name))
+        rp(m, [(-100, 42), (100, 42), (100, 116), (-100, 116)], L0, 0, 700, 0.7, 25)
+        for z in (104, 58): poly(m, [(-100, z), (100, z), (100, z + 4), (-100, z + 4)], L1, 1)
+        for i in range(8):
+            x = -87.5 + 25 * i
+            if style == 0: poly(m, [(x - 9, 82), (x, 94), (x + 9, 82), (x, 70)], L1, 1)
+            elif style == 1:
+                stroke(m, circ(x, 75, 11, 13, 14, 0, 180), 4.5, L1, 1, 720 + i, 0.3)
+            else: rp(m, circ(x, 82, 6.5), L1, 1, 730 + i, 0.4, 5)
+        return m
+
+band("dt_band_sea", "MuralSea", "MuralCream", 1, "painted dado with a wave stencil 200 x 116")
+band("dt_band_teal", "MuralTeal", "MuralCream", 0, "painted dado with a diamond stencil 200 x 116")
+band("dt_band_navy", "MuralNavy", "MuralCream", 2, "painted dado with a dot stencil 200 x 116")
+band("dt_band_rust", "MuralRust", "MuralCream", 0, "painted dado with a diamond stencil 200 x 116")
+
+@mpiece("dt_tiles", ["EnamelTeal", "EnamelCream", "StoneDark"], "glazed tile dado 200 x 40..122 with a stone cap", lods=(1.0, 0.5, 0.25))
+def p_tiles():
+    m = Mesh(); rnd = random.Random(8)
+    box(m, (0, 3.0, 80), (200, 0.8, 76), 2, r=0, faces="Y")
+    for i in range(8):
+        for j in range(3):
+            x = -87.5 + 25 * i; z = 54.5 + 25 * j
+            mat = 1 if (j == 1 and i % 2 == 0) else 0
+            box(m, (x, 4.0, z), (23.6, 2.0, 23.6), mat, r=0.8, var=0.3 + 0.4 * rnd.random(), faces="xXYzZ")
+            if j == 1 and i % 2 == 0: box(m, (x, 5.2, z), (9, 0.8, 9), 0, r=0.3, faces="xXYzZ")
+    box(m, (0, 4.2, 122), (200, 4.0, 7), 2, r=1.2)
+    return m
+
+@mpiece("dt_panel", ["Wood", "WoodDark"], "half height wood panelling 200 x 40..134", lods=(1.0, 0.5, 0.25))
+def p_panel():
+    m = Mesh(); rnd = random.Random(12)
+    for i in range(10): box(m, (-90 + 20 * i, 4.2, 86), (19.2, 2.6, 88), 0, r=0.7, var=0.25 + 0.5 * rnd.random())
+    for z, h in ((45, 10), (128, 9)): box(m, (0, 5.4, z), (200, 4.0, h), 1, r=1.0)
+    box(m, (0, 6.0, 134), (200, 5.4, 3.5), 1, r=0.8)
+    return m
+
+def paper(m, x, z, w, h, mat, tilt, seed):
+    c, s = math.cos(tilt), math.sin(tilt)
+    pts = [(x + px * c - pz * s, z + px * s + pz * c) for px, pz in ((-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2))]
+    poly(m, pts, 6.2 + 0.05 * (seed % 7), mat)
+    for k in range(3):
+        zz = h * 0.22 - k * h * 0.2
+        q = [(x + px * c - pz * s, z + px * s + pz * c) for px, pz in ((-w * 0.34, zz), (w * (0.34 - 0.1 * k), zz), (w * (0.34 - 0.1 * k), zz + 2.4), (-w * 0.34, zz + 2.4))]
+        poly(m, q, 6.7, 3)
+
+@mpiece("dt_notice", ["WoodDark", "MuralCream", "MuralOchre", "MuralNavy"], "notice board with pinned bills 136 x 96, origin bottom centre", lods=(1.0, 0.5, 0.25))
+def p_notice():
+    m = Mesh()
+    box(m, (0, 4.0, 48), (132, 2.4, 92), 0, r=0.8)
+    for x in (-66, 66): box(m, (x, 5.4, 48), (6, 5.0, 100), 0, r=1.0)
+    box(m, (0, 6.0, 98), (146, 7.0, 6), 0, r=1.2); box(m, (0, 5.4, 1), (136, 5.0, 6), 0, r=1.0)
+    for i, (x, z, w, h, mat, t) in enumerate(((-38, 62, 36, 48, 1, 0.05), (2, 52, 34, 58, 2, -0.04), (40, 64, 32, 40, 1, -0.09), (-36, 20, 40, 26, 2, -0.06), (38, 24, 34, 32, 1, 0.08))):
+        paper(m, x, z, w, h, mat, t, i)
+    return m
+
+@mpiece("dt_prices", ["WoodDark", "MuralNavy", "MuralCream", "MuralOchre"], "shop price board with chalk rows 84 x 116, origin bottom centre", lods=(1.0, 0.5, 0.25))
+def p_prices():
+    m = Mesh(); rnd = random.Random(31)
+    box(m, (0, 4.2, 56), (80, 3.0, 108), 0, r=1.0)
+    poly(m, [(-33, 9), (33, 9), (33, 103), (-33, 103)], 6.0, 1)
+    rp(m, circ(0, 90, 11), 6.4, 3, 800, 0.5, 6)
+    for i in range(5):
+        z = 68 - 13 * i
+        x = -26.0
+        while x < 2:
+            w = rnd.uniform(5, 11); stroke(m, [(x, z + rnd.uniform(-1, 1)), (x + w, z + rnd.uniform(-1, 1))], 3.4, 6.4, 2, 810 + i, 0.3); x += w + 3.5
+        rp(m, circ(17, z, 3.6), 6.4, 3 if i % 2 else 2, 820 + i, 0.2, 4); stroke(m, [(23, z), (29, z)], 3.4, 6.4, 2, 830 + i, 0.3)
+    stroke(m, [(-26, 110), (0, 122), (26, 110)], 1.2, 6.0, 0, 840, 0.1)
+    return m
+
+@mpiece("dt_tools", ["WoodDark", "Iron", "Sack", "Wood"], "rail with hanging harbour tools: rope coil, hook, oar, lantern pole, bucket; 180 x 200, origin on the ground line", lods=(1.0, 0.5, 0.25))
+def p_tools():
+    m = Mesh()
+    box(m, (0, 4.6, 190), (184, 3.4, 9), 0, r=1.0)
+    def peg(x): rod_(m, (x, 6, 190), (x, 12, 190), 1.6, 1)
+    for x in (-72, -28, 18, 62): peg(x)
+    for k in range(3):
+        ring = [(-72 + (19 - 2.5 * k) * math.cos(2 * math.pi * i / 22), 8.0 + 1.6 * k, 160 + (26 - 3 * k) * math.sin(2 * math.pi * i / 22)) for i in range(22)]
+        m.sweep(circle(2.0, 6), ring, closed_path=True, mat=2, crease=60)
+    rod_(m, (-28, 9, 188), (-28, 9, 82), 2.0, 3); box(m, (-28, 9, 86), (26, 4, 10), 1, r=1.5)
+    for dx in (-10, 10): rod_(m, (-28 + dx, 9, 84), (-28 + dx, 9, 62), 1.3, 1)
+    rod_(m, (14, 9, 196), (30, 9, 62), 2.4, 3)
+    box(m, (33, 9, 46), (15, 3.0, 40), 3, r=1.4, rotz=0.0)
+    rod_(m, (62, 9, 188), (62, 9, 158), 0.7, 1)
+    lathe_(m, [(0, 0), (4.6, 0), (5.8, 24), (5.0, 24), (4.0, 2), (0, 2)], 1, (62, 9.4, 134))
+    rod_(m, (56, 9.4, 158), (68, 9.4, 158), 0.9, 1)
+    return m
+
+@mpiece("dt_shutters", ["PaintTeal", "Iron"], "three spare shutters stood against the wall 150 x 190", lods=(1.0, 0.5, 0.25))
+def p_shutters():
+    m = Mesh()
+    for k, (x, h, y) in enumerate(((-48, 188, 4.6), (2, 172, 6.0), (38, 160, 8.6))):
+        for dx in (-22, 22): box(m, (x + dx, y, h / 2), (8, 3.0, h), 0, r=0.7)
+        for z in (6, h / 2, h - 6): box(m, (x, y, z), (40, 3.0, 11), 0, r=0.7)
+        n = int((h - 34) / 11)
+        for i in range(n):
+            z = 18 + i * 11
+            if abs(z - h / 2) > 9: box(m, (x, y, z), (38, 1.6, 6.5), 0, r=0.5, var=0.3 + 0.1 * (i % 4))
+        for z in (h * 0.2, h * 0.8): box(m, (x - 24, y + 1.6, z), (12, 1.0, 4), 1, r=0.3)
     return m
 
 def emit_mu(rows):
