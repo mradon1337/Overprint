@@ -455,13 +455,17 @@ void FOPTeamBrain::PickTaker(const AOPBomb* Bomb, double Now)
 	if (Cell == DropCell && Now < NextTakerAt) return;
 	if (Cell != DropCell || DistDrop.Num() != Nav.N) { DropCell = Cell; Nav.DistFrom(Cell, DistDrop); }
 	NextTakerAt = Now + 0.5;
-	float Best = 1e9f; BombTaker = -1;
+	// the man already on his way keeps the job unless somebody is clearly closer: a taker that changes every half second
+	// sends two men back and forth between their orders and nobody gets to the bomb
+	float Best = 1e9f, Mine = 1e9f; int32 Near = -1; const int32 Old = BombTaker;
 	for (int32 i = 0; i < NumBots; ++i)
 		if (AOPBotController* B = Bots[i].Get()) if (AOPCharacter* C = Cast<AOPCharacter>(B->GetPawn())) if (C->IsAlive() && !B->IsStuck() && !Savers.Contains(B->GetUniqueID()))
 		{
 			const int32 c = Nav.CellOf(C->GetActorLocation()); const float d = c >= 0 ? DistDrop[c] : 1e8f;
-			if (d < Best) { Best = d; BombTaker = B->GetUniqueID(); }
+			if ((int32)B->GetUniqueID() == Old) Mine = d;
+			if (d < Best) { Best = d; Near = B->GetUniqueID(); }
 		}
+	BombTaker = Mine < 1e8f && Mine < Best + 8.f ? Old : Near;
 }
 
 // every bot gets its own spot that sees the bomb; they also spread round it for a crossfire
