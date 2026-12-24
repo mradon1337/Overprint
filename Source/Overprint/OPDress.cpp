@@ -356,6 +356,7 @@ namespace OPDr
 			for (int32 i = 0; i < N; ++i)
 			{
 				FPlaced P = C.P; FVector L = P.T.GetLocation(), S = P.T.GetScale3D(); L.Z = C.Z0 + i * H; S.Z = H / 400.f;
+				if (i > 0) { const FName Up(*(P.Piece.ToString() + TEXT("_up"))); if (FOPKit::Find(Up)) P.Piece = Up; }   // the wide foot stones only stand on the ground
 				P.T.SetLocation(L); P.T.SetScale3D(S); GPlaced.Add(P); ++NOut;
 			}
 		}
@@ -499,7 +500,8 @@ namespace OPDr
 			if (!Mesh) continue;
 			UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(Owner);
 			I->SetStaticMesh(Mesh);
-			I->SetLODDistanceScale(0.5f);   // simpler models from half the distance: no visible difference on buildings (plants keep theirs), 0.15 ms GPU in the market
+			// arches keep their full model: the simplified one loses the ends of the plaster over the ring, and the sky shows between arch and wall
+			I->SetLODDistanceScale(K.P.ToString().StartsWith(TEXT("arch_")) ? 8.f : 0.5f);   // simpler models from half the distance: no visible difference on buildings (plants keep theirs), 0.15 ms GPU in the market
 			if (!K.S0.IsNone()) if (UMaterialInterface* M = MatOf(K.S0)) I->SetMaterial(0, M);
 			if (!K.S1.IsNone()) if (UMaterialInterface* M = MatOf(K.S1)) I->SetMaterial(1, M);
 			I->SetMobility(EComponentMobility::Static);
@@ -746,9 +748,8 @@ namespace OPDr
 		// plinth
 		{
 			const FName Pl = (Hs % 3 == 0) ? FName("plinth_b") : FName("plinth_a");
-			BandOver(U0, U1, {}, [&](float U, float Sx) { Put(Pl, F.P(U, 0.f, Base), Psi, FVector(Sx, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, AWall, GBand, Idx); });
-			if (EL.Type == 1) Put(Pl, F.P(U0 - 4.f, 0.f, Base), Psi, FVector(0.08f, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, AFree, GBand, Idx);
-			if (ER.Type == 1) Put(Pl, F.P(U1 + 4.f, 0.f, Base), Psi, FVector(0.08f, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, AFree, GBand, Idx);
+			BandOver(U0 - (EL.Type == 1 ? 7.4f : 0.f), U1 + (ER.Type == 1 ? 7.4f : 0.f), {}, [&](float U, float Sx) { Put(Pl, F.P(U, 0.f, Base), Psi, FVector(Sx, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, AWall, GBand, Idx); });
+			// (round an outer corner both runs go on by their own depth; a whole module squeezed to 8 cm there looked like crumbs)
 		}
 		// cornice
 		{
@@ -892,12 +893,20 @@ namespace OPDr
 				for (int32 e = 0; e < 2; ++e)
 				{
 					const float Ue = e == 0 ? RU0 + 3.f : RU1 - 3.f;
-					for (float v = 30.f; v > VEnd + 1.f; v -= 50.f)
+					for (float v = 6.f; v > VEnd + 1.f; v -= 50.f)   // from behind the eave: nothing shows under the overhang
 					{
 						const float vc = FMath::Max(v - 25.f, VEnd);
 						const float Hh = 3.f + 0.532f * ((vc >= VRr) ? (30.f - vc) : ((30.f - VRr) - (VRr - vc)));
 						if (Hh < 6.f) continue;
-						Box(F.P(Ue, vc, T + Hh * 0.5f), Psi, FVector(6.f, 50.f, Hh), Plaster, Tint, CMid, false, ARoof, GNone, -1);
+						const float Ht = FMath::Max(Hh - 10.f, 4.f);   // the steps end inside the sloping board below
+						Box(F.P(Ue, vc, T + Ht * 0.5f), Psi, FVector(6.f, 50.f, Ht), Plaster, Tint, CMid, false, ARoof, GNone, -1);
+					}
+					// one sloping board per roof side: a straight gable edge under the tiles, not a staircase
+					for (int32 Sd = 0; Sd < (bDouble ? 2 : 1); ++Sd)
+					{
+						const FVector A = F.P(Ue, Sd == 0 ? -10.f : VEnd + 40.f, T + 3.f + 0.532f * 40.f), B = F.P(Ue, VRr, T + 3.f + 0.532f * (30.f - VRr));
+						const FVector D = (B - A).GetSafeNormal(), Sdw = F.P(1.f, 0.f, 0.f) - F.P(0.f, 0.f, 0.f), Up = FVector::CrossProduct(D, Sdw).GetSafeNormal() * (FVector::CrossProduct(D, Sdw).Z > 0.f ? 1.f : -1.f);
+						PutQ(NCube, (A + B) * 0.5f - Up * 15.f, FRotationMatrix::MakeFromXZ(D, Up).ToQuat(), FVector(FVector::Dist(A, B), 7.f, 30.f) / 100.f, Tint, Plaster, NAME_None, CMid, false, ARoof, GNone, -1);
 					}
 				}
 			}
@@ -1065,6 +1074,7 @@ namespace OPDr
 		const FVector N3(Nv.X, Nv.Y, 0.f);
 		Box(C0 + N3 * 0.f + FVector(0, 0, Base - 20.f + (Top - 1.f - Base + 20.f) * 0.5f), Psi, FVector(141.4f, 6.f, Top - 1.f - (Base - 20.f)), FName(Cl.Slot), FLinearColor(Cl.R, Cl.G, Cl.B), CCore, true);
 		Put(FName("plinth_a"), C0 + FVector(0, 0, Base), Psi, FVector(1.414f, 1.f, 1.f), FLinearColor::White, NAME_None, NAME_None, CCore, false, AWall, GBand, -1);
+		Put(NCube, C0 + N3 * 9.f + FVector(0, 0, Base + 0.7f), Psi, FVector(1.50f, 0.14f, 0.014f), Grp == 2 ? FLinearColor(1.5f, 1.55f, 1.6f) : FLinearColor(1.6f, 1.5f, 1.4f), FName("StoneDark"), NAME_None, CSmall, false, AFlat, GNone, -1);
 		Put(FName("cornice_a"), C0 + FVector(0, 0, Top - 36.f), Psi, FVector(1.414f, 1.f, 1.f), FLinearColor::White, NAME_None, NAME_None, CCore, false, AWall, GBand, -1);
 		Box(C0 - N3 * 30.f + FVector(0, 0, Top + 5.f), Psi, FVector(150.f, 80.f, 12.f), FName("Clay"), FLinearColor::White, CCore, false);
 		(void)C;
@@ -1093,6 +1103,22 @@ namespace OPDr
 			auto Solid = [&](const FVector& Q) { int32 X, Y; if (!M->WorldToCell(Q, X, Y)) return true; const char Ch = M->GetCell(X, Y); return Ch == '#' || Ch == 'w'; };
 			int32 A = 0, B = 0; while (A > -8 && !Solid(Cc + Ax * ((A - 1) * 100.f))) --A; while (B < 8 && !Solid(Cc + Ax * ((B + 1) * 100.f))) ++B;
 			const int32 Real = B - A + 1;
+			// a pier needs a real wall: beside a thin breakable gate the arch steps along the passage, or its plaster hangs in the air over the gate
+			{
+				const FVector Al(Ax.Y, Ax.X, 0.f);
+				auto Cell = [&](const FVector& Q) { int32 X, Y; return M->WorldToCell(Q, X, Y) ? M->GetCell(X, Y) : '#'; };
+				auto Good = [&](float D)
+				{
+					for (int32 i = A; i <= B; ++i) if (Solid(Cc + Al * D + Ax * (i * 100.f))) return false;
+					return Cell(Cc + Al * D + Ax * ((A - 1) * 100.f)) == '#' && Cell(Cc + Al * D + Ax * ((B + 1) * 100.f)) == '#';
+				};
+				if (!Solid(Cc) && !Good(0.f))
+				{
+					float Best = 0.f; for (const float D : { 100.f, -100.f, 200.f, -200.f, 300.f, -300.f }) if (Good(D)) { Best = D; break; }
+					UE_LOG(LogTemp, Display, TEXT("OPWALLFIX arch at %.0f,%.0f stood on a gate: moved %.0f cm along the passage"), L.X, L.Y, Best);
+					L += Al * Best;
+				}
+			}
 			P = Real == 3 ? FName("arch_300") : Real == 4 ? FName("arch_400") : Real == 5 ? FName("arch_500") : Real == 6 ? FName("arch_600") : NAME_None;
 			if (Solid(Cc) || P.IsNone()) { UE_LOG(LogTemp, Display, TEXT("OPWALLFIX arch at %.0f,%.0f left out: opening %d m"), L.X, L.Y, Real); return; }   // no wall for one of its piers
 			const FVector Mid = Cc + Ax * ((A + B) * 50.f); const float Off = FVector::DotProduct(Mid - L, Ax);
@@ -1104,7 +1130,8 @@ namespace OPDr
 		const int32 Grp = GroupOf(S.Area.ToString()); const FCol Cl = HouseColour(Grp, (int32)(H01(Idx, 11) * 4.f));
 		const bool bStone = Palette() != 0;   // the plaster tint would turn the stone violet
 		{ const float Hx = RealHalf + 45.f, Hy = 55.f; const bool bTurn = Psi == 90.f; GArchBoxes.Add(FBox2D(FVector2D(L.X - (bTurn ? Hy : Hx), L.Y - (bTurn ? Hx : Hy)), FVector2D(L.X + (bTurn ? Hy : Hx), L.Y + (bTurn ? Hx : Hy)))); }
-		Put(P, FVector(L.X, L.Y, L.Z), Psi, FVector(1.f), bStone ? FLinearColor(0.96f, 0.95f, 0.94f) : FLinearColor(Cl.R, Cl.G, Cl.B), NAME_None, bStone ? FName(TEXT("Stone")) : FName(Cl.Slot), CCore, true, AFree, GNone, -1);
+		// a little thinner than the wall (1 m): the springing ledge ended as a loose slab between the corner stones
+		Put(P, FVector(L.X, L.Y, L.Z), Psi, FVector(1.f, 0.92f, 1.f), bStone ? FLinearColor(0.96f, 0.95f, 0.94f) : FLinearColor(Cl.R, Cl.G, Cl.B), NAME_None, bStone ? FName(TEXT("Stone")) : FName(Cl.Slot), CCore, true, AFree, GNone, -1);
 		(void)AreaId;
 	}
 
@@ -1301,6 +1328,12 @@ namespace OPDr
 			if (S[i].Kind != TEXT("wall") || S[i].Len < 1.f) continue;
 			const FFace F = MakeFace(S[i]);
 			const int32 Grp = GroupOf(S[i].Area.ToString());
+			// a chamfered corner has its strip along the chamfer (DressCut), not round the corner that was cut off
+			{
+				bool bCut = false;
+				for (float U = -S[i].Len * 50.f + 50.f; U < S[i].Len * 50.f; U += 100.f) { int32 X, Y; if (M->WorldToCell(F.P(U, -50.f, 0.f), X, Y) && C.CutCells.Contains(Y * AOPMap::GW + X)) bCut = true; }
+				if (bCut) continue;
+			}
 			Put(NCube, F.P(0.f, 9.f, S[i].Loc.Z + 0.8f), F.Psi, FVector(S[i].Len, 0.14f, 0.016f), Grp == 2 ? FLinearColor(1.5f, 1.55f, 1.6f) : FLinearColor(1.6f, 1.5f, 1.4f), FName("StoneDark"), NAME_None, CSmall, false, AGround, GNone, -1);
 		}
 		// bomb sites: rings + big letter in the accent colour (radius limited to the flat part of the floor)

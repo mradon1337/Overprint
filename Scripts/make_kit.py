@@ -83,17 +83,18 @@ def p_plinth_b():
     m.extrude(fillet([(0, 0), (5, 0), (5, 38), (7, 41), (7, 45), (0, 45)], [0, 0.5, 1.2, 1.2, 0.8, 0], seg=2), -50, 50, mat=1, wear=0.7, ao=ao)
     return m
 
-def quoin_mesh(h=400, seed=3):
+def quoin_mesh(h=400, seed=3, foot=True):
     """outside corner at origin; the walls occupy x<=0 and y<=0; stones alternate long/short"""
     m = Mesh(); z = 0.0; i = 0
     while z < h - 1:
         sh = 38 if i % 2 == 0 else 28
         sh = min(sh, h - z)
+        if not foot and h - (z + sh) < 15: sh = h - z     # no 4 cm sliver on top
         la, lb = (60, 34) if i % 2 == 0 else (36, 58)
         var = hash01(seed, i)
-        pr = 10.0 if z < 64 else 4.5
+        pr = 10.0 if z < 64 and foot else 4.5
         m.box((-la / 2 + pr, -lb / 2 + pr + 0, z + sh / 2), (la - 0.9, lb - 0.9, sh - 0.9), r=1.8, seg=1, mat=0, var=var, jit=0.6, seed=seed * 7 + i,
-              faces="xXyYZz" if True else "", ao=gao(0.5, 90), cuts=gcuts(z, sh))
+              faces="xXyYZz" if True else "", ao=(gao(0.5, 90) if foot else None), cuts=gcuts(z, sh))
         z += sh; i += 1
     return m
 
@@ -101,6 +102,11 @@ def quoin_mesh(h=400, seed=3):
 def p_quoin(): return quoin_mesh(400, 3)
 @piece("quoin_corner_400b", "arch", ["wall", "corner"], ["StoneDark"], note="darker variant")
 def p_quoin_b(): return quoin_mesh(400, 9)
+# upper storeys: the same stones without the wide dirty foot
+@piece("quoin_corner_400_up", "arch", ["wall", "corner"], ["Stone"], note="upper 4 m of a tall corner: no foot stones")
+def p_quoin_up(): return quoin_mesh(400, 5, False)
+@piece("quoin_corner_400b_up", "arch", ["wall", "corner"], ["StoneDark"], note="upper 4 m of a tall corner, darker")
+def p_quoin_b_up(): return quoin_mesh(400, 11, False)
 
 def pilaster_mesh(h=400, kind="plain"):
     m = Mesh(); ao = gao(0.5, 70); w = 34
@@ -387,10 +393,10 @@ def p_balcony():
         for k in range(2):
             x = sx * (Wd / 2 - 24 - k * 70) if k == 0 else sx * (Wd / 2 - 24 - 60)
         x = sx * (Wd / 2 - 22)
-        cb = Mesh(); cb.extrude(fillet([(0, 0), (4, 0), (4, 2), (28, 2), (50, -12), (22, -34), (0, -34)], [0, 1, 1, 2, 3, 3, 0], 2), -7, 7, mat=0, wear=1.0)
+        cb = Mesh(); cb.extrude(fillet([(-4, 0), (4, 0), (4, 2), (28, 2), (50, -12), (22, -34), (-4, -34)], [0, 1, 1, 2, 3, 3, 0], 2), -7, 7, mat=0, wear=1.0)
         m.add(cb, R=rot_z(0), t=(x, 0, -6))
         m.add(cb, t=(sx * 8 * 0, 0, -6)) if False else None
-    cb = Mesh(); cb.extrude(fillet([(0, 0), (4, 0), (4, 2), (30, 2), (55, -14), (24, -40), (0, -40)], [0, 1, 1, 2, 3, 3, 0], 2), -8, 8, mat=0, wear=1.0)
+    cb = Mesh(); cb.extrude(fillet([(-4, 0), (4, 0), (4, 2), (30, 2), (55, -14), (24, -40), (-4, -40)], [0, 1, 1, 2, 3, 3, 0], 2), -8, 8, mat=0, wear=1.0)
     m.add(cb, t=(0, 0, -6))
     # railing
     rh = 100; ox = Wd / 2 - 4; oy = Dp - 5
@@ -629,11 +635,10 @@ def p_ramp(): return ramp_mesh(300, 100, 300)
 def plank_box(m, c, size, seed, mat_board=0, mat_post=1, slats=True, gap=0.8, orient="z"):
     pass
 
-def rope_loop(m, x, yc, zc, w=9.0, h=8.0, out=1.0, mat=3, r=0.9, n=7):
-    """rope handle on an X face: half-ellipse loop in the YZ plane standing off the face by `out` cm"""
-    path = [(x + out * math.sin(math.pi * k / (n - 1)), yc + w * math.cos(math.pi * k / (n - 1)), zc - h * 0.5 + h * math.sin(math.pi * k / (n - 1))) for k in range(n)]
-    rp = Mesh(); rp.sweep(circle(r, 4), path, up=(1, 0, 0), mat=mat, crease=70)
-    m.add(rp)
+def crate_handle(m, x, zc, mat=3):
+    """wooden cleat to lift the crate by, on an X face (a thin rope loop fell apart into dots at a distance)"""
+    m.box((x, 0, zc), (5.0, 26, 6.0), r=0.8, seg=1, mat=1, faces="xXyYZz", var=0.8)
+    m.box((0, 0, 50), (2, 2, 2), r=0, mat=mat, faces="Z")      # inside the body: keeps the material slot in use
 
 def arrow_mark(m, x, y, z, face_dir, mat):
     """stencil arrow (no text) on a Y face; face_dir +1 front / -1 back"""
@@ -660,13 +665,13 @@ def crate_cube(style):
         for sy in (-1, 1):
             for x in (-20, 20): m.box((x, sy * 46.4, 50), (6.5, 1.2, 80), r=0.4, mat=2, faces="Yy", var=0.5)
         arrow_mark(m, 0, 46.6, 50, 1, 3); arrow_mark(m, 0, -46.6, 50, -1, 3)
-        for sx in (-1, 1): rope_loop(m, sx * 46.0, 0, 66, 10, 9, 3.0 * sx if False else 3.0, mat=3)
+        for sx in (-1, 1): crate_handle(m, sx * 46.5, 66)
     else:
         for sy in (-1, 1):
             for sg in (-1, 1):
                 br = Mesh(); br.box((0, 0, 0), (118, 1.4, 9), r=0, mat=1, faces="YyZzXx", var=0.6); br.xform(R=rot_y(sg * 38.5))
                 m.add(br, t=(0, sy * 46.6, 48))
-        for sx in (-1, 1): rope_loop(m, sx * 46.0, 0, 60, 11, 10, 3.0, mat=3)
+        for sx in (-1, 1): crate_handle(m, sx * 46.5, 64)
         for sx in (-1, 1): m.box((sx * 24, 0, 99.2), (4, 100, 1.6), r=0.4, mat=2, faces="Zz", var=0.5) if False else None
     return m
 

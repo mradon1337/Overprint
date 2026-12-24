@@ -74,12 +74,13 @@ def p_chest():
     bx(m, (0, 0, 47), (95, 95, 76), 0, r=3.0, faces="xXyY")
     bx(m, (0, 0, 85), (92, 92, 4), 2, faces="xXyY")
     bx(m, (0, 0, 93), (100, 100, 14), 0, r=3.0)
+    for sx in (-1, 1):                                                                # one cap per lid corner, proud of the lid (two plates level with it flickered into a ragged edge)
+        for sy in (-1, 1): bx(m, (sx * 45, sy * 45, 92.6), (11, 11, 14), 1, r=1.0)
     def face(f, i):
         for sx in (-1, 1):
             for z0, z1 in ((10, 30), (62, 82)):
                 plate(f, [(sx * 47.5, z0), (sx * 33, z0), (sx * 33, z0 + 4), (sx * 43, z0 + 4), (sx * 43, z1 - 4), (sx * 33, z1 - 4), (sx * 33, z1), (sx * 47.5, z1)] if False else
                       [(sx * 47.5, z0), (sx * 34, z0), (sx * 47.5, z1 - 6 if z0 < 40 else z0)], 47.8, 1)
-            bx(f, (sx * 43, 49.2, 93), (11, 1.6, 14), 1, faces="xXYzZ")
         for x, z, w, h in ((0, 66, 54, 3.5), (0, 24, 54, 3.5), (-27, 45, 3.5, 42), (27, 45, 3.5, 42)):
             bx(f, (x, 48.2, z), (w, 1.4, h), 1, faces="xXYzZ")
         disc(f, 0, 45, 15, 47.9, 1); disc(f, 0, 45, 10, 48.1, 2); disc(f, 0, 45, 5, 48.3, 1, n=10)
@@ -333,10 +334,10 @@ def p_rack():
             for q, x in enumerate((-21, 21)):
                 h = 34.0 + 8.0 * ((q + row + i) % 2)
                 prof = [(9.0, 0.0), (14.5, h * 0.12), (17.0, h * 0.3), (17.8, h * 0.5), (17.0, h * 0.7), (14.5, h * 0.86), (9.0, h - 1)]
-                o = Mesh(); o.revolve(prof, seg=7, a0=0.0, a1=180.0, mat=1, crease=60, wear=0.0, var=hash01(i, row, q))
+                o = Mesh(); o.revolve(prof, seg=14, a0=0.0, a1=180.0, mat=1, crease=60, wear=0.0, var=hash01(i, row, q))
                 o.xform(t=(x, 43.5, z0 + 3)); squashed(o, 43.5, 0.36); f.add(o)
                 for zc, rc in ((z0 + 1.0, 10.5), (z0 + h + 1.5, 10.0)):                    # wooden caps, round like the lantern and closed onto it
-                    o = Mesh(); o.revolve([(0.5, -0.1), (rc, 0.0), (rc, 4.0), (0.5, 4.1)], seg=7, a0=0.0, a1=180.0, mat=0, crease=40, wear=0.0, var=0.9)
+                    o = Mesh(); o.revolve([(0.5, -0.1), (rc, 0.0), (rc, 4.0), (0.5, 4.1)], seg=14, a0=0.0, a1=180.0, mat=0, crease=40, wear=0.0, var=0.9)
                     o.xform(t=(x, 43.5, zc)); squashed(o, 43.5, 0.36); f.add(o)
                 line(f, (x, z0 + h + 5), (x, z1 + 3), 1.4, 46.0, 0)
     around(m, face)
@@ -531,8 +532,8 @@ def p_planter():
     m = Mesh()
     bx(m, (0, 0, 20), (96, 96, 40), 0, faces="xXyY", var=0.5)
     for sy in (-1, 1):
-        bx(m, (0, sy * 42.5, 43), (99, 13, 6), 1, r=0.8, var=0.4)
-        bx(m, (sy * 43.0, 0, 43), (13, 72.2, 6), 1, r=0.0, faces="xXzZ", var=0.6)
+        bx(m, (0, sy * 42.5, 43), (99, 13, 6), 1, r=0.0, var=0.4)      # square ends: rounded ones left an open joint at the corner
+        bx(m, (sy * 43.0, 0, 43), (13, 72.0, 6), 1, r=0.0, faces="xXzZ", var=0.6)
     bx(m, (0, 0, 30), (84, 84, 8), 2, faces="Z")
     return m
 PIECES.append(dict(name="cv_planter", group="cover", tags=["prop"], slots=["WoodDark", "CvSlat", "Soil"], coll=[(0, 0, 23, 48, 48, 23)], fn=p_planter, lods=(1.0, 1.0, 1.0), note="wooden box of a planter with a rim and soil")); COVER.append("cv_planter")

@@ -323,7 +323,6 @@ def build_flowerbox(lod):
     m = Mesh(); rng = random.Random(41)
     box(m, "wood", (11.0, 0, 9.0), (22.0, 100.0, 18.0), 0, (0, 0, 0.5, 1))
     box(m, "wood", (22.5, 0, 12.0), (1.5, 102.0, 24.0), 0, (0, 0, 0.5, 1))        # front board rim
-    for sd in (-1, 1): box(m, "wood", (5.0, sd * 38.0, -6.0), (3.0, 4.0, 12.0), 0, (0, 0, 0.5, 1))     # brackets
     box(m, "soil", (11.0, 0, 17.8), (19.0, 96.0, 0.6), 0, (0, 0, 0.5, 1))
     nclump = (7, 5, 3)[lod]
     for i in range(nclump):
@@ -343,7 +342,7 @@ def build_flowerbox(lod):
     return m
 
 @piece("FlowerBox", "Nature", ["nature", "wall"], {"wood": "MI_WoodBox", "soil": "MI_Soil", "leaf": "MI_PotLeaf", "stem": "MI_StemGreen", "flw0": "MI_FlowerWhite", "flw1": "MI_FlowerYellow", "flw2": "MI_FlowerOrange", "ivy": "MI_Ivy"},
-       variants="", screen=(1.0, 0.18, 0.05), notes="Flower box 1 m x 22 cm; origin = bottom centre on the wall; plants up to 45 cm.")
+       variants="", screen=(1.0, 0.18, 0.05), notes="Flower box 1 m x 22 cm, stands on the window sill; origin = bottom centre on the wall; plants up to 45 cm.")
 def flowerbox():
     return [build_flowerbox(i) for i in range(3)]
 

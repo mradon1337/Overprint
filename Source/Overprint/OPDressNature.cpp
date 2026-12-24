@@ -206,7 +206,7 @@ namespace OPDressNature
 					if (K.Loc.Z - Fz < 220.f && H01(k, 3) < P)
 					{
 						const float Sx = K.Len / 1.27f;
-						Put(TEXT("FlowerBox"), F.P(U, 0.5f, K.Loc.Z - 6.f), W.Yaw, FVector(0.6f, FMath::Clamp(Sx * 1.05f, 0.7f, 1.1f), 1.f), CSmall, 0, (int32)(H01(k, 4) * 3.f)); ++NBox;
+						Put(TEXT("FlowerBox"), F.P(U, 0.5f, K.Loc.Z + 5.f), W.Yaw, FVector(0.6f, FMath::Clamp(Sx * 1.05f, 0.7f, 1.1f), 1.f), CSmall, 0, (int32)(H01(k, 4) * 3.f)); ++NBox;
 					}
 				}
 				else if (K.Kind == TEXT("door") && Dn > 0)

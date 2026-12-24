@@ -154,6 +154,8 @@ class Mesh:
     def loft(s, profile, frames, closed=True, loop=False, crease=38.0, mat=0, caps=True, wear=1.0, var=0.5,
              ao=None, uv_scale=0.01, flip=False, jit=0.0, seed=0):
         pts = list(profile)
+        # a closed profile must be swept along ax x ay, or the whole part comes out inside out (front faces culled: the far side was seen instead)
+        if closed and not loop and len(frames) > 1 and (dot(cross(frames[0][1], frames[0][2]), sub(frames[1][0], frames[0][0])) < -1e-6) != bool(flip) and abs(dot(cross(frames[0][1], frames[0][2]), sub(frames[1][0], frames[0][0]))) > 1e-6: frames = list(frames)[::-1]
         if closed and area2(pts) < 0: pts.reverse()
         if flip: pts.reverse()
         n = len(pts)
