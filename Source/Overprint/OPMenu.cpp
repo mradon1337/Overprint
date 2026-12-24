@@ -480,16 +480,22 @@ void FOPMenu::DrawMain()
 	OPDraw::Backdrop(Hud->Canvas, W, H, Now());
 	const float Cwd = 540.f * S, X = 110.f * S, Bh = 58.f * S, Gp = 12.f * S;
 	const bool bError = !OPNetMessage().IsEmpty();
-	float y = FMath::Max(16.f * S, (H - 850.f * S) * 0.5f);
+	float y = FMath::Max(16.f * S, (H - 932.f * S) * 0.5f);
 	Hud->Lantern(X + 24.f * S, y + 40.f * S, 62.f * S, OPUi::Amber, true, 0.30f);
 	y += 76.f * S;
 	Txt(TEXT("OVERPRINT"), X, y, Cwd, 100.f * S, 100, OPUi::Text, 0, OPUi::EFace::Cond);
 	y += 98.f * S;
-	Txt(TEXT("5 na 5 · bomba"), X + 2.f * S, y, Cwd, 30.f * S, 22, OPUi::Amber, 0, OPUi::EFace::Bold);
+	const bool bDm = OPS().GameType == 1;
+	Txt(bDm ? TEXT("każdy na każdego · deathmatch") : TEXT("5 na 5 · bomba"), X + 2.f * S, y, Cwd, 30.f * S, 22, OPUi::Amber, 0, OPUi::EFace::Bold);
 	y += 52.f * S;
 
-	Hud->Panel(X - 28.f * S, y - 18.f * S, Cwd + 56.f * S, (bError ? 606.f : 554.f) * S, OPUi::Col(14, 11, 36, 0.88f), OPUi::BrassDim);
+	Hud->Panel(X - 28.f * S, y - 18.f * S, Cwd + 56.f * S, (bError ? 688.f : 636.f) * S, OPUi::Col(14, 11, 36, 0.88f), OPUi::BrassDim);
 
+	// what the next match is
+	Txt(TEXT("TRYB GRY"), X + 2.f * S, y, Cwd, 24.f * S, 17, OPUi::Muted, 0, OPUi::EFace::Bold);
+	y += 30.f * S;
+	Segments(TEXT("main.mode"), { TEXT("Bomba 5 na 5"), TEXT("Deathmatch") }, OPS().GameType, X, y, Cwd, 46.f * S, 22, [this](int32 i) { OPS().GameType = i; bDirty = true; });
+	y += 56.f * S;
 	// difficulty of the bots of the next match
 	Txt(TEXT("TRUDNOŚĆ BOTÓW"), X + 2.f * S, y, Cwd, 24.f * S, 17, OPUi::Muted, 0, OPUi::EFace::Bold);
 	y += 30.f * S;

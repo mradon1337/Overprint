@@ -23,6 +23,7 @@ public:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> VisualRoot;
 	UPROPERTY(Replicated) bool bHasBomb = false;   // set by the game mode
 	UPROPERTY(Replicated) bool bUsing = false;     // E held: plant / defuse; read by the game mode
+	UPROPERTY(Replicated) bool bProtected = false; // deathmatch: just respawned, cannot be hurt; ends with the first shot
 	bool IsAlive() const { return Health > 0; }
 	EOPTeam GetTeam() const;                       // from AOPPlayerState
 	FVector GetEye() const;                        // world eye position (also crouched)
@@ -110,7 +111,8 @@ protected:
 	bool bDeathStarted = false;
 	float CamSmooth = 0.f, BobTime = 0.f, LastHH = -1.f;
 	EOPTeam CachedMyTeam = EOPTeam::None, CachedViewTeam = EOPTeam::None;
-	bool bColorInit = false, bLastEnemy = false;
+	bool bColorInit = false; uint8 LastLook = 0;
+	bool bCachedDm = false;
 	float FlashStrength = 0, FlashDuration = 1; double FlashStart = -100; FVector FlashPos = FVector::ZeroVector;
 	double BlindUntil = 0;
 	FVector2D ViewPunch = FVector2D::ZeroVector;

@@ -200,18 +200,31 @@ void AOPGameMode::FillBots(bool bTrimOnly)
 void AOPGameMode::SpawnPawnFor(AController* C, EOPTeam Team, int32 Index)
 {
 	if (!C || !Map) return;
-	UWorld* W = GetWorld();
 	const FTransform T = Map->GetSpawn(Team, Index);
-	const FRotator Rot(0.f, T.Rotator().Yaw, 0.f);
-	const FVector Loc = T.GetLocation() + FVector(0, 0, 92.f);
+	SpawnPawnAt(C, T.GetLocation(), FRotator(0.f, T.Rotator().Yaw, 0.f));
+}
+
+AOPCharacter* AOPGameMode::SpawnPawnAt(AController* C, const FVector& Floor, const FRotator& Rot)
+{
+	UWorld* W = GetWorld();
+	const FVector Loc = Floor + FVector(0, 0, 92.f);
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 	AOPCharacter* Ch = W->SpawnActor<AOPCharacter>(AOPCharacter::StaticClass(), Loc, Rot, P);
-	if (!Ch) return;
+	if (!Ch) return nullptr;
 	C->Possess(Ch);
 	C->SetControlRotation(Rot);
 	if (APlayerController* PC = Cast<APlayerController>(C)) PC->ClientSetRotation(Rot);
 	if (AOPPlayerState* PSt = PS(C)) PSt->bAlive = true;
+	return Ch;
+}
+
+void AOPGameMode::TrimNick(AOPPlayerState* P)
+{
+	FString Nick = P->GetPlayerName();
+	int32 Dash = INDEX_NONE;
+	if (Nick.FindLastChar(TEXT('-'), Dash) && Dash > 0 && Nick.Len() - Dash > 12) Nick.LeftInline(Dash);
+	P->SetPlayerName(Nick.Left(16));
 }
 
 void AOPGameMode::PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
@@ -231,11 +244,7 @@ void AOPGameMode::PostLogin(APlayerController* NewPlayer)
 	AOPGameState* G = GS();
 	AOPPlayerState* P = PS(NewPlayer);
 	if (!G || !P) return;
-	// the default nickname is "<computer>-<long id>": keep only the first part
-	FString Nick = P->GetPlayerName();
-	int32 Dash = INDEX_NONE;
-	if (Nick.FindLastChar(TEXT('-'), Dash) && Dash > 0 && Nick.Len() - Dash > 12) Nick.LeftInline(Dash);
-	P->SetPlayerName(Nick.Left(16));
+	TrimNick(P);
 
 	const int32 A = CountTeam(EOPTeam::Attack, true);
 	const int32 D = CountTeam(EOPTeam::Defend, true);
@@ -364,7 +373,7 @@ void AOPGameMode::OnKilled(AOPCharacter* Victim, AController* Killer, EOPWeaponI
 	}
 	if (KP && VP)
 	{
-		if (KP->Team != VP->Team)
+		if (!OPSameSide(KP, VP))
 		{
 			KP->Kills++;
 			AddMoney(Killer, 300);

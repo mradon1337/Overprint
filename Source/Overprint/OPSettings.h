@@ -23,6 +23,7 @@ struct FOPSettings
 	bool bCamShake = true;        // explosion camera shake (presentation only)
 	float UiScale = 1.f;           // size of the HUD, 0.8..1.2 (the menu always fits the screen)
 	int32 BotLevel = 1;            // bots in matches started from the menu: 0 easy, 1 normal, 2 hard
+	int32 GameType = 0;            // match started from the menu: 0 bomb 5 v 5, 1 deathmatch
 	bool bLowLatency = true;       // NVIDIA Reflex; other cards: game thread waits for the renderer (one frame less in the queue)
 
 	// ---- graphics

@@ -41,6 +41,12 @@ protected:
 	void DrawStatus(class AOPCharacter* Ch, class AOPPlayerState* PS);
 	void DrawMoney(class AOPPlayerState* PS, float Bottom);
 	void DrawTop(class AOPPlayerState* PS);
+	// deathmatch, OPHUDDm.cpp
+	void DmTop(class AOPGameState* GS, class AOPPlayerState* PS);
+	void DmScoreboard(class AOPGameState* GS, class AOPPlayerState* PS);
+	void DmStatus(class AOPGameState* GS, class AOPPlayerState* PS, class AOPCharacter* Own);
+	bool DmDead(class AOPPlayerState* PS);
+	void DmShots();
 	void DrawKillFeed(class AOPPlayerState* PS);
 	void DrawHints(class AOPCharacter* Me, class AOPPlayerState* PS);
 	void DrawNames(class AOPPlayerState* PS);

@@ -35,7 +35,7 @@ void AOPPlayerController::TickDevTest(float DeltaTime)
 	if (Next == 0) Next = T + Every;
 	AOPCharacter* Me = GetOPChar();
 	const AOPGameState* GS = GetWorld()->GetGameState<AOPGameState>();
-	if (bWatch && HasAuthority() && Me && Me->IsAlive() && GS && GS->Phase == EOPRoundPhase::Live) Me->ServerDamage(1000.f, nullptr, EOPWeaponId::None, false);
+	if (bWatch && !OPIsDeathmatch(GetWorld()) && HasAuthority() && Me && Me->IsAlive() && GS && GS->Phase == EOPRoundPhase::Live) Me->ServerDamage(1000.f, nullptr, EOPWeaponId::None, false);
 	{	// -OPKillProbe: kill bots at fixed times after the live phase starts and log markers (to match them with new PSO lines)
 		static double Live0 = 0; static int32 Step = 0; static const bool bProbe = FParse::Param(FCommandLine::Get(), TEXT("OPKillProbe"));
 		if (bProbe && HasAuthority() && GS && GS->Phase == EOPRoundPhase::Live)
@@ -46,7 +46,7 @@ void AOPPlayerController::TickDevTest(float DeltaTime)
 			{
 				AOPCharacter* Victim = nullptr; AOPCharacter* Killer = nullptr;
 				for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It)
-					if (*It != Me && It->IsAlive()) { if (!Victim) Victim = *It; else if (!Killer && It->GetTeam() != Victim->GetTeam()) Killer = *It; }
+					if (*It != Me && It->IsAlive()) { if (!Victim) Victim = *It; else if (!Killer && OPIsEnemy(It->GetPlayerState(), Victim->GetPlayerState())) Killer = *It; }
 				if (Victim) { UE_LOG(LogTemp, Display, TEXT("OPPROBE kill %d (%s) killer %d"), Step, Step == 1 ? TEXT("head") : TEXT("body"), Killer ? 1 : 0); Victim->ServerDamage(1000.f, Killer ? Killer->GetController() : nullptr, Step == 1 ? EOPWeaponId::Sniper : EOPWeaponId::HeavyRifle, Step == 1); }
 				++Step;
 			}
@@ -131,14 +131,13 @@ void AOPPlayerController::TickAuto(float DeltaTime)
 	}
 
 	// ---- target: nearest living enemy (rendered position), and nearest visible one for aiming
-	const EOPTeam MyTeam = MyPS->Team;
 	const FVector Eye = Me->GetEye();
 	AOPCharacter* Near = nullptr; float NearD = BIG_NUMBER;
 	AOPCharacter* Vis = nullptr; float VisD = BIG_NUMBER; FVector VisPos = FVector::ZeroVector;
 	for (TActorIterator<AOPCharacter> It(W); It; ++It)
 	{
 		AOPCharacter* C = *It;
-		if (C == Me || !C->IsAlive() || !C->VisualRoot || MyTeam == EOPTeam::None || C->GetTeam() == MyTeam || C->GetTeam() == EOPTeam::None) continue;
+		if (C == Me || !C->IsAlive() || !C->VisualRoot || !OPIsEnemy(MyPS, C->GetPlayerState())) continue;
 		const float HH = C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 		const FVector Centre = C->VisualRoot->GetComponentLocation() + C->VisualRoot->GetComponentRotation().RotateVector(FOPHitShapes::Make(HH).BodyCenter);
 		const float D = (float)FVector::Dist(Eye, Centre);
