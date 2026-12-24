@@ -217,6 +217,29 @@ def contact(mat, wpos_expr, vnormal_expr, x=-1400, y=2900):
     return c
 
 
+# Night mood for plants and hanging cloth, the same idea as KNEE in make_kit_materials.py: blue-violet where the lantern light runs out,
+# calmer colour (sat), a soft knee next to a lantern. Same luminance as before in the shade. Switch: Look.w (-OPNoHue).
+_MOOD = """
+if (K.w < 0.5) return Base * E;
+float3 lw = float3(0.30, 0.59, 0.11);
+float el = dot(E, lw);
+float dim = 1.0 - smoothstep(0.10, 0.48, el);
+E = lerp(E, el * float3(0.90, 0.92, 1.70), 0.40 * dim);
+float3 c = lerp(dot(Base, lw).xxx, Base, SAT);
+float3 r = c * E / (1.0 + max(el - 0.40, 0.0) * 1.1);
+r.g = max(r.g, min(r.r, r.b));
+return r;
+"""
+
+
+def mood_color(mat, base_expr, normal_expr, wpos_expr, sat=0.8, x=-1400, y=1500):
+    e = irradiance(mat, wpos_expr, normal_expr, x, y)
+    m = _custom(mat, _MOOD.replace("SAT", "%.2f" % sat), ("Base", "E", "K"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, x + 1400, y)
+    for nm, ex in (("Base", base_expr), ("E", e), ("K", _mpc(mat, "Look", x + 1100, y + 300))):
+        _lib.connect_material_expressions(ex, "", m, nm)
+    return m
+
+
 def lit_color(mat, base_expr, normal_expr, wpos_expr, base_out="", x=-1400, y=1500, wpos_out="", normal_out=""):
     """Base * E as one expression (add it to the emissive output; the engine adds the sun itself)."""
     e = irradiance(mat, wpos_expr, normal_expr, x, y, wpos_out, normal_out)

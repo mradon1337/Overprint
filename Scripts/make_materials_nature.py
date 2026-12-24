@@ -413,7 +413,7 @@ def make_leaf(fn_amb):
     lib.connect_material_property(sub, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     # ambient (shared function) into emissive
     vn = lib.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -700, 600)
-    amb = mat_light.lit_color(mat, base, vn, wp, x=-3000, y=1500)
+    amb = mat_light.mood_color(mat, base, vn, wp, 0.80, x=-3000, y=1500)
     ambg = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 650)
     link(amb, "", ambg, "A"); link(N.sp("AmbGain", 1.7), "", ambg, "B")
     lib.connect_material_property(ambg, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -535,7 +535,7 @@ def make_cloth(fn_amb):
     link(c, "", sub, "A"); link(N.sp("TransAmt", 0.9), "", sub, "B")
     lib.connect_material_property(sub, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     vn = lib.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -700, 600)
-    amb = mat_light.lit_color(mat, c, vn, wp, x=-3000, y=1500)
+    amb = mat_light.mood_color(mat, c, vn, wp, 0.82, x=-3000, y=1500)
     # lit glow for string-light bulbs etc.: Emis * C1
     em = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -150, 450)
     link(c, "", em, "A"); link(N.sp("Emis", 0.0), "", em, "B")

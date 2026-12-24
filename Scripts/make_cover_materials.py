@@ -217,7 +217,7 @@ def make_breakable():
     lib.connect_material_property(ma, "", unreal.MaterialProperty.MP_ROUGHNESS)
     lib.connect_material_property(bump, "", unreal.MaterialProperty.MP_NORMAL)
     cam = lib.create_material_expression(mat, unreal.MaterialExpressionCameraPositionWS, -1400, 600)
-    amb, ao = add_ambient_kit(mat, mrgb, bump, wpos, 3, cam, nbk, vn, ma, sparam(mat, "Metal", 0.0, -1400, 700))
+    amb, ao = add_ambient_kit(mat, mrgb, bump, wpos, 3, cam, nbk, vn, ma, sparam(mat, "Metal", 0.0, -1400, 700), timber=False)
     base = custom(mat, "return C * lerp(1.0, A, 0.55);", ["C", "A"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -100, 100)
     lib.connect_material_expressions(mrgb, "", base, "C"); lib.connect_material_expressions(ao, "", base, "A")
     lib.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)

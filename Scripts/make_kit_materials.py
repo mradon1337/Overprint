@@ -277,7 +277,7 @@ else if (st == 8) {
   float dome = saturate(-d / 5.0);
   float far = saturate(1.0 - aa / 14.0);
   col = lerp(C1, C2, lerp(0.5, h1, far)) * Tint * (0.82 + 0.36 * lerp(0.5, h2, far));
-  float3 hue = h3 < 0.16 ? float3(1.18, 0.99, 0.80) : (h3 < 0.34 ? float3(0.84, 1.08, 0.98) : float3(1.0, 1.0, 1.0));
+  float3 hue = h3 < 0.16 ? float3(1.07, 1.00, 0.90) : (h3 < 0.34 ? float3(0.92, 1.03, 1.00) : float3(1.0, 1.0, 1.0));
   col *= lerp(float3(1, 1, 1), hue, far);
   float g2 = saturate(1.0 - aa / 1.1);
   col *= (0.86 + 0.28 * lerp(0.5, VN(q / 1.3 + id), g2)) * (0.76 + 0.48 * FB3(q / 8.0 + id * 3.0, aa / 8.0));
@@ -451,10 +451,11 @@ E += float3(1.00, 0.60, 0.24) * 0.6 * mf * saturate(dot(N, md) / max(length(md),
 if (K.w > 0.5) {
   // night mood: where lantern light runs out the surface turns blue-violet, inside a pool it stays amber; same luminance, so nobody gets darker or brighter
   float el = dot(E, float3(0.30, 0.59, 0.11));
-  float dim = 1.0 - smoothstep(0.10, 0.48, el);
+  float dim = 1.0 - smoothstep(0.05, 0.60, el);
   E = lerp(E, el * float3(0.90, 0.92, 1.70), COOLK * dim);
-  E *= lerp(float3(1.0, 1.0, 1.0), float3(1.06, 0.99, 0.74), saturate((E.r - E.b) / max(E.r, 0.02) * 2.0) * (1.0 - dim));   // paper light stays amber on grey stone
+  E *= lerp(float3(1.0, 1.0, 1.0), WARMK, saturate((E.r - E.b) / max(E.r, 0.02) * 2.0) * (1.0 - dim));   // paper light stays amber on grey stone
   E = max(E, 0.0);
+  E *= lerp(POOLLO, POOLHI, smoothstep(0.12, 0.95, el));   // a pool of light has a core and an edge
 }
 E.r = min(E.r, E.g * 1.5 + 0.02);   // red bounce off roofs and awnings must not paint walls rose
 float l = dot(E, float3(0.30, 0.59, 0.11));
@@ -516,14 +517,15 @@ return o / (1.0 + 1.6 * dot(o, lw)) * AO * K.y;
 """
 F0_BY_STYLE = {4: 0.22, 11: 0.08, 6: 0.08, 8: 0.035, 2: 0.05, 7: 0.05, 3: 0.04, 1: 0.035}
 
-def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nbank_expr, vnormal_expr=None, rough_expr=None, metal_expr=None):
+def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nbank_expr, vnormal_expr=None, rough_expr=None, metal_expr=None, timber=True):
     """returns (emissive expression, contact expression or None)."""
     """irradiance from the baked volume (Scripts/mat_light.py) times Base with a knee; the paving also mirrors the lantern light."""
     import mat_light
     mat_light.ensure_assets()
     E = mat_light.irradiance(mat, wpos_expr, normal_expr, -2700, 1500)
     samples = mat_light.irradiance.samples
-    k = custom(mat, (KNEE.replace("0.40, 0.0) * 1.6", "0.36, 0.0) * 1.3") if style == 8 else KNEE).replace("COOLK", "0.28" if style in (3, 7, 10) else "0.58"), ("E", "Base", "P", "N", "Muz", "T", "K"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
+    k = custom(mat, (KNEE.replace("0.40, 0.0) * 1.6", "0.42, 0.0) * 0.95") if style == 8 else KNEE).replace("WARMK", "float3(1.13, 0.96, 0.56)" if style == 8 else "float3(1.06, 0.99, 0.74)").replace("COOLK", "0.20" if style in (3, 7, 10) else "0.58").replace("POOLLO", {8: "0.92", 0: "0.96", 1: "0.96"}.get(style, "1.0")).replace("POOLHI", {8: "1.25", 0: "1.10", 1: "1.10"}.get(style, "1.0"))\
+        .replace("return r;", "r.b = min(r.b, r.g * 0.82);   // bare timber stays brown in blue light, never rose\nreturn r;" if timber and style in (3, 10) else "r.b = min(r.b, max(r.r, r.g) * 2.1 + 0.004);   // deep blue houses stay slate, not ink\nreturn r;"), ("E", "Base", "P", "N", "Muz", "T", "K"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
     lib.connect_material_expressions(E, "", k, "E"); lib.connect_material_expressions(base_rgb, "", k, "Base")
     lib.connect_material_expressions(mat_light._mpc(mat, "Look", -1200, 1900), "", k, "K")
     muz = mat_light._mpc(mat, "Muzzle", -1200, 1750); tm = lib.create_material_expression(mat, unreal.MaterialExpressionTime, -1200, 1830)
