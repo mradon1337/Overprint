@@ -69,32 +69,29 @@ Normalny bez zmian. Łatwy trochę lepszy (szybsza reakcja, mniejszy błąd, `Fi
 ## Celowanie
 Obrót pełną prędkością poziomu daleko od celu, przy celu zwalnia: `AimEase` (1/s) razy pozostały kąt. Łatwy 17, normalny 22, trudny 27.
 
-## Wyniki (23.12.2026, gałąź `boty6`, `-benchmark -fps=60 -nullrhi`)
-| | przed (c054131) | po |
-| --- | --- | --- |
-| Wygrane ataku | 51 % (840 rund; 49 % i 53 % w dwóch pomiarach) | 58 % (720 rund; 54 % i 62 %) |
-| Rundy z podłożeniem | 63-64 % | 66 % (61 % i 71 %) |
-| Wymiany w statystykach | 20-22 % zabójstw | 22 % |
-| Atak: kolegów przy wchodzącym (z nim / żywych), samotne wejścia | 2,53 / 3,56, 24 % | 2,70 / 3,46, 18 % |
-| Plan split / wolny z podłożeniem | 50 % / 37 % | 67 % / 50 % |
-| Zacięcia | 0 | 1 na ok. 600 rund |
-| Rundy przegrane na czas | 0 | 4 na ok. 600 (ostatni napastnik ratuje broń) |
-| Czas botów na klatkę | ok. 0,040 ms | ok. 0,040 ms (porównanie 24 + 24 rund) |
+## Wyniki (24.12.2026, commit `fba2d56`, `-benchmark -fps=60 -nullrhi`, przedziały 95 %)
+| Para (atak - obrona) | Rundy | Wygrane ataku | Podłożenia |
+| --- | --- | --- | --- |
+| normalny - normalny | 1200 | 53,2 ± 2,8 % | 65,8 ± 2,7 % |
+| normalny - łatwy | 100 | 81 ± 8 % | 83 % |
+| łatwy - normalny | 100 | 28 ± 9 % | 62 % |
+| trudny - normalny | 100 | 77 ± 8 % | 70 % |
+| normalny - trudny | 100 | 41 ± 10 % | 55 % |
 
-Poziomy (po 120 rund na parę): normalny z łatwym 77 % wygranych, trudny z normalnym 72 %; pasmo 65-70 % nieznacznie przekroczone, nie strojone (rozrzut serii większy niż różnica).
-
-Mecz z oknem poza ekranem (`-OPWatch`): bez błędów gry (cztery linie `Error` z EnhancedInput i zajętego portu serwera MCP).
-
-Rundy bez podłożenia to głównie przegrane strzelaniny (ok. 80 % kończy się śmiercią całego ataku), często już na site'cie.
+- Atak: pierwsze 720 rund 51,7 ± 3,7 %, dodatkowe 480 rund 55,4 %; razem tuż nad pasmem 47-53 %. Serie po 60 rund: 45-67 %, odchylenie 5,4 pkt.
+- Normalny wygrywa z łatwym 76,5 ± 5,9 % (cel 62-75 %, lekko za dużo), trudny z normalnym 68 ± 6,5 %.
+- Zacięcia: 0 na 1600 rund. Na czas przegrane 4 rundy, zawsze ostatni napastnik przeciw 3-4.
+- Próba bez powodzenia: przy odbiciu pierwszy obrońca czeka na drugiego, dopóki pozwala zegar. 959 rund: atak 56,7 ± 3,1 %, czyli nie lepiej; wycofane.
 
 ## Wymiana: dlaczego stoi (boty6)
 Linia `OPDEATH` w statystykach opisuje każde zabójstwo. Miara: zabójca ginie w ciągu 5 s (ok. 2400 śmierci). Kolega widzi zabójcę tylko przy 31 % śmierci (wtedy wymiana 57 %, inaczej 13 %). Obrót nie przeszkadza (prawie zawsze poniżej 45°). Odległość: kolega do 4 m daje 51 %, ponad 30 m 1 %, a w 21 % śmierci najbliższy jest dalej niż 30 m, głównie obrona rozstawiona po mapie. Żeby dojść do 30 %, trzeba by trzymać obronę parami z linią na to samo miejsce. Próba „pozycji krzyżowych” pogorszyła wymiany obrony i została wycofana. Celowania nie ruszałem.
 
-## Pomiary zależą od szybkości komputera
-`FOPNav::Pump` (`OPPath.cpp`) zanika mapy tłoku i niebezpieczeństwa co sekundę **zegara**, nie gry. W meczu to to samo, ale w `-benchmark` symulacja biegnie szybciej, więc wynik zależy od obciążenia. Nie poprawione (plik spoza zakresu zadania). Serie po 60 rund wahają się od 43 do 72 % wygranych ataku.
+## Pomiary a szybkość komputera
+Zanikanie map i wiek bufora tras idą według czasu gry. Budżet A* w meczu to 0,2 ms zegara na klatkę, a przy stałym kroku (`-benchmark`) odpowiadająca mu liczba węzłów (3000 na ms), więc obciążenie nie spowalnia botom dróg.
+`-benchmark` zawsze zaczyna od tych samych liczb losowych: każda seria musi mieć własne `-OPBotSeed=N`, inaczej serie są częściowo powtórzone (starsze pomiary tego nie miały). Powtórzenie tego samego numeru zgadza się tylko przez pierwsze rundy.
 
 ## Otwarte
-- Wygrane ataku powyżej pasma 45-55 % (patrz wyniki).
+- Wygrane ataku na górnej granicy pasma 47-53 %, normalny z łatwym powyżej 75 % (patrz wyniki).
 - Wymiana poniżej 30 %.
 - Plan na B podkłada rzadziej niż pozostałe.
 - Rozbrajanie przez człowieka (boty kryją) nie sprawdzone w grze; nikt nie ocenił zachowań na oko w oknie.
