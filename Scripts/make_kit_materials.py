@@ -351,7 +351,7 @@ if (K.z > 0.5 && st != 6 && st != 12) {
   else if (st == 1) rough = 0.72; else if (st == 2) rough = 0.74;   // roofs: matt fired clay, or the moon turns every ridge white
   if (st == 5) col *= 0.97 + 0.22 * blot;
   if (st != 0 && st != 5 && st != 8 && st != 9 && st != 10) rough += blot * 0.45 + smudge * 0.16 - edge * 0.22;
-  if (st == 8) rough = rough < 0.48 ? 0.22 : rough - 0.12 + blot * 0.3;   // wet patches glint, dry setts stay soft
+  if (st == 8) rough = lerp(rough - 0.12 + blot * 0.3, 0.40, saturate((0.56 - rough) * 10.0));   // wet patches glint softly, without an edge and never as a white sheet that hides a player
 }
 if (K.w > 0.5) {
   // colour hierarchy: walls, ground and timber step back, cloth, enamel and lamps keep their colour
