@@ -22,6 +22,7 @@ N = (nl > 1e-6) ? N * rsqrt(nl) : float3(0.0, 0.0, 1.0);
 float3 A = abs(N);
 bool bTop = A.z > 0.7;
 float sd = Seed * 13.7;
+//DAMPN
 float2 q = (bTop ? P.xy : ((A.x > A.y) ? float2(P.y, P.z) : float2(P.x, P.z))) + float2(sd * 3.1, sd * 1.7);
 float aa = max(0.03, max(length(ddx(P)), length(ddy(P))));
 int st = (int)(Style + 0.5);
@@ -277,7 +278,7 @@ else if (st == 8) {
   float dome = saturate(-d / 5.0);
   float far = saturate(1.0 - aa / 14.0);
   col = lerp(C1, C2, lerp(0.5, h1, far)) * Tint * (0.82 + 0.36 * lerp(0.5, h2, far));
-  float3 hue = h3 < 0.16 ? float3(1.07, 1.00, 0.90) : (h3 < 0.34 ? float3(0.92, 1.03, 1.00) : float3(1.0, 1.0, 1.0));
+  float3 hue = h3 < 0.16 ? float3(1.07, 1.00, 0.90) : (h3 < 0.34 ? float3(0.95, 1.00, 1.03) : float3(1.0, 1.0, 1.0));
   col *= lerp(float3(1, 1, 1), hue, far);
   float g2 = saturate(1.0 - aa / 1.1);
   col *= (0.86 + 0.28 * lerp(0.5, VN(q / 1.3 + id), g2)) * (0.76 + 0.48 * FB3(q / 8.0 + id * 3.0, aa / 8.0));
@@ -292,6 +293,7 @@ else if (st == 8) {
   float water = smoothstep(0.25, 0.65, pudA * 1.35 - dome * 0.35 + joint * 0.25);
   col *= lerp(float3(1.0, 1.0, 1.0), float3(0.56, 0.62, 0.78), water) * lerp(1.0, 0.85, pudA);
   rough = lerp(lerp(0.52 + 0.20 * h2, 0.72, joint), 0.46, water);
+  //DAMP
 }
 else if (st == 12) {
   // lit paper (lanterns) and flames: hot core facing the eye, paper ribs, darker rim
@@ -394,12 +396,16 @@ else if (st == 8) {
   float h2 = H2(id + 19.0), h3 = H2(id + 3.0);
   float2 wob = (float2(NB4(q / 6.0 + 13.0).g, NB4(q / 6.0 + 57.0).g) - 0.5) * 2.6;
   float2 hsz = float2(10.0, 7.6) - float2(2.0 * h2 * h2, 1.4 * h3 * h3);
-  float d = length(max(abs(f + wob) - (hsz - 4.6), 0.0)) - 4.6;
+  float2 pm = f + wob, m = max(abs(pm) - (hsz - 4.6), 0.0);
+  float L = length(m), d = L - 4.6;
   float dome = sqrt(saturate(-d / 5.5));
   float pudA = smoothstep(0.515, 0.60, NB4(q / 420.0 + 2.0).g + (NB4(q / 47.0 + 9.0).g - 0.5) * 0.10);
   float calm = 1.0 - smoothstep(0.25, 0.65, pudA * 1.35 - saturate(-d / 5.0) * 0.35);
-  h = (1.4 * dome + 0.8 * (h2 - 0.5) * dot(f, float2(0.09, 0.05)) * dome) * calm;
-  gq = 0.30 * NBD(q / 3.0 + sd) / 3.0 * calm;
+  // the slope of the round edge is written out, not taken with ddx / ddy: those are one value per 2x2 pixels and the square root is vertical at the rim,
+  // so every stone had a dotted, stepped outline that MSAA cannot smooth. The slope is limited and spread over at least a pixel.
+  float w = max(aa * 0.8, 0.6);
+  float sl = 0.127 / sqrt(max(-d / 5.5, max(0.08, aa * 0.18))) * (1.0 - smoothstep(-w, w, d)) * smoothstep(0.0, 1.5, L);
+  gq = (0.30 * NBD(q / 3.0 + sd) / 3.0 - sl * sign(pm) * m / max(L, 1e-3) + 0.8 * (h2 - 0.5) * float2(0.09, 0.05) * dome) * calm;
 }
 else if (st == 5) { gq = 2.2 * NBD(float2(q.x / 15.0, q.y / 95.0) + sd + 3.0) * float2(1.0 / 15.0, 1.0 / 95.0); }
 if (K.z > 0.5) {
@@ -528,7 +534,7 @@ def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nban
     mat_light.ensure_assets()
     E = mat_light.irradiance(mat, wpos_expr, normal_expr, -2700, 1500)
     samples = mat_light.irradiance.samples
-    k = custom(mat, (KNEE.replace("0.40, 0.0) * 1.6", "0.42, 0.0) * 0.95") if style == 8 else KNEE).replace("WARMK", "float3(1.28, 0.85, 0.64)" if style == 8 else "float3(1.23, 0.875, 0.76)").replace("COOLK", "0.05" if not timber else "0.20" if style in (3, 7, 10) else "0.58").replace("POOLLO", {8: "0.92", 0: "0.96", 1: "0.96"}.get(style, "1.0")).replace("POOLHI", {8: "1.25", 0: "1.10", 1: "1.10"}.get(style, "1.0"))\
+    k = custom(mat, (KNEE.replace("0.40, 0.0) * 1.6", "0.42, 0.0) * 0.95").replace("min(r.r, r.b)", "min(r.r, r.b * 1.22)").replace("E.g * 1.5 + 0.02", "E.g * (1.42 + 0.43 * smoothstep(0.12, 0.45, E.g)) + 0.02") if style == 8 else KNEE).replace("WARMK", "float3(1.33, 0.82, 0.58)" if style == 8 else "float3(1.23, 0.875, 0.76)").replace("COOLK", "0.05" if not timber else "0.20" if style in (3, 7, 10) else "0.58").replace("POOLLO", {8: "0.92", 0: "0.96", 1: "0.96"}.get(style, "1.0")).replace("POOLHI", {8: "1.25", 0: "1.10", 1: "1.10"}.get(style, "1.0"))\
         .replace("return r;", "r.b = min(r.b, r.g * 0.82);   // bare timber stays brown in blue light, never rose\nreturn r;" if timber and style in (3, 10) else "r.b = min(r.b, max(r.r, r.g) * 2.1 + 0.004);   // deep blue houses stay slate, not ink\nreturn r;"), ("E", "Base", "P", "N", "Muz", "T", "K"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
     lib.connect_material_expressions(E, "", k, "E"); lib.connect_material_expressions(base_rgb, "", k, "Base")
     lib.connect_material_expressions(mat_light._mpc(mat, "Look", -1200, 1900), "", k, "K")
@@ -582,8 +588,17 @@ def noise_texture(name="T_KitNoiseBank"):
     unreal.EditorAssetLibrary.save_asset(tp)
     return tex
 
+# damp ground round wells and fountains: a flat disc that repeats the paving under it and darkens towards the middle with a soft, ragged edge;
+# its rim has exactly the colour of the paving, so the outline of the disc cannot be seen. An own master, the plain paving pays nothing for it.
+DAMP = """float rr = length(LP.xy) / 50.0;
+  float dk = smoothstep(0.26, 0.78, rr + (NB4(q / 62.0 + 27.0).g - 0.5) * 1.1 + (NB4(q / 17.0 + 5.0).g - 0.5) * 0.45);
+  dk = max(dk, smoothstep(0.80, 0.96, rr));
+  col *= lerp(float3(0.56, 0.58, 0.64), float3(1.0, 1.0, 1.0), dk); rough -= 0.10 * (1.0 - dk);"""
+
 def make_master(style):
-    name = "M_Kit_S%d" % style; full = PATH + "/" + name
+    damp = style == 13
+    if damp: style = 8
+    name = "M_Kit_S8D" if damp else "M_Kit_S%d" % style; full = PATH + "/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(full):
         mat = unreal.EditorAssetLibrary.load_asset(full); lib.delete_all_material_expressions(mat)
     else:
@@ -616,7 +631,8 @@ def make_master(style):
         names[nm] = sparam(mat, nm, dv, -1400, y)
     ins = ["P", "N", "LP", "VC", "Tint", "C1", "C2", "C3", "Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Cube", "Detail", "SZ", "VA", "NBank", "Cam", "K"]
     PRE = PRELUDE.replace("int st = (int)(Style + 0.5);", "int st = %d;" % style)   # constant style: the compiler drops every other branch
-    code = COLOR
+    if damp: PRE = PRE.replace("//DAMPN", "N = float3(0.0, 0.0, 1.0); bTop = true;")
+    code = COLOR.replace("//DAMP", DAMP) if damp else COLOR
     col = custom(mat, PRE + code, ins, unreal.CustomMaterialOutputType.CMOT_FLOAT4, -300, 300)
     srcs = {"P": wpos, "N": vn, "LP": lp, "VC": vc, "Tint": tint, "C1": c1, "C2": c2, "C3": c3}
     szk = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1600, 1400)
@@ -711,6 +727,7 @@ SLOTS = {
     "EnamelBlue": (11, (0.18, 0.28, 0.56), (0.9, 0.9, 0.9), (0.06, 0.12, 0.30), 33.0, 0, 1.0, 1),
     "EnamelGold": (11, (0.94, 0.68, 0.26), (0.9, 0.9, 0.9), (0.55, 0.34, 0.10), 34.0, 0, 1.0, 1),
     "Paving":     (8, (0.50, 0.50, 0.57), (0.40, 0.41, 0.50), (0.48, 0.45, 0.52), 25.0, 0, 1.0, 1),
+    "PavingDamp": (13, (0.50, 0.50, 0.57), (0.40, 0.41, 0.50), (0.48, 0.45, 0.52), 25.0, 0, 1.0, 1),
     "Glass":      (6, (0.08, 0.10, 0.22), (0.22, 0.30, 0.52), (0.5, 0.5, 0.5), 20.0, 0, 1.0, 1),
     "Lamp":       (12, (1.0, 0.62, 0.20), (1.0, 0.90, 0.60), (0.5, 0.5, 0.5), 21.0, 0, 1.0, 1),
     "PaperAmber": (12, (1.0, 0.64, 0.20), (1.0, 0.88, 0.55), (0.5, 0.5, 0.5), 37.0, 0, 1.0, 1),

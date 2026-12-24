@@ -84,6 +84,8 @@ void OPApplyLook(FPostProcessSettings& PP)
 		PP.BloomIntensity = 0.85f; PP.BloomThreshold = 1.0f;
 		PP.FilmSlope = 0.92f; PP.FilmToe = 0.49f; PP.FilmShoulder = 0.24f;
 		PP.ColorSaturation = FVector4(1.05, 1.05, 1.05, 1.0);
+		// the very bottom goes to navy, never to black (part of the grading table, no extra cost); contact shadows keep their steps
+		PP.bOverride_ColorOffsetShadows = true; PP.ColorOffsetShadows = FVector4(0.0029, 0.0055, 0.0150, 0.0);
 	}
 	PP.bOverride_VignetteIntensity = true; PP.VignetteIntensity = Lv >= 1 ? 0.28f : 0.f;
 	PP.bOverride_MotionBlurAmount = true; PP.MotionBlurAmount = 0.f;
