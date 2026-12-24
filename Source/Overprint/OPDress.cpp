@@ -876,6 +876,7 @@ namespace OPDr
 					Box(Cc + FVector(0, s * 43.f, 95.f), 0.f, FVector(73.f, 13.f, 6.f), FName("Wood"), White, CCore, true);
 				}
 				Box(Cc + FVector(0, 0, 69.f), 0.f, FVector(76.f, 76.f, 34.f), FName("Soil"), White, CCore, false);
+				Put(FName("cv_plant"), Cc + FVector(0, 0, 86.f), 90.f * H01((uint32)(Idx * 7 + i), j, 3), FVector(1.f), White, NAME_None, NAME_None, CMid, true, AFree, GNone, -1);
 			}
 		}
 		else if (Tag == TEXT("tent"))
@@ -1537,6 +1538,16 @@ namespace OPDress
 			FOPMapCam C; C.Name = E.Name; const float Fz = Map->FloorZ(X, Y);
 			C.Loc = FVector((X + 0.5f - AOPMap::GW * 0.5f) * 100.f, (Y + 0.5f - AOPMap::GH * 0.5f) * 100.f, Fz + 165.f); C.Rot = FRotator(E.Pitch, E.Yaw, 0.f);
 			Views.Add(C);
+		}
+		// -OPTourOnly=flick: the distant town from a camera stepping 10 cm sideways (and twice from the same spot, the noise floor), for window shimmer
+		if (FCString::Stristr(FCommandLine::Get(), TEXT("OPTourOnly=flick")))
+		{
+			const FVector Base((80.5f - AOPMap::GW * 0.5f) * 100.f, (23.5f - AOPMap::GH * 0.5f) * 100.f, Map->FloorZ(80, 23) + 165.f);
+			const FRotator Rot(8.f, -90.f, 0.f);
+			static TArray<FString> Names; Names.Reset();
+			Names.Add(TEXT("flick_ref_a")); Names.Add(TEXT("flick_ref_b"));
+			for (int32 i = 0; i < 12; ++i) Names.Add(FString::Printf(TEXT("flick_%02d"), i));
+			for (int32 i = 0; i < Names.Num(); ++i) { FOPMapCam C; C.Name = FName(*Names[i]); C.Loc = Base + FRotationMatrix(Rot).GetUnitAxis(EAxis::Y) * (i < 2 ? 0.f : (i - 2) * 10.f); C.Rot = Rot; Views.Add(C); }
 		}
 		// close view of a wall at 1 m: the longest house run in the shoemakers' lane
 		const TArray<FOPMapSlot>& S = Map->GetSlots(); int32 Best = -1; float BL = 0.f;

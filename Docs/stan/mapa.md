@@ -83,3 +83,12 @@ Czas rundy 100 s wystarcza na dojście (16 s) + podłożenie + rotację (15 s) +
 - Kolizja, układ, linie widoku i siatka botów bez zmian.
 
 Zostaje (poza tą gałęzią): bluszcz i cokół na łukowych drzwiach, łatka płytek na pomarańczowej ścianie (`dt_tiles`), litera witryny na ziemi przecięta krawężnikami (`OPDressMarks`), ujęcie `B_short` obchodu z kamerą w geometrii.
+
+## Błędy detali, druga runda (gałąź `bledy`, 24.12.2026)
+- Ramki bruku najwyżej 6 x 6 m, żeby z poziomu oczu były ramką, a nie pasem przez plac. Zostały dwie: baza i plac przy garażu (z medalionem 4 m).
+  Medalion na site B (pole 58,19) stracił ramkę, bo nie ma tam wolnego kwadratu do 6 m.
+- Donice: rośliny z szerokimi liśćmi (`cv_plant`), najwyżej ok. 108 cm, czyli tuż nad rantem i poniżej głowy kucającego.
+- Migotanie okien miasta w tle: 12 zdjęć co 10 cm w bok (`-OPTourOnly=flick`). Po zdjęciu ruchu kamery różnica sąsiednich klatek 0,57/255,
+  0,14% pikseli różni się o ponad 24 (to samo miejsce dwa razy: 0,12/255 i 0%; ściana z bliska: 2,7/255 i 1%). Liczba zapalonych pikseli okien 448–474.
+  To zdjęcia z postojem, nie ruch na żywo.
+- Osłony w stosach mają tę samą podstawę 1 x 1 m; różnice szerokości to do 3 cm zaokrągleń koszy, bez zmian.
