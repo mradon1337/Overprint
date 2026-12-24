@@ -452,8 +452,9 @@ if (K.w > 0.5) {
   // night mood: where lantern light runs out the surface turns blue-violet, inside a pool it stays amber; same luminance, so nobody gets darker or brighter
   float el = dot(E, float3(0.30, 0.59, 0.11));
   float dim = 1.0 - smoothstep(0.05, 0.60, el);
-  E = lerp(E, el * float3(0.90, 0.92, 1.70), COOLK * dim);
-  E *= lerp(float3(1.0, 1.0, 1.0), WARMK, saturate((E.r - E.b) / max(E.r, 0.02) * 2.0) * (1.0 - dim));   // paper light stays amber on grey stone
+  float wm = saturate((E.r - E.b) / max(E.r, 0.02) * 2.0);   // how amber the light is: a pool fades out amber, not olive
+  E = lerp(E, el * float3(0.90, 0.92, 1.70), COOLK * dim * (1.0 - 0.45 * wm));
+  E *= lerp(float3(1.0, 1.0, 1.0), WARMK, wm * (1.0 - 0.45 * dim));   // paper light stays amber on grey stone
   // navy lettering and cloth: amber light has no blue, so they went black. Strongly blue paint keeps a neutral share of the light (same brightness)
   float navy = smoothstep(0.50, 0.75, (Base.b - max(Base.r, Base.g)) / max(Base.b, 1e-3));
   E = lerp(E, el * float3(0.85, 0.97, 1.45), 0.7 * navy);
@@ -527,7 +528,7 @@ def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nban
     mat_light.ensure_assets()
     E = mat_light.irradiance(mat, wpos_expr, normal_expr, -2700, 1500)
     samples = mat_light.irradiance.samples
-    k = custom(mat, (KNEE.replace("0.40, 0.0) * 1.6", "0.42, 0.0) * 0.95") if style == 8 else KNEE).replace("WARMK", "float3(1.22, 0.92, 0.50)" if style == 8 else "float3(1.16, 0.94, 0.66)").replace("COOLK", "0.05" if not timber else "0.20" if style in (3, 7, 10) else "0.58").replace("POOLLO", {8: "0.92", 0: "0.96", 1: "0.96"}.get(style, "1.0")).replace("POOLHI", {8: "1.25", 0: "1.10", 1: "1.10"}.get(style, "1.0"))\
+    k = custom(mat, (KNEE.replace("0.40, 0.0) * 1.6", "0.42, 0.0) * 0.95") if style == 8 else KNEE).replace("WARMK", "float3(1.26, 0.89, 0.48)" if style == 8 else "float3(1.22, 0.905, 0.64)").replace("COOLK", "0.05" if not timber else "0.20" if style in (3, 7, 10) else "0.58").replace("POOLLO", {8: "0.92", 0: "0.96", 1: "0.96"}.get(style, "1.0")).replace("POOLHI", {8: "1.25", 0: "1.10", 1: "1.10"}.get(style, "1.0"))\
         .replace("return r;", "r.b = min(r.b, r.g * 0.82);   // bare timber stays brown in blue light, never rose\nreturn r;" if timber and style in (3, 10) else "r.b = min(r.b, max(r.r, r.g) * 2.1 + 0.004);   // deep blue houses stay slate, not ink\nreturn r;"), ("E", "Base", "P", "N", "Muz", "T", "K"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
     lib.connect_material_expressions(E, "", k, "E"); lib.connect_material_expressions(base_rgb, "", k, "Base")
     lib.connect_material_expressions(mat_light._mpc(mat, "Look", -1200, 1900), "", k, "K")
