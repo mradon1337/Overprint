@@ -119,6 +119,7 @@ protected:
 	FVector StepLastPos = FVector::ZeroVector;
 	float StepDist = 0.f, StepSpeed = 0.f, AirTime = 0.f;
 	bool bStepInit = false, bStepWasFalling = false;
+	int32 StepCount = 0, StepTake = 0;                                    // feet alternate, takes go round
 	// animation inputs
 	FVector VisPrevLoc = FVector::ZeroVector, VisVel = FVector::ZeroVector; double VisPrevTime = -1; double VisStamp = -1;
 	uint32 FireCounter = 0, EquipCounter = 0; uint8 ModelShown = 255;

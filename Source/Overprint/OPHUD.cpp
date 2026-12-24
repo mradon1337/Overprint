@@ -1,4 +1,5 @@
 #include "OPHUD.h"
+#include "OPReport.h"
 #include "CanvasItem.h"
 #include "Camera/PlayerCameraManager.h"
 #include "OPPlayerController.h"
@@ -724,6 +725,7 @@ void AOPHUD::DrawLoading(const FOPLoadInfo& I)
 	{
 	case 0: St = TEXT("Wczytywanie świata"); break;
 	case 1: St = FString::Printf(TEXT("Kompilowanie grafiki: zostało %d"), I.Pending); break;
+	case 3: St = TEXT("Dobieranie ustawień grafiki do tego komputera"); break;
 	default: St = TEXT("Sprawdzanie, czy wszystko gotowe"); break;
 	}
 	TextBox(St, Lx, Y + 22.f * S, Bw, 30.f * S, OPUi::TBody, OPUi::Muted);
@@ -850,6 +852,13 @@ void AOPHUD::DrawHUD()
 		}
 	}
 #endif
+	// "report saved" (F8)
+	if (const FString Rm = OPReport::Message(); !Rm.IsEmpty())
+	{
+		const float Bw = 340.f * S, Bh = 40.f * S, Bx = (W - Bw) * 0.5f, By = H * 0.72f;
+		Panel(Bx, By, Bw, Bh, OPUi::HudPanel);
+		TextBox(Rm, Bx, By, Bw, Bh, 20, OPUi::Text, 1, OPUi::EFace::Bold);
+	}
 	if (PC->bMenu) Menu.Draw(this);
 #if !UE_BUILD_SHIPPING
 	if (Menu.TestRunning()) Menu.TestTick(this);

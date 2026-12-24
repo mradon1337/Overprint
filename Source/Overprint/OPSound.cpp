@@ -15,6 +15,8 @@
 #include "Sound/SoundWavePCMBuffer.h"
 #include "UObject/Package.h"
 #include "UObject/UObjectGlobals.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 /*
  * Playback: USoundWavePCMBuffer (engine class, 5.9). It is a procedural wave whose CreateSoundGenerator() hands every play
@@ -161,6 +163,16 @@ namespace
 		}
 	};
 
+	// ---------------------------------------------------------------- footsteps
+	// Real recordings (Content/Sounds/kroki.bin): running in heavy boots on paving slabs, concrete and wood, cut into single steps.
+	// Source and licence (CC0): Docs/stan/dzwieki.md. The file is made by Scripts/make_steps.py.
+
+	constexpr int32 StepSurfaces = 3, StepTakes = 6, LandTakes = 3, StepWaves = StepSurfaces * (2 * StepTakes + LandTakes);
+
+	/** Steps [surface][foot][take], then landings [surface][take]. */
+	int32 StepIndex(int32 Surface, bool bLeft, int32 Take) { return (Surface * 2 + (bLeft ? 0 : 1)) * StepTakes + Take; }
+	int32 LandIndex(int32 Surface, int32 Take) { return StepSurfaces * 2 * StepTakes + Surface * LandTakes + Take; }
+
 	/** Sound table: volume (mix level of the -3 dBFS wave), 3D max audible distance (cm), concurrency group. */
 	struct FOPSoundInfo { float Volume; float MaxDist; uint8 Group; };
 	// Groups: 0 = shots, 1 = feet, 2 = everything else
@@ -290,22 +302,6 @@ namespace
 			Y.Noise(0.f, 0.03f, 0.006f, 0.9f, 9000.f, 2500.f, 0.0003f);
 			Y.Tone(0.f, 0.03f, 900.f, 700.f, 0.3f, 0.f, 0.0005f, 0.01f);
 			return Y.Finish(1.3f);
-		}
-		case EOPSound::Step:
-		{
-			FSynth Y(0.13f, Seed);
-			Y.Noise(0.f, 0.09f, 0.022f, 1.0f, 1400.f, 120.f, 0.003f);
-			Y.Thump(0.f, 120.f, 62.f, 0.07f, 0.02f, 0.03f, 0.7f);
-			Y.Noise(0.f, 0.02f, 0.005f, 0.25f, 5000.f, 1500.f, 0.001f);
-			return Y.Finish(1.3f);
-		}
-		case EOPSound::Land:
-		{
-			FSynth Y(0.22f, Seed);
-			Y.Noise(0.f, 0.14f, 0.040f, 1.0f, 1000.f, 60.f, 0.003f);
-			Y.Thump(0.f, 100.f, 44.f, 0.15f, 0.03f, 0.06f, 1.0f);
-			Y.Noise(0.f, 0.03f, 0.008f, 0.25f, 4000.f, 1000.f, 0.001f);
-			return Y.Finish(1.5f, 20.f);
 		}
 		case EOPSound::HitBody:
 		{
@@ -454,6 +450,8 @@ namespace
 	struct FOPSoundState
 	{
 		USoundWavePCMBuffer* Waves[NumSounds] = {};
+		USoundWavePCMBuffer* Steps[StepWaves] = {};
+		bool bStepsRead = false;
 		TMap<int32, USoundAttenuation*> Attenuations;
 		USoundConcurrency* Concurrency[3] = {};
 		bool bExitHookAdded = false;
@@ -468,6 +466,11 @@ namespace
 		{
 			if (GSnd.Waves[i] && GSnd.Waves[i]->IsRooted()) GSnd.Waves[i]->RemoveFromRoot();
 			GSnd.Waves[i] = nullptr;
+		}
+		for (USoundWavePCMBuffer*& W : GSnd.Steps)
+		{
+			if (W && W->IsRooted()) W->RemoveFromRoot();
+			W = nullptr;
 		}
 		for (auto& Pair : GSnd.Attenuations)
 		{
@@ -506,6 +509,42 @@ namespace
 			Wave->SetPCMData(BuildSound(Id), 1, OPSampleRate);
 		}
 		return Wave;
+	}
+
+	/** Reads all steps at once (1.2 MB, at the loading screen). */
+	void LoadSteps()
+	{
+		if (GSnd.bStepsRead) return;
+		GSnd.bStepsRead = true;
+		TArray<uint8> File;
+		const FString Path = FPaths::ProjectContentDir() / TEXT("Sounds/kroki.bin");
+		if (!FFileHelper::LoadFileToArray(File, *Path) || File.Num() < 12 || FMemory::Memcmp(File.GetData(), "OPST", 4) != 0)
+		{
+			UE_LOG(LogTemp, Error, TEXT("OPSND footsteps missing or damaged: %s"), *Path);
+			return;
+		}
+		int32 Count = 0, Rate = 0, At = 12, Got = 0;
+		FMemory::Memcpy(&Count, &File[4], 4); FMemory::Memcpy(&Rate, &File[8], 4);
+		for (int32 i = 0; i < Count && At + 8 <= File.Num(); ++i)
+		{
+			const int32 Surface = File[At], Kind = File[At + 1], Foot = File[At + 2], Take = File[At + 3];
+			int32 N = 0; FMemory::Memcpy(&N, &File[At + 4], 4); At += 8;
+			if (N <= 0 || N > (File.Num() - At) / 2) break;
+			if (Surface < StepSurfaces && Take < (Kind ? LandTakes : StepTakes))
+			{
+				TArray<int16> Pcm; Pcm.SetNumUninitialized(N); FMemory::Memcpy(Pcm.GetData(), &File[At], N * 2);
+				USoundWavePCMBuffer*& Wave = GSnd.Steps[Kind ? LandIndex(Surface, Take) : StepIndex(Surface, Foot == 0, Take)];
+				if (!Wave)
+				{
+					Wave = NewObject<USoundWavePCMBuffer>(GetTransientPackage());
+					Wave->AddToRoot();
+					Wave->SetPCMData(MoveTemp(Pcm), 1, Rate);
+					++Got;
+				}
+			}
+			At += N * 2;
+		}
+		UE_LOG(LogTemp, Display, TEXT("OPSND %d of %d footsteps read"), Got, StepWaves);
 	}
 
 	USoundAttenuation* GetAttenuation(float MaxDist)
@@ -584,8 +623,6 @@ namespace
 	{
 		switch (Sound)
 		{
-		case EOPSound::Step:        return FMath::FRandRange(0.92f, 1.08f);
-		case EOPSound::Land:        return FMath::FRandRange(0.95f, 1.05f);
 		case EOPSound::ShotPistol: case EOPSound::ShotHeavyPistol: case EOPSound::ShotSMG:
 		case EOPSound::ShotQuiet:  case EOPSound::ShotHeavy:       case EOPSound::ShotSniper:
 			return FMath::FRandRange(0.97f, 1.03f);
@@ -597,7 +634,11 @@ namespace
 
 void OPWarmUpSounds()
 {
+#if !UE_BUILD_SHIPPING
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPSoundLog"))) LoadSteps();   // the file is checked in silent runs too
+#endif
 	if (!CanUseAudio()) return;
+	LoadSteps();
 	for (int32 i = 0; i < NumSounds; ++i)
 	{
 		GetWave((EOPSound)i);
@@ -635,6 +676,26 @@ void OPPlaySound2D(const UObject* WorldContext, EOPSound Sound, float Volume, fl
 	const FOPSoundInfo& I = Info(Sound);
 	UGameplayStatics::PlaySound2D(WorldContext, Wave, Volume * I.Volume * OPSoundGain((uint8)Sound), FMath::Clamp(Pitch, 0.1f, 4.f) * Jitter(Sound), 0.f,
 		GetConcurrency(I.Group), nullptr, false);
+}
+
+void OPPlayStep(const UObject* WorldContext, const FOPStep& P, const FVector& Location, bool bOwn, float Volume)
+{
+	if (Volume <= 0.f || !ResolveWorld(WorldContext)) return;
+	const EOPSound Id = P.bLand ? EOPSound::Land : EOPSound::Step;
+#if !UE_BUILD_SHIPPING
+	LogSound(Id, !bOwn, Location);
+	static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("OPSoundLog"));
+	if (bLog) UE_LOG(LogTemp, Display, TEXT("OPSTEP %s %s %s take %d"), P.bLand ? TEXT("land") : TEXT("step"), P.Surface == 2 ? TEXT("wood") : (P.Surface ? TEXT("concrete") : TEXT("paving")), P.bLeft ? TEXT("L") : TEXT("R"), P.Take % (P.bLand ? LandTakes : StepTakes));
+#endif
+	if (!CanUseAudio()) return;
+	LoadSteps();
+	const int32 Sf = FMath::Clamp((int32)P.Surface, 0, StepSurfaces - 1);
+	USoundWavePCMBuffer* Wave = GSnd.Steps[P.bLand ? LandIndex(Sf, P.Take % LandTakes) : StepIndex(Sf, P.bLeft, P.Take % StepTakes)];
+	if (!Wave) return;
+	const FOPSoundInfo& I = Info(Id);
+	const float V = Volume * I.Volume * OPSoundGain((uint8)Id) * FMath::FRandRange(0.85f, 1.f), Pitch = FMath::FRandRange(0.97f, 1.03f);
+	if (bOwn) UGameplayStatics::PlaySound2D(WorldContext, Wave, V, Pitch, 0.f, GetConcurrency(I.Group), nullptr, false);
+	else UGameplayStatics::PlaySoundAtLocation(WorldContext, Wave, Location, FRotator::ZeroRotator, V, Pitch, 0.f, GetAttenuation(I.MaxDist), GetConcurrency(I.Group), nullptr, nullptr);
 }
 
 EOPSound OPShotSound(EOPWeaponId Id)

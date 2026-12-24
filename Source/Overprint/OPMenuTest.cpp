@@ -1,5 +1,7 @@
 // The unattended test of the menu and the settings (-OPMenuShots), dev builds only.
 #include "OPMenu.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "UObject/UObjectIterator.h"
 #include "Overprint.h"
 #include "OPHUD.h"
 #include "OPPlayerController.h"
@@ -108,7 +110,7 @@ void FOPMenu::TestTick(AOPHUD* InHud)
 			ClickHit(TEXT("sens.v")); for (TCHAR c : FString(TEXT("99"))) Key(c == '9' ? EKeys::Nine : EKeys::Zero, IE_Pressed, false); Key(EKeys::Enter, IE_Pressed, false);
 			Check(TEXT("typed_clamp"), FMath::IsNearlyEqual(OPS().Sens, 5.f, 0.001f), FString::Printf(TEXT("%.3f"), OPS().Sens));
 			ClickHit(TEXT("sens.v")); Key(EKeys::One, IE_Pressed, false); Key(EKeys::Period, IE_Pressed, false); Key(EKeys::Three, IE_Pressed, false); Key(EKeys::Five, IE_Pressed, false); Key(EKeys::Enter, IE_Pressed, false);
-			FString Ini; FFileHelper::LoadFileToString(Ini, *(FPaths::GeneratedConfigDir() / FString(TEXT("WindowsEditor")) / TEXT("GameUserSettings.ini")));
+			FString Ini; FFileHelper::LoadFileToString(Ini, *(FPaths::GeneratedConfigDir() / ANSI_TO_TCHAR(FPlatformProperties::PlatformName()) / TEXT("GameUserSettings.ini")));   // the editor and a packaged game keep it in different folders
 			Check(TEXT("saved_to_file"), Ini.Contains(TEXT("Sensitivity=1.35")) && Ini.Contains(TEXT("[Overprint]")), *FPaths::GeneratedConfigDir());
 			FOPSettings T; T.Sens = 9.f; T.Load();
 			Check(TEXT("load_roundtrip"), FMath::IsNearlyEqual(T.Sens, 1.35f, 0.001f));
@@ -165,13 +167,25 @@ void FOPMenu::TestTick(AOPHUD* InHud)
 			for (TObjectIterator<UDirectionalLightComponent> It; It; ++It) if (It->GetWorld() == PC->GetWorld()) { bFound = true; bSunShadow = It->CastShadows; }
 			Check(TEXT("shadows_off_sun"), bFound && !bSunShadow && OPS().Preset == EOPGfxPreset::Custom);
 			ClickHit(TEXT("decor.0"));
-			int32 Vis = -1; for (TActorIterator<AOPEnv> It(PC->GetWorld()); It; ++It) Vis = It->CountVisibleDecor();
-			Check(TEXT("decor_off"), Vis == 0, FString::Printf(TEXT("visible %d"), Vis));
+			// all of the dressing, whoever draws it: instances of everything in the world that is visible now
+			auto Drawn = [W = PC->GetWorld()]()
+			{
+				int32 N = 0;
+				for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+					if (It->GetWorld() == W && It->IsRegistered() && It->IsVisible())
+					{
+						const UInstancedStaticMeshComponent* M = Cast<UInstancedStaticMeshComponent>(*It);
+						N += M ? M->GetInstanceCount() : 1;
+					}
+				return N;
+			};
+			const int32 Vis = Drawn();
 			ClickHit(TEXT("decor.1"));
-			int32 Vis1 = -1; for (TActorIterator<AOPEnv> It(PC->GetWorld()); It; ++It) Vis1 = It->CountVisibleDecor();
+			const int32 Vis1 = Drawn();
 			ClickHit(TEXT("decor.2"));
-			int32 Vis2 = -1; for (TActorIterator<AOPEnv> It(PC->GetWorld()); It; ++It) Vis2 = It->CountVisibleDecor();
-			Check(TEXT("decor_levels"), Vis1 > 0 && Vis2 > Vis1, FString::Printf(TEXT("reduced %d full %d"), Vis1, Vis2));
+			const int32 Vis2 = Drawn();
+			Check(TEXT("decor_off"), Vis < Vis1, FString::Printf(TEXT("off %d"), Vis));
+			Check(TEXT("decor_levels"), Vis2 > Vis1, FString::Printf(TEXT("reduced %d full %d"), Vis1, Vis2));
 			ClickHit(TEXT("effects.0")); Check(TEXT("effects_scale"), FMath::IsNearlyEqual(OPDebrisScale(), 0.25f));
 			ClickHit(TEXT("scale"), 1.f); Check(TEXT("scale_slider"), OPS().RenderScale == 150 && FMath::IsNearlyEqual(CVF(TEXT("r.ScreenPercentage")), 150.f));
 			ClickHit(TEXT("preset.3")); Check(TEXT("preset_ultra"), OPS().RenderScale == 125 && OPS().Preset == EOPGfxPreset::Ultra);
@@ -179,6 +193,10 @@ void FOPMenu::TestTick(AOPHUD* InHud)
 			ClickHit(TEXT("preset.2")); Check(TEXT("preset_high"), OPS().Preset == EOPGfxPreset::High && FMath::IsNearlyEqual(CVF(TEXT("r.MSAACount")), 4.f));
 		});
 		Step(10, [this] { Shot(TEXT("gfx_after")); });
+		// the line shown after the level was chosen by measurement
+		Step(10, [this] { OPS().GfxAuto = 2; });
+		Step(3, [this] { Check(TEXT("gfxauto_button"), Find(TEXT("gfxauto")) != nullptr); Shot(TEXT("gfx_auto")); });
+		Step(10, [this] { OPS().GfxAuto = 0; });
 
 		// ---- display
 		Step(4, [this] { Tab = 0; });

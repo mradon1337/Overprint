@@ -473,20 +473,24 @@ def p_parade():
     flecks(m, 1, -236, 236, 96, 182, 14, 237)
     return m
 
-@mpiece("dt_drying", ["WoodDark", "MuralOchre"], "bamboo drying rack with folded paper lanterns 210 x 100, origin at the pole, lanterns hang below", lods=(1.0, 0.5, 0.25))
+def lantern_(m, at, r, h, mat, n=6):
+    """festival paper lantern: a barrel of paper over ribs, dark wooden caps; origin at its bottom"""
+    w = lambda t: r * (0.56 + 0.44 * math.sin(math.pi * t))
+    o = Mesh(); o.revolve([(w(j / 8.0), h * j / 8.0) for j in range(9)], seg=10, mat=mat, crease=60, wear=0.0); m.add(o, t=at)
+    for j in range(1, n):
+        t = j / float(n); q = w(t)
+        o = Mesh(); o.revolve([(q - 0.2, h * t - 0.9), (q + 0.9, h * t), (q - 0.2, h * t + 0.9)], seg=10, mat=0, crease=60, wear=0.0); m.add(o, t=at)
+    for z in (-1.5, h + 1.5): m.box((at[0], at[1], at[2] + z), (r * 1.15, r * 1.15, 4.0), r=0, seg=1, mat=0)
+    m.box((at[0], at[1], at[2] - 8.0), (1.6, 1.6, 9.0), r=0, seg=1, mat=0)
+
+@mpiece("dt_drying", ["WoodDark", "MuralCream", "MuralRust"], "drying rack with ribbed festival lanterns 210 x 100, origin at the pole, lanterns hang below", lods=(1.0, 0.5, 0.25))
 def p_drying():
     m = Mesh(); rnd = random.Random(31)
-    for x in (-86, 86): m.box((x, 6.5, 2), (5, 8, 14), r=0, seg=1, mat=0)             # pegs in the wall
-    rod_(m, (-104, 11.0, 0), (104, 11.0, 0), 2.6, 0, seg=6)
-    for i in range(6):
-        x = -82 + i * 33 + rnd.uniform(-3, 3); drop = rnd.uniform(12, 30); r = rnd.uniform(10, 12.5); h = rnd.uniform(32, 50)
-        rod_(m, (x, 11.0, 0), (x, 11.0, -drop), 0.45, 0, seg=3)
-        prof = [(r * 0.45, 0.0)]
-        for j in range(1, 8):
-            t = j / 8.0; prof.append((r * (0.55 + 0.45 * math.sin(math.pi * t)) * (1.0 if j % 2 else 0.86), h * t))
-        prof.append((r * 0.45, h))
-        o = Mesh(); o.revolve(prof, seg=9, mat=1, crease=40, wear=0.0); m.add(o, t=(x, 11.0, -drop - h))
-        for zz in (-drop + 1.0, -drop - h - 1.0): m.box((x, 11.0, zz), (r * 0.95, r * 0.95, 3.0), r=0, seg=1, mat=0)
+    for x in (-86, 86): m.box((x, 6.5, 2), (5, 8, 14), r=0, seg=1, mat=0)
+    rod_(m, (-106, 11.0, 0), (106, 11.0, 0), 2.6, 0, seg=6)
+    for i, (x, drop, r, h, c) in enumerate(((-80, 12, 13.5, 40, 1), (-46, 26, 11, 50, 2), (-10, 10, 15, 36, 1), (30, 22, 12, 46, 1), (66, 12, 14, 38, 2))):
+        rod_(m, (x, 11.0, 0), (x, 11.0, -drop), 0.5, 0, seg=3)
+        lantern_(m, (x, 11.0, -drop - h), r, h, c)
     return m
 
 @mpiece("gd_scraps", ["MuralCream"], "paper scraps and petals lying on the ground, about 260 x 260, origin at the centre", tags=("floor",), lods=(1.0, 0.5, 0.25))
@@ -499,19 +503,128 @@ def p_scraps():
             m.box((x, y, 0.5 + rnd.random() * 0.4), (w, h, 0.3), r=0, seg=1, mat=0, faces="Z", rotz=rnd.uniform(0, 180), var=rnd.random())
     return m
 
-@mpiece("gd_chalk", ["MuralCream"], "chalk on the paving: hopscotch and a kite, about 300 x 130, origin at the centre", tags=("floor",), lods=(1.0, 0.6, 0.4))
-def p_chalk():
-    m = Mesh(); rnd = random.Random(5)
-    def ln(a, b, w=2.4):
-        dx, dy = b[0] - a[0], b[1] - a[1]; l = math.hypot(dx, dy); k = max(1, int(l / 14))
-        for j in range(k):                                                              # chalk breaks on the joints of the stones
-            t = (j + 0.5) / k
-            m.box((a[0] + dx * t + rnd.uniform(-0.6, 0.6), a[1] + dy * t + rnd.uniform(-0.6, 0.6), 0.8), (l / k * rnd.uniform(0.75, 0.95), w, 0.3), r=0, seg=1, mat=0, faces="Z", rotz=math.degrees(math.atan2(dy, dx)), var=rnd.random())
-    def sq(cx, cy, h=18):
-        for a, b in (((-h, -h), (h, -h)), ((h, -h), (h, h)), ((h, h), (-h, h)), ((-h, h), (-h, -h))): ln((cx + a[0], cy + a[1]), (cx + b[0], cy + b[1]))
-    for x, y in ((-132, 0), (-96, 0), (-60, -18), (-60, 18), (-24, 0), (12, -18), (12, 18)): sq(x, y)
-    for path in ([(62, 0), (100, 30), (146, 0), (100, -30), (62, 0)], [(62, 0), (146, 0)], [(100, 30), (100, -30)], [(62, 0), (48, -14), (36, 4), (24, -10)]):
-        for a, b in zip(path, path[1:]): ln(a, b, 2.2)
+# ---------------------------------------------------------------- wall architecture: shallow real depth (at most 15 cm proud, no collision)
+def prism(m, pts, y0, y1, mat, var=0.5):
+    """block with the outline pts (x, z), from the wall depth y0 out to y1: front face and sides"""
+    p = list(pts)
+    if area2(p) < 0: p.reverse()
+    poly(m, p, y1, mat, var)
+    for i in range(len(p)):
+        a, b = p[i], p[(i + 1) % len(p)]; dx, dz = b[0] - a[0], b[1] - a[1]; l = math.hypot(dx, dz)
+        if l < 0.01: continue
+        n = (dz / l, 0, -dx / l)
+        v = [m.v(q, n, (q[0] * 0.01, q[2] * 0.01), (1, 0.8, var, 1)) for q in ((a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1]))]
+        m.tri(v[0], v[1], v[2], mat); m.tri(v[0], v[2], v[3], mat)
+
+def rect(x0, z0, x1, z1): return [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+
+def ring(m, cx, cz, r0, r1, y1, mat, n, a0=0.0, a1=180.0, seed=0, gap=0.8):
+    """arch of separate voussoirs"""
+    rnd = random.Random(seed)
+    for i in range(n):
+        u = math.radians(a0 + (a1 - a0) * i / n + gap * 0.5); v = math.radians(a0 + (a1 - a0) * (i + 1) / n - gap * 0.5)
+        o = r1 + (4.0 if i == n // 2 else rnd.uniform(-1.0, 1.0))
+        prism(m, [(cx + r0 * math.cos(u), cz + r0 * math.sin(u)), (cx + o * math.cos(u), cz + o * math.sin(u)), (cx + o * math.cos(v), cz + o * math.sin(v)), (cx + r0 * math.cos(v), cz + r0 * math.sin(v))],
+              2.0, y1 + rnd.uniform(-0.8, 0.8), mat, rnd.random())
+
+@mpiece("wa_arch", ["Stone", "StoneDark"], "blind arch with stone jambs, voussoirs and sill over a dark recess panel 224 x 322, origin bottom centre", lods=(1.0, 0.5, 0.25))
+def p_arch():
+    m = Mesh(); rnd = random.Random(3)
+    prism(m, rect(-80, 0, 80, 218) , 2.0, 4.6, 1)
+    prism(m, circ(0, 218, 80, 80, 20, 0, 180), 2.0, 4.6, 1)
+    for s in (-1, 1):
+        z = 30.0
+        for i in range(5):
+            h = 188.0 / 5; w = 30 if i % 2 else 22
+            prism(m, rect(min(s * 80, s * (80 + w)), z + 0.6, max(s * 80, s * (80 + w)), z + h - 0.6), 2.0, 11.0 + rnd.uniform(-0.6, 0.6), 0, rnd.random()); z += h
+        prism(m, rect(min(s * 76, s * 112), 208, max(s * 76, s * 112), 222), 2.0, 14.0, 0)         # impost
+    ring(m, 0, 222, 80, 108, 11.5, 0, 9, seed=4)
+    for i, x in enumerate((-72, -24, 24, 72)): prism(m, rect(x - 23.4, 0, x + 23.4, 17), 2.0, 13.0, 0, rnd.random())
+    prism(m, rect(-100, 17, 100, 30), 2.0, 14.5, 0)
+    for x in (-38, 0, 38): prism(m, rect(x - 2.2, 30, x + 2.2, 270 if x == 0 else 252), 4.0, 6.0, 1, 0.9)   # bricked up: joints of the old doorway
+    for z in (86, 146, 206): prism(m, rect(-78, z, 78, z + 3), 4.0, 5.6, 1, 0.1)
+    return m
+
+@mpiece("wa_timber", ["WoodDark", "Stone"], "half-timber bay: posts, rails and braces on a stone footing 300 x 330, origin bottom centre", lods=(1.0, 0.5, 0.25))
+def p_timber():
+    m = Mesh(); rnd = random.Random(11)
+    x = -150.0
+    while x < 149:
+        w = min(rnd.uniform(48, 82), 150 - x)
+        prism(m, rect(x + 0.7, 0, x + w - 0.7, 34), 2.0, 11.0 + rnd.uniform(-1, 1), 1, rnd.random()); x += w
+    for cx in (-141, 0, 141): prism(m, rect(cx - 9, 36, cx + 9, 314), 2.0, 9.5, 0, rnd.random())
+    for z, h in ((34, 14), (184, 13), (314, 17)): prism(m, rect(-150, z, 150, z + h), 2.0, 11.0, 0, rnd.random())
+    def brace(a, b, w=12.0):
+        dx, dz = b[0] - a[0], b[1] - a[1]; l = math.hypot(dx, dz); nx, nz = -dz / l * w / 2, dx / l * w / 2
+        prism(m, [(a[0] + nx, a[1] + nz), (a[0] - nx, a[1] - nz), (b[0] - nx, b[1] - nz), (b[0] + nx, b[1] + nz)], 2.0, 7.5, 0, rnd.random())
+    for s in (-1, 1):
+        brace((s * 136, 52), (s * 14, 180)); brace((s * 134, 200), (s * 72, 312)); brace((s * 8, 200), (s * 70, 312))
+    for cx in (-141, 0, 141):
+        for z in (41, 190, 322): prism(m, circ(cx, z, 3.2, 3.2, 8), 10.0, 12.5, 1, 0.1)               # pegs
+    return m
+
+@mpiece("wa_shrine", ["Stone", "MuralOchre"], "wall shrine: stone niche with a little roof, shelf, jar and candles 104 x 160, origin bottom centre of the shelf", lods=(1.0, 0.5, 0.25))
+def p_shrine():
+    m = Mesh(); rnd = random.Random(21)
+    prism(m, rect(-34, 10, 34, 96), 2.0, 4.4, 0, 0.0); prism(m, circ(0, 96, 34, 34, 14, 0, 180), 2.0, 4.4, 0, 0.0)
+    for s in (-1, 1): prism(m, rect(min(s * 34, s * 46), 8, max(s * 34, s * 46), 96), 2.0, 10.0, 0, rnd.random())
+    ring(m, 0, 96, 34, 46, 10.5, 0, 7, seed=8)
+    prism(m, rect(-52, -4, 52, 10), 2.0, 14.5, 0); prism(m, [(-30, -4), (30, -4), (10, -26), (-10, -26)], 2.0, 9.0, 0)
+    for s in (-1, 1): prism(m, [(0, 160), (s * 62, 128), (s * 60, 118), (0, 148)], 2.0, 14.5, 0, rnd.random())
+    prism(m, [(-6, 10), (6, 10), (13, 22), (13, 36), (6, 46), (6, 52), (-6, 52), (-6, 46), (-13, 36), (-13, 22)], 4.4, 12.0, 1, 0.2)
+    for x, h in ((-24, 18), (-18, 11), (22, 24)):
+        prism(m, rect(x - 2.5, 10, x + 2.5, 10 + h), 4.4, 10.0, 0, 1.0)
+        prism(m, [(x - 2.4, 12 + h), (x, 10 + h), (x + 2.4, 12 + h), (x, 21 + h)], 6.0, 9.0, 1, 1.0)
+    return m
+
+@mpiece("wa_buttress", ["Stone"], "stepped wall buttress 64 x 340, 14 cm proud, origin bottom centre", lods=(1.0, 0.5, 0.25))
+def p_buttress():
+    m = Mesh(); rnd = random.Random(31); z = 0.0; i = 0
+    while z < 300:
+        h = rnd.uniform(34, 48); h = min(h, 300 - z)
+        w = 34 if z < 110 else 28; d = 14.5 if z < 110 else 11.0
+        if i % 3 == 1: prism(m, rect(-w, z + 0.6, -2, z + h - 0.6), 2.0, d, 0, rnd.random()); prism(m, rect(0, z + 0.6, w, z + h - 0.6), 2.0, d - 0.5, 0, rnd.random())
+        else: prism(m, rect(-w, z + 0.6, w, z + h - 0.6), 2.0, d, 0, rnd.random())
+        z += h; i += 1
+    prism(m, [(-34, 108), (34, 108), (28, 118), (-28, 118)], 2.0, 15.0, 0, 0.9)
+    prism(m, [(-32, 300), (32, 300), (32, 312), (0, 340), (-32, 312)], 2.0, 13.0, 0, 0.8)
+    return m
+
+@mpiece("wa_ladder", ["WoodDark", "MuralOchre"], "ladder left against the wall with two festival lanterns hung on it, 70 x 300, origin bottom centre", lods=(1.0, 0.5, 0.25))
+def p_ladder():
+    m = Mesh()
+    for s in (-1, 1): rod_(m, (s * 27, 11.0, 0), (s * 21, 4.5, 298), 2.6, 0)
+    for i in range(1, 10):
+        t = i / 10.0; y = 11.0 - 6.5 * t; rod_(m, (-27 + 6 * t, y, 298 * t), (27 - 6 * t, y, 298 * t), 1.6, 0, seg=5)
+    for x, z, r, h in ((-30, 296, 9, 28), (27, 294, 8, 24)):
+        rod_(m, (x * 0.8, 9, z + 16), (x, 11, z), 0.5, 0, seg=3)
+        lantern_(m, (x, 11.0, z - h), r, h, 1)
+    return m
+
+# ---------------------------------------------------------------- ground: flat inlays, 1 cm, nothing to trip on
+@mpiece("gd_inlay", ["Stone"], "paving border 400 x 46 with arrow stones pointing along +X, origin at the centre", tags=("floor",), lods=(1.0, 0.5, 0.25))
+def p_inlay():
+    m = Mesh(); rnd = random.Random(41)
+    def flat(pts, var):
+        p = list(pts)
+        if area2(p) < 0: p.reverse()
+        vs = [m.v((x, y, 1.0), (0, 0, 1), (x * 0.01, y * 0.01), (1, 0.75, var, 1)) for x, y in p]
+        for a, b, c in ear_clip(p): m.tri(vs[a], vs[b], vs[c], 0)
+    for y in (-20, 20):
+        x = -200.0
+        while x < 199:
+            w = min(rnd.uniform(30, 48), 200 - x); flat([(x + 1, y - 3.5), (x + w - 1, y - 3.5), (x + w - 1, y + 3.5), (x + 1, y + 3.5)], rnd.random()); x += w
+    for cx in (-150, -50, 50, 150): flat([(cx - 22, -13), (cx - 6, -13), (cx + 16, 0), (cx - 6, 13), (cx - 22, 13), (cx, 0)], rnd.random())
+    return m
+
+@mpiece("gd_gutter", ["StoneDark"], "drain channel with stone edges 400 x 36, along X, origin at the centre", tags=("floor",), lods=(1.0, 0.5, 0.25))
+def p_gutter():
+    m = Mesh(); rnd = random.Random(43)
+    m.box((0, 0, 0.6), (400, 18, 0.4), r=0, seg=1, mat=0, faces="Z")
+    for s in (-1, 1):
+        x = -200.0
+        while x < 199:
+            w = min(rnd.uniform(36, 70), 200 - x); m.box((x + w / 2, s * 13.5, 1.0), (w - 2, 9, 0.4), r=0, seg=1, mat=0, faces="Z", var=1.0); x += w
     return m
 
 def emit_mu(rows):

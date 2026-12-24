@@ -68,6 +68,7 @@ public:
 	/** Grid access for decoration: character of cell (outside = '#'), cell centre on the floor. */
 	char GetCell(int32 X, int32 Y) const { return (X < 0 || Y < 0 || X >= GW || Y >= GH || Grid.Num() == 0) ? '#' : (char)Grid[Y * GW + X]; }
 	int32 GetZone(int32 X, int32 Y) const { return (X < 0 || Y < 0 || X >= GW || Y >= GH || Zone.Num() == 0) ? 0 : Zone[Y * GW + X]; }
+	bool IsCutCell(int32 X, int32 Y) const { return X >= 0 && Y >= 0 && X < GW && Y < GH && CutGrid.Num() > 0 && CutGrid[Y * GW + X] != '0'; }
 	bool IsRampCell(int32 X, int32 Y) const { return X >= 0 && Y >= 0 && X < GW && Y < GH && RampCell.Num() > 0 && RampCell[Y * GW + X] != 0; }
 	static FVector GetCellCenter(int32 X, int32 Y) { return CellCenterFlat(X, Y); }   // Z = 0
 	void EnsureGrid() { BuildGrid(); }

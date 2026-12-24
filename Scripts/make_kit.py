@@ -213,7 +213,7 @@ def arch_mesh(W, spring, rise, depth, T=34, n=11, jamb_mat=0):
         pts.append((x, max(zz, spring) - 0.5))
     pts += [(Xj, 400.0), (-Xj, 400.0)]
     pts = [pts[0]] + [q for i, q in enumerate(pts[1:], 1) if abs(q[0] - pts[i - 1][0]) + abs(q[1] - pts[i - 1][1]) > 0.01]
-    m.loft(fillet(pts, [0] * (len(pts) - 2) + [1.2, 1.2], 1), [((0, -(D - 8) / 2, 0), (1, 0, 0), (0, 0, 1)), ((0, (D - 8) / 2, 0), (1, 0, 0), (0, 0, 1))], mat=1, wear=0.6, var=0.3)
+    m.loft(fillet(pts, [0] * (len(pts) - 2) + [1.2, 1.2], 1), [((0, -(D - 8) / 2, 0), (1, 0, 0), (0, 0, 1)), ((0, (D - 8) / 2, 0), (1, 0, 0), (0, 0, 1))], mat=1, wear=0.0, var=0.3)   # no wear: the chips read as crumbs in the spandrel
     # spring stone ledge
     for sx in (-1, 1):
         m.box((sx * (W / 2 + T / 2 + 4), 0, spring + 3), (T + 14, D + 3, 6), r=1.6, mat=0, faces="xXyYZz", var=0.6)
@@ -721,8 +721,8 @@ def barrel_mesh(lying=False, h=95, R_=34, hoops=(18, 36, 59, 77)):
         g = Mesh(); g.box((R_ * 0.99, 0, h / 2), (0.6, 0.9, h - 8), r=0, mat=0, var=0.1)
         m.add(g, R=rot_z(a + 9)) if False else None
     for z in hoops:
-        t = (z - 3) / (h - 6); rr = R_ * (0.86 + 0.14 * math.sin(math.pi * t)) + 0.4
-        hp = Mesh(); hp.revolve(fillet(rect(rr - 0.2, -2.6, rr + 1.8, 2.6), 0.5, 1), seg=24, closed=True, mat=1, crease=50)
+        t = (z - 3) / (h - 6); rr = R_ * (0.86 + 0.14 * math.sin(math.pi * t)) + 0.1   # hugging the staves, same 20 facets as the body
+        hp = Mesh(); hp.revolve(fillet(rect(rr - 0.3, -2.6, rr + 0.5, 2.6), 0.2, 1), seg=20, closed=True, mat=1, crease=50, ao=lambda p: 0.3)   # dark iron, not the pale bare metal
         m.add(hp, t=(0, 0, z))
     if lying:
         m.xform(R=rot_x(90)); m.xform(t=(0, 0, R_ + 2))
@@ -872,54 +872,56 @@ def p_bench():
         b.xform(R=rot_x(-8)); m.add(b, t=(0, -22.5, 56 + i * 12.5))
     return m
 
+def stretch(o, k=1.6):
+    o.P = [(p[0] * k, p[1], p[2]) for p in o.P]; o.N = [norm((n[0] / k, n[1], n[2])) for n in o.N]
+
 @piece("stall_market", "arch", ["prop", "cover", "life"], ["WoodH", "Wood", "Fabric", "Lemon", "Iron", "PaperAmber", "PaintCream", "Banner"], coll=[(0, 0, 50, 100, 50, 50)], note="festival food stall 200x110: counter 100 high (cover), striped canopy above 215 with lanterns under it, steamer baskets, dumplings and skewers")
 def p_stall():
     m = Mesh(); ao = gao(0.55, 80)
     for sx in (-1, 1):
         for sy in (-1, 1):
             h = 250 if sy < 0 else 225
-            m.box((sx * 92, sy * 46, h / 2), (7, 7, h), r=1.2, seg=1, mat=1, var=hash01(sx, sy, 2), faces="xXyYZ", ao=ao, cuts=_nc(0, h, (30, 80)))
-    for z in (6,):
-        for sx in (-1, 1): m.box((sx * 92, 0, 20), (6, 90, 6), r=1.0, mat=1, faces="XxYyZz", var=0.5) if False else None
-    # counter: frame + planks
-    m.box((0, 36, 48), (186, 22, 96), r=1.5, mat=1, var=0.5, faces="XxYyZ", ao=ao, cuts=_nc(0, 96, (18, 45, 80)))
-    for i in range(6): m.box((0, 47.5, 8 + i * 14.4), (184, 2.0, 13.0), r=0.8, mat=0, var=hash01(i, 5), jit=0.2, seed=i, faces="YZzxX", ao=ao)
-    m.box((0, 36, 99), (200, 30, 6), r=1.8, seg=1, mat=0, var=0.7, faces="XxYyZz")
-    # back shelf
-    m.box((0, -36, 70), (176, 16, 4), r=1.0, mat=1, faces="XxYyZz", var=0.4)
-    for sx in (-1, 1): m.box((sx * 88, -36, 36), (5, 12, 72), r=1.0, mat=1, faces="XxYyZz", var=0.5)
+            m.box((sx * 93, sy * 45, h / 2), (13, 9, h), r=1.2, seg=1, mat=1, var=hash01(sx, sy, 2), faces="xXyYZ", ao=ao, cuts=_nc(0, h, (30, 80)))
+    # counter: a closed stall body as deep as the cover cell, planked on all sides
+    m.box((0, 0, 48), (184, 90, 96), r=1.5, mat=1, var=0.5, faces="XxYyZ", ao=ao, cuts=_nc(0, 96, (18, 45, 80)))
+    for i in range(6):
+        for sy, fc in ((1, "YZzxX"), (-1, "yZzxX")):
+            m.box((0, sy * 46.0, 8 + i * 14.4), (172, 2.0, 13.0), r=0.8, mat=0, var=hash01(i, 5 + sy), jit=0.2, seed=i + 3 * sy, faces=fc, ao=ao)
+    for sx, fc in ((1, "XZyY"), (-1, "xZyY")):                                          # end panels: upright boards (WoodH would run diagonally on an X face)
+        m.box((sx * 93.0, 0, 48), (2.0, 80, 88), r=0.8, mat=1, var=0.4 + 0.2 * sx, faces=fc, ao=ao, cuts=_nc(4, 92, (18, 45, 80)))
+    m.box((0, 0, 99), (200, 104, 6), r=1.8, seg=1, mat=0, var=0.7, faces="XxYyZz")
     # canopy: sloping sheet with a hanging valance in two colours
     can = Mesh()
     outer = [(0, 0), (30, -4), (60, -9), (90, -14), (110, -17), (111, -21), (110, -26)]
     outer = [(-46 + y * 0.84, 252 + z) for y, z in outer]
     inner = [(y, z - 1.6) for (y, z) in reversed(outer)]
-    can.extrude(fillet(outer + inner, 0.4, 1), -104, 104, mat=2, crease=50, wear=0.0)
+    can.extrude(fillet(outer + inner, 0.4, 1), -100, 100, mat=2, crease=50, wear=0.0)
     m.add(can)
     for i in range(10):
-        x = -93.6 + i * 20.8
-        m.box((x, 47.5, 222), (20.4, 1.0, 13 + 3 * (i % 2)), r=0, mat=2 if i % 2 else 7, faces="XxYyz", var=0.5)
+        x = -90 + i * 20.0                                                              # exactly the width of the cell: neighbouring stalls must not overlap
+        m.box((x, 47.5, 222), (19.6, 1.0, 13 + 3 * (i % 2)), r=0, mat=2 if i % 2 else 7, faces="XxYyz", var=0.5)
     m.box((0, -46, 251), (200, 3.4, 3.4), r=0.8, mat=4, faces="XxYyZz", var=0.5); m.box((0, 46, 228), (200, 3.4, 3.4), r=0.8, mat=4, faces="XxYyZz", var=0.5)
     # three lanterns under the front rail (their light is baked, see OPLanterns)
     for k, x in enumerate((-64, 0, 64)):
-        ln = Mesh(); ln.add(lan_round_mesh(16.0, 24.0), matmap={0: 4, 1: 5}); m.add(ln, t=(x, 43, 228))
+        ln = Mesh(); ln.add(lan_round_mesh(16.0, 24.0), matmap={0: 4, 1: 5}); ln.P = [(p[0] * 1.7, p[1], p[2]) for p in ln.P]; ln.N = [norm((n[0] / 1.7, n[1], n[2])) for n in ln.N]; m.add(ln, t=(x, 43, 228))
     # food on the counter, all lower than 18 cm: steamer baskets with dumplings, a tray of skewers, bowls
-    for k, (x, n) in enumerate(((-66, 3), (-34, 2))):
+    for k, (x, n) in enumerate(((-72, 3), (-32, 2))):
         for j in range(n):
-            bk = Mesh(); bk.revolve([(0, 0), (13, 0), (13.6, 3.5), (13, 4.6), (12, 4.0), (0, 4.0)], seg=14, closed=True, mat=0, crease=55, var=hash01(k, j)); m.add(bk, t=(x, 36, 102 + j * 4.6))
+            bk = Mesh(); bk.revolve([(0, 0), (13, 0), (13.6, 3.5), (13, 4.6), (12, 4.0), (0, 4.0)], seg=14, closed=True, mat=0, crease=55, var=hash01(k, j)); stretch(bk); m.add(bk, t=(x, 36, 102 + j * 4.6))
         for i in range(5):
             a_ = i * 1.257; d_ = Mesh(); d_.revolve([(0, 0), (3.6, 0.6), (3.8, 2.6), (2.0, 4.6), (0, 5.4)], seg=7, closed=True, mat=6, crease=80)
-            m.add(d_, t=(x + math.cos(a_) * 6.5, 36 + math.sin(a_) * 6.5, 102 + n * 4.6 - 0.8))
-    m.box((14, 37, 103.5), (40, 26, 3), r=0.8, mat=4, faces="XxYyZz", var=0.5)
+            stretch(d_); m.add(d_, t=(x + math.cos(a_) * 10.5, 36 + math.sin(a_) * 6.5, 102 + n * 4.6 - 0.8))
+    m.box((10, 37, 103.5), (40, 26, 3), r=0.8, mat=4, faces="XxYyZz", var=0.5)
     for i in range(6):
-        x = -2 + i * 6.4
+        x = -6 + i * 6.4
         m.box((x, 37, 106.4), (0.7, 34, 0.7), r=0, mat=1, faces="XxYyZz")
         for j in range(3):
             d_ = Mesh(); d_.revolve([(0, -2.6), (2.0, -1.4), (2.6, 0), (2.0, 1.4), (0, 2.6)], seg=6, closed=True, mat=3, crease=80); m.add(d_, t=(x, 30 + j * 6.5, 107))
-    for k, x in enumerate((52, 74)):
-        bw = Mesh(); bw.revolve([(0, 0), (6, 0), (10.5, 7), (10.0, 8), (8.6, 6.4), (0, 5.6)], seg=14, closed=True, mat=6, crease=55); m.add(bw, t=(x, 36 + (3 if k else -2), 102))
+    for k, x in enumerate((48, 80)):
+        bw = Mesh(); bw.revolve([(0, 0), (6, 0), (10.5, 7), (10.0, 8), (8.6, 6.4), (0, 5.6)], seg=14, closed=True, mat=6, crease=55); stretch(bw, 1.5); m.add(bw, t=(x, 36 + (3 if k else -2), 102))
         for i in range(7):
             a_ = hash01(k, i, 1) * 6.283; rr = (hash01(k, i, 2) ** 0.5) * 6
-            fr = Mesh(); fr.revolve([(0, -2.4), (1.8, -1.2), (2.4, 0), (1.8, 1.2), (0, 2.6)], seg=5, closed=True, mat=3, crease=80); m.add(fr, t=(x + math.cos(a_) * rr, 36 + (3 if k else -2) + math.sin(a_) * rr, 109))
+            fr = Mesh(); fr.revolve([(0, -2.4), (1.8, -1.2), (2.4, 0), (1.8, 1.2), (0, 2.6)], seg=5, closed=True, mat=3, crease=80); stretch(fr, 1.5); m.add(fr, t=(x + math.cos(a_) * rr * 1.5, 36 + (3 if k else -2) + math.sin(a_) * rr, 109))
     return m
 
 def wheel_mesh(R_, th=5.0, spokes=6):

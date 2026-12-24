@@ -1,6 +1,7 @@
 #include "OPPath.h"
 #include "OPMap.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/App.h"
 #include "Engine/World.h"
 #include "Algo/Reverse.h"
 
@@ -349,15 +350,22 @@ bool FOPNav::FindSync(const FVector& From, const FVector& To, int32 Team, uint32
 	return Out.bOk;
 }
 
+double FOPNav::Clock() const
+{
+	const AOPMap* Map = SrcMap.Get();
+	const UWorld* World = Map ? Map->GetWorld() : nullptr;
+	return World ? World->GetTimeSeconds() : FPlatformTime::Seconds(); // no map: the synthetic path benchmark
+}
+
 uint32 FOPNav::Submit(const FVector& From, const FVector& To, int32 Team, uint32 Flags)
 {
-	FReq R{ NextTicket++, CellOf(From), CellOf(To), (uint8)Team, Flags, From, To, FPlatformTime::Seconds() };
+	FReq R{ NextTicket++, CellOf(From), CellOf(To), (uint8)Team, Flags, From, To, Clock() };
 	R.Start = Snap(R.Start); R.Goal = Snap(R.Goal);
 	if (R.Start < 0 || R.Goal < 0) { Done.Add(R.Ticket, FOPPathResult()); DoneAt.Add(R.Ticket, R.SubmitT); return R.Ticket; }
 	// cache
-	const double Now = FPlatformTime::Seconds();
+	const double Now = Clock();
 	for (FCache& C : Cache)
-		if (!(Flags & OPPF_Recover) && C.Start == R.Start && C.Goal == R.Goal && C.Team == R.Team && C.Flags == R.Flags && Now - C.T < 4.0)
+		if (!(Flags & OPPF_Recover) && C.Start == R.Start && C.Goal == R.Goal && C.Team == R.Team && C.Flags == R.Flags && Now >= C.T && Now - C.T < 4.0)
 		{
 			FOPPathResult Res = C.R;
 			if (Res.bOk && CellOf(To) == R.Goal && Res.Pts.Num()) Res.Pts.Last() = FVector(To.X, To.Y, Res.Pts.Last().Z);
@@ -392,10 +400,11 @@ void FOPNav::Pump(double Budget)
 {
 	const double T0 = FPlatformTime::Seconds();
 	if (SrcMap.IsValid() && !bSynthetic && Version != SrcMap->GridVersion()) { EnsureCurrent(SrcMap.Get()); }
-	// decay of cost maps once a second
-	if (T0 - LastDecay > 1.0)
+	// decay of cost maps once a second of game time (which starts over with a new world)
+	const double Game = Clock();
+	if (Game - LastDecay > 1.0 || Game < LastDecay)
 	{
-		LastDecay = T0;
+		LastDecay = Game;
 		for (int32 t = 1; t < 3; ++t)
 			for (int32 i = 0; i < N; ++i)
 			{
@@ -403,9 +412,11 @@ void FOPNav::Pump(double Budget)
 				Danger[t][i] = Danger[t][i] > 20 ? Danger[t][i] - 20 : 0;
 			}
 		// forget results nobody took
-		for (auto It = DoneAt.CreateIterator(); It; ++It) if (T0 - It.Value() > 5.0) { Done.Remove(It.Key()); It.RemoveCurrent(); }
+		for (auto It = DoneAt.CreateIterator(); It; ++It) if (Game - It.Value() > 5.0) { Done.Remove(It.Key()); It.RemoveCurrent(); }
 	}
 	if (bActive) CurSliceT = T0;
+	// a fixed time step (measurements only) counts nodes instead of time, so a busy computer gives bots no slower paths
+	const bool bFixedStep = FApp::UseFixedTimeStep() && !bSynthetic; int32 NodesLeft = FMath::Max(48, FMath::RoundToInt(Budget * 1000.0 * NodesPerMs));
 	while (true)
 	{
 		if (!bActive)
@@ -422,12 +433,12 @@ void FOPNav::Pump(double Budget)
 			const double Ms = (CurSpent + (End - CurSliceT)) * 1000.0;
 			SumSearchMs += Ms; MaxSearchMs = FMath::Max(MaxSearchMs, Ms);
 			++SearchCount; ExpandedSum += CurExpanded;
-			Done.Add(Cur.Ticket, Res); DoneAt.Add(Cur.Ticket, End);
+			Done.Add(Cur.Ticket, Res); DoneAt.Add(Cur.Ticket, Game);
 			FCache& C = Cache[CacheNext++ % UE_ARRAY_COUNT(Cache)];
-			C.Start = Cur.Start; C.Goal = Cur.Goal; C.Team = Cur.Team; C.Flags = Cur.Flags; C.T = End; C.R = Res;
+			C.Start = Cur.Start; C.Goal = Cur.Goal; C.Team = Cur.Team; C.Flags = Cur.Flags; C.T = Game; C.R = Res;
 			bActive = false;
 		}
-		if (FPlatformTime::Seconds() - T0 >= Budget) break;
+		if (bFixedStep ? (NodesLeft -= 48) <= 0 : FPlatformTime::Seconds() - T0 >= Budget) break;
 	}
 	const double Spent = (FPlatformTime::Seconds() - T0) * 1000.0;
 	if (bActive) CurSpent += FPlatformTime::Seconds() - CurSliceT;

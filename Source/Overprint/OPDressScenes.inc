@@ -19,13 +19,11 @@ static const FSceneLine GSceneLines[] = {
 	{ TEXT("K"), TEXT("sign_bread"), 61.2f, 25.f, -90.f, 335.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("bakery sign") },
 	{ TEXT("K"), TEXT("wall_lamp"), 55.2f, 25.f, -90.f, 300.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("lamp left of the door") },
 	{ TEXT("NF"), TEXT("PotPlantA"), 55.6f, 24.72f, 0.f, 0.f, 0.f, 0.55f, 0.55f, 0.55f, TEXT(""), 1, TEXT("pot by the door") },
-	{ TEXT("NF"), TEXT("PotPlantA"), 57.45f, 24.72f, 0.f, 0.f, 90.f, 0.55f, 0.55f, 0.55f, TEXT(""), 1, TEXT("pot by the door") },
 	// two balconies on the upper floor (in front of the shuttered windows), flower boxes, laundry between them
 	{ TEXT("K"), TEXT("balcony_a"), 53.5f, 25.f, -90.f, 336.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 0, TEXT("balcony over") },
 	{ TEXT("K"), TEXT("balcony_a"), 59.5f, 25.f, -90.f, 336.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 0, TEXT("balcony over") },
 	{ TEXT("N"), TEXT("FlowerBox"), 53.5f, 24.26f, -90.f, 382.f, 0.f, 0.9f, 1.25f, 1.f, TEXT(""), 1, TEXT("flower box on the rail") },
 	{ TEXT("N"), TEXT("FlowerBox"), 59.5f, 24.26f, -90.f, 382.f, 0.f, 0.9f, 1.25f, 1.f, TEXT(""), 1, TEXT("flower box on the rail") },
-	{ TEXT("RP"), TEXT("Laundry_6"), 53.5f, 24.3f, 0.f, 540.f, 0.f, 55.5f, 24.3f, 1.f, TEXT(""), 1, TEXT("laundry between the balconies") },
 	{ TEXT("K"), TEXT("string_course"), 52.5f, 25.f, -90.f, 300.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("string course") },
 	{ TEXT("K"), TEXT("string_course"), 53.5f, 25.f, -90.f, 300.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("string course") },
 	{ TEXT("K"), TEXT("string_course"), 54.5f, 25.f, -90.f, 300.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("string course") },
@@ -51,7 +49,7 @@ static const FSceneLine GSceneLines[] = {
 	// --- green house, x = 63, y 21..25 (5 m): balcony with plants over the window, door with canopy, lamp
 	{ TEXT("K"), TEXT("balcony_a"), 63.f, 22.55f, 180.f, 336.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 0, TEXT("balcony over") },
 	{ TEXT("N"), TEXT("FlowerBox"), 63.f, 22.55f, 180.f, 382.f, 0.f, 0.9f, 1.25f, 1.f, TEXT(""), 1, TEXT("flower box") },
-	{ TEXT("NF"), TEXT("PotPlantA"), 62.3f, 22.1f, 0.f, 336.f, 0.f, 0.5f, 0.5f, 0.5f, TEXT(""), 1, TEXT("pot on the balcony") },
+	{ TEXT("NF"), TEXT("PotPlantA"), 62.55f, 22.1f, 0.f, 336.f, 0.f, 0.5f, 0.5f, 0.5f, TEXT(""), 1, TEXT("pot on the balcony") },
 	{ TEXT("K"), TEXT("door_plank_b"), 63.f, 24.1f, 180.f, 0.f, 0.f, 0.9f, 1.f, 1.f, TEXT(""), 1, TEXT("door") },
 	{ TEXT("K"), TEXT("door_canopy_a"), 63.f, 24.1f, 180.f, 292.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("canopy") },
 	{ TEXT("K"), TEXT("wall_lamp"), 63.f, 23.3f, 180.f, 300.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("lamp") },
@@ -61,6 +59,8 @@ static const FSceneLine GSceneLines[] = {
 	// --- floor
 	{ TEXT("KF"), TEXT("floor_medallion_400"), 58.f, 19.5f, 0.f, 1.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("medallion") },
 	{ TEXT("FB"), TEXT("floor_border_100"), 58.f, 19.5f, 0.f, 1.f, 0.f, 330.f, 480.f, 1.f, TEXT(""), 2, TEXT("border ring") },
+	{ TEXT("KF"), TEXT("floor_medallion_400"), 102.f, 50.f, 0.f, 1.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("garage square: medallion") },
+	{ TEXT("FB"), TEXT("floor_border_100"), 102.f, 50.f, 0.f, 1.f, 0.f, 300.f, 300.f, 1.f, TEXT(""), 2, TEXT("garage square: closed frame") },
 	// ================================================================ SCENE 2: lane to the market (cameras Rynek / v_rynek_w / s2_*)
 	// --- blank wall on the left, x = 34, y 49..56, faces -X (yaw 180), 6 m high: blind arcade with a plank door and a poster, windows with shutters and flower boxes, lamps, string course
 	{ TEXT("R"), TEXT("pilaster"), 34.f, 52.5f, 180.f, 0.f, 700.f, 450.f, 1.f, 1.f, TEXT(""), 1, TEXT("clear the random leftovers of round 1") },
@@ -103,7 +103,6 @@ static const FSceneLine GSceneLines[] = {
 	{ TEXT("RP"), TEXT("Laundry_6"), 37.f, 56.03f, 0.f, 500.f, 0.f, 41.5f, 58.95f, 1.f, TEXT(""), 1, TEXT("laundry at 5 m, in front") },
 	{ TEXT("RP"), TEXT("Lights_6"), 37.f, 56.03f, 0.f, 560.f, 0.f, 43.8f, 58.95f, 1.f, TEXT(""), 1, TEXT("lights at 5.6 m, further back") },
 	// --- arch: ivy over one side
-	{ TEXT("N"), TEXT("IvyWall"), 45.92f, 54.76f, 180.f, 0.f, 0.f, 0.6f, 0.2f, 1.f, TEXT(""), 1, TEXT("ivy on the arch pier") },
 
 	// --- beyond the arch: two more market tents over cover cells, with goods on top (cover cells only: nothing stands in the open)
 	{ TEXT("KF"), TEXT("market_tent_300"), 61.f, 55.f, 0.f, 0.f, 0.f, 0.634f, 0.634f, 1.f, TEXT(""), 1, TEXT("tent over the 2x2 cover") },

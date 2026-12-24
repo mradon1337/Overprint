@@ -27,3 +27,32 @@ Nowe meshe (Scripts/make_kit_detail.py): `arcade2_a`, `poster_b`, `awning_b`, `l
 
 ## Zdjęcia (tylko Saved/Keep)
 `Saved/Keep/detale_s1_*`, `detale_s2_*` (sceny 1 i 2), stare `detale_s2_przed_*`/`po_*` dotyczą etapu 2.
+
+# Etap 4 (gałąź `detal3`, 24.12.2026): poprawność tego, co wisi na ścianach
+
+## Rejestr ścian (`OPWall.h/.cpp`)
+Każdy element na ścianie zgłasza się do jednego rejestru z priorytetem (znaki, malowidła, drzwi, okna, balkony, dopiero potem markizy, lampy, chorągwie, szyldy, tablice, rośliny, rury, pilastry). `Fault()` mówi, dlaczego element nie może tu zostać; wtedy jest przesuwany wzdłuż ściany (do 2,6 m), a gdy to nie pomaga, usuwany. Usunięcie jest dobrą poprawką.
+Kolejność w `OPDress::Build`: ściany → podłogi → Marks → sceny → `ResolveWalls` (kamienie narożne i pilastry szwów jako stałe → priorytety → gzymsy `Courses` → lamperie `PlaceDados` → cokoły) → bruk → Flush → przyroda i lampiony (też przez rejestr).
+
+Co jest sprawdzane: nakładanie, zasłonięty znak (4,5 m przed nim), cięcie przez narożnik lub gzyms, wystawanie ponad ścianę, element w świetle łuku, balkon bez drzwi, noren bez drzwi (noren staje na środku swoich drzwi), markiza nad niczym, rura lub pilaster kończące się w pół ściany, pnącze, które nie zaczyna się przy ziemi, dwa szyldy, dwie lampy, dwie rury lub dwie nisze obok siebie.
+
+## Zasady, które warto pamiętać
+- Tynk ma 3 cm grubości. Element cieńszy niż 3 cm, postawiony na linii ściany, jest zakopany: stąd były okna bez szyb, strzałki i tabliczki widoczne jako kropki. Okna i okiennice: +4 cm i skala Y 0,6 / 0,7. `plaque_a` i `poster_b` ze scen są pomijane.
+- Element pominięty dopiero w `Flush` dalej tnie lamperię i gzyms (tak powstawały dziury w pasach). Usuwać tylko przed `ResolveWalls` albo w nim.
+- Gzyms biegnie od przeszkody do przeszkody; wolny kawałek krótszy niż 2,6 m znika. Lamperia ma co najmniej 1,2 m.
+- Łaty cegły i odpryski tynku są w materiale, nie w elementach.
+
+## Runda po scaleniu (24.12.2026), jeszcze bez zdjęć
+- Łuki stoją na środku prawdziwego otworu (`DressArch`): slot leży na środku pola, więc przy parzystej szerokości jeden filar stał 0,5 m w przejściu. Gdzie któryś filar nie ma muru (wejście na site A i trzy inne miejsca), łuku nie ma.
+- Kamienie narożne jednego rogu układa raz `StackQuoins`, od dołu do góry, bez drugiego rzędu w środku pierwszego.
+- Gzyms między piętrami znika, gdy ma poniżej 2,6 m, kończy się przy czymś wiszącym (łódź, sieć, szyld, tablica) albo ma poniżej 4 m i kończy się przy znaku lub malowidle.
+- Znaki ze strzałką szukają najpierw ściany widocznej ze swojego skrzyżowania; znak niewidoczny i dalszy niż 15 m jest pomijany. Medaliony odsuwają się od kamieni narożnych.
+- Pnącza omijają pilastry i kamienie narożne.
+- Jasne płótno robi się w nocnym świetle różowe, więc pranie i proporczyki dostają tylko bursztyn, morski, zielony i niebieski (`FOPKitScatter::Flush`).
+
+## Przełączniki
+`-OPWallCheck` (ma być 0 błędów), `-OPWallDump` (lista elementów), `-OPNoWallFix` (stan bez poprawek), `"-LogCmds=LogTemp Verbose"` (powód każdego przesunięcia i usunięcia), `-OPViews=a,b` z `-OPTour` (wybrane ujęcia). Sprawdzeń nie łączyć z obchodem: gra kończy się przed zdjęciami.
+Automat nie wystarcza: część błędów (szyby, dziury w pasach, kropki, pnącza znikąd) było widać tylko na zdjęciach w pełnej rozdzielczości.
+
+## Zostaje (poza tą gałęzią)
+- Łaty cegły w materiale wypadają też pod gzymsem i przy oknach; kwadratowe plamy zielonego światła na ścianach przy site A (objętość światła, `Wk_styl`).

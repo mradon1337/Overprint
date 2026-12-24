@@ -73,3 +73,36 @@ Czas rundy 100 s wystarcza na dojście (16 s) + podłożenie + rotację (15 s) +
 - Nowe (`make_kit_murals.py`, sceny w `gen_scenes_d.py`): mural z paradą łodzi (1 miejsce: wschodnia ściana krótkiej linii), stojaki z suszącymi się lampionami (5, od 2,7 m), skrawki papieru, rysunki kredą i kratki ściekowe na gołym bruku.
 - `OPTOURCALLS` w logu obchodu (`tourwk.sh`) podaje medianę wywołań rysowania dla każdego ujęcia.
 - `-OPTourClean` ukrywa postacie na obchodzie. Ten sam build różni się między obchodami nawet o 60 wywołań, więc porównywać średnie z dwóch albo pojedyncze ujęcia przez `-OPShots`.
+
+## Trzecia runda detali (gałąź detal3, 23.12.2026)
+
+- Architektura na długich pustych ścianach (`make_kit_murals.py`, sceny `wa_*` w `gen_scenes_d.py`): ślepe łuki, mur pruski w ciemnym dębie (tylko przejazd), kapliczki z dzbanem i świecami, przypory, drabiny z lampionami (spawn atakujących, Podwórze A). Najwyżej 15 cm od ściany, bez kolizji.
+- `wa_*` nie staje na oknie, drzwiach, muralu ani tablicy (reguła w `OPDressDetail.cpp`); pasy cokołu kończą się na tych elementach. Wolne miejsca znaleziono sondowaniem: linie z notką `probe` i chwilowy log w miejscu `++NPut`.
+- Bruk: obramowania ze strzałkami na spawnie atakujących i na Placu, rynienki w garażu i na Placu, dodatkowe włazy. Kreda usunięta (nie było jej widać).
+- Stojaki z lampionami: lampiony z żebrami w trzech kolorach papieru.
+- Kamery obchodu `B_short` i `v_siteA_att` stały w ścianie i zostały przesunięte (porównania tych dwóch ujęć ze starszymi obchodami nie mają sensu).
+## Błędy detali po v0.7.0 (gałąź `bledy`, 23.12.2026)
+- Miasto w tle: światło tylko w oknach na ścianach (maska w `M_Far`), bez plam na dachach; numer okna zaokrąglony przed losowaniem (stąd był „kod kreskowy”), z daleka spokojne. Przebudowa: `bash Scripts/kitrun_py.sh Scripts/make_far.py`.
+- Bruk (`TidyGround` w `OPDress.cpp`): zamknięte ramki wokół medalionów, bez luźnych kawałków pasów; losowe kratki ściekowe usunięte, kratki nie leżą na medalionie ani pod rekwizytem. Fazowane narożniki mają teraz podłogę (była dziura przy narożniku domu). Cienki pas przy cokole węższy i jaśniejszy.
+- `-OPDressCheck` sprawdza to samo (linie `OPGROUND`): otwarte końce pasów, kratki na medalionie lub pod rzeczą; ma być 0.
+- Donice: otwarta drewniana skrzynia z ziemią i trzema krzewami. Studnia: słupy daszku poza niecką. Paleta z beczkami ma pełny rdzeń.
+- Obchód ma nowe ujęcia `x_*` (donice, stragan, bęben, wózek, beczki, stojak, place). Pary przed/po: `Saved/Podglad/bledy_po/`.
+- Kolizja, układ, linie widoku i siatka botów bez zmian.
+
+Rzeczy na ścianach (bluszcz i cokół na drzwiach, łatka płytek, litera na ziemi) poprawione w gałęzi `detal3`: patrz `Docs/stan/detale.md`, rozdział „Etap 4”.
+
+## Błędy detali, druga runda (gałąź `bledy`, 24.12.2026)
+- Ramki bruku najwyżej 6 x 6 m, żeby z poziomu oczu były ramką, a nie pasem przez plac. Zostały dwie: baza i plac przy garażu (z medalionem 4 m).
+  Medalion na site B (pole 58,19) stracił ramkę, bo nie ma tam wolnego kwadratu do 6 m.
+- Donice: rośliny z szerokimi liśćmi (`cv_plant`), najwyżej ok. 115 cm (obrót co 90°, szerokość 93%, żeby liście nie wychodziły za daleko poza pole), czyli tuż nad rantem i poniżej głowy kucającego.
+- Migotanie okien miasta w tle: 12 zdjęć co 10 cm w bok (`-OPTourOnly=flick`). Po zdjęciu ruchu kamery różnica sąsiednich klatek 0,57/255,
+  0,14% pikseli różni się o ponad 24 (to samo miejsce dwa razy: 0,12/255 i 0%; ściana z bliska: 2,7/255 i 1%). Liczba zapalonych pikseli okien 448–474.
+  To zdjęcia z postojem, nie ruch na żywo.
+- Osłony w stosach: każdy element ma podstawę 1 x 1 m, największa różnica szerokości 1,2 cm (wpisy `OPSTACK` przy `-OPDressCheck`), bez zmian. Pola ze zdjęć:
+  Szewska 34,75 / 34,76 / 34,77 i 45,74 / 45,75; Rynek 52,52 / 52,53 / 53,53 oraz 60,54 / 60,55 / 61,55; Zaułek 47,41 i 49,43.
+- Doniczki (`PotPlantA`, `LemonPot`) były na lewą stronę: generator zieleni układa trójkąty odwrotnie niż silnik, więc materiał jednostronny pokazywał tylko tylną ściankę.
+  Naprawione w `solid_out()` (`kit_pieces_nature.py`). Ten sam błąd mogą mieć inne jednostronne części z tego generatora (skrzynki okienne, pnie, gałęzie).
+- `PotPlantB` nie jest już stawiany (zastępuje go `PotPlantA`): liście z trybu 1 w `M_Leaf` widziane pod kątem robią się czarnymi plamami, bo `rel` nie jest ograniczone do 1.
+- 16 doniczek wisiało w powietrzu na wysokości 336 cm przy oknach bez balkonu: usunięte z `OPDressScenes_B.inc`. Doniczki stojące w świecach są pomijane (`OPDressNature.cpp`).
+- Stragany: dach równy szerokości pola (sąsiednie się nie nakładają), boki z pionowych desek. Regał latarni: bez ciemnych żeber, okrągłe zakończenia.
+- Skrzynia donicy (`cv_planter`) i podest beczek (`cv_pallet`) to siatki w prawdziwej skali zamiast rozciągniętych kostek: wzór drewna nie jest już ściśnięty.

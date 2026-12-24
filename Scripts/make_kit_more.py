@@ -61,10 +61,10 @@ def p_medallion():
 @piece("floor_border_100", "arch", ["trim", "floor"], ["Stone", "StoneDark", "PaintTeal"], note="floor border strip 100 x 30 x 3 with a row of diamond inlays")
 def p_border():
     m = Mesh()
-    m.box((0, 0, 1.5), (99.4, 29.4, 3), r=0.8, mat=0, var=0.3, faces="xXyYZz")
-    for k in range(5):
-        d = Mesh(); d.box((0, 0, 0), (13, 13, 3.4), r=0.8, mat=2 if k % 2 else 1, faces="Zz", var=0.5); d.xform(R=rot_z(45)); m.add(d, t=(-40 + k * 20, 0, 1.9))
-    for sy in (-1, 1): m.box((0, sy * 12.2, 3.1), (97, 2.0, 0.5), r=0, mat=1, faces="Z", var=0.5)
+    m.box((0, 0, 1.5), (99.4, 29.4, 3), r=0.4, mat=0, var=0.0, faces="xXyYZz")
+    for k in range(4):   # an even number, so that the colours keep alternating across the joint
+        d = Mesh(); d.box((0, 0, 0), (13, 13, 3.4), r=0.8, mat=2 if k % 2 else 1, faces="Zz", var=0.0); d.xform(R=rot_z(45)); m.add(d, t=(-37.5 + k * 25, 0, 1.9))
+    for sy in (-1, 1): m.box((0, sy * 12.2, 3.1), (99.4, 2.0, 0.5), r=0, mat=1, faces="Z", var=0.0)
     return m
 
 # ================================================================= props: bollard, well, statue, tent
@@ -247,6 +247,7 @@ def p_niche():
         t0 = math.radians(180 - 180 * i / 7 - 0.8); t1 = math.radians(180 - 180 * (i + 1) / 7 + 0.8)
         a.loft(fillet(rect(Ri, 0, Ri + 12 + (3 if i == 3 else 0), 11 + (2 if i == 3 else 0)), 1.0, 1), [((0, 0, 0), (math.cos(t0), 0, math.sin(t0)), (0, 1, 0)), ((0, 0, 0), (math.cos(t1), 0, math.sin(t1)), (0, 1, 0))], mat=0, var=hash01(i, 6), jit=0.3, seed=i)
     m.add(a, t=(0, 0, H - 35))
+    m.box((0, 6, -3.5), (W + 34, 12, 7), r=1.3, mat=0, faces="xXYzZ", var=0.5)   # sill: the jambs stand on it
     back = Mesh(); back.box((0, 2.0, (H - 35) / 2), (W, 3, H - 35), r=0, mat=1, faces="Y", var=0.3); m.add(back)
     bk = Mesh(); bk.revolve([(0, 0), (Ri, 0), (Ri, 1.0), (0, 1.0)], seg=14, a0=0, a1=180, closed=True, mat=1); bk.xform(R=rot_x(90)); m.add(bk, t=(0, 3.4, H - 35))
     m.box((0, 5.5, 40), (W, 9, 4), r=1.0, mat=0, faces="XxYyZz", var=0.5)

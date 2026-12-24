@@ -2,7 +2,7 @@
 #include "CoreMinimal.h"
 #include "OPTypes.h"
 
-/** All game sounds. They are synthesised in code (OPSound.cpp), there are no sound assets. */
+/** All game sounds. They are synthesised in code (OPSound.cpp), except the footsteps and landings: recordings in Content/Sounds/kroki.bin. */
 enum class EOPSound : uint8
 {
 	ShotPistol, ShotHeavyPistol, ShotSMG, ShotQuiet, ShotHeavy, ShotSniper,
@@ -20,6 +20,10 @@ OVERPRINT_API void OPPlaySound(const UObject* WorldContext, EOPSound Sound, cons
 
 /** Non-spatial one-shot (own weapon, HUD feedback, round jingles). */
 OVERPRINT_API void OPPlaySound2D(const UObject* WorldContext, EOPSound Sound, float Volume = 1.f, float Pitch = 1.f);
+
+/** One footstep or landing. Take picks the recording: the caller counts on, so a foot never sounds the same twice in a row. */
+struct FOPStep { uint8 Surface = 0; /* 0 paving, 1 concrete, 2 wood */ bool bLeft = false, bLand = false; int32 Take = 0; };
+OVERPRINT_API void OPPlayStep(const UObject* WorldContext, const FOPStep& Step, const FVector& Location, bool bOwn, float Volume = 1.f);
 
 /** Fire sound of a weapon. */
 OVERPRINT_API EOPSound OPShotSound(EOPWeaponId Id);

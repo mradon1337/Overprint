@@ -5,6 +5,7 @@
 //  - everything is a fixed function of the grid and the slots: same on every machine, no randomness, no tick.
 #include "OPDressMarks.h"
 #include "OPLanterns.h"
+#include "OPWall.h"
 #include "OPMap.h"
 #include "OPKit.h"
 #include "Engine/World.h"
@@ -243,10 +244,17 @@ namespace OPMarksNS
 		{ TEXT("rot_A_to_B"), 96.5f, 27.5f, 1 }, { TEXT("rot_B_to_A"), 94.5f, 69.5f, 0 }, { TEXT("ashort_B"), 75.5f, 33.5f, 1 }, { TEXT("bshort_A"), 78.5f, 63.5f, 0 },
 		{ TEXT("def_N_A"), 102.5f, 41.5f, 0 }, { TEXT("def_S_B"), 106.5f, 58.5f, 1 }, { TEXT("def_W_A"), 90.5f, 46.5f, 0 }, { TEXT("def_W_B"), 90.5f, 46.5f, 1 } };
 
-	void PlaceArrowSign(AOPMap* M, const FSignSpec& Sp, bool bRelax = false)
+	void PlaceArrowSign(AOPMap* M, const FSignSpec& Sp, int32 Try = 0)   // tries: 0 free wall in view, 1 crowded or short wall in view, 2 and 3 the same out of view
 	{
+		const bool bRelax = (Try & 1) != 0;
 		const FVector Pc = CellW(Sp.X, Sp.Y);
 		FVector2D D; if (!RouteDir(M, Pc, Sp.Site, 700.f, D)) { GMsgs.Add(FString::Printf(TEXT("OPMARKS sign %s: no route"), Sp.Name)); return; }
+		auto Seen = [&](const FVector& To)
+		{
+			const FVector D0 = To - Pc; const int32 N = FMath::CeilToInt(D0.Size2D() / 25.f);
+			for (int32 i = 1; i < N; ++i) { int32 X, Y; if (M->WorldToCell(Pc + D0 * ((float)i / N), X, Y) && M->GetCell(X, Y) == '#') return false; }
+			return true;
+		};
 		int32 Best = -1; float BestScore = 1e9f; float BestUm = 0.f; float BestS = 1.f; float BestZ = 250.f, BestK = 1.f; int32 C1 = 0, C2 = 0, C3 = 0, C4 = 0;
 		for (const FRun& R : GRuns)
 		{
@@ -257,7 +265,7 @@ namespace OPMarksNS
 			const float S = Par > 0.f ? 1.f : -1.f;
 			if (R.Area == TEXT("site_a") || R.Area == TEXT("site_b")) continue;
 			for (const float Kk : { 1.f, 0.8f, 0.65f, 0.5f })
-			for (int32 k = 0; k < 60 && Best != R.Id; ++k)
+			for (int32 k = 0; k < 60 && (Best != R.Id || BestScore >= 6000.f); ++k)
 			{
 				if (Kk < 0.6f && !bRelax) break;
 				const float Off = ((k & 1) ? 1.f : -1.f) * ((k + 1) / 2) * 40.f;
@@ -271,13 +279,15 @@ namespace OPMarksNS
 					const FBox Want = RegionBox(F, U0, U1, 3.5f, 40.f, Zo - 2.f, Zo + 164.f * Kk);
 					if (bRelax) { bool bTaken = !GS.CanClear || !GS.CanClear(Want); for (const FBox& O : GOcc) bTaken |= O.Intersect(Want); if (bTaken) continue; }
 					else if (!FreeBox(Want)) continue;
-					const float Score = Dn * 0.6f + FMath::Abs(Off) * 0.8f + (1.f - FMath::Abs(Par)) * 700.f + FMath::Abs(Along) * 0.3f + FMath::Abs(Zo - 250.f);
+					const float Score = Dn * 0.6f + FMath::Abs(Off) * 0.8f + (1.f - FMath::Abs(Par)) * 700.f + FMath::Abs(Along) * 0.3f + FMath::Abs(Zo - 250.f) + (Seen(F.P(U0, 25.f, 0.f)) && Seen(F.P(U1, 25.f, 0.f)) ? 0.f : 6000.f);   // hidden behind a house only when no wall is in view
 					if (Score < BestScore) { BestScore = Score; Best = R.Id; BestUm = Um; BestS = S; BestZ = Zo; BestK = Kk; }
 					break;
 				}
 			}
 		}
-		if (Best < 0 && !bRelax) { PlaceArrowSign(M, Sp, true); return; }
+		if ((Best < 0 || (Try < 2 && BestScore >= 6000.f)) && Try < 3) { PlaceArrowSign(M, Sp, Try + 1); return; }
+		// nobody at the crossing sees it, and its arrow is meant for that crossing: far away it only misleads
+		if (Best >= 0 && BestScore >= 6000.f && FVector::Dist2D(FaceOf(GRuns[Best]).P(BestUm, 0.f, 0.f), Pc) > 1500.f) { GMsgs.Add(FString::Printf(TEXT("OPMARKS sign %s left out: no wall in view"), Sp.Name)); return; }
 		if (Best < 0) { GMsgs.Add(FString::Printf(TEXT("OPMARKS sign %s: no wall found (long %d, in front %d, parallel %d, dir %.2f,%.2f)"), Sp.Name, C1, C2, C3, D.X, D.Y)); (void)C4; return; }
 		const FRun& R = GRuns[Best]; const FFace F = FaceOf(R); const float S = BestS, Um = BestUm, K = BestK;
 		GOcc.Add(RegionBox(F, FMath::Min(Um - 85.f * K, Um + S * 345.f * K), FMath::Max(Um + 85.f * K, Um + S * 345.f * K), 3.5f, 40.f, BestZ - 2.f, BestZ + 164.f * K));
@@ -303,9 +313,11 @@ namespace OPMarksNS
 		Bar(82.f, 0.f, 38.f, -34.f, 18.f);
 		FSignRec Rec; Rec.Name = Sp.Name; Rec.Site = Sp.Site; Rec.Centre = F.P(Um, 0.f, BestZ + 80.f * K); Rec.X = F.X; Rec.N = F.N; Rec.S = S; Rec.Dir = D;
 		GSigns.Add(Rec);
+		GMsgs.Add(FString::Printf(TEXT("OPMARKS sign %s at %.0f,%.0f size %.2f %s"), Sp.Name, Rec.Centre.X, Rec.Centre.Y, K, BestScore >= 6000.f ? TEXT("HIDDEN from its viewpoint") : TEXT("in view")));
 		{
 			const float U0 = FMath::Min(Um - 85.f * K, Um + S * 345.f * K), U1 = FMath::Max(Um + 85.f * K, Um + S * 345.f * K);
-			OPLanterns::KeepClear(F.P((U0 + U1) * 0.5f, 0.f, BestZ), F.N, (U1 - U0) * 0.5f, BestZ - 2.f, BestZ + 164.f * K);
+			OPLanterns::KeepClear(F.P((U0 + U1) * 0.5f, 0.f, BestZ), F.N, (U1 - U0) * 0.5f, F.Floor + BestZ - 2.f, F.Floor + BestZ + 164.f * K);
+			{ FBox Sb(ForceInit); Sb += F.P(U0, 0.f, BestZ); Sb += F.P(U1, 12.f, BestZ + 164.f * K); OPWall::AddSign(Sb, F.N); }
 		}
 		if (bRelax) GMsgs.Add(FString::Printf(TEXT("OPMARKS sign %s: second try, at (%.0f,%.0f,%.0f) facing (%.0f,%.0f) size %.2f"), Sp.Name, Rec.Centre.X, Rec.Centre.Y, Rec.Centre.Z, Rec.N.X, Rec.N.Y, K));
 	}
@@ -409,7 +421,7 @@ namespace OPMarksNS
 	}
 	void Niche(const FFace& F, float U, float Z)
 	{
-		if (!TakeRegion(F, U - 50.f, U + 50.f, 20.f, Z, Z + 136.f)) return;
+		if (!TakeRegion(F, U - 54.f, U + 54.f, 20.f, Z - 8.f, Z + 136.f)) return;
 		PutQ(FName("wall_niche_a"), F.P(U, -2.f, Z), F.Q(), FVector(1.f), NAME_None, NAME_None, CSmall, false, KWall);
 	}
 	void Box(const FFace& F, float U, float Z, float W, float H, FName Slot, float Th = 5.f, float V0 = 3.f, int32 Cls = CMid, const FLinearColor& Tint = FLinearColor::White)
@@ -435,6 +447,7 @@ namespace OPMarksNS
 	{
 		const float W = 240.f;
 		if (!TakeRegion(F, U - W * 0.5f - 5.f, U + W * 0.5f + 5.f, 26.f, 0.f, 215.f)) return;
+		OPWall::AddFixed(RegionBox(F, U - W * 0.5f - 5.f, U + W * 0.5f + 5.f, 0.f, 26.f, 4.f, 215.f), F.N, TEXT("shelf"));
 		for (int32 s = -1; s <= 1; s += 2) CubeF(F, U + s * (W * 0.5f - 3.f), 13.f, 105.f, FVector(6.f, 22.f, 210.f), FName("WoodDark"), KWall, CSmall);
 		static const float Zs[4] = { 38.f, 88.f, 138.f, 188.f };
 		for (int32 b = 0; b < 4; ++b)
@@ -474,8 +487,8 @@ namespace OPMarksNS
 				{
 					if (!TakeRegion(F, U - 106.f, U + 106.f, 20.f, 240.f, 430.f)) continue;
 					++NPl; const bool bB = H01(Seed, Bay, 78) < 0.4f;
-					PutQ(FName(bB ? "window_b" : "window_a"), F.P(U, 0.f, 250.f), F.Q(), FVector(1.f), FName("Stone"), FName("PaintCream"), CMid, false, KWall);
-					PutQ(FName("shutters_open"), F.P(U, 0.f, 250.f), F.Q(), FVector(1.f), FName("PaintTeal"), NAME_None, CSmall, false, KWall);
+					PutQ(FName(bB ? "window_b" : "window_a"), F.P(U, 4.f, 250.f), F.Q(), FVector(1.f, 0.6f, 1.f), FName("Stone"), FName("PaintCream"), CMid, false, KWall);
+					PutQ(FName("shutters_open"), F.P(U, 4.f, 250.f), F.Q(), FVector(1.f, 0.7f, 1.f), FName("PaintTeal"), NAME_None, CSmall, false, KWall);
 					U += 106.f + 120.f; bDone = true;
 				}
 				else
@@ -501,18 +514,19 @@ namespace OPMarksNS
 			float Uc = 0.f;
 			for (const float Try : { 0.f, 100.f, -100.f, 200.f, -200.f, 300.f, -300.f, 400.f, -400.f, 500.f, -500.f, 600.f, -600.f, 700.f, -700.f, 800.f, -800.f }) { const FBox Rb = RegionBox(F, Try - 250.f, Try + 250.f, 3.5f, 24.f, 0.f, 400.f); const bool bEx = GS.Overlaps && GS.Overlaps(Rb); bool bOc = false; for (const FBox& O : GOcc) if (O.Intersect(Rb)) bOc = true; GMsgs.Add(FString::Printf(TEXT("OPMARKS gate try %.0f ext %d own %d"), Try, (int32)bEx, (int32)bOc)); if (!bEx && !bOc) { Uc = Try; break; } }
 			GMsgs.Add(FString::Printf(TEXT("OPMARKS attack gate at U %.0f on run len %.0f centre (%.0f,%.0f)"), Uc, W->Len, W->O.X, W->O.Y));
-			PutQ(FName("arch_400"), F.P(Uc, 0.f, 0.f), F.Q(), FVector(1.f, 0.4f, 1.f), FName("Stone"), FName("Plaster"), CMid, false, KWall, FLinearColor(0.98f, 0.95f, 1.08f));
-			CubeF(F, Uc, 6.f, 168.f, FVector(396.f, 6.f, 336.f), FName("WoodDark"), KWall, CMid);
-			PutQ(FName("gate_iron"), F.P(Uc, 4.f, 0.f), F.Q(), FVector(1.45f, 1.f, 1.3f), FName("Stone"), FName("Iron"), CMid, false, KWall);
+			// one stone portal with an iron gate in front of plank leaves (the arch behind it was larger and stuck out on all sides)
+			CubeF(F, Uc, 1.f, 150.f, FVector(300.f, 6.f, 300.f), FName("WoodDark"), KWall, CMid);
+			PutQ(FName("gate_iron"), F.P(Uc, 1.f, 0.f), F.Q(), FVector(1.45f, 1.f, 1.3f), FName("Stone"), FName("Iron"), CMid, false, KWall);
 			GOcc.Add(RegionBox(F, Uc - 250.f, Uc + 250.f, 3.f, 24.f, 0.f, 400.f));
 			GateU = Uc;
 		}
 		// notice wall: board with pinned sheets
 		{
 			float Un = -700.f; bool bUn = false;
-			for (const float T : { -700.f, -820.f, -940.f, -580.f, -460.f, -1060.f, -1180.f }) if (TakeRegion(F, T - 160.f, T + 160.f, 10.f, 90.f, 290.f)) { Un = T; bUn = true; break; }
+			for (const float T : { -700.f, -820.f, -940.f, -580.f, -460.f, -1060.f, -1180.f }) if (FMath::Abs(T) + 185.f < W->Len * 0.5f && TakeRegion(F, T - 160.f, T + 160.f, 10.f, 90.f, 290.f)) { Un = T; bUn = true; break; }
 			if (bUn)
 			{
+				OPWall::AddFixed(RegionBox(F, Un - 160.f, Un + 160.f, 0.f, 12.f, 90.f, 290.f), F.N, TEXT("noticeboard"));
 				CubeF(F, Un, 5.f, 190.f, FVector(320.f, 6.f, 200.f), FName("WoodDark"), KWall, CMid);
 				CubeF(F, Un, 7.f, 190.f, FVector(300.f, 4.f, 180.f), FName("Wood"), KWall, CMid);
 				static const TCHAR* const Pc[5] = { TEXT("PaintCream"), TEXT("PaintCream"), TEXT("PaintCream"), TEXT("PaintCream"), TEXT("PaintCream") };
@@ -524,22 +538,14 @@ namespace OPMarksNS
 				}
 			}
 			float Us = 700.f; bool bUs = false;
-			for (const float T : { 700.f, 820.f, 940.f, 580.f, 460.f, 1060.f, 1180.f }) if (TakeRegion(F, T - 160.f, T + 160.f, 10.f, 90.f, 290.f)) { Us = T; bUs = true; break; }
+			for (const float T : { 700.f, 820.f, 940.f, 580.f, 460.f, 1060.f, 1180.f }) if (FMath::Abs(T) + 185.f < W->Len * 0.5f && TakeRegion(F, T - 160.f, T + 160.f, 10.f, 90.f, 290.f)) { Us = T; bUs = true; break; }
 			if (bUs)
 			{
+				OPWall::AddFixed(RegionBox(F, Us - 160.f, Us + 160.f, 0.f, 12.f, 90.f, 290.f), F.N, TEXT("noticeboard"));
 				CubeF(F, Us, 5.f, 190.f, FVector(320.f, 6.f, 200.f), FName("WoodDark"), KWall, CMid);
 				CubeF(F, Us, 7.f, 190.f, FVector(300.f, 4.f, 180.f), FName("Wood"), KWall, CMid);
 				for (int32 i = 0; i < 9; ++i) CubeF(F, Us - 120.f + (i % 5) * 60.f, 10.f, (i < 5 ? 230.f : 150.f) + (H01(i, 9) - 0.5f) * 10.f, FVector(34.f, 1.5f, 44.f), FName("PaintCream"), KWall, CSmall);
 			}
-		}
-		// banners high on the wall (above 2.7 m), pennants over the gate
-		for (const float U : { -520.f, 520.f, -1000.f, 1000.f })
-		{
-			if (W->Top - W->Floor < 600.f) continue;
-			if (!TakeRegion(F, U - 70.f, U + 70.f, 8.f, 270.f, 580.f)) continue;
-			CubeF(F, U, 5.f, 420.f, FVector(130.f, 3.f, 300.f), FName("PaintTeal"), KHigh, CMid);
-			CubeF(F, U, 7.f, 420.f, FVector(100.f, 2.f, 250.f), FName("PaintCream"), KHigh, CSmall);
-			CubeF(F, U, 4.f, 576.f, FVector(150.f, 5.f, 6.f), FName("Iron"), KHigh, CSmall);
 		}
 		// north and south wall of the square: lamps, frieze, pipes
 		for (const FRun& R : GRuns)
@@ -580,6 +586,7 @@ namespace OPMarksNS
 			// workshop gate: stone frame, dark leaf, iron gate
 			float Ug = 0.f;
 			for (const float Try : { 0.f, 100.f, -100.f, 200.f, -200.f, 300.f, -300.f }) if (FreeBox(RegionBox(F, Try - 250.f, Try + 250.f, 3.5f, 20.f, 0.f, 400.f))) { Ug = Try; break; }
+			OPWall::AddFixed(RegionBox(F, Ug - 235.f, Ug + 235.f, 0.f, 16.f, 4.f, 392.f), F.N, TEXT("workshopgate"));
 			CubeF(F, Ug, 6.f, 168.f, FVector(400.f, 8.f, 336.f), FName("StoneDark"), KWall, CMid);
 			PutQ(FName("gate_iron"), F.P(Ug, 7.f, 0.f), F.Q(), FVector(1.5f, 1.f, 1.38f), FName("Stone"), FName("Iron"), CMid, false, KWall);
 			for (int32 s = -1; s <= 1; s += 2) CubeF(F, Ug + s * 215.f, 7.f, 190.f, FVector(34.f, 14.f, 380.f), FName("Stone"), KWall, CMid, FLinearColor(0.85f, 0.83f, 0.8f));

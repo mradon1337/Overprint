@@ -712,7 +712,7 @@ static const FCamDef GCams[] = {
 	{ "Studnia_balkon", 90.00f, 84.00f, 215.0f, -6.0f },
 	{ "Kreta", 41.00f, 88.50f, 0.0f, -2.0f },
 	{ "Szewska", 32.00f, 75.50f, 0.0f, -2.0f },
-	{ "B_short", 73.00f, 64.50f, 0.0f, -2.0f },
+	{ "B_short", 76.50f, 64.50f, 0.0f, -2.0f },
 	{ "Garaz_exit", 102.00f, 53.00f, 270.0f, -2.0f },
 };
 static const char* const GZoneNames[] = { "atk_spawn", "def_spawn", "A_lobby", "A_main", "A_site", "B_lobby", "B_main", "B_site", "mid", "defence", "A_side", "B_side", "mid_link" };

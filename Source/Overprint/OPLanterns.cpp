@@ -1,4 +1,5 @@
 #include "OPLanterns.h"
+#include "OPWall.h"
 #include "OPMap.h"
 #include "OPCover.h"
 #include "OPKit.h"
@@ -27,17 +28,30 @@ namespace
 	 *  along the wall (up to 45 degrees to either side), eye height, 6 m away. */
 	bool Covers(AOPMap* Map, const FVector& P, float R, float H)
 	{
+		for (const FOPMapCam& Cam : Map->GetCams())          // the first thing a player sees: from the spawns nothing hides a sign, however far
+			if (Cam.Name.ToString().StartsWith(TEXT("spawn")))
+				for (const FKeep& K : GKeep)
+				{
+					const FVector Dv = P - Cam.Loc;
+					const float Den = FVector::DotProduct(Dv, K.N), Num = FVector::DotProduct(K.Face - Cam.Loc, K.N);
+					if (Num > -100.f || Den > -1.f || Num < -6000.f) continue;
+					const float S = Num / Den; if (S < 1.f) continue;
+					const FVector Hit = Cam.Loc + Dv * S;
+					if (FMath::Abs(FVector::DotProduct(Hit - K.Face, FVector(-K.N.Y, K.N.X, 0.f))) > K.HalfW + R * S) continue;
+					if (Hit.Z + H * S < K.Z0 || Hit.Z - H * S > K.Z1) continue;
+					return true;
+				}
 		for (const FKeep& K : GKeep)
 		{
 			const float D = FVector::DotProduct(P - K.Face, K.N);
-			if (D < -10.f || D > 260.f) continue;
+			if (D < -10.f || D > 450.f) continue;
 			const FVector T(-K.N.Y, K.N.X, 0.f);
 			const float U = FVector::DotProduct(P - K.Face, T);
 			const FVector Front = K.Face + K.N * 100.f;
 			const float Eye = Map->FloorZ(FMath::FloorToInt(Front.X / 100.f + AOPMap::GW * 0.5f), FMath::FloorToInt(Front.Y / 100.f + AOPMap::GH * 0.5f)) + 165.f;
-			const float Qz = P.Z + (P.Z - Eye) * FMath::Max(D, 0.f) / (600.f - D);
+			const float Qz = P.Z + (P.Z - Eye) * FMath::Max(D, 0.f) / (1000.f - D);
 			if (Qz + H < K.Z0 || Qz - H > K.Z1) continue;
-			const float Side = FMath::Max(D, 0.f);   // tan 45 degrees
+			const float Side = FMath::Clamp(D, 0.f, 260.f);   // tan 45 degrees
 			if (U + Side + R < -K.HalfW || U - Side - R > K.HalfW) continue;
 			return true;
 		}
@@ -56,6 +70,7 @@ namespace
 			// every hanging lantern of both sides goes through here: none of them in front of a mural or a direction sign
 			const FString Nm(Piece);
 			if ((Nm == TEXT("lan_round") || Nm == TEXT("lan_tall") || Nm == TEXT("lan_box") || Nm == TEXT("nb_box") || Nm == TEXT("nb_mini")) && Covers(Map, P - FVector(0, 0, 38.f * Scale), 28.f * Scale, 36.f * Scale)) return;
+			if (Nm == TEXT("na_drape") && Covers(Map, P - FVector(0, 0, 80.f * Scale), 70.f * Scale, 80.f * Scale)) return;
 			L.Items.Add({ FName(Piece), P, Yaw, Scale, Paper, bShadow, bExtra });
 		}
 		void Lamp(const FVector& P, const FLinearColor& C, float Power, float Radius) { L.Lamps.Add({ FVector3f(P), C * Power, Radius }); }
@@ -144,9 +159,28 @@ namespace
 			}
 			return false;
 		}
+		/** The bracket with its lantern takes a clear place on the wall (or none). */
+		bool ClaimBracket(FVector& Face, const FVector& N) const
+		{
+			const FVector T(FMath::Abs(N.Y), FMath::Abs(N.X), 0.f);
+			FBox W(ForceInit); W += Face - T * 30.f - FVector(0, 0, 78.f); W += Face + T * 30.f + N * 78.f + FVector(0, 0, 14.f);
+			FVector Move; float Sz; if (!OPWall::Claim(TEXT("lan_bracket"), W, N, Move, Sz)) return false;
+			Face += Move;
+			return !Covers(Map, Face + N * 49.f - FVector(0, 0, 38.f), 28.f, 36.f);   // moved in front of a sign: no bracket without its lantern
+		}
+		bool ClaimBanner(FVector& Face, const FVector& N) const
+		{
+			const FOPKitPiece* Bk = FOPKit::Find(TEXT("banner_fest")); if (!Bk) return true;
+			const float Yw = FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y));
+			const FBox W = FBox(Bk->BMin, Bk->BMax).TransformBy(FTransform(FRotator(0.f, Yw, 0.f), Face + N * 9.f));
+			FVector Move; float Sz; if (!OPWall::Claim(TEXT("banner_fest"), W, N, Move, Sz)) return false;
+			Face += Move;
+			return !Covers(Map, Face + N * 9.f - FVector(0, 0, 90.f), 45.f, 95.f);
+		}
 		void Bracket(const FVector& Face0, const FVector& N, int32 Kind, float Power = 2.4f)
 		{ FVector Face = Face0; if (!Beside(Face, N, 49.f, 38.f, 30.f, 40.f)) return;
 		  if (FParse::Param(FCommandLine::Get(), TEXT("OPFacadeDump"))) UE_LOG(LogTemp, Display, TEXT("OPFD B %.0f %.0f %.0f %.0f %.0f"), Face.X, Face.Y, Face.Z, N.X, N.Y);
+			if (!ClaimBracket(Face, N)) return;
 			const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y));   // local +Y = out of the wall
 			Item(TEXT("lan_bracket"), Face, Yaw);
 			Hang(Face + N * 49.f + FVector(0, 0, 0.f), Kind, 1.f, Yaw);
@@ -155,6 +189,7 @@ namespace
 		void Banner(const FVector& Face0, const FVector& N, bool bWarm)
 		{ FVector Face = Face0; if (!Beside(Face, N, 9.f, 90.f, 45.f, 95.f)) return;
 		  if (FParse::Param(FCommandLine::Get(), TEXT("OPFacadeDump"))) UE_LOG(LogTemp, Display, TEXT("OPFD A %.0f %.0f %.0f %.0f %.0f"), Face.X, Face.Y, Face.Z, N.X, N.Y);
+			if (!ClaimBanner(Face, N)) return;
 			Item(TEXT("banner_fest"), Face + N * 9.f, FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y)), 1.f, bWarm ? FName(TEXT("BannerWarm")) : FName(TEXT("Banner")));
 		}
 		void Candles(const FVector& P, float Yaw)
@@ -285,6 +320,8 @@ namespace
 	{
 		if (!Map) return;
 		FMaker M{ Map, L };
+		// every site sign and arrow of the wall registry: no lantern, banner or bracket in front of it
+		OPWall::ForEachSign([](const FVector& Face, const FVector& N, float HalfW, float Z0, float Z1) { OPLanterns::KeepClear(Face, N, HalfW, Z0, Z1); });
 		Courtyard(M); Lane(M); HandA(M); HandB(M); Rules(M);
 		// the cellar yard was dark: two warm wall lanterns
 		M.Bracket(M.W(24.0f, 36.0f, 290.f), FVector(1, 0, 0), 0, 2.8f);
@@ -311,26 +348,38 @@ namespace
 	}
 }
 
+namespace
+{
+	FLayout GLayout; const AOPMap* GLayoutFor = nullptr;
+	/** The layout is made once per dressing: brackets and banners claim their wall places only once, and the lamps follow them. */
+	const FLayout& Layout(AOPMap* Map)
+	{
+		if (GLayoutFor != Map) { GLayout = FLayout(); MakeLayout(Map, GLayout); GLayoutFor = Map; }
+		return GLayout;
+	}
+}
+
 namespace OPLanterns
 {
-	void ResetKeepClear() { GKeep.Reset(); }
+	void ResetKeepClear() { GKeep.Reset(); GLayoutFor = nullptr; }
 	void KeepClear(const FVector& Face, const FVector& N, float HalfW, float Z0, float Z1) { GKeep.Add({ Face, N, HalfW, Z0, Z1 }); }
 
 	void Lamps(AOPMap* Map, TArray<FOPLampDesc>& Out)
 	{
-		FLayout L; MakeLayout(Map, L); Out = MoveTemp(L.Lamps);
+		Out = Layout(Map).Lamps;
 	}
 
 	void Build(AActor* Owner, USceneComponent* Root, AOPMap* Map)
 	{
 		if (!Owner || !Map) return;
-		FLayout L; MakeLayout(Map, L);
+		const FLayout& L = Layout(Map);
 		const bool bExtras = OPLookLevel() >= 1;
 		FOPKitPlacer P(Owner, Root, false), PShadow(Owner, Root, true);
 		P.ChunkCm = PShadow.ChunkCm = 1000.f;   // groups behind walls are skipped as a whole, so small groups are cheaper than one per type for the whole map
 		for (const FItem& I : L.Items)
 		{
 			if (I.bExtra && !bExtras) continue;
+			if (FParse::Param(FCommandLine::Get(), TEXT("OPWallDump"))) UE_LOG(LogTemp, Display, TEXT("OPWALLALL %s item n-1 %.0f %.0f %.0f %.0f %.0f %.0f"), *I.Piece.ToString(), I.Loc.X - 30.f, I.Loc.Y - 30.f, I.Loc.Z - 30.f, I.Loc.X + 30.f, I.Loc.Y + 30.f, I.Loc.Z + 30.f);
 			(I.bShadow ? PShadow : P).Add(I.Piece, FTransform(FRotator(0.f, I.Yaw, 0.f), I.Loc, FVector(I.Scale)), FLinearColor::White, I.Paper);
 		}
 		P.Flush(); P.ChunkCm = 0.f;
@@ -358,5 +407,6 @@ namespace OPLanterns
 			Cord->AddInstance(FTransform(FRotationMatrix::MakeFromX(D.GetSafeNormal()).ToQuat(), (C.A + C.B) * 0.5f, FVector(D.Size() / 100.f, 0.011f, 0.011f)), true);
 		}
 		UE_LOG(LogTemp, Display, TEXT("OPLANTERNS %d pieces, %d cords, %d lamps"), L.Items.Num(), L.Cords.Num(), L.Lamps.Num());
+		if (OPWall::Report() >= 0) FPlatformMisc::RequestExit(false);
 	}
 }
