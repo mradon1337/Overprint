@@ -74,6 +74,13 @@ Czas rundy 100 s wystarcza na dojście (16 s) + podłożenie + rotację (15 s) +
 - `OPTOURCALLS` w logu obchodu (`tourwk.sh`) podaje medianę wywołań rysowania dla każdego ujęcia.
 - `-OPTourClean` ukrywa postacie na obchodzie. Ten sam build różni się między obchodami nawet o 60 wywołań, więc porównywać średnie z dwóch albo pojedyncze ujęcia przez `-OPShots`.
 
+## Trzecia runda detali (gałąź detal3, 23.12.2026)
+
+- Architektura na długich pustych ścianach (`make_kit_murals.py`, sceny `wa_*` w `gen_scenes_d.py`): ślepe łuki, mur pruski w ciemnym dębie (tylko przejazd), kapliczki z dzbanem i świecami, przypory, drabiny z lampionami (spawn atakujących, Podwórze A). Najwyżej 15 cm od ściany, bez kolizji.
+- `wa_*` nie staje na oknie, drzwiach, muralu ani tablicy (reguła w `OPDressDetail.cpp`); pasy cokołu kończą się na tych elementach. Wolne miejsca znaleziono sondowaniem: linie z notką `probe` i chwilowy log w miejscu `++NPut`.
+- Bruk: obramowania ze strzałkami na spawnie atakujących i na Placu, rynienki w garażu i na Placu, dodatkowe włazy. Kreda usunięta (nie było jej widać).
+- Stojaki z lampionami: lampiony z żebrami w trzech kolorach papieru.
+- Kamery obchodu `B_short` i `v_siteA_att` stały w ścianie i zostały przesunięte (porównania tych dwóch ujęć ze starszymi obchodami nie mają sensu).
 ## Błędy detali po v0.7.0 (gałąź `bledy`, 23.12.2026)
 - Miasto w tle: światło tylko w oknach na ścianach (maska w `M_Far`), bez plam na dachach; numer okna zaokrąglony przed losowaniem (stąd był „kod kreskowy”), z daleka spokojne. Przebudowa: `bash Scripts/kitrun_py.sh Scripts/make_far.py`.
 - Bruk (`TidyGround` w `OPDress.cpp`): zamknięte ramki wokół medalionów, bez luźnych kawałków pasów; losowe kratki ściekowe usunięte, kratki nie leżą na medalionie ani pod rekwizytem. Fazowane narożniki mają teraz podłogę (była dziura przy narożniku domu). Cienki pas przy cokole węższy i jaśniejszy.
@@ -82,7 +89,7 @@ Czas rundy 100 s wystarcza na dojście (16 s) + podłożenie + rotację (15 s) +
 - Obchód ma nowe ujęcia `x_*` (donice, stragan, bęben, wózek, beczki, stojak, place). Pary przed/po: `Saved/Podglad/bledy_po/`.
 - Kolizja, układ, linie widoku i siatka botów bez zmian.
 
-Zostaje (poza tą gałęzią): bluszcz i cokół na łukowych drzwiach, łatka płytek na pomarańczowej ścianie (`dt_tiles`), litera witryny na ziemi przecięta krawężnikami (`OPDressMarks`), ujęcie `B_short` obchodu z kamerą w geometrii.
+Rzeczy na ścianach (bluszcz i cokół na drzwiach, łatka płytek, litera na ziemi) poprawione w gałęzi `detal3`: patrz `Docs/stan/detale.md`, rozdział „Etap 4”.
 
 ## Błędy detali, druga runda (gałąź `bledy`, 24.12.2026)
 - Ramki bruku najwyżej 6 x 6 m, żeby z poziomu oczu były ramką, a nie pasem przez plac. Zostały dwie: baza i plac przy garażu (z medalionem 4 m).

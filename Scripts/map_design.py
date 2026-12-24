@@ -185,7 +185,7 @@ def build(m):
     m.cams = [('spawnT', 9.5, 50, 0, -2), ('spawnD', 106, 49.5, 180, -2), ('A_long', 36, 21.5, 0, -1), ('Rynek', 33, 57, 0, -2),
               ('Zaulek', 38, 43, 0, -2), ('siteA', 76, 14, 20, -3), ('Heaven', 90, 14, 180, -4), ('Arkady', 62, 71.5, 0, -2),
               ('siteB_from_arcade', 74, 71.5, 25, -4), ('Studnia_balkon', 90, 84, 215, -6), ('Kreta', 41, 88.5, 0, -2),
-              ('Szewska', 32, 75.5, 0, -2), ('B_short', 73, 64.5, 0, -2), ('Garaz_exit', 102, 53, 270, -2)]
+              ('Szewska', 32, 75.5, 0, -2), ('B_short', 76.5, 64.5, 0, -2), ('Garaz_exit', 102, 53, 270, -2)]
 
     # ================================================================ areas (painted over open cells, later paints win)
     A = area

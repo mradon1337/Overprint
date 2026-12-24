@@ -1,5 +1,6 @@
 // OPDressNature: greenery, hanging life and skyline of the big map, from the dressing slots by fixed rules (see OPDressNature.h, Docs/stan/zielen.md).
 #include "OPDressNature.h"
+#include "OPWall.h"
 #include "OPMap.h"
 #include "OPKitNature.h"
 #include "OPDressMarks.h"
@@ -118,7 +119,12 @@ namespace OPDressNature
 					At.Z += FMath::Max(0.f, Map->FloorZ(X, Y) + 265.f - Low);
 				}
 			}
-			const FTransform T(FRotator(0.f, Yaw, 0.f), At, S2);
+			FTransform T(FRotator(0.f, Yaw, 0.f), At, S2);
+			{
+				FVector Move; float Sz;
+				if (!OPWall::Claim(FString(Name), FBox(P->BoundsMin, P->BoundsMin + P->Size).TransformBy(T), T.GetRotation().RotateVector(FVector::XAxisVector), Move, Sz)) return;
+				T.AddToTranslation(Move);
+			}
 			if (G.Add(Name, T, Var, Cls)) GRec.Add({ P, T, Cls, Kind });
 		};
 		auto WallTop = [&](int32 X, int32 Y) -> float

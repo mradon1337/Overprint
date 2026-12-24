@@ -70,7 +70,7 @@ namespace OPDressDetail
 	{
 		static const TCHAR* const Names[] = { TEXT("patch"), TEXT("bay_"), TEXT("arcade_"), TEXT("gallery"), TEXT("flue_"), TEXT("buttress"), TEXT("window_e"), TEXT("window_f"), TEXT("bars_a"), TEXT("curtain"), TEXT("shutters_half"),
 			TEXT("door_plank"), TEXT("door_canopy"), TEXT("tie_rod"), TEXT("wall_anchor"), TEXT("tile_pic"), TEXT("plaque"), TEXT("cable_run"), TEXT("pipe_h"), TEXT("bracket_pot"), TEXT("gutter"), TEXT("drain_stone"),
-			TEXT("skirt_stones"), TEXT("rubble"), TEXT("bucket"), TEXT("rope_coil"), TEXT("tiles_stack"), TEXT("awning_b"), TEXT("laundry_a"), TEXT("sail_a"), TEXT("trellis_a"), TEXT("lamp_span"), TEXT("dormer_a"), TEXT("aerial_a"), TEXT("cluster_"), TEXT("crate_e"), TEXT("crate_f"), TEXT("tarp_a"), TEXT("doorstep") };
+			TEXT("skirt_stones"), TEXT("rubble"), TEXT("bucket"), TEXT("rope_coil"), TEXT("tiles_stack"), TEXT("awning_b"), TEXT("laundry_a"), TEXT("sail_a"), TEXT("trellis_a"), TEXT("lamp_span"), TEXT("dormer_a"), TEXT("aerial_a"), TEXT("cluster_"), TEXT("crate_e"), TEXT("crate_f"), TEXT("tarp_a"), TEXT("doorstep"), TEXT("wa_"), TEXT("gd_") };
 		for (const TCHAR* N : Names) if (P.StartsWith(N)) return true;
 		return false;
 	}
@@ -546,6 +546,7 @@ namespace OPDressDetail
 			if (N == TEXT("teal")) return FLinearColor(0.10f, 0.42f, 0.46f);
 			if (N == TEXT("navy")) return FLinearColor(0.07f, 0.14f, 0.36f);
 			if (N == TEXT("green")) return FLinearColor(0.10f, 0.36f, 0.20f);
+			if (N == TEXT("dark")) return FLinearColor(0.34f, 0.27f, 0.28f);   // old, weathered oak
 			if (N == TEXT("cream")) return FLinearColor(0.95f, 0.90f, 0.76f);
 			return FLinearColor::White;
 		}
@@ -553,13 +554,15 @@ namespace OPDressDetail
 	/** One 2 m dado section asked for by a scene line; the sections are only placed once every door, window and pilaster stands. */
 	struct FDado { FName Piece; FVector Nrm, Pos; FVector Sc; FLinearColor Tint; uint8 Cls; int32 Line; const TCHAR* Note; };
 
+	TArray<FDado> GDados;
+
 	/** Painted bands run from corner to corner or from opening to opening: the sections of one wall are joined, grown along the wall,
 	 *  cut at frames and pilasters, and get a painted end motif where they stop in front of bare wall. Plaster damage in their way goes. */
 	int32 PlaceDados(AOPMap* M, const TArray<FDado>& In)
 	{
 		constexpr float Grow = 2000.f;
 		static const TCHAR* const Stop[] = { TEXT("door_"), TEXT("shopfront"), TEXT("shutters"), TEXT("window"), TEXT("wall_niche"), TEXT("pilaster"), TEXT("buttress"), TEXT("na_noren"), TEXT("na_boat"), TEXT("na_mon"),
-			TEXT("na_net"), TEXT("arch_"), TEXT("bridge_"), TEXT("sign_"), TEXT("wall_letter"), TEXT("bars_"), TEXT("dt_"), TEXT("mu_") };
+			TEXT("na_net"), TEXT("arch_"), TEXT("bridge_"), TEXT("sign_"), TEXT("wall_letter"), TEXT("bars_"), TEXT("dt_"), TEXT("mu_"), TEXT("wa_"), TEXT("arcade") };
 		int32 NPut = 0;
 		TArray<bool> Done; Done.Init(false, In.Num());
 		for (int32 g = 0; g < In.Num(); ++g)
@@ -591,7 +594,7 @@ namespace OPDressDetail
 				const FVector C = B.GetCenter(), E = B.GetExtent(), An = N.GetAbs(), At = T.GetAbs();
 				const float Dc = FVector::DotProduct(C, N) - Plane, De = FVector::DotProduct(E, An);
 				if (Dc + De < 2.f || Dc - De > 25.f || B.Max.Z < Z0 || B.Min.Z > Z1) return;
-				const float Uc = FVector::DotProduct(C, T), Ue = FVector::DotProduct(E, At);
+				const float Uc = FVector::DotProduct(C, T), Ue = FVector::DotProduct(E, At) - (Nm == TEXT("door_panel") ? 15.f : 0.f);   // the lintel is wider than the jambs
 				Cuts.Add({ Uc - Ue - 1.f, Uc + Ue + 1.f, Nm.StartsWith(TEXT("mu_")) });
 			});
 			TArray<FVector2D> Want;
@@ -624,7 +627,7 @@ namespace OPDressDetail
 					float B = A; while (B < W.Y - 0.5f && Wall(FMath::Min(B + 5.f, W.Y - 1.f))) B = FMath::Min(B + 10.f, W.Y);
 					for (const FCut& C : Cuts) if (C.A > A && C.A < B) B = C.A;
 					const float Len = B - A;
-					if (Len >= 60.f)
+					if (Len >= 120.f)   // shorter stubs read as leftovers
 					{
 						const int32 K = FMath::Max(1, FMath::RoundToInt(Len / 200.f));
 						for (int32 i = 0; i < K; ++i)
@@ -633,7 +636,7 @@ namespace OPDressDetail
 							const FTransform Tr(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(N.Y, N.X)) - 90.f, 0.f), P, FVector(Len / K / 200.f, D.Sc.Y, D.Sc.Z));
 							PutQ(D.Piece, P, Tr.GetRotation(), Tr.GetScale3D(), D.Tint, NAME_None, NAME_None, D.Cls, false, ARoof, GNone, -77, -1);
 							GSceneRecs.Add({ D.Piece, Tr, D.Note, D.Line }); ++NPut;
-							int32 X, Y; if (M->WorldToCell(P + N * 30.f, X, Y)) RemovePlaced(TEXT("patch"), P.X, P.Y, 130.f, Base + 10.f, Base + 165.f);
+							int32 X, Y; if (M->WorldToCell(P + N * 30.f, X, Y)) { RemovePlaced(TEXT("patch"), P.X, P.Y, 130.f, Base + 10.f, Base + 165.f); RemovePlaced(TEXT("vent_grille"), P.X, P.Y, 100.f + 25.f, Base + 10.f, Base + 165.f); }
 						}
 						// an end in front of bare wall (a mural, or the wall goes on past the longest run) gets the painted motif
 						for (int32 s = 0; s < 2; ++s)
@@ -661,7 +664,7 @@ namespace OPDressDetail
 		if (!Enabled() || FParse::Param(FCommandLine::Get(), TEXT("OPNoScenes"))) return;
 		AOPMap* M = C.Map; constexpr int32 GW = AOPMap::GW, GH = AOPMap::GH;
 		int32 NPut = 0, NSkip = 0, NRem = 0;
-		TArray<FDado> Dados;
+		TArray<FDado>& Dados = GDados; Dados.Reset();
 		TArray<FVector> Gone;   // windows and balconies that were not placed: their flower boxes and pots must not hang there alone
 		for (int32 li = 0; li < UE_ARRAY_COUNT(GSceneLines); ++li)
 		{
@@ -673,12 +676,21 @@ namespace OPDressDetail
 			const bool bWall = (Op == TEXT("K") || Op == TEXT("N") || Op == TEXT("R"));
 			int32 CX, CY; M->WorldToCell(bWall ? W + Nrm * 30.f : W, CX, CY);
 			const float Fz = M->FloorZ(CX, CY);
+			{ const FString Nt(L.Note); if ((Nt == TEXT("arch3") || Nt == TEXT("paving") || Nt == TEXT("drain")) && FParse::Param(FCommandLine::Get(), TEXT("OPNoRound3"))) continue; }
 			if (Op == TEXT("R")) { NRem += RemovePlaced(L.Piece, W.X, W.Y, L.Sx, Fz + L.Z, Fz + L.Yaw); continue; }
-			const FVector Pos(W.X, W.Y, Fz + L.Z);
+			FVector Pos(W.X, W.Y, Fz + L.Z); FVector Sc(L.Sx, L.Sy, L.Sz);
+			if (Op == TEXT("K"))   // the plaster is 3 cm thick: a window put on the bare wall line had its glass buried in it
+			{
+				const FString Nm(L.Piece);
+				const bool bWin = Nm.StartsWith(TEXT("window_")) && !Nm.StartsWith(TEXT("window_e")) && !Nm.StartsWith(TEXT("window_f")), bLeaf = Nm.StartsWith(TEXT("shutters")) || Nm.StartsWith(TEXT("bars_")) || Nm.StartsWith(TEXT("curtain"));
+				if (Nm == TEXT("plaque_a") || Nm == TEXT("poster_b")) continue;   // thinner than the plaster: only specks of them showed
+				if (Nm == TEXT("na_net")) Pos += Nrm * 4.f;
+				if (bWin || bLeaf) { Pos += Nrm * 4.f; Sc.Y = FMath::Min(Sc.Y, bWin ? 0.6f : 0.7f); }
+			}
 			if (Op == TEXT("K") || Op == TEXT("KF"))
 			{
 				const float Yaw = (Op == TEXT("K") ? L.Face - 90.f : L.Face) + L.Yaw;
-				const FTransform T(FRotator(0.f, Yaw, 0.f), Pos, FVector(L.Sx, L.Sy, L.Sz));
+				const FTransform T(FRotator(0.f, Yaw, 0.f), Pos, Sc);
 				FVector Mn, Mx; if (!PieceBounds(FName(L.Piece), Mn, Mx)) { UE_LOG(LogTemp, Warning, TEXT("OPSCENE line %d: unknown piece %s"), li, L.Piece); continue; }
 				FBox B(ForceInit); for (int32 k = 0; k < 8; ++k) B += T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
 				const bool bMural = FString(L.Piece).StartsWith(TEXT("mu_")); if (bMural) GMurals.Add(FBox(B.Min - FVector(30.f, 30.f, 90.f), B.Max + FVector(30.f))); if (bMural) NRem += ClearForMural(B.ExpandBy(FVector(FMath::Abs(Nrm.X) * 22.f, FMath::Abs(Nrm.Y) * 22.f, 0.f)), Gone);
@@ -692,6 +704,21 @@ namespace OPDressDetail
 					FBox O(ForceInit); for (int32 k = 0; k < 8; ++k) O += R.T.TransformPosition(FVector((k & 1) ? A1.X : A0.X, (k & 2) ? A1.Y : A0.Y, (k & 4) ? A1.Z : A0.Z));
 					return O.Intersect(B.ExpandBy(FVector(-6.f)));
 				})) { ++NSkip; continue; }
+				// the wall architecture never crosses an arch, arcade, oriel, board or painting that already stands there
+				if (FString(L.Piece).StartsWith(TEXT("wa_")))
+				{
+					auto Crosses = [&](FName Piece, const FTransform& Pt)
+					{
+						const FString N = Piece.ToString();
+						if (!(N.StartsWith(TEXT("arcade")) || N.StartsWith(TEXT("gallery")) || N.StartsWith(TEXT("bay_")) || N.StartsWith(TEXT("door_")) || N.StartsWith(TEXT("shopfront")) || N.StartsWith(TEXT("shutters")) || N.StartsWith(TEXT("window")) || N.StartsWith(TEXT("pilaster")) || N.StartsWith(TEXT("poster")) || N.StartsWith(TEXT("mu_")) || N.StartsWith(TEXT("dt_notice")) || N.StartsWith(TEXT("dt_prices")) || N.StartsWith(TEXT("na_noren")) || N.StartsWith(TEXT("wall_letter")) || N.StartsWith(TEXT("sign_")))) return false;
+						FVector A0, A1; if (!PieceBounds(Piece, A0, A1)) return false;
+						FBox O(ForceInit); for (int32 k = 0; k < 8; ++k) O += Pt.TransformPosition(FVector((k & 1) ? A1.X : A0.X, (k & 2) ? A1.Y : A0.Y, (k & 4) ? A1.Z : A0.Z));
+						return O.Intersect(B.ExpandBy(FVector(-4.f)));
+					};
+					bool bCross = GSceneRecs.ContainsByPredicate([&](const FSceneRec& R) { return Crosses(R.Piece, R.T); });
+					ForEachPlaced([&](FName Piece, const FTransform& Pt) { if (!bCross && FVector::DistSquared2D(Pt.GetLocation(), Pos) < 500.f * 500.f && Crosses(Piece, Pt)) bCross = true; });
+					if (bCross) { ++NSkip; UE_LOG(LogTemp, Verbose, TEXT("OPSCENE line %d (%s): SKIPPED, crosses the facade"), li, L.Piece); continue; }
+				}
 				PutQ(FName(L.Piece), Pos, T.GetRotation(), T.GetScale3D(), SceneTint(L.Tint), NAME_None, NAME_None, (uint8)L.Cls, false, ARoof, GNone, -77, -1);
 				GSceneRecs.Add({ FName(L.Piece), T, L.Note, li }); ++NPut;
 				if (bMural || FString(L.Piece) == TEXT("dt_notice") || FString(L.Piece) == TEXT("dt_prices"))
@@ -726,8 +753,13 @@ namespace OPDressDetail
 				GSceneNat.Add({ L.Piece, Pos, Yaw, FVector(L.Sx, L.Sy, L.Sz), 0, (uint8)L.Cls, (uint8)(Op == TEXT("N") ? 0 : 1) }); ++NPut;
 			}
 		}
-		NPut += PlaceDados(M, Dados);
 		UE_LOG(LogTemp, Display, TEXT("OPSCENE placed %d lines, skipped %d (protected pieces), removed %d base pieces"), NPut, NSkip, NRem);
+	}
+	void Bands(AOPMap* M)
+	{
+		const int32 N = PlaceDados(M, GDados);
+		UE_LOG(LogTemp, Display, TEXT("OPSCENE bands placed %d"), N);
+		GDados.Reset();
 	}
 	int32 SceneCheck(AOPMap* M)
 	{
