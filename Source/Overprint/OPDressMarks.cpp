@@ -411,7 +411,7 @@ namespace OPMarksNS
 	}
 	void Niche(const FFace& F, float U, float Z)
 	{
-		if (!TakeRegion(F, U - 50.f, U + 50.f, 20.f, Z, Z + 136.f)) return;
+		if (!TakeRegion(F, U - 54.f, U + 54.f, 20.f, Z - 8.f, Z + 136.f)) return;
 		PutQ(FName("wall_niche_a"), F.P(U, -2.f, Z), F.Q(), FVector(1.f), NAME_None, NAME_None, CSmall, false, KWall);
 	}
 	void Box(const FFace& F, float U, float Z, float W, float H, FName Slot, float Th = 5.f, float V0 = 3.f, int32 Cls = CMid, const FLinearColor& Tint = FLinearColor::White)
@@ -477,8 +477,8 @@ namespace OPMarksNS
 				{
 					if (!TakeRegion(F, U - 106.f, U + 106.f, 20.f, 240.f, 430.f)) continue;
 					++NPl; const bool bB = H01(Seed, Bay, 78) < 0.4f;
-					PutQ(FName(bB ? "window_b" : "window_a"), F.P(U, 0.f, 250.f), F.Q(), FVector(1.f), FName("Stone"), FName("PaintCream"), CMid, false, KWall);
-					PutQ(FName("shutters_open"), F.P(U, 0.f, 250.f), F.Q(), FVector(1.f), FName("PaintTeal"), NAME_None, CSmall, false, KWall);
+					PutQ(FName(bB ? "window_b" : "window_a"), F.P(U, 4.f, 250.f), F.Q(), FVector(1.f, 0.6f, 1.f), FName("Stone"), FName("PaintCream"), CMid, false, KWall);
+					PutQ(FName("shutters_open"), F.P(U, 4.f, 250.f), F.Q(), FVector(1.f, 0.7f, 1.f), FName("PaintTeal"), NAME_None, CSmall, false, KWall);
 					U += 106.f + 120.f; bDone = true;
 				}
 				else
@@ -504,9 +504,8 @@ namespace OPMarksNS
 			float Uc = 0.f;
 			for (const float Try : { 0.f, 100.f, -100.f, 200.f, -200.f, 300.f, -300.f, 400.f, -400.f, 500.f, -500.f, 600.f, -600.f, 700.f, -700.f, 800.f, -800.f }) { const FBox Rb = RegionBox(F, Try - 250.f, Try + 250.f, 3.5f, 24.f, 0.f, 400.f); const bool bEx = GS.Overlaps && GS.Overlaps(Rb); bool bOc = false; for (const FBox& O : GOcc) if (O.Intersect(Rb)) bOc = true; GMsgs.Add(FString::Printf(TEXT("OPMARKS gate try %.0f ext %d own %d"), Try, (int32)bEx, (int32)bOc)); if (!bEx && !bOc) { Uc = Try; break; } }
 			GMsgs.Add(FString::Printf(TEXT("OPMARKS attack gate at U %.0f on run len %.0f centre (%.0f,%.0f)"), Uc, W->Len, W->O.X, W->O.Y));
-			PutQ(FName("arch_400"), F.P(Uc, -14.f, 0.f),   // set back: the plaster above the ring stuck out and read as two thin poles
- F.Q(), FVector(1.f, 0.4f, 1.f), FName("Stone"), FName("Plaster"), CMid, false, KWall, FLinearColor(0.98f, 0.95f, 1.08f));
-			CubeF(F, Uc, 0.f, 168.f, FVector(396.f, 6.f, 336.f), FName("WoodDark"), KWall, CMid);
+			// one stone portal with an iron gate in front of plank leaves (the arch behind it was larger and stuck out on all sides)
+			CubeF(F, Uc, 1.f, 150.f, FVector(300.f, 6.f, 300.f), FName("WoodDark"), KWall, CMid);
 			PutQ(FName("gate_iron"), F.P(Uc, 1.f, 0.f), F.Q(), FVector(1.45f, 1.f, 1.3f), FName("Stone"), FName("Iron"), CMid, false, KWall);
 			GOcc.Add(RegionBox(F, Uc - 250.f, Uc + 250.f, 3.f, 24.f, 0.f, 400.f));
 			GateU = Uc;

@@ -47,7 +47,7 @@ class Wall:
     def bay(s, u, kind, z=0.0, high=True):
         """one of six different bays of a long wall; low parts stay within 15 cm"""
         if kind == 0:     # shuttered window, flower box under an upper one
-            s.k("window_a", u, 130 + z, 0.9, 0.8, 0.9, note="bay window over", cls=1); s.k("shutters_closed", u, 137 + z, 0.9, 1.0, 0.9, note="bay shutters over", cls=1)
+            s.k("window_a", u, 130 + z, 0.9, 0.8, 0.9, note="bay window over", cls=1); s.k("shutters_closed", u, 130 + z, 0.9, 1.0, 0.9, note="bay shutters over", cls=1)
             if high: s.k("window_c", u, 360 + z, 1.0, 0.8, 1.0, note="bay small window over", cls=1)
         elif kind == 1:   # plank door with a little canopy and a lamp niche
             s.k("door_plank_b", u, z, 0.85, 1.0, 1.0, note="bay door over", cls=1); s.noren(u, 298.0 + z)

@@ -594,7 +594,7 @@ namespace OPDressDetail
 				const FVector C = B.GetCenter(), E = B.GetExtent(), An = N.GetAbs(), At = T.GetAbs();
 				const float Dc = FVector::DotProduct(C, N) - Plane, De = FVector::DotProduct(E, An);
 				if (Dc + De < 2.f || Dc - De > 25.f || B.Max.Z < Z0 || B.Min.Z > Z1) return;
-				const float Uc = FVector::DotProduct(C, T), Ue = FVector::DotProduct(E, At);
+				const float Uc = FVector::DotProduct(C, T), Ue = FVector::DotProduct(E, At) - (Nm == TEXT("door_panel") ? 15.f : 0.f);   // the lintel is wider than the jambs
 				Cuts.Add({ Uc - Ue - 1.f, Uc + Ue + 1.f, Nm.StartsWith(TEXT("mu_")) });
 			});
 			TArray<FVector2D> Want;
@@ -627,7 +627,7 @@ namespace OPDressDetail
 					float B = A; while (B < W.Y - 0.5f && Wall(FMath::Min(B + 5.f, W.Y - 1.f))) B = FMath::Min(B + 10.f, W.Y);
 					for (const FCut& C : Cuts) if (C.A > A && C.A < B) B = C.A;
 					const float Len = B - A;
-					if (Len >= 60.f)
+					if (Len >= 120.f)   // shorter stubs read as leftovers
 					{
 						const int32 K = FMath::Max(1, FMath::RoundToInt(Len / 200.f));
 						for (int32 i = 0; i < K; ++i)
@@ -636,7 +636,7 @@ namespace OPDressDetail
 							const FTransform Tr(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(N.Y, N.X)) - 90.f, 0.f), P, FVector(Len / K / 200.f, D.Sc.Y, D.Sc.Z));
 							PutQ(D.Piece, P, Tr.GetRotation(), Tr.GetScale3D(), D.Tint, NAME_None, NAME_None, D.Cls, false, ARoof, GNone, -77, -1);
 							GSceneRecs.Add({ D.Piece, Tr, D.Note, D.Line }); ++NPut;
-							int32 X, Y; if (M->WorldToCell(P + N * 30.f, X, Y)) RemovePlaced(TEXT("patch"), P.X, P.Y, 130.f, Base + 10.f, Base + 165.f);
+							int32 X, Y; if (M->WorldToCell(P + N * 30.f, X, Y)) { RemovePlaced(TEXT("patch"), P.X, P.Y, 130.f, Base + 10.f, Base + 165.f); RemovePlaced(TEXT("vent_grille"), P.X, P.Y, 100.f + 25.f, Base + 10.f, Base + 165.f); }
 						}
 						// an end in front of bare wall (a mural, or the wall goes on past the longest run) gets the painted motif
 						for (int32 s = 0; s < 2; ++s)
@@ -678,11 +678,19 @@ namespace OPDressDetail
 			const float Fz = M->FloorZ(CX, CY);
 			{ const FString Nt(L.Note); if ((Nt == TEXT("arch3") || Nt == TEXT("paving") || Nt == TEXT("drain")) && FParse::Param(FCommandLine::Get(), TEXT("OPNoRound3"))) continue; }
 			if (Op == TEXT("R")) { NRem += RemovePlaced(L.Piece, W.X, W.Y, L.Sx, Fz + L.Z, Fz + L.Yaw); continue; }
-			const FVector Pos(W.X, W.Y, Fz + L.Z);
+			FVector Pos(W.X, W.Y, Fz + L.Z); FVector Sc(L.Sx, L.Sy, L.Sz);
+			if (Op == TEXT("K"))   // the plaster is 3 cm thick: a window put on the bare wall line had its glass buried in it
+			{
+				const FString Nm(L.Piece);
+				const bool bWin = Nm.StartsWith(TEXT("window_")) && !Nm.StartsWith(TEXT("window_e")) && !Nm.StartsWith(TEXT("window_f")), bLeaf = Nm.StartsWith(TEXT("shutters")) || Nm.StartsWith(TEXT("bars_")) || Nm.StartsWith(TEXT("curtain"));
+				if (Nm == TEXT("plaque_a") || Nm == TEXT("poster_b")) continue;   // thinner than the plaster: only specks of them showed
+				if (Nm == TEXT("na_net")) Pos += Nrm * 4.f;
+				if (bWin || bLeaf) { Pos += Nrm * 4.f; Sc.Y = FMath::Min(Sc.Y, bWin ? 0.6f : 0.7f); }
+			}
 			if (Op == TEXT("K") || Op == TEXT("KF"))
 			{
 				const float Yaw = (Op == TEXT("K") ? L.Face - 90.f : L.Face) + L.Yaw;
-				const FTransform T(FRotator(0.f, Yaw, 0.f), Pos, FVector(L.Sx, L.Sy, L.Sz));
+				const FTransform T(FRotator(0.f, Yaw, 0.f), Pos, Sc);
 				FVector Mn, Mx; if (!PieceBounds(FName(L.Piece), Mn, Mx)) { UE_LOG(LogTemp, Warning, TEXT("OPSCENE line %d: unknown piece %s"), li, L.Piece); continue; }
 				FBox B(ForceInit); for (int32 k = 0; k < 8; ++k) B += T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
 				const bool bMural = FString(L.Piece).StartsWith(TEXT("mu_")); if (bMural) GMurals.Add(FBox(B.Min - FVector(30.f, 30.f, 90.f), B.Max + FVector(30.f))); if (bMural) NRem += ClearForMural(B.ExpandBy(FVector(FMath::Abs(Nrm.X) * 22.f, FMath::Abs(Nrm.Y) * 22.f, 0.f)), Gone);

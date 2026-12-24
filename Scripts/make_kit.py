@@ -213,7 +213,7 @@ def arch_mesh(W, spring, rise, depth, T=34, n=11, jamb_mat=0):
         pts.append((x, max(zz, spring) - 0.5))
     pts += [(Xj, 400.0), (-Xj, 400.0)]
     pts = [pts[0]] + [q for i, q in enumerate(pts[1:], 1) if abs(q[0] - pts[i - 1][0]) + abs(q[1] - pts[i - 1][1]) > 0.01]
-    m.loft(fillet(pts, [0] * (len(pts) - 2) + [1.2, 1.2], 1), [((0, -(D - 8) / 2, 0), (1, 0, 0), (0, 0, 1)), ((0, (D - 8) / 2, 0), (1, 0, 0), (0, 0, 1))], mat=1, wear=0.6, var=0.3)
+    m.loft(fillet(pts, [0] * (len(pts) - 2) + [1.2, 1.2], 1), [((0, -(D - 8) / 2, 0), (1, 0, 0), (0, 0, 1)), ((0, (D - 8) / 2, 0), (1, 0, 0), (0, 0, 1))], mat=1, wear=0.0, var=0.3)   # no wear: the chips read as crumbs in the spandrel
     # spring stone ledge
     for sx in (-1, 1):
         m.box((sx * (W / 2 + T / 2 + 4), 0, spring + 3), (T + 14, D + 3, 6), r=1.6, mat=0, faces="xXyYZz", var=0.6)
