@@ -34,17 +34,18 @@ take() {   # one lock; a lock whose owner is gone is removed
 	echo $$ > "$d/pid"; echo "$(date +%H:%M:%S) $PWD: $CMD" > "$d/info"; HELD="$HELD $1"
 }
 CMD="$*"
-[ -n "$PILNE" ] && echo $$ > "$Q/pilne.$$"
-urgent_waits() {   # someone urgent is in the queue (markers of dead owners are ignored and removed)
+urgent_waits() {   # someone urgent wants the same kind (markers of dead owners are ignored and removed)
 	local f p; for f in "$Q"/pilne.*; do [ -e "$f" ] || continue; p=${f##*.}
-		if kill -0 "$p" 2>/dev/null; then return 0; else rm -f "$f"; fi; done; return 1
+		if ! kill -0 "$p" 2>/dev/null; then rm -f "$f"; continue; fi
+		for k in $(cat "$f" 2>/dev/null); do case " $NEED " in *" $k "*) return 0;; esac; done; done; return 1
 }
 while :; do
 	if [ -z "$PILNE" ] && urgent_waits; then [ -z "$U" ] && { echo "kolejka: przepuszczam pilne"; U=1; }; sleep 5; continue; fi
+	[ -n "$PILNE" ] && echo "$NEED" > "$Q/pilne.$$"
 	for k in $NEED; do take $k; done
 	case $KIND in gpu|cisza) if player_busy; then
 		[ -z "$W" ] && { echo "kolejka: gracz gra, czekam"; W=1; }
-		release; sleep 20; continue; fi;; esac
+		release; rm -f "$Q/pilne.$$"; sleep 20; continue; fi;; esac
 	break
 done
 echo "kolejka: start $KIND $(date +%H:%M:%S)"
