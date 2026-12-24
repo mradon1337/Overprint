@@ -20,7 +20,7 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
   `bash Scripts/publish.sh v0.2.0 "opis"`. Repozytorium jest publiczne (decyzja użytkownika): https://github.com/mradon1337/Overprint. Nigdy nie wysyłać zwykłym `git push`: skrypt wycina pliki Epica z całej historii.
   Do każdej wersji dołączyć ZIP z grą w Releases (`gh release create ... --verify-tag`), z `Docs/wydanie/LICENCJA.txt` w środku i bez folderu `Saved`; najpierw rozpakować i uruchomić.
 - Test sieci nie przy każdej iteracji (prośba użytkownika, 22.12.2026): tylko gdy zmienia się ruch, trafienia lub replikacja, i wtedy jeden krótki. Reszta: budowanie, mecz botów, wydanie.
-- Główna sesja dyryguje i sprawdza, większe zadania piszą agenci na Sonnecie 5.6, wysiłek średni (prośba użytkownika, 22.12.2026): typ agenta `overprint-dev`, bo skrót `sonnet` uruchamiał 5.5.
+- Główna sesja dyryguje i sprawdza, większe zadania piszą agenci na Opusie 5.6, wysiłek niski (prośba użytkownika, 24.12.2026; wcześniej Sonnet 5.6, średni): typ agenta `overprint-dev`, bez skrótów nazw modeli (skrót `sonnet` uruchamiał 5.5).
 
 ## Decyzje użytkownika
 - Silnik: Unreal Engine (nie Unity).
