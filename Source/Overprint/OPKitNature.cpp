@@ -102,6 +102,15 @@ void FOPKitScatter::Flush()
 		UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(Owner);
 		I->SetStaticMesh(B.Key.Mesh);
 		if (B.Key.Mat) I->SetMaterial(B.Key.Slot, B.Key.Mat);
+		// pale cloth turns pink in the night light, and pink belongs to the enemy: laundry and bunting only in amber, teal, green and blue
+		{
+			static const TCHAR* const Swap[][2] = { { TEXT("MI_ClothCream"), TEXT("MI_ClothGreen") }, { TEXT("MI_ClothWhite"), TEXT("MI_ClothTeal") }, { TEXT("MI_ClothSand"), TEXT("MI_ClothOchre") },
+				{ TEXT("MI_FlagCream"), TEXT("MI_FlagGreen") }, { TEXT("MI_FlagSand"), TEXT("MI_FlagTeal") }, { TEXT("MI_FlagOrange"), TEXT("MI_FlagOchre") }, { TEXT("MI_FlagLilac"), TEXT("MI_FlagTeal") } };
+			for (int32 k = 0; k < I->GetNumMaterials(); ++k)
+				if (const UMaterialInterface* Cur = I->GetMaterial(k))
+					for (const auto& W : Swap)
+						if (Cur->GetName() == W[0]) { if (UMaterialInterface* N = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Materials/Kit/%s.%s"), W[1], W[1]))) I->SetMaterial(k, N); break; }
+		}
 		I->SetMobility(EComponentMobility::Static);
 		I->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		I->bDisableCollision = true;

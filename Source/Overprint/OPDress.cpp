@@ -230,7 +230,7 @@ namespace OPDr
 			if (!R) { R = &Rows.AddDefaulted_GetRef(); R->D = D; R->P = Pl; R->Z = L.Z; R->Sample = P; }
 			R->Iv.Add(FVector2D(U - H, U + H));
 		}
-		struct FBlock { FVector C, E, Out; bool bRound; };
+		struct FBlock { FVector C, E, Out; bool bRound; int32 Soft = 0; };   // Soft: 1 = a painting or a sign, 2 = a hung thing (boat, net, shop sign, notice board)
 		TArray<FBlock> Blocks;
 		static const TCHAR* const Pr[] = { TEXT("window"), TEXT("shutters"), TEXT("door_"), TEXT("shopfront"), TEXT("gate_"), TEXT("arch_"), TEXT("wall_letter"), TEXT("mu_"), TEXT("wall_niche"), TEXT("balcony"), TEXT("awning"),
 			TEXT("na_mon"), TEXT("na_boat"), TEXT("na_net"), TEXT("nb_"), TEXT("pilaster"), TEXT("quoin"), TEXT("wa_"), TEXT("bay_"), TEXT("arcade"), TEXT("gallery"), TEXT("dt_notice"), TEXT("bridge_"), TEXT("tower_") };
@@ -238,10 +238,11 @@ namespace OPDr
 		{
 			const FString Nm = P.Piece.ToString(); bool bHit = false; for (const TCHAR* Q : Pr) if (Nm.StartsWith(Q)) { bHit = true; break; }
 			FVector Mn, Mx; if (!bHit || !LocalBounds(P.Piece, Mn, Mx)) continue;
-			const FBox W = FBox(Mn, Mx).TransformBy(P.T); Blocks.Add({ W.GetCenter(), W.GetExtent(), P.T.GetRotation().RotateVector(FVector::YAxisVector), Nm.StartsWith(TEXT("window_e")) || Nm.StartsWith(TEXT("wall_letter")) || Nm == TEXT("mu_compass") });
+			const FBox W = FBox(Mn, Mx).TransformBy(P.T); Blocks.Add({ W.GetCenter(), W.GetExtent(), P.T.GetRotation().RotateVector(FVector::YAxisVector), Nm.StartsWith(TEXT("window_e")) || Nm.StartsWith(TEXT("wall_letter")) || Nm == TEXT("mu_compass"),
+				Nm.StartsWith(TEXT("na_")) || Nm.StartsWith(TEXT("nb_")) || Nm.StartsWith(TEXT("dt_notice")) ? 2 : (Nm.StartsWith(TEXT("mu_")) || Nm.StartsWith(TEXT("wall_letter")) ? 1 : 0) });
 		}
 		for (const FSeam& S : GSeams) Blocks.Add({ S.Box.GetCenter(), S.Box.GetExtent(), S.N, false });
-		OPWall::ForEachSign([&](const FVector& Face, const FVector& N, float HalfW, float Z0, float Z1) { Blocks.Add({ FVector(Face.X, Face.Y, (Z0 + Z1) * 0.5f) + N * 6.f, N.GetAbs() * 6.f + Tn(N).GetAbs() * HalfW + FVector(0, 0, (Z1 - Z0) * 0.5f), N, false }); });
+		OPWall::ForEachSign([&](const FVector& Face, const FVector& N, float HalfW, float Z0, float Z1) { Blocks.Add({ FVector(Face.X, Face.Y, (Z0 + Z1) * 0.5f) + N * 6.f, N.GetAbs() * 6.f + Tn(N).GetAbs() * HalfW + FVector(0, 0, (Z1 - Z0) * 0.5f), N, false, 1 }); });
 		auto Merge = [](TArray<FVector2D>& A)
 		{
 			A.Sort([](const FVector2D& X, const FVector2D& Y) { return X.X < Y.X; });
@@ -274,7 +275,7 @@ namespace OPDr
 				if (WallTopAt(Map, X, Y) < R.Z + 60.f) return false;
 				return Map->WorldToCell(P + N * 20.f, X, Y) && Map->GetCell(X, Y) != '#';
 			};
-			TArray<FVector2D> Stop;
+			TArray<FVector2D> Stop; TArray<TPair<FVector2D, int32>> Soft;
 			for (const FBlock& B : Blocks)
 			{
 				const float De = FVector::DotProduct(B.E, N.GetAbs()), Dc = FVector::DotProduct(B.C, N) - R.P;
@@ -282,6 +283,7 @@ namespace OPDr
 				float Ue = FVector::DotProduct(B.E, T.GetAbs()); const float Uc = FVector::DotProduct(B.C, T);
 				if (B.bRound) { const float Dz = FMath::Abs(B.C.Z - Zc); if (Dz > Ue) continue; Ue = FMath::Sqrt(Ue * Ue - Dz * Dz); }
 				Stop.Add(FVector2D(Uc - Ue, Uc + Ue));
+				if (B.Soft) Soft.Emplace(FVector2D(Uc - Ue, Uc + Ue), B.Soft);
 			}
 			for (int32 j = 0; j < Ri; ++j)
 				if (R.D == Rows[j].D && FMath::Abs(R.P - Rows[j].P) < 12.f && FMath::Abs(R.Z - Rows[j].Z) < 95.f) Stop.Append(Rows[j].Iv);   // rows laid before this one, final
@@ -310,7 +312,10 @@ namespace OPDr
 				while (S.Y - S.X > 5.f && !Wall(S.X + 1.f)) S.X += 1.f;
 				while (S.Y - S.X > 5.f && !Wall(S.Y - 1.f)) S.Y -= 1.f;
 				const bool bA = Blocked(S.X - 3.f), bB = Blocked(S.Y + 3.f); const float Len = S.Y - S.X;
-				if (Len < 40.f || (Len < 260.f && !(bA && bB))) { ++NCutOff; R.Iv.RemoveAt(i); continue; }
+				// a band is part of the house: it ends at a corner, a pilaster or an opening. A stretch that stops at a hung thing, and a short one, goes
+				auto SoftAt = [&](float U) { int32 K = 0; for (const TPair<FVector2D, int32>& Q : Soft) if (U > Q.Key.X && U < Q.Key.Y) K = FMath::Max(K, Q.Value); return K; };
+				const int32 Sa = SoftAt(S.X - 3.f), Sb = SoftAt(S.Y + 3.f);
+				if (Len < 260.f || !(bA && bB) || FMath::Max(Sa, Sb) == 2 || (Sa + Sb > 0 && Len < 400.f)) { ++NCutOff; R.Iv.RemoveAt(i); continue; }
 				const int32 K = FMath::Max(1, FMath::RoundToInt(Len / 100.f));
 				for (int32 k = 0; k < K; ++k)
 				{
@@ -331,8 +336,38 @@ namespace OPDr
 
 	/** Corner stones and the pilasters between two fronts of a passage are part of the house: everything else keeps off them.
 	 *  Only a door, an arch or a site sign is stronger: there the pilaster goes. */
+	void StackQuoins()
+	{
+		// corner stones of one corner: laid once from the lowest to the highest, never two rows of stones inside each other
+		struct FCorner { FPlaced P; float Z0, Z1; };
+		TArray<FCorner> Cs; int32 NIn = 0, NOut = 0;
+		TArray<FPlaced> Q;
+		for (int32 i = GPlaced.Num() - 1; i >= 0; --i) if (GPlaced[i].Piece.ToString().StartsWith(TEXT("quoin"))) { Q.Add(GPlaced[i]); GPlaced.RemoveAt(i, EAllowShrinking::No); }
+		Q.StableSort([](const FPlaced& A, const FPlaced& B) { return A.T.GetLocation().Z < B.T.GetLocation().Z; });
+		for (const FPlaced& P : Q)
+		{
+			const FVector L = P.T.GetLocation(); const float Z1 = L.Z + 400.f * P.T.GetScale3D().Z; ++NIn;
+			FCorner* C = Cs.FindByPredicate([&](const FCorner& O) { return FVector::Dist2D(O.P.T.GetLocation(), L) < 12.f && O.P.T.GetRotation().AngularDistance(P.T.GetRotation()) < 0.1f && L.Z < O.Z1 + 5.f; });
+			if (C) C->Z1 = FMath::Max(C->Z1, Z1); else Cs.Add({ P, (float)L.Z, Z1 });
+		}
+		for (const FCorner& C : Cs)
+		{
+			const int32 N = FMath::Max(1, FMath::RoundToInt((C.Z1 - C.Z0) / 400.f)); const float H = (C.Z1 - C.Z0) / N;
+			for (int32 i = 0; i < N; ++i)
+			{
+				FPlaced P = C.P; FVector L = P.T.GetLocation(), S = P.T.GetScale3D(); L.Z = C.Z0 + i * H; S.Z = H / 400.f;
+				P.T.SetLocation(L); P.T.SetScale3D(S); GPlaced.Add(P); ++NOut;
+			}
+		}
+		for (int32 i = 0; i < Cs.Num(); ++i) for (int32 j = 0; j < i; ++j)
+			if (FVector::Dist2D(Cs[i].P.T.GetLocation(), Cs[j].P.T.GetLocation()) < 60.f && Cs[i].Z0 < Cs[j].Z1 - 5.f && Cs[j].Z0 < Cs[i].Z1 - 5.f)
+				UE_LOG(LogTemp, Display, TEXT("OPWALLFIX two corner columns close together at %s and %s"), *Cs[i].P.T.ToHumanReadableString(), *Cs[j].P.T.ToHumanReadableString());
+		UE_LOG(LogTemp, Display, TEXT("OPWALLFIX corner stones: %d pieces in, %d corners, %d pieces out"), NIn, Cs.Num(), NOut);
+	}
+
 	void RegisterFrames()
 	{
+		StackQuoins();
 		TArray<int32> GoneSeams;
 		for (int32 i = GSeams.Num() - 1; i >= 0; --i)
 		{
@@ -1046,15 +1081,29 @@ namespace OPDr
 		TArray<FVector>& Placed = GArches;
 		for (const FVector& Pq : Placed) if (FVector::DistSquared2D(Pq, S.Loc) < 600.f * 600.f) return;   // one arch per opening
 		Placed.Add(S.Loc);
-		const FVector L = S.Loc;
+		FVector L = S.Loc;
 		const bool bAlongY = Wall(L + FVector(0, -Half, 0)) && Wall(L + FVector(0, Half, 0));
 		const bool bAlongX = Wall(L + FVector(-Half, 0, 0)) && Wall(L + FVector(Half, 0, 0));
 		float Psi;
 		if (bAlongY && !bAlongX) Psi = 90.f; else if (bAlongX && !bAlongY) Psi = 0.f; else Psi = (S.Yaw == 0.f) ? 90.f : 0.f;
+		// the arch fills its real opening: the slot stands on a cell centre, half a metre off the middle of an even opening, and one pier then stood in the lane
+		{
+			const FVector Ax = Psi == 90.f ? FVector(0, 1, 0) : FVector(1, 0, 0);
+			const FVector Cc = AOPMap::GetCellCenter(FMath::FloorToInt(L.X / 100.f) + AOPMap::GW / 2, FMath::FloorToInt(L.Y / 100.f) + AOPMap::GH / 2);
+			auto Solid = [&](const FVector& Q) { int32 X, Y; if (!M->WorldToCell(Q, X, Y)) return true; const char Ch = M->GetCell(X, Y); return Ch == '#' || Ch == 'w'; };
+			int32 A = 0, B = 0; while (A > -8 && !Solid(Cc + Ax * ((A - 1) * 100.f))) --A; while (B < 8 && !Solid(Cc + Ax * ((B + 1) * 100.f))) ++B;
+			const int32 Real = B - A + 1;
+			P = Real == 3 ? FName("arch_300") : Real == 4 ? FName("arch_400") : Real == 5 ? FName("arch_500") : Real == 6 ? FName("arch_600") : NAME_None;
+			if (Solid(Cc) || P.IsNone()) { UE_LOG(LogTemp, Display, TEXT("OPWALLFIX arch at %.0f,%.0f left out: opening %d m"), L.X, L.Y, Real); return; }   // no wall for one of its piers
+			const FVector Mid = Cc + Ax * ((A + B) * 50.f); const float Off = FVector::DotProduct(Mid - L, Ax);
+			if (FMath::Abs(Off) > 1.f || Real != Span) UE_LOG(LogTemp, Display, TEXT("OPWALLFIX arch at %.0f,%.0f moved %.0f cm, span %d -> %d"), L.X, L.Y, Off, Span, Real);
+			L += Ax * Off;
+		}
+		const float RealHalf = P == FName("arch_300") ? 150.f : P == FName("arch_400") ? 200.f : P == FName("arch_500") ? 250.f : 300.f;
 		int32 X, Y; int32 AreaId = 0; if (M->WorldToCell(L, X, Y)) AreaId = M->AreaId(X, Y);
 		const int32 Grp = GroupOf(S.Area.ToString()); const FCol Cl = HouseColour(Grp, (int32)(H01(Idx, 11) * 4.f));
 		const bool bStone = Palette() != 0;   // the plaster tint would turn the stone violet
-		{ const float Hx = Span * 50.f + 45.f, Hy = 55.f; const bool bTurn = Psi == 90.f; GArchBoxes.Add(FBox2D(FVector2D(L.X - (bTurn ? Hy : Hx), L.Y - (bTurn ? Hx : Hy)), FVector2D(L.X + (bTurn ? Hy : Hx), L.Y + (bTurn ? Hx : Hy)))); }
+		{ const float Hx = RealHalf + 45.f, Hy = 55.f; const bool bTurn = Psi == 90.f; GArchBoxes.Add(FBox2D(FVector2D(L.X - (bTurn ? Hy : Hx), L.Y - (bTurn ? Hx : Hy)), FVector2D(L.X + (bTurn ? Hy : Hx), L.Y + (bTurn ? Hx : Hy)))); }
 		Put(P, FVector(L.X, L.Y, L.Z), Psi, FVector(1.f), bStone ? FLinearColor(0.96f, 0.95f, 0.94f) : FLinearColor(Cl.R, Cl.G, Cl.B), NAME_None, bStone ? FName(TEXT("Stone")) : FName(Cl.Slot), CCore, true, AFree, GNone, -1);
 		(void)AreaId;
 	}

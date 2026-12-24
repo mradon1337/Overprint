@@ -42,6 +42,14 @@ Co jest sprawdzane: nakładanie, zasłonięty znak (4,5 m przed nim), cięcie pr
 - Gzyms biegnie od przeszkody do przeszkody; wolny kawałek krótszy niż 2,6 m znika. Lamperia ma co najmniej 1,2 m.
 - Łaty cegły i odpryski tynku są w materiale, nie w elementach.
 
+## Runda po scaleniu (24.12.2026), jeszcze bez zdjęć
+- Łuki stoją na środku prawdziwego otworu (`DressArch`): slot leży na środku pola, więc przy parzystej szerokości jeden filar stał 0,5 m w przejściu. Gdzie któryś filar nie ma muru (wejście na site A i trzy inne miejsca), łuku nie ma.
+- Kamienie narożne jednego rogu układa raz `StackQuoins`, od dołu do góry, bez drugiego rzędu w środku pierwszego.
+- Gzyms między piętrami znika, gdy ma poniżej 2,6 m, kończy się przy czymś wiszącym (łódź, sieć, szyld, tablica) albo ma poniżej 4 m i kończy się przy znaku lub malowidle.
+- Znaki ze strzałką szukają najpierw ściany widocznej ze swojego skrzyżowania; znak niewidoczny i dalszy niż 15 m jest pomijany. Medaliony odsuwają się od kamieni narożnych.
+- Pnącza omijają pilastry i kamienie narożne.
+- Jasne płótno robi się w nocnym świetle różowe, więc pranie i proporczyki dostają tylko bursztyn, morski, zielony i niebieski (`FOPKitScatter::Flush`).
+
 ## Przełączniki
 `-OPWallCheck` (ma być 0 błędów), `-OPWallDump` (lista elementów), `-OPNoWallFix` (stan bez poprawek), `"-LogCmds=LogTemp Verbose"` (powód każdego przesunięcia i usunięcia), `-OPViews=a,b` z `-OPTour` (wybrane ujęcia). Sprawdzeń nie łączyć z obchodem: gra kończy się przed zdjęciami.
 Automat nie wystarcza: część błędów (szyby, dziury w pasach, kropki, pnącza znikąd) było widać tylko na zdjęciach w pełnej rozdzielczości.

@@ -244,10 +244,17 @@ namespace OPMarksNS
 		{ TEXT("rot_A_to_B"), 96.5f, 27.5f, 1 }, { TEXT("rot_B_to_A"), 94.5f, 69.5f, 0 }, { TEXT("ashort_B"), 75.5f, 33.5f, 1 }, { TEXT("bshort_A"), 78.5f, 63.5f, 0 },
 		{ TEXT("def_N_A"), 102.5f, 41.5f, 0 }, { TEXT("def_S_B"), 106.5f, 58.5f, 1 }, { TEXT("def_W_A"), 90.5f, 46.5f, 0 }, { TEXT("def_W_B"), 90.5f, 46.5f, 1 } };
 
-	void PlaceArrowSign(AOPMap* M, const FSignSpec& Sp, bool bRelax = false)
+	void PlaceArrowSign(AOPMap* M, const FSignSpec& Sp, int32 Try = 0)   // tries: 0 free wall in view, 1 crowded or short wall in view, 2 and 3 the same out of view
 	{
+		const bool bRelax = (Try & 1) != 0;
 		const FVector Pc = CellW(Sp.X, Sp.Y);
 		FVector2D D; if (!RouteDir(M, Pc, Sp.Site, 700.f, D)) { GMsgs.Add(FString::Printf(TEXT("OPMARKS sign %s: no route"), Sp.Name)); return; }
+		auto Seen = [&](const FVector& To)
+		{
+			const FVector D0 = To - Pc; const int32 N = FMath::CeilToInt(D0.Size2D() / 25.f);
+			for (int32 i = 1; i < N; ++i) { int32 X, Y; if (M->WorldToCell(Pc + D0 * ((float)i / N), X, Y) && M->GetCell(X, Y) == '#') return false; }
+			return true;
+		};
 		int32 Best = -1; float BestScore = 1e9f; float BestUm = 0.f; float BestS = 1.f; float BestZ = 250.f, BestK = 1.f; int32 C1 = 0, C2 = 0, C3 = 0, C4 = 0;
 		for (const FRun& R : GRuns)
 		{
@@ -258,7 +265,7 @@ namespace OPMarksNS
 			const float S = Par > 0.f ? 1.f : -1.f;
 			if (R.Area == TEXT("site_a") || R.Area == TEXT("site_b")) continue;
 			for (const float Kk : { 1.f, 0.8f, 0.65f, 0.5f })
-			for (int32 k = 0; k < 60 && Best != R.Id; ++k)
+			for (int32 k = 0; k < 60 && (Best != R.Id || BestScore >= 6000.f); ++k)
 			{
 				if (Kk < 0.6f && !bRelax) break;
 				const float Off = ((k & 1) ? 1.f : -1.f) * ((k + 1) / 2) * 40.f;
@@ -272,13 +279,15 @@ namespace OPMarksNS
 					const FBox Want = RegionBox(F, U0, U1, 3.5f, 40.f, Zo - 2.f, Zo + 164.f * Kk);
 					if (bRelax) { bool bTaken = !GS.CanClear || !GS.CanClear(Want); for (const FBox& O : GOcc) bTaken |= O.Intersect(Want); if (bTaken) continue; }
 					else if (!FreeBox(Want)) continue;
-					const float Score = Dn * 0.6f + FMath::Abs(Off) * 0.8f + (1.f - FMath::Abs(Par)) * 700.f + FMath::Abs(Along) * 0.3f + FMath::Abs(Zo - 250.f);
+					const float Score = Dn * 0.6f + FMath::Abs(Off) * 0.8f + (1.f - FMath::Abs(Par)) * 700.f + FMath::Abs(Along) * 0.3f + FMath::Abs(Zo - 250.f) + (Seen(F.P(U0, 25.f, 0.f)) && Seen(F.P(U1, 25.f, 0.f)) ? 0.f : 6000.f);   // hidden behind a house only when no wall is in view
 					if (Score < BestScore) { BestScore = Score; Best = R.Id; BestUm = Um; BestS = S; BestZ = Zo; BestK = Kk; }
 					break;
 				}
 			}
 		}
-		if (Best < 0 && !bRelax) { PlaceArrowSign(M, Sp, true); return; }
+		if ((Best < 0 || (Try < 2 && BestScore >= 6000.f)) && Try < 3) { PlaceArrowSign(M, Sp, Try + 1); return; }
+		// nobody at the crossing sees it, and its arrow is meant for that crossing: far away it only misleads
+		if (Best >= 0 && BestScore >= 6000.f && FVector::Dist2D(FaceOf(GRuns[Best]).P(BestUm, 0.f, 0.f), Pc) > 1500.f) { GMsgs.Add(FString::Printf(TEXT("OPMARKS sign %s left out: no wall in view"), Sp.Name)); return; }
 		if (Best < 0) { GMsgs.Add(FString::Printf(TEXT("OPMARKS sign %s: no wall found (long %d, in front %d, parallel %d, dir %.2f,%.2f)"), Sp.Name, C1, C2, C3, D.X, D.Y)); (void)C4; return; }
 		const FRun& R = GRuns[Best]; const FFace F = FaceOf(R); const float S = BestS, Um = BestUm, K = BestK;
 		GOcc.Add(RegionBox(F, FMath::Min(Um - 85.f * K, Um + S * 345.f * K), FMath::Max(Um + 85.f * K, Um + S * 345.f * K), 3.5f, 40.f, BestZ - 2.f, BestZ + 164.f * K));
@@ -304,6 +313,7 @@ namespace OPMarksNS
 		Bar(82.f, 0.f, 38.f, -34.f, 18.f);
 		FSignRec Rec; Rec.Name = Sp.Name; Rec.Site = Sp.Site; Rec.Centre = F.P(Um, 0.f, BestZ + 80.f * K); Rec.X = F.X; Rec.N = F.N; Rec.S = S; Rec.Dir = D;
 		GSigns.Add(Rec);
+		GMsgs.Add(FString::Printf(TEXT("OPMARKS sign %s at %.0f,%.0f size %.2f %s"), Sp.Name, Rec.Centre.X, Rec.Centre.Y, K, BestScore >= 6000.f ? TEXT("HIDDEN from its viewpoint") : TEXT("in view")));
 		{
 			const float U0 = FMath::Min(Um - 85.f * K, Um + S * 345.f * K), U1 = FMath::Max(Um + 85.f * K, Um + S * 345.f * K);
 			OPLanterns::KeepClear(F.P((U0 + U1) * 0.5f, 0.f, BestZ), F.N, (U1 - U0) * 0.5f, F.Floor + BestZ - 2.f, F.Floor + BestZ + 164.f * K);

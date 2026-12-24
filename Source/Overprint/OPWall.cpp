@@ -115,7 +115,7 @@ namespace
 		const EKind X = FMath::Min(A.Kind, B.Kind), Y = FMath::Max(A.Kind, B.Kind);
 		if (X == KLine || Y == KRope) return true;
 		if (IsFrame(A) && IsFrame(B)) return true;
-		if ((IsFrame(A) || IsFrame(B)) && (Y == KStruct || Y == KBalcony || Y == KPlant)) return true;
+		if ((IsFrame(A) || IsFrame(B)) && (Y == KStruct || Y == KBalcony)) return true;
 		if (X == KWindow && Y == KBalcony) return true;                       // a balcony door
 		if (A.Name == TEXT("workshopgate") && B.Name.StartsWith(TEXT("gate_"))) return true;
 		if (B.Name == TEXT("workshopgate") && A.Name.StartsWith(TEXT("gate_"))) return true;
@@ -342,6 +342,14 @@ namespace OPWall
 		{
 			const float Du = It.U0 < It.FaceA ? It.FaceA - It.U0 : (It.U1 > It.FaceB ? It.FaceB - It.U1 : 0.f);
 			if (Du != 0.f) { It = Shifted(It, Du); Move = Tangent(It.N) * Du; ++GMoved; }
+			for (const FIt& O : GItems)          // and off the corner stones
+			{
+				if (!IsFrame(O) || !Overlap(It, O)) continue;
+				const float D2 = It.U0 + It.U1 < O.U0 + O.U1 ? O.U0 - It.U1 - 2.f : O.U1 - It.U0 + 2.f;
+				const FIt M = Shifted(It, D2); bool bFree = M.U0 >= M.FaceA && M.U1 <= M.FaceB;
+				for (const FIt& Q : GItems) bFree &= !(IsFrame(Q) || Q.Kind == KSign) || !Overlap(M, Q);
+				if (bFree) { It = M; Move += Tangent(It.N) * D2; ++GMoved; break; }
+			}
 		}
 		if (K == KSign)                      // every medallion counts, also one on a face the grid does not know
 			{
