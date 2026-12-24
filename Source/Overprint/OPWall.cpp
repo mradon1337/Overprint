@@ -178,6 +178,7 @@ namespace
 			for (const FIt& O : Items)
 				if (O.Kind == KEmblem && &O != &It && O.Name.Contains(TEXT("sign_")) && !O.Box.Equals(It.Box, 1.f) && SameWall(It, O) && FMath::Abs((It.U0 + It.U1) - (O.U0 + O.U1)) < 700.f && FMath::Abs(It.Z0 - O.Z0) < 250.f) return TEXT("two shop signs side by side");
 		if (It.Kind != KStruct && It.Kind != KPlant && It.Z0 < It.Floor - 6.f) return TEXT("sunk into the ground");
+		if ((It.Name.StartsWith(TEXT("IvyWall")) || It.Name.StartsWith(TEXT("BougainWall"))) && It.Z0 > It.Floor + 70.f) return TEXT("a climber that grows out of the bare wall");
 		if (It.Back > 12.f && It.Kind != KPlant) return FString::Printf(TEXT("floats %.0f cm off the wall"), It.Back);
 		if (It.Kind != KPipe && It.Kind != KPilaster && It.Kind != KStruct)
 			for (const FIt& O : Items)

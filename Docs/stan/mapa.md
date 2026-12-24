@@ -89,4 +89,4 @@ Czas rundy 100 s wystarcza na dojście (16 s) + podłożenie + rotację (15 s) +
 - Obchód ma nowe ujęcia `x_*` (donice, stragan, bęben, wózek, beczki, stojak, place). Pary przed/po: `Saved/Podglad/bledy_po/`.
 - Kolizja, układ, linie widoku i siatka botów bez zmian.
 
-Zostaje (poza tą gałęzią): bluszcz i cokół na łukowych drzwiach, łatka płytek na pomarańczowej ścianie (`dt_tiles`), litera witryny na ziemi przecięta krawężnikami (`OPDressMarks`), ujęcie `B_short` obchodu z kamerą w geometrii.
+Rzeczy na ścianach (bluszcz i cokół na drzwiach, łatka płytek, litera na ziemi) poprawione w gałęzi `detal3`: patrz `Docs/stan/detale.md`, rozdział „Etap 4”.
