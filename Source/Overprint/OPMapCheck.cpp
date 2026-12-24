@@ -93,20 +93,20 @@ void AOPMap::RunMapCheck(bool bQuitAfter)
 		Say(FString::Printf(TEXT("%-30s target %4.1f-%4.1f s  grid %5.1f s  A*smoothed %5.1f s  %s"), *Name, Lo, Hi, T, PathT, bOk ? TEXT("ok") : TEXT("MISS")));
 	};
 	const FVector PT = P(TEXT("T")), PD = P(TEXT("D")), PD2 = P(TEXT("D2"));
-	Row(TEXT("attack -> gate A"), 9, 12, At(DT, P(TEXT("gateA"))), &PT, TEXT("gateA"));
-	Row(TEXT("attack -> gate mid"), 9, 12, At(DT, P(TEXT("gateM"))), &PT, TEXT("gateM"));
-	Row(TEXT("attack -> gate B"), 9, 12, At(DT, P(TEXT("gateB"))), &PT, TEXT("gateB"));
+	Row(TEXT("attack -> gate A"), 11, 14, At(DT, P(TEXT("gateA"))), &PT, TEXT("gateA"));
+	Row(TEXT("attack -> gate mid"), 11, 14, At(DT, P(TEXT("gateM"))), &PT, TEXT("gateM"));
+	Row(TEXT("attack -> gate B"), 11, 14, At(DT, P(TEXT("gateB"))), &PT, TEXT("gateB"));
 	const TCHAR* Ent[] = { TEXT("A_main"), TEXT("A_garden"), TEXT("A_short"), TEXT("B_main"), TEXT("B_garden"), TEXT("B_short") };
-	for (const TCHAR* E : Ent) Row(FString::Printf(TEXT("attack -> entrance %s"), E), 14, 17, At(DT, P(E)), &PT, E);
-	Row(TEXT("defence(north) -> site A"), 5, 7, At(DD, P(TEXT("PlantA"))), &PD, TEXT("PlantA"));
-	Row(TEXT("defence(south) -> site B"), 5, 7, At(DD2, P(TEXT("PlantB"))), &PD2, TEXT("PlantB"));
+	for (const TCHAR* E : Ent) Row(FString::Printf(TEXT("attack -> entrance %s"), E), 17, FString(E).EndsWith(TEXT("garden")) ? 21 : 20, At(DT, P(E)), &PT, E);
+	Row(TEXT("defence(north) -> site A"), 6, 9, At(DD, P(TEXT("PlantA"))), &PD, TEXT("PlantA"));
+	Row(TEXT("defence(south) -> site B"), 6, 9, At(DD2, P(TEXT("PlantB"))), &PD2, TEXT("PlantB"));
 	// rotations: through the defence side (mid + short ramps blocked) and through mid (defence side blocked)
 	const uint32 MidMask = (1u << 8) | (1u << 12), DefMask = (1u << 9) | (1u << 1);
 	Dist(P(TEXT("PlantA")), MidMask, DA); Dist(P(TEXT("PlantA")), DefMask, DM);
-	Row(TEXT("rotation A<->B via defence"), 13, 17, At(DA, P(TEXT("PlantB"))), nullptr, nullptr);
-	Row(TEXT("rotation A<->B via mid"), 10, 13, At(DM, P(TEXT("PlantB"))), nullptr, nullptr);
+	Row(TEXT("rotation A<->B via defence"), 16, 20, At(DA, P(TEXT("PlantB"))), nullptr, nullptr);
+	Row(TEXT("rotation A<->B via mid"), 14, 17, At(DM, P(TEXT("PlantB"))), nullptr, nullptr);
 
-	// defence spawn slots to both sites: near site 5-7 s, far site 5-7.5 s (north row = world Y < 0)
+	// defence spawn slots to both sites: near site 6-9 s, far site 6-10 s (north row = world Y < 0)
 	{
 		TArray<float> DPA, DPB; Dist(P(TEXT("PlantA")), 0u, DPA); Dist(P(TEXT("PlantB")), 0u, DPB);
 		float Mn[4] = { FLT_MAX, FLT_MAX, FLT_MAX, FLT_MAX }, Mx[4] = { 0, 0, 0, 0 };
@@ -119,11 +119,11 @@ void AOPMap::RunMapCheck(bool bQuitAfter)
 			for (int32 i = 0; i < 2; ++i) { const float T = Secs(V[i]); Mn[K + i] = FMath::Min(Mn[K + i], T); Mx[K + i] = FMath::Max(Mx[K + i], T); }
 		}
 		static const TCHAR* Nm[4] = { TEXT("north row -> A (near)"), TEXT("north row -> B (far)"), TEXT("south row -> B (near)"), TEXT("south row -> A (far)") };
-		static const float Hi[4] = { 7.f, 7.5f, 7.f, 7.5f };
+		static const float Hi[4] = { 9.f, 10.f, 9.f, 10.f };
 		for (int32 i = 0; i < 4; ++i)
 		{
-			const bool bOk = Mn[i] >= 5.f - 0.01f && Mx[i] <= Hi[i] + 0.01f; if (!bOk) ++Fails;
-			Say(FString::Printf(TEXT("defence spawn slots %-22s target 5.0-%.1f s  measured %.1f..%.1f s  %s"), Nm[i], Hi[i], Mn[i], Mx[i], bOk ? TEXT("ok") : TEXT("MISS")));
+			const bool bOk = Mn[i] >= 6.f - 0.01f && Mx[i] <= Hi[i] + 0.01f; if (!bOk) ++Fails;
+			Say(FString::Printf(TEXT("defence spawn slots %-22s target 6.0-%.1f s  measured %.1f..%.1f s  %s"), Nm[i], Hi[i], Mn[i], Mx[i], bOk ? TEXT("ok") : TEXT("MISS")));
 		}
 	}
 
@@ -172,13 +172,13 @@ void AOPMap::RunMapCheck(bool bQuitAfter)
 		const int32 EX = FMath::Clamp(FMath::FloorToInt(L.X + 0.5f + FMath::Cos(Rad) * L.R), 0, GW - 1), EY = FMath::Clamp(FMath::FloorToInt(L.Y + 0.5f + FMath::Sin(Rad) * L.R), 0, GH - 1);
 		const FName KS = AreaKeyById(AreaId(L.X, L.Y)), KE = AreaKeyById(AreaId(EX, EY));
 		bool bOkArea = false; for (const TCHAR* K : LongOk) if (KS == FName(K) || KE == FName(K)) bOkArea = true;
-		const bool bLong = L.R >= 38.f;
-		if (L.R > 45.5f) ++Over;
+		const bool bLong = L.R > 45.5f;
+		if (L.R > 51.5f) ++Over;
 		if (bLong && !bOkArea) ++Misplaced;
 		Say(FString::Printf(TEXT("sight line %.0f m from cell (%d,%d) heading %.0f deg, %s -> %s%s"), L.R, L.X, L.Y, L.A, *KS.ToString(), *KE.ToString(), (bLong && !bOkArea) ? TEXT("  <<< long line outside mid / A long") : TEXT("")));
 	}
-	if (Over > 0) { Fails += Over; Say(FString::Printf(TEXT("FAIL %d places with a sight line above 45 m"), Over)); }
-	if (Misplaced > 0) { Fails += Misplaced; Say(FString::Printf(TEXT("FAIL %d long lines (>= 38 m) outside mid and A long"), Misplaced)); }
+	if (Over > 0) { Fails += Over; Say(FString::Printf(TEXT("FAIL %d places with a sight line above 51 m"), Over)); }
+	if (Misplaced > 0) { Fails += Misplaced; Say(FString::Printf(TEXT("FAIL %d long lines (> 45 m) outside mid and A long"), Misplaced)); }
 
 	// ---- 5. spawn exposure: no line from a spawn room to any choke or gate, none from spawn to spawn
 	int32 Expo = 0;

@@ -53,7 +53,7 @@ static bool Off(int32 Bit)
 	return (Mask & Bit) != 0;
 }
 
-static int32 SiteOfCell(const FOPNav& Nav, int32 C, float MaxCells = 34.f)
+static int32 SiteOfCell(const FOPNav& Nav, int32 C, float MaxCells = 41.f)   // 34 on the smaller map of layout 1
 {
 	if (C < 0 || Nav.DistSite[0].Num() == 0) return -1;
 	const float a = Nav.DistSite[0][C], b = Nav.DistSite[1][C];
@@ -1171,6 +1171,32 @@ struct FOPRoundDiag
 		if (EntryAt >= 0 && !bEntryDone && Now - EntryAt >= 3.0) { bEntryDone = true; EntryMen = Near[EntrySite]; EntryAlive = Alive; }
 	}
 	int32 EntrySite = 0;
+	// ways: the area an attacker came from when he set foot on a site, and the areas each side walked through
+	TMap<TWeakObjectPtr<AOPCharacter>, FName> From; TMap<FName, int32> Ways; TSet<FName> Seen[2]; FString First; double PlantAt = -1; int32 PlantSite = -1; double NextWay = 0;
+	void SampleWays(AOPMap* Map, AOPGameState* GS, double Now)
+	{
+		if (!Map || Now < NextWay) return;
+		NextWay = Now + 0.1;
+		for (APlayerState* P : GS->PlayerArray)
+			if (AOPPlayerState* O = Cast<AOPPlayerState>(P))
+				if (AOPCharacter* C = Cast<AOPCharacter>(O->GetPawn())) if (C->IsAlive())
+				{
+					const FName Ar = Map->AreaKey(C->GetActorLocation()); const bool bAtk = O->Team == EOPTeam::Attack;
+					Seen[bAtk ? 0 : 1].Add(Ar);
+					if (!bAtk) continue;
+					const bool bOn = Map->GetBombsite(C->GetActorLocation()) >= 0;
+					FName& F = From.FindOrAdd(C);
+					if (!bOn) F = Ar;
+					else if (F != NAME_None) { Ways.FindOrAdd(F)++; if (First.IsEmpty()) First = F.ToString(); F = NAME_None; }
+				}
+	}
+	void Print(double Now, double Start, bool bAtk, int32 PlanSite) const
+	{
+		FString S; for (const auto& K : Ways) S += FString::Printf(TEXT(" %s=%d"), *K.Key.ToString(), K.Value);
+		FString N; for (const TCHAR* A : { TEXT("schodki"), TEXT("przesmyk"), TEXT("warsztat"), TEXT("taras") }) for (int32 t = 0; t < 2; ++t) if (Seen[t].Contains(FName(A))) N += FString::Printf(TEXT(" %s:%s"), t ? TEXT("def") : TEXT("atk"), A);
+		UE_LOG(LogTemp, Display, TEXT("OPWAY win=%d plan=%d entry=%s first=%s plant=%s plantAt=%.1f len=%.1f ways:%s | new:%s"), bAtk ? 1 : 0, PlanSite, EntryAt < 0 ? TEXT("-") : (EntrySite ? TEXT("B") : TEXT("A")), First.IsEmpty() ? TEXT("-") : *First,
+			PlantSite < 0 ? TEXT("-") : (PlantSite ? TEXT("B") : TEXT("A")), PlantAt, Now - Start, *S, *N);
+	}
 };
 static FOPRoundDiag GDiag;
 
@@ -1178,6 +1204,7 @@ void FOPBotStats::Tick(UWorld* W, AOPGameState* GS, double Now)
 {
 	if (!bOn || !GS) return;
 	if (GS->Phase == EOPRoundPhase::Live) GDiag.Sample(GS, Now, RoundStart);
+	if (GS->Phase == EOPRoundPhase::Live || GS->Phase == EOPRoundPhase::Planted) GDiag.SampleWays(AOPMap::Get(W), GS, Now);
 	const int32 Ph = (int32)GS->Phase;
 	static const bool bDump = FParse::Param(FCommandLine::Get(), TEXT("OPBotDump")); static double NextDump = 0;
 	if (NextDump > Now + 20.0) NextDump = 0; // world time restarted with a new match
@@ -1205,7 +1232,11 @@ void FOPBotStats::Tick(UWorld* W, AOPGameState* GS, double Now)
 	if (Ph != LastPhase)
 	{
 		if (Ph == (int32)EOPRoundPhase::Buy) { bPlantedThis = false; bSiteThis = false; }
-		if (Ph == (int32)EOPRoundPhase::Planted) PlantAtSum += Now - RoundStart;
+		if (Ph == (int32)EOPRoundPhase::Planted)
+		{
+			PlantAtSum += Now - RoundStart; GDiag.PlantAt = Now - RoundStart;
+			if (AOPGameMode* GM = W->GetAuthGameMode<AOPGameMode>()) if (AOPBomb* Bm = GM->GetBomb()) GDiag.PlantSite = Bm->Site;
+		}
 		if (Ph == (int32)EOPRoundPhase::Live) { RoundStart = Now; GDiag = FOPRoundDiag(); }
 		if (Ph == (int32)EOPRoundPhase::Planted) { ++Plants; bPlantedThis = true; }
 		if (Ph == (int32)EOPRoundPhase::RoundEnd && LastPhase >= (int32)EOPRoundPhase::Live)
@@ -1222,6 +1253,7 @@ void FOPBotStats::Tick(UWorld* W, AOPGameState* GS, double Now)
 			  UE_LOG(LogTemp, Display, TEXT("OPBOT round %d: winner=%s planted=%d len=%.0fs alive atk=%d def=%d plan=%d"), GS->Round, bAtk ? TEXT("ATK") : TEXT("DEF"), bPlantedThis ? 1 : 0, Now - RoundStart, AA, DA, FOPTeamBrain::Get(EOPTeam::Attack).Plan); }
 			{
 				FOPTeamBrain& TB = FOPTeamBrain::Get(EOPTeam::Attack);
+				GDiag.Print(Now, RoundStart, bAtk, TB.PlanSite);
 				FString Who; int32 AA = 0, DA = 0;
 				for (APlayerState* P : GS->PlayerArray)
 					if (AOPPlayerState* O = Cast<AOPPlayerState>(P))

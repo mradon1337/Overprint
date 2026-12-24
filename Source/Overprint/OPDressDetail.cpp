@@ -7,6 +7,7 @@
 #include "Misc/CommandLine.h"
 #include "OPDressInternal.h"
 #include "OPMap.h"
+#include "OPMapRemap.h"
 
 namespace
 {
@@ -662,14 +663,14 @@ namespace OPDressDetail
 		GSceneRecs.Reset(); GSceneNat.Reset(); GMurals.Reset();
 		if (!Enabled() || FParse::Param(FCommandLine::Get(), TEXT("OPNoScenes"))) return;
 		AOPMap* M = C.Map; constexpr int32 GW = AOPMap::GW, GH = AOPMap::GH;
-		int32 NPut = 0, NSkip = 0, NRem = 0;
+		int32 NPut = 0, NSkip = 0, NRem = 0, NGone = 0;
 		TArray<FDado>& Dados = GDados; Dados.Reset();
 		TArray<FVector> Gone;   // windows and balconies that were not placed: their flower boxes and pots must not hang there alone
 		for (int32 li = 0; li < UE_ARRAY_COUNT(GSceneLines); ++li)
 		{
 			const FSceneLine& L = GSceneLines[li]; const FString Op = L.Op;
 			if (Op == TEXT("MARK_B")) { if (FParse::Param(FCommandLine::Get(), TEXT("OPNoB"))) break; continue; }   // side B lines follow (-OPNoB: A-B measurements)
-			const FVector W((L.X - GW * 0.5f) * 100.f, (L.Y - GH * 0.5f) * 100.f, 0.f);
+			const FVector W((OPMapRemap::X(L.X) - GW * 0.5f) * 100.f, (OPMapRemap::Y(L.Y) - GH * 0.5f) * 100.f, 0.f);   // the tables are written in layout 1 cells
 			const float Th = FMath::DegreesToRadians(L.Face);
 			const FVector Nrm(FMath::Cos(Th), FMath::Sin(Th), 0.f);
 			const bool bWall = (Op == TEXT("K") || Op == TEXT("N") || Op == TEXT("R"));
@@ -677,6 +678,12 @@ namespace OPDressDetail
 			const float Fz = M->FloorZ(CX, CY);
 			{ const FString Nt(L.Note); if ((Nt == TEXT("arch3") || Nt == TEXT("paving") || Nt == TEXT("drain")) && FParse::Param(FCommandLine::Get(), TEXT("OPNoRound3"))) continue; }
 			if (Op == TEXT("R")) { NRem += RemovePlaced(L.Piece, W.X, W.Y, L.Sx, Fz + L.Z, Fz + L.Yaw); continue; }
+			// a wall that a later layout opened (a new way, a shorter house): its pieces would hang in the air
+			if (Op == TEXT("K") || Op == TEXT("N"))
+			{
+				auto Solid = [&](float D) { int32 X, Y; M->WorldToCell(W - Nrm * D, X, Y); const char Ch = M->GetCell(X, Y); return Ch == '#' || Ch == 'w'; };
+				if (!Solid(30.f) && !Solid(90.f)) { ++NGone; if (FParse::Param(FCommandLine::Get(), TEXT("OPDressCheck"))) UE_LOG(LogTemp, Display, TEXT("OPSCENE no wall behind %s at old cell %.2f,%.2f"), L.Piece, L.X, L.Y); continue; }
+			}
 			FVector Pos(W.X, W.Y, Fz + L.Z); FVector Sc(L.Sx, L.Sy, L.Sz);
 			if (Op == TEXT("K"))   // the plaster is 3 cm thick: a window put on the bare wall line had its glass buried in it
 			{
@@ -728,7 +735,7 @@ namespace OPDressDetail
 			}
 			else if (Op == TEXT("RP"))
 			{
-				const FVector W1((L.Sx - GW * 0.5f) * 100.f, (L.Sy - GH * 0.5f) * 100.f, 0.f);
+				const FVector W1((OPMapRemap::X(L.Sx) - GW * 0.5f) * 100.f, (OPMapRemap::Y(L.Sy) - GH * 0.5f) * 100.f, 0.f);
 				const FString Nm = L.Piece; const FVector D = W1 - W; const float Len = D.Size2D(); if (Len < 100.f) continue;
 				const float Base = Nm.EndsWith(TEXT("_3")) ? 304.f : (Nm.EndsWith(TEXT("_45")) ? 454.f : 604.f);
 				const float AnchorZ = 0.f;   // the origin of the rope pieces is at the anchors
@@ -752,7 +759,7 @@ namespace OPDressDetail
 				GSceneNat.Add({ L.Piece, Pos, Yaw, FVector(L.Sx, L.Sy, L.Sz), 0, (uint8)L.Cls, (uint8)(Op == TEXT("N") ? 0 : 1) }); ++NPut;
 			}
 		}
-		UE_LOG(LogTemp, Display, TEXT("OPSCENE placed %d lines, skipped %d (protected pieces), removed %d base pieces"), NPut, NSkip, NRem);
+		UE_LOG(LogTemp, Display, TEXT("OPSCENE placed %d lines, skipped %d (protected pieces), removed %d base pieces, left out %d whose wall is gone"), NPut, NSkip, NRem, NGone);
 	}
 	void Bands(AOPMap* M)
 	{

@@ -4,8 +4,15 @@
 namespace OPMapData
 {
 	constexpr int32 GW = 134;
-	constexpr int32 GH = 119;
+	constexpr int32 GH = 120;
 	constexpr float CellCm = 100.0f;
 	constexpr int32 ZoneCount = 13;
 	constexpr float RunSpeedCmS = 560.0f;
+	// layout 1 -> layout 2, used only through OPMapRemap.h: N new columns (rows) before old column (row) At, copies of At - 1
+	constexpr int32 LayoutVersion = 2, OldGW = 112, OldGH = 100;
+	struct FIns { int32 At, N; };
+	constexpr FIns InsX[] = { { 24, 2 }, { 40, 3 }, { 48, 2 }, { 57, 3 }, { 68, 4 }, { 82, 4 }, { 89, 3 }, { 103, 1 } };
+	constexpr int32 NumInsX = 8;
+	constexpr FIns InsY[] = { { 17, 1 }, { 26, 3 }, { 35, 3 }, { 50, 2 }, { 54, 2 }, { 61, 3 }, { 68, 1 }, { 81, 4 }, { 95, 1 } };
+	constexpr int32 NumInsY = 9;
 }

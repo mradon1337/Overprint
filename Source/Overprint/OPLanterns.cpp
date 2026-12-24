@@ -1,6 +1,7 @@
 #include "OPLanterns.h"
 #include "OPWall.h"
 #include "OPMap.h"
+#include "OPMapRemap.h"
 #include "OPCover.h"
 #include "OPKit.h"
 #include "OPVisuals.h"
@@ -61,7 +62,9 @@ namespace
 	struct FMaker
 	{
 		AOPMap* Map; FLayout& L;
-		FVector W(float Cx, float Cy, float Z) const   // cell coordinates (continuous) + height above that cell's floor
+		/** layout 1 cell coordinates (all hand-made tables), moved to the present layout */
+		FVector W(float Cx, float Cy, float Z) const { return WN(OPMapRemap::X(Cx), OPMapRemap::Y(Cy), Z); }
+		FVector WN(float Cx, float Cy, float Z) const   // cell coordinates (continuous) + height above that cell's floor
 		{
 			return FVector((Cx - AOPMap::GW * 0.5f) * 100.f, (Cy - AOPMap::GH * 0.5f) * 100.f, Map->FloorZ(FMath::FloorToInt(Cx), FMath::FloorToInt(Cy)) + Z);
 		}
@@ -159,9 +162,12 @@ namespace
 			}
 			return false;
 		}
+		/** Is there still a wall behind this face (layout 2 opened some of the walls the tables were written for). */
+		bool OnWall(const FVector& Face, const FVector& N) const { int32 X, Y; Map->WorldToCell(Face - N * 30.f, X, Y); const char C = Map->GetCell(X, Y); return C == '#' || C == 'w'; }
 		/** The bracket with its lantern takes a clear place on the wall (or none). */
 		bool ClaimBracket(FVector& Face, const FVector& N) const
 		{
+			if (!OnWall(Face, N)) return false;
 			const FVector T(FMath::Abs(N.Y), FMath::Abs(N.X), 0.f);
 			FBox W(ForceInit); W += Face - T * 30.f - FVector(0, 0, 78.f); W += Face + T * 30.f + N * 78.f + FVector(0, 0, 14.f);
 			FVector Move; float Sz; if (!OPWall::Claim(TEXT("lan_bracket"), W, N, Move, Sz)) return false;
@@ -170,6 +176,7 @@ namespace
 		}
 		bool ClaimBanner(FVector& Face, const FVector& N) const
 		{
+			if (!OnWall(Face, N)) return false;
 			const FOPKitPiece* Bk = FOPKit::Find(TEXT("banner_fest")); if (!Bk) return true;
 			const float Yw = FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y));
 			const FBox W = FBox(Bk->BMin, Bk->BMax).TransformBy(FTransform(FRotator(0.f, Yw, 0.f), Face + N * 9.f));
@@ -251,22 +258,23 @@ namespace
 		const FVector PY(0, 1, 0), MY(0, -1, 0);
 		// strings across the lane, spaced so that pools of light alternate with darker stretches
 		auto Wall = [&](int32 X, int32 Y) { return M.Map->GetCell(X, Y) == '#'; };
-		int32 i = 0;
-		for (float X = 20.5f; X < 43.f; X += 4.6f, ++i)
+		int32 i = 0; const int32 Ym = (int32)OPMapRemap::Y(20.f);
+		const float XEnd = OPMapRemap::X(43.f);
+		for (float X = 20.5f; X < XEnd; X += 4.6f, ++i)
 		{
-			const int32 Cx = (int32)X; int32 Y0 = 20, Y1 = 20;
+			const int32 Cx = (int32)X; int32 Y0 = Ym, Y1 = Ym;
 			while (Y0 > 8 && !Wall(Cx, Y0 - 1)) --Y0;
-			while (Y1 < 30 && !Wall(Cx, Y1 + 1)) ++Y1;
-			const FVector A = M.W(X, (float)Y0 + 0.05f, 0.f), B = M.W(X + ((i & 1) ? 1.2f : -1.2f), (float)Y1 + 0.95f, 0.f);
-			const float Fz = M.W(X, 20.f, 0.f).Z;
+			while (Y1 < Ym + 14 && !Wall(Cx, Y1 + 1)) ++Y1;
+			const FVector A = M.WN(X, (float)Y0 + 0.05f, 0.f), B = M.WN(X + ((i & 1) ? 1.2f : -1.2f), (float)Y1 + 0.95f, 0.f);
+			const float Fz = M.WN(X, (float)Ym, 0.f).Z;
 			M.String(FVector(A.X, A.Y, Fz + 455.f), FVector(B.X, B.Y, Fz + 440.f), 65.f, 170.f, 100 + i, 2, 1.4f, 6.f);
 			// a bracket at alternating sides between the strings
-			const float Bx = X + 2.3f; if (Bx > 43.f) continue;
-			int32 By0 = 20, By1 = 20; const int32 Bc = (int32)Bx;
+			const float Bx = X + 2.3f; if (Bx > XEnd) continue;
+			int32 By0 = Ym, By1 = Ym; const int32 Bc = (int32)Bx;
 			while (By0 > 8 && !Wall(Bc, By0 - 1)) --By0;
-			while (By1 < 30 && !Wall(Bc, By1 + 1)) ++By1;
+			while (By1 < Ym + 14 && !Wall(Bc, By1 + 1)) ++By1;
 			const bool bNorth = (i & 1) != 0;
-			const FVector Face = M.W(Bx, bNorth ? (float)By0 : (float)By1 + 1.f, 0.f); const FVector Fz3(Face.X, Face.Y, Fz);
+			const FVector Face = M.WN(Bx, bNorth ? (float)By0 : (float)By1 + 1.f, 0.f); const FVector Fz3(Face.X, Face.Y, Fz);
 			M.Bracket(Fz3 + FVector(0, 0, 285.f), bNorth ? PY : MY, i);
 			M.Candles(Fz3 + (bNorth ? PY : MY) * 18.f + FVector(70.f, 0, 0), bNorth ? 3.f : 183.f);
 			M.Banner(Fz3 + FVector(-90.f, 0, 500.f), bNorth ? PY : MY, (i % 3) == 1);
@@ -275,6 +283,16 @@ namespace
 
 #include "OPLanterns_A.inc"
 #include "OPLanterns_B.inc"
+
+	/** Cells composed by hand in the tables. Columns and rows added in layout 2 and its new places are not: the general rules light them. */
+	bool ByHand(const AOPMap* Map, int32 X, int32 Y)
+	{
+		static const FName New[] = { TEXT("schodki"), TEXT("przesmyk"), TEXT("warsztat"), TEXT("taras") };
+		const FName Ar = AOPMap::AreaKeyById(Map->AreaId(X, Y)); for (const FName& N : New) if (Ar == N) return false;
+		int32 Ox, Oy; if (!OPMapRemap::OldCell(X, Y, Ox, Oy)) return false;
+		const float Cx = Ox + 0.5f, Cy = Oy + 0.5f;
+		return InCourt(Cx, Cy) || InLane(Cx, Cy) || InHandA(Cx, Cy) || InHandB(Cx, Cy);
+	}
 
 	void Rules(FMaker& M)
 	{
@@ -285,7 +303,7 @@ namespace
 		auto Far = [&](const FVector& P, float D) { for (const FVector& U : Used) if (FVector::Dist2D(U, P) < D) return false; return true; };
 		for (int32 y = 2; y < AOPMap::GH - 2; ++y) for (int32 x = 2; x < AOPMap::GW - 2; ++x)
 		{
-			if (!Open(x, y) || InCourt(x + 0.5f, y + 0.5f) || InLane(x + 0.5f, y + 0.5f) || InHandA(x + 0.5f, y + 0.5f) || InHandB(x + 0.5f, y + 0.5f)) continue;
+			if (!Open(x, y) || ByHand(Map, x, y)) continue;
 			const FVector C = Map->CellCenter(x, y);
 			if (!Far(C, 560.f)) continue;
 			for (int32 Ax = 0; Ax < 2; ++Ax)
@@ -303,7 +321,7 @@ namespace
 		}
 		for (int32 y = 2; y < AOPMap::GH - 2; ++y) for (int32 x = 2; x < AOPMap::GW - 2; ++x)
 		{
-			if (!Open(x, y) || InCourt(x + 0.5f, y + 0.5f) || InLane(x + 0.5f, y + 0.5f) || InHandA(x + 0.5f, y + 0.5f) || InHandB(x + 0.5f, y + 0.5f)) continue;
+			if (!Open(x, y) || ByHand(Map, x, y)) continue;
 			const FVector C = Map->CellCenter(x, y);
 			if (!Far(C, 600.f)) continue;
 			static const int32 D4[4][2] = { {1,0},{-1,0},{0,1},{0,-1} };
@@ -331,7 +349,7 @@ namespace
 		{
 			if (!(S.Kind == TEXT("prop") && (S.Tag == TEXT("crate") || S.Tag == TEXT("crate2")))) continue;
 			const float Cx = S.Loc.X / 100.f + AOPMap::GW * 0.5f, Cy = S.Loc.Y / 100.f + AOPMap::GH * 0.5f;
-			if (InCourt(Cx, Cy)) continue;
+			{ int32 Ox, Oy; OPMapRemap::OldCell((int32)Cx, (int32)Cy, Ox, Oy); if (InCourt(Ox + 0.5f, Oy + 0.5f)) continue; }
 			const uint32 H = Hs((uint32)Cx, (uint32)Cy);
 			const FVector At = S.Loc + FVector(0, 0, S.Tag == TEXT("crate2") ? 100.f : 0.f);
 			if (H % 3 == 0) M.Item(TEXT("crate_cloth"), At, (H & 8) ? 90.f : 0.f, 1.f, (H & 16) ? FName(TEXT("Banner")) : FName(TEXT("BannerWarm")));

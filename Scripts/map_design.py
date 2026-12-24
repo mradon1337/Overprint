@@ -22,7 +22,8 @@ AREAS = [
 import os
 STRETCH = os.environ.get('OP_LAYOUT', '2') != '1'     # OP_LAYOUT=1: the old 112 x 100 map, for comparisons only
 INS_X = [(24, 2), (40, 3), (48, 2), (57, 3), (68, 4), (82, 4), (89, 3), (103, 1)]
-INS_Y = [(17, 1), (26, 3), (35, 3), (50, 2), (54, 2), (61, 3), (68, 1), (81, 4)]
+INS_Y = [(17, 1), (26, 3), (35, 3), (50, 2), (54, 2), (61, 3), (68, 1), (81, 4), (95, 1)]   # the last row keeps the height even: code snaps to cells with GH / 2
+LAYOUT_VERSION = 2
 OLD_GW, OLD_GH = 112, 100
 def _n(v, ins, jump):
     return v + (sum(n for (p, n) in ins if v >= p - jump) if STRETCH else 0)
