@@ -50,7 +50,7 @@ static const FSceneLine GSceneLines[] = {
 	// --- green house, x = 63, y 21..25 (5 m): balcony with plants over the window, door with canopy, lamp
 	{ TEXT("K"), TEXT("balcony_a"), 63.f, 22.55f, 180.f, 336.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 0, TEXT("balcony over") },
 	{ TEXT("N"), TEXT("FlowerBox"), 63.f, 22.55f, 180.f, 382.f, 0.f, 0.9f, 1.25f, 1.f, TEXT(""), 1, TEXT("flower box") },
-	{ TEXT("NF"), TEXT("PotPlantA"), 62.3f, 22.1f, 0.f, 336.f, 0.f, 0.5f, 0.5f, 0.5f, TEXT(""), 1, TEXT("pot on the balcony") },
+	{ TEXT("NF"), TEXT("PotPlantA"), 62.55f, 22.1f, 0.f, 336.f, 0.f, 0.5f, 0.5f, 0.5f, TEXT(""), 1, TEXT("pot on the balcony") },
 	{ TEXT("K"), TEXT("door_plank_b"), 63.f, 24.1f, 180.f, 0.f, 0.f, 0.9f, 1.f, 1.f, TEXT(""), 1, TEXT("door") },
 	{ TEXT("K"), TEXT("door_canopy_a"), 63.f, 24.1f, 180.f, 292.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("canopy") },
 	{ TEXT("K"), TEXT("wall_lamp"), 63.f, 23.3f, 180.f, 300.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("lamp") },

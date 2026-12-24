@@ -873,7 +873,7 @@ namespace OPDr
 					Box(Cc + FVector(0, 0, 49.f), 0.f, FVector(104.f, 104.f, 6.f), FName("Trim"), FLinearColor(0.75f, 0.72f, 0.66f), CCore, true);
 				// an open wooden box up to the cover height with soil a little below the rim
 				Put(FName("cv_planter"), Cc + FVector(0, 0, 52.f), 0.f, FVector(1.f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
-				Put(FName("cv_plant"), Cc + FVector(0, 0, 86.f), 90.f * H01((uint32)(Idx * 7 + i), j, 3), FVector(1.f), White, NAME_None, NAME_None, CMid, true, AFree, GNone, -1);
+				Put(FName("cv_plant"), Cc + FVector(0, 0, 86.f), 90.f * (int32)(H01((uint32)(Idx * 7 + i), j, 3) * 4.f), FVector(0.93f, 0.93f, 1.f), White, NAME_None, NAME_None, CMid, true, AFree, GNone, -1);
 			}
 		}
 		else if (Tag == TEXT("tent"))

@@ -87,8 +87,15 @@ Zostaje (poza tą gałęzią): bluszcz i cokół na łukowych drzwiach, łatka p
 ## Błędy detali, druga runda (gałąź `bledy`, 24.12.2026)
 - Ramki bruku najwyżej 6 x 6 m, żeby z poziomu oczu były ramką, a nie pasem przez plac. Zostały dwie: baza i plac przy garażu (z medalionem 4 m).
   Medalion na site B (pole 58,19) stracił ramkę, bo nie ma tam wolnego kwadratu do 6 m.
-- Donice: rośliny z szerokimi liśćmi (`cv_plant`), najwyżej ok. 108 cm, czyli tuż nad rantem i poniżej głowy kucającego.
+- Donice: rośliny z szerokimi liśćmi (`cv_plant`), najwyżej ok. 115 cm (obrót co 90°, szerokość 93%, żeby liście nie wychodziły za daleko poza pole), czyli tuż nad rantem i poniżej głowy kucającego.
 - Migotanie okien miasta w tle: 12 zdjęć co 10 cm w bok (`-OPTourOnly=flick`). Po zdjęciu ruchu kamery różnica sąsiednich klatek 0,57/255,
   0,14% pikseli różni się o ponad 24 (to samo miejsce dwa razy: 0,12/255 i 0%; ściana z bliska: 2,7/255 i 1%). Liczba zapalonych pikseli okien 448–474.
   To zdjęcia z postojem, nie ruch na żywo.
-- Osłony w stosach mają tę samą podstawę 1 x 1 m; różnice szerokości to do 3 cm zaokrągleń koszy, bez zmian.
+- Osłony w stosach: każdy element ma podstawę 1 x 1 m, największa różnica szerokości 1,2 cm (wpisy `OPSTACK` przy `-OPDressCheck`), bez zmian. Pola ze zdjęć:
+  Szewska 34,75 / 34,76 / 34,77 i 45,74 / 45,75; Rynek 52,52 / 52,53 / 53,53 oraz 60,54 / 60,55 / 61,55; Zaułek 47,41 i 49,43.
+- Doniczki (`PotPlantA`, `LemonPot`) były na lewą stronę: generator zieleni układa trójkąty odwrotnie niż silnik, więc materiał jednostronny pokazywał tylko tylną ściankę.
+  Naprawione w `solid_out()` (`kit_pieces_nature.py`). Ten sam błąd mogą mieć inne jednostronne części z tego generatora (skrzynki okienne, pnie, gałęzie).
+- `PotPlantB` nie jest już stawiany (zastępuje go `PotPlantA`): liście z trybu 1 w `M_Leaf` widziane pod kątem robią się czarnymi plamami, bo `rel` nie jest ograniczone do 1.
+- 16 doniczek wisiało w powietrzu na wysokości 336 cm przy oknach bez balkonu: usunięte z `OPDressScenes_B.inc`. Doniczki stojące w świecach są pomijane (`OPDressNature.cpp`).
+- Stragany: dach równy szerokości pola (sąsiednie się nie nakładają), boki z pionowych desek. Regał latarni: bez ciemnych żeber, okrągłe zakończenia.
+- Skrzynia donicy (`cv_planter`) i podest beczek (`cv_pallet`) to siatki w prawdziwej skali zamiast rozciągniętych kostek: wzór drewna nie jest już ściśnięty.
