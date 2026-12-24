@@ -196,8 +196,30 @@ def p_bales():
             for x in (-25, 25):
                 strip(f, [x - 2.2, x, x + 2.2], [46.6, 48.6, 46.6], z0 + 1.5, z0 + 48.5, 2)
         around(m, face)
-    bx(m, (0, 0, 99.0), (89, 89, 2), 1, faces="Z"); bx(m, (0, 0, 49.4), (89, 89, 1.2), 0, faces="Z")
-    for x in (-25, 25): bx(m, (x, 0, 99.6), (4.4, 90, 0.8), 2, faces="Z")
+    bx(m, (0, 0, 49.4), (89, 89, 1.2), 0, faces="Z")
+    ss = [-1.0, -0.92, -0.72, -0.4, 0.0, 0.4, 0.72, 0.92, 1.0]                        # top: three bolts of cloth lying side by side
+    def crown(t): return 94.0 + 6.0 * math.sqrt(max(0.0, 1.0 - t * t * 0.96))
+    for b, mat in enumerate((1, 0, 1)):
+        cx = (b - 1) * 29.4; hw = 14.6
+        for k in range(len(ss) - 1):
+            ids = []
+            for t, y in ((ss[k], -44.5), (ss[k + 1], -44.5), (ss[k + 1], 44.5), (ss[k], 44.5)):
+                g = 0.55 + 0.45 * math.sqrt(max(0.0, 1.0 - t * t))
+                ids.append(m.v((cx + t * hw, y, crown(t)), (t * 0.8, 0.0, 1.0), ((cx + t * hw) * 0.01, y * 0.01), (1.0, g, 0.5, 1.0)))
+            m.quad(ids[0], ids[1], ids[2], ids[3], mat)
+        for sy in (-1, 1):                                                           # rolled ends
+            pts = [(cx + t * hw, crown(t)) for t in ss] + [(cx + hw, 93.0), (cx - hw, 93.0)]
+            def cap(f, i, pts=pts, cx=cx):
+                plate(f, pts, 44.5, mat, var=0.4)
+                disc(f, cx, 96.2, 2.6, 44.7, 2, n=8)
+            around(m, cap, (90 * (1 - sy),))
+    for y in (-24, 24):                                                              # two cords across the bolts
+        for b in range(3):
+            cx = (b - 1) * 29.4
+            for k in range(len(ss) - 1):
+                ids = [m.v((cx + t * 14.6, y + d, crown(t) + 0.35), (t * 0.8, 0.0, 1.0), (t, d * 0.1), (1.0, 0.9, 0.5, 1.0))
+                       for t, d in ((ss[k], -2.0), (ss[k + 1], -2.0), (ss[k + 1], 2.0), (ss[k], 2.0))]
+                m.quad(ids[0], ids[1], ids[2], ids[3], 2)
     return m
 
 # ------------------------------------------------------------------ covered handcart
@@ -313,11 +335,9 @@ def p_rack():
                 prof = [(9.0, 0.0), (14.5, h * 0.12), (17.0, h * 0.3), (17.8, h * 0.5), (17.0, h * 0.7), (14.5, h * 0.86), (9.0, h - 1)]
                 o = Mesh(); o.revolve(prof, seg=7, a0=0.0, a1=180.0, mat=1, crease=60, wear=0.0, var=hash01(i, row, q))
                 o.xform(t=(x, 43.5, z0 + 3)); squashed(o, 43.5, 0.36); f.add(o)
-                for t_, r_ in ((0.12, 14.5), (0.31, 17.1), (0.5, 17.8), (0.69, 17.1), (0.86, 14.5)):     # bamboo ribs
-                    o = Mesh(); o.revolve([(r_ + 0.1, -0.6), (r_ + 0.7, 0.0), (r_ + 0.1, 0.6)], seg=7, a0=0.0, a1=180.0, mat=0, crease=60, wear=0.0, var=0.9)
-                    o.xform(t=(x, 43.5, z0 + 3 + h * t_)); squashed(o, 43.5, 0.36); f.add(o)
-                plate(f, [(x - 9, z0 + 1), (x + 9, z0 + 1), (x + 9, z0 + 4), (x - 9, z0 + 4)], 47.0, 0)
-                plate(f, [(x - 9, z0 + h), (x + 9, z0 + h), (x + 9, z0 + h + 5), (x - 9, z0 + h + 5)], 48.6, 0)
+                for zc, rc in ((z0 + 1.0, 10.5), (z0 + h + 1.5, 10.0)):                    # wooden caps, round like the lantern and closed onto it
+                    o = Mesh(); o.revolve([(0.5, -0.1), (rc, 0.0), (rc, 4.0), (0.5, 4.1)], seg=7, a0=0.0, a1=180.0, mat=0, crease=40, wear=0.0, var=0.9)
+                    o.xform(t=(x, 43.5, zc)); squashed(o, 43.5, 0.36); f.add(o)
                 line(f, (x, z0 + h + 5), (x, z1 + 3), 1.4, 46.0, 0)
     around(m, face)
     return m
@@ -383,9 +403,19 @@ def p_drum():
                 plate(f, [(sx * 92, zc + sz * 86.5), (0.0, zc + sz * 86.5)] + arc + [(sx * 92, zc)], 49.4, 0, var=0.35)
     around(m, chocks, (90, 270))
     def end(f, i):
-        for z in (30, 160):
-            plate(f, [(-44, z), (44, z), (44, z + 10), (-44, z + 10)], 100.1, 5)
-        disc(f, 0, zc, 22, 100.2, 1, n=14); ring(f, 0, zc, 22, 26, 100.3, 3, n=14)
+        for z in (30, 160):                                                          # oak battens with brass studs
+            bx(f, (0, 100.3, z + 5), (90, 1.2, 10), 0, faces="xXYzZ", var=0.25)
+            for x in (-38, -19, 0, 19, 38): disc(f, x, z + 5, 2.2, 101.1, 3, n=8)
+        disc(f, 0, zc, 27, 100.2, 3, n=20); disc(f, 0, zc, 23.5, 100.35, 2, n=20)     # small painted drum head
+        ring(f, 0, zc, 15, 17.5, 100.5, 1, n=20)
+        for k in range(3):
+            a0 = 2 * math.pi * k / 3 + 0.5
+            outer = [(math.cos(a0 + t * 1.9) * 13, zc + math.sin(a0 + t * 1.9) * 13) for t in (0.0, 0.25, 0.5, 0.75, 1.0)]
+            inner = [(math.cos(a0 + t * 1.9) * (13 - 9 * (1 - t)), zc + math.sin(a0 + t * 1.9) * (13 - 9 * (1 - t))) for t in (0.75, 0.5, 0.25, 0.0)]
+            plate(f, outer + inner, 100.65, 1)
+        for k in range(10):
+            a = 2 * math.pi * k / 10
+            disc(f, math.cos(a) * 20.5, zc + math.sin(a) * 20.5, 1.5, 100.6, 3, n=6)
     around(m, end, (0, 180))
     return m
 
@@ -470,6 +500,49 @@ def p_anchor():
                 line(f, (x0 + (x1 - x0) * lo, z0 + (z1 - z0) * lo), (x0 + (x1 - x0) * hi, z0 + (z1 - z0) * hi), 3.0, 98.0 + (0.3 if d > 0 else 0.0), 3)
     around(m, end, (0, 180))
     return m
+
+# ------------------------------------------------------------------ plant of a planter box (origin on the soil; the box rim is 12 above it, 38 inside, 50 outside)
+def p_plant():
+    m = Mesh()
+    def leaf(a, path, wid, g):
+        ca, sa = math.cos(a), math.sin(a)
+        rows = []
+        for (r, z), w in zip(path, (0.25, 1.0, 0.85, 0.08)):
+            hw = wid * w * 0.5
+            rows.append([(ca * r - sa * hw, sa * r + ca * hw, z + 1.6 * w), (ca * r, sa * r, z), (ca * r + sa * hw, sa * r - ca * hw, z + 1.6 * w)])
+        for up in (1.0, -1.0):                                                       # both sides of the blade
+            ids = [[m.v((p[0], p[1], p[2] - (0.0 if up > 0 else 0.3)), (ca * 0.3 * up, sa * 0.3 * up, up), (j * 0.1, k * 0.1),
+                        (1.0, g * (0.6 if k == 0 else 1.0) * (0.8 if j == 1 else 1.0) * (1.0 if up > 0 else 0.7), 0.5, 1.0))
+                    for j, p in enumerate(row)] for k, row in enumerate(rows)]
+            for k in range(3):
+                for j in range(2): m.quad(ids[k][j], ids[k][j + 1], ids[k + 1][j + 1], ids[k + 1][j], 0)
+    for n, a0, path, wid in ((11, 0.0, ((5, 0), (24, 13), (45, 16), (58, 5)), 17.0),     # outer: over the rim and a little down outside
+                             (9, 0.3, ((4, 0), (15, 13), (29, 17), (40, 15)), 16.0),
+                             (6, 0.1, ((2, 0), (7, 11), (13, 17), (21, 18)), 13.0)):
+        for i in range(n):
+            a = 2 * math.pi * i / n + a0
+            k = 1.0 + 0.09 * math.sin(i * 2.7 + a0 * 9)
+            leaf(a, [(r * k, z * (2.0 - k)) for r, z in path], wid, 0.72 + 0.28 * ((i * 5) % 7) / 6.0)
+    return m
+PIECES.append(dict(name="cv_plant", group="cover", tags=["prop"], slots=["CvLeaf"], coll=[(0, 0, 12, 30, 30, 12)], fn=p_plant, lods=(1.0, 0.6, 0.35), note="broad-leaved plant of a planter box")); COVER.append("cv_plant")
+
+# ------------------------------------------------------------------ box of a planter (stands on the stone base, 52 above the floor) and pallet under the barrels: real size, so the wood pattern is not squeezed
+def p_planter():
+    m = Mesh()
+    bx(m, (0, 0, 20), (96, 96, 40), 0, faces="xXyY", var=0.5)
+    for sy in (-1, 1):
+        bx(m, (0, sy * 42.5, 43), (99, 13, 6), 1, r=0.8, var=0.4)
+        bx(m, (sy * 43.0, 0, 43), (13, 72.2, 6), 1, r=0.0, faces="xXzZ", var=0.6)
+    bx(m, (0, 0, 30), (84, 84, 8), 2, faces="Z")
+    return m
+PIECES.append(dict(name="cv_planter", group="cover", tags=["prop"], slots=["WoodDark", "CvSlat", "Soil"], coll=[(0, 0, 23, 48, 48, 23)], fn=p_planter, lods=(1.0, 1.0, 1.0), note="wooden box of a planter with a rim and soil")); COVER.append("cv_planter")
+
+def p_pallet():
+    m = Mesh()
+    bx(m, (0, 0, 20), (100, 100, 40), 0, faces="xXyY", var=0.5)
+    bx(m, (0, 0, 41), (104, 104, 4), 1, r=0.6, var=0.5)
+    return m
+PIECES.append(dict(name="cv_pallet", group="cover", tags=["prop"], slots=["WoodDark", "WoodH"], coll=[(0, 0, 21.5, 50, 50, 21.5)], fn=p_pallet, lods=(1.0, 1.0, 1.0), note="platform under four barrels")); COVER.append("cv_pallet")
 
 # ------------------------------------------------------------------ run
 def emit_cover(rows):

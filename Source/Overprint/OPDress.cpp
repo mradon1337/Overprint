@@ -809,15 +809,20 @@ namespace OPDr
 		if (Hc <= 0.f) return;
 		const float Fz = Ctr.Z;
 		auto Cell = [&](int32 i, int32 j) { return FVector(Ctr.X + (i + 0.5f - W * 0.5f) * 100.f, Ctr.Y + (j + 0.5f - Hh * 0.5f) * 100.f, Fz); };
-		static const TCHAR* const Wd[3] = { TEXT("WoodH"), TEXT("Wood"), TEXT("WoodDark") };
+		static const TCHAR* const Wd[3] = { TEXT("WoodDark"), TEXT("Wood"), TEXT("WoodDark") };   // not WoodH: its boards run diagonally on the X faces
 		// own cover models (OPCover.cpp): the visible shape fills the cell(s) like the collision; returns true when nothing else has to be drawn
 		auto CoverPiece = [&](int32 i, int32 j, int32 k, int32 Levels) -> bool
 		{
 			int32 X, Y; if (!M->WorldToCell(Cell(i, j), X, Y)) return false;
 			const OPCover::FChoice Ch = OPCover::Choose(M, X, Y, k, Tag);
+			if (Ch.Kind == OPCover::EKind::Crate && Levels > 1 && FParse::Param(FCommandLine::Get(), TEXT("OPDressCheck"))) UE_LOG(LogTemp, Display, TEXT("OPSTACK cell %d,%d level %d crate"), X, Y, k);
 			if (Ch.Kind == OPCover::EKind::Crate) return false;
 			if (Ch.Kind == OPCover::EKind::Covered) return true;
 			if (!FOPKit::Find(Ch.Piece)) return false;
+			if (Levels > 1 && Ch.Kind != OPCover::EKind::Covered && FParse::Param(FCommandLine::Get(), TEXT("OPDressCheck")))
+			{
+				FVector Mn, Mx; if (PieceBounds(Ch.Piece, Mn, Mx)) UE_LOG(LogTemp, Display, TEXT("OPSTACK cell %d,%d level %d %s width %.1f x %.1f"), X, Y, k, *Ch.Piece.ToString(), Mx.X - Mn.X, Mx.Y - Mn.Y);
+			}
 			const float T = 0.94f + 0.12f * H01((uint32)(X * 131 + Y), k, 9);
 			Put(Ch.Piece, Cell(i, j) + Ch.Offset + FVector(0, 0, k * 100.f), Ch.Yaw, FVector(1.f), FLinearColor(T, T, T), NAME_None, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
 			return true;
@@ -831,7 +836,7 @@ namespace OPDr
 				{
 					if (CoverPiece(i, j, k, FMath::RoundToInt(Hc / 100.f))) continue;
 					const float R = H01(Hs, k, 1);
-					static const TCHAR* const Cr[6] = { TEXT("Wood"), TEXT("WoodDark"), TEXT("PaintTeal"), TEXT("WoodH"), TEXT("PaintBlue"), TEXT("WoodDark") };
+					static const TCHAR* const Cr[6] = { TEXT("Wood"), TEXT("WoodDark"), TEXT("PaintTeal"), TEXT("Wood"), TEXT("PaintBlue"), TEXT("WoodDark") };
 					const uint32 Mix = (uint32)(Idx * 5 + i * 3 + j + k * 2);
 					FName S0 = Tag == TEXT("cart") ? FName("WoodDark") : FName(Cr[(Mix + (uint32)(R * 2.f)) % 6]);
 					const FLinearColor Tn(1.08f + 0.2f * H01(Hs, k, 2), 1.08f + 0.2f * H01(Hs, k, 3), 1.10f + 0.16f * H01(Hs, k, 4));
@@ -848,8 +853,7 @@ namespace OPDr
 			for (int32 j = 0; j < Hh; ++j) for (int32 i = 0; i < W; ++i)
 			{
 				const FVector Cc = Cell(i, j);
-				Box(Cc + FVector(0, 0, 20.f), 0.f, FVector(100.f, 100.f, 40.f), FName("WoodDark"), White, CCore, true, AGround);   // solid pallet box
-				Box(Cc + FVector(0, 0, 41.f), 0.f, FVector(104.f, 104.f, 4.f), FName("Wood"), White, CCore, true);
+				Put(FName("cv_pallet"), Cc, 0.f, FVector(1.f), White, NAME_None, NAME_None, CCore, true, AGround, GNone, -1);
 				for (int32 a = 0; a < 2; ++a) for (int32 b = 0; b < 2; ++b)
 					Put(FName("barrel_a"), Cc + FVector((a - 0.5f) * 50.f, (b - 0.5f) * 50.f, 43.f), 90.f * (int32)(H01(Idx, i + a, j + b) * 4.f), FVector(0.68f, 0.68f, 0.6f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
 				Box(Cc + FVector(0, 0, 64.f), 0.f, FVector(40.f, 40.f, 42.f), FName("WoodDark"), White, CCore, false);   // hidden core inside the barrels: the gap in the middle never sees through
@@ -867,15 +871,9 @@ namespace OPDr
 				const FVector Cc = Cell(i, j);
 				Box(Cc + FVector(0, 0, 24.f), 0.f, FVector(100.f, 100.f, 48.f), FName("Stone"), FLinearColor(0.62f, 0.58f, 0.52f), CCore, true, AGround);
 					Box(Cc + FVector(0, 0, 49.f), 0.f, FVector(104.f, 104.f, 6.f), FName("Trim"), FLinearColor(0.75f, 0.72f, 0.66f), CCore, true);
-				// an open wooden box up to the cover height, soil a little below the rim (the bush comes from OPDressNature)
-				for (int32 s = -1; s <= 1; s += 2)
-				{
-					Box(Cc + FVector(s * 43.f, 0, 72.f), 0.f, FVector(10.f, 96.f, 40.f), FName("WoodDark"), FLinearColor(1.15f, 1.12f, 1.1f), CCore, true);
-					Box(Cc + FVector(0, s * 43.f, 72.f), 0.f, FVector(76.f, 10.f, 40.f), FName("WoodDark"), FLinearColor(1.05f, 1.02f, 1.f), CCore, true);
-					Box(Cc + FVector(s * 43.f, 0, 95.f), 0.f, FVector(13.f, 99.f, 6.f), FName("Wood"), White, CCore, true);
-					Box(Cc + FVector(0, s * 43.f, 95.f), 0.f, FVector(73.f, 13.f, 6.f), FName("Wood"), White, CCore, true);
-				}
-				Box(Cc + FVector(0, 0, 69.f), 0.f, FVector(76.f, 76.f, 34.f), FName("Soil"), White, CCore, false);
+				// an open wooden box up to the cover height with soil a little below the rim
+				Put(FName("cv_planter"), Cc + FVector(0, 0, 52.f), 0.f, FVector(1.f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
+				Put(FName("cv_plant"), Cc + FVector(0, 0, 86.f), 90.f * (int32)(H01((uint32)(Idx * 7 + i), j, 3) * 4.f), FVector(0.93f, 0.93f, 1.f), White, NAME_None, NAME_None, CMid, true, AFree, GNone, -1);
 			}
 		}
 		else if (Tag == TEXT("tent"))
@@ -1203,7 +1201,8 @@ namespace OPDr
 			const float Fz = Md.Z - 1.f;
 			// biggest rectangle not larger than asked for whose four sides run over free, level floor
 			float Bx = 0.f, By = 0.f;
-			for (float x = Hx; x >= 225.f; x -= 25.f) for (float y = Hy; y >= 225.f; y -= 25.f)
+			// no wider than 1 m beyond the medallion: a larger one reads from eye height as loose stripes across the square
+			for (float x = FMath::Min(Hx, 300.f); x >= 225.f; x -= 25.f) for (float y = FMath::Min(Hy, 300.f); y >= 225.f; y -= 25.f)
 			{
 				if (x * y <= Bx * By) continue;
 				bool bOk = true;
@@ -1224,6 +1223,7 @@ namespace OPDr
 				Side(FVector(Md.X, Md.Y + s * By, Md.Z), 2.f * Bx + 30.f, 0.f);          // long sides carry the corners
 				Side(FVector(Md.X + s * Bx, Md.Y, Md.Z), 2.f * By - 30.f, 90.f);
 			}
+			UE_LOG(LogTemp, Display, TEXT("OPGROUND frame at %.0f %.0f half %.0f x %.0f"), Md.X, Md.Y, Bx, By);
 			++Frames;
 		}
 		const int32 NDrain = GPlaced.RemoveAll([&](const FPlaced& P)
@@ -1526,7 +1526,7 @@ namespace OPDress
 			// cover and squares from other sides
 			{ TEXT("x_planter_targ"), 25.f, 20.f, -45.f, -20.f }, { TEXT("x_planter_plac"), 66.5f, 56.f, -37.f, -20.f }, { TEXT("x_stall_front"), 28.5f, 18.5f, -45.f, -14.f }, { TEXT("x_stall_back"), 32.5f, 14.5f, 127.f, -14.f },
 			{ TEXT("x_stall_rynek"), 38.5f, 55.f, -31.f, -12.f }, { TEXT("x_drum_e"), 83.5f, 19.5f, 180.f, -8.f }, { TEXT("x_drum_n"), 80.5f, 23.f, -90.f, -8.f }, { TEXT("x_cart"), 24.f, 78.5f, -39.f, -20.f },
-			{ TEXT("x_barrels"), 53.5f, 22.5f, 135.f, -20.f }, { TEXT("x_rack"), 74.5f, 14.5f, -39.f, -10.f }, { TEXT("x_square_rynek"), 62.f, 48.f, 140.f, -14.f }, { TEXT("x_square_plac"), 72.f, 49.f, 115.f, -14.f } };
+			{ TEXT("x_barrels"), 53.5f, 22.5f, 135.f, -20.f }, { TEXT("x_rack"), 74.5f, 14.5f, -39.f, -10.f }, { TEXT("x_square_rynek"), 62.f, 48.f, 140.f, -14.f }, { TEXT("x_square_plac"), 58.f, 52.f, 35.f, -14.f } };
 		for (const FV& E : V)
 		{
 			int32 X = (int32)E.X, Y = (int32)E.Y;
@@ -1535,6 +1535,16 @@ namespace OPDress
 			FOPMapCam C; C.Name = E.Name; const float Fz = Map->FloorZ(X, Y);
 			C.Loc = FVector((X + 0.5f - AOPMap::GW * 0.5f) * 100.f, (Y + 0.5f - AOPMap::GH * 0.5f) * 100.f, Fz + 165.f); C.Rot = FRotator(E.Pitch, E.Yaw, 0.f);
 			Views.Add(C);
+		}
+		// -OPTourOnly=flick: the distant town from a camera stepping 10 cm sideways (and twice from the same spot, the noise floor), for window shimmer
+		if (FCString::Stristr(FCommandLine::Get(), TEXT("OPTourOnly=flick")))
+		{
+			const FVector Base((80.5f - AOPMap::GW * 0.5f) * 100.f, (23.5f - AOPMap::GH * 0.5f) * 100.f, Map->FloorZ(80, 23) + 165.f);
+			const FRotator Rot(8.f, -90.f, 0.f);
+			static TArray<FString> Names; Names.Reset();
+			Names.Add(TEXT("flick_ref_a")); Names.Add(TEXT("flick_ref_b"));
+			for (int32 i = 0; i < 12; ++i) Names.Add(FString::Printf(TEXT("flick_%02d"), i));
+			for (int32 i = 0; i < Names.Num(); ++i) { FOPMapCam C; C.Name = FName(*Names[i]); C.Loc = Base + FRotationMatrix(Rot).GetUnitAxis(EAxis::Y) * (i < 2 ? 0.f : (i - 2) * 10.f); C.Rot = Rot; Views.Add(C); }
 		}
 		// close view of a wall at 1 m: the longest house run in the shoemakers' lane
 		const TArray<FOPMapSlot>& S = Map->GetSlots(); int32 Best = -1; float BL = 0.f;

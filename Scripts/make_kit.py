@@ -722,7 +722,7 @@ def barrel_mesh(lying=False, h=95, R_=34, hoops=(18, 36, 59, 77)):
         m.add(g, R=rot_z(a + 9)) if False else None
     for z in hoops:
         t = (z - 3) / (h - 6); rr = R_ * (0.86 + 0.14 * math.sin(math.pi * t)) + 0.1   # hugging the staves, same 20 facets as the body
-        hp = Mesh(); hp.revolve(fillet(rect(rr - 0.3, -2.6, rr + 0.5, 2.6), 0.2, 1), seg=20, closed=True, mat=1, crease=50)
+        hp = Mesh(); hp.revolve(fillet(rect(rr - 0.3, -2.6, rr + 0.5, 2.6), 0.2, 1), seg=20, closed=True, mat=1, crease=50, ao=lambda p: 0.3)   # dark iron, not the pale bare metal
         m.add(hp, t=(0, 0, z))
     if lying:
         m.xform(R=rot_x(90)); m.xform(t=(0, 0, R_ + 2))
@@ -887,19 +887,19 @@ def p_stall():
     for i in range(6):
         for sy, fc in ((1, "YZzxX"), (-1, "yZzxX")):
             m.box((0, sy * 46.0, 8 + i * 14.4), (172, 2.0, 13.0), r=0.8, mat=0, var=hash01(i, 5 + sy), jit=0.2, seed=i + 3 * sy, faces=fc, ao=ao)
-        for sx, fc in ((1, "XZzyY"), (-1, "xZzyY")):
-            m.box((sx * 93.0, 0, 8 + i * 14.4), (2.0, 80, 13.0), r=0.8, mat=0, var=hash01(i, 9 + sx), jit=0.2, seed=i + 7 * sx, faces=fc, ao=ao)
+    for sx, fc in ((1, "XZyY"), (-1, "xZyY")):                                          # end panels: upright boards (WoodH would run diagonally on an X face)
+        m.box((sx * 93.0, 0, 48), (2.0, 80, 88), r=0.8, mat=1, var=0.4 + 0.2 * sx, faces=fc, ao=ao, cuts=_nc(4, 92, (18, 45, 80)))
     m.box((0, 0, 99), (200, 104, 6), r=1.8, seg=1, mat=0, var=0.7, faces="XxYyZz")
     # canopy: sloping sheet with a hanging valance in two colours
     can = Mesh()
     outer = [(0, 0), (30, -4), (60, -9), (90, -14), (110, -17), (111, -21), (110, -26)]
     outer = [(-46 + y * 0.84, 252 + z) for y, z in outer]
     inner = [(y, z - 1.6) for (y, z) in reversed(outer)]
-    can.extrude(fillet(outer + inner, 0.4, 1), -104, 104, mat=2, crease=50, wear=0.0)
+    can.extrude(fillet(outer + inner, 0.4, 1), -100, 100, mat=2, crease=50, wear=0.0)
     m.add(can)
     for i in range(10):
-        x = -93.6 + i * 20.8
-        m.box((x, 47.5, 222), (20.4, 1.0, 13 + 3 * (i % 2)), r=0, mat=2 if i % 2 else 7, faces="XxYyz", var=0.5)
+        x = -90 + i * 20.0                                                              # exactly the width of the cell: neighbouring stalls must not overlap
+        m.box((x, 47.5, 222), (19.6, 1.0, 13 + 3 * (i % 2)), r=0, mat=2 if i % 2 else 7, faces="XxYyz", var=0.5)
     m.box((0, -46, 251), (200, 3.4, 3.4), r=0.8, mat=4, faces="XxYyZz", var=0.5); m.box((0, 46, 228), (200, 3.4, 3.4), r=0.8, mat=4, faces="XxYyZz", var=0.5)
     # three lanterns under the front rail (their light is baked, see OPLanterns)
     for k, x in enumerate((-64, 0, 64)):
