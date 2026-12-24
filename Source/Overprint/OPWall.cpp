@@ -10,7 +10,7 @@ namespace
 	const TCHAR* const KindName[] = { TEXT("line"), TEXT("sign"), TEXT("mural"), TEXT("door"), TEXT("window"), TEXT("balcony"), TEXT("shutter"), TEXT("awning"), TEXT("noren"), TEXT("lamp"), TEXT("banner"),
 		TEXT("emblem"), TEXT("festive"), TEXT("board"), TEXT("plant"), TEXT("pipe"), TEXT("pilaster"), TEXT("rope"), TEXT("never"), TEXT("none") };
 	struct FRule { const TCHAR* Prefix; EKind Kind; };
-	const FRule Rules[] = {
+	const FRule WallRules[] = {
 		{ TEXT("cornice"), KLine }, { TEXT("string_course"), KLine }, { TEXT("roof_eave"), KLine }, { TEXT("frieze"), KLine },
 		{ TEXT("wall_letter"), KSign }, { TEXT("mu_"), KMural },
 		{ TEXT("door_canopy"), KNever }, { TEXT("door_"), KStruct }, { TEXT("shopfront"), KStruct }, { TEXT("gate_"), KStruct }, { TEXT("arch_"), KStruct }, { TEXT("bridge_"), KStruct }, { TEXT("arcade"), KStruct }, { TEXT("na_fest_gate"), KStruct },
@@ -27,7 +27,7 @@ namespace
 
 	EKind KindOf(const FString& N)
 	{
-		for (const FRule& R : Rules) if (N.StartsWith(R.Prefix, ESearchCase::CaseSensitive)) return R.Kind;
+		for (const FRule& R : WallRules) if (N.StartsWith(R.Prefix, ESearchCase::CaseSensitive)) return R.Kind;
 		return KNone;
 	}
 
