@@ -115,6 +115,7 @@ private:
 	uint64 LastFrame = ~0ull; double LastDecay = 0;
 	// game time for everything that changes what bots do (fading, cache age); wall clock only for cost figures
 	double Clock() const;
+	static constexpr double NodesPerMs = 3000.0; // measured on this computer (nodesPerMs in OPBOTSTATS)
 
 	void Alloc();
 	void BuildEdges(const AOPMap* Map);

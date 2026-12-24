@@ -1,6 +1,7 @@
 #include "OPPath.h"
 #include "OPMap.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/App.h"
 #include "Engine/World.h"
 #include "Algo/Reverse.h"
 
@@ -414,6 +415,8 @@ void FOPNav::Pump(double Budget)
 		for (auto It = DoneAt.CreateIterator(); It; ++It) if (Game - It.Value() > 5.0) { Done.Remove(It.Key()); It.RemoveCurrent(); }
 	}
 	if (bActive) CurSliceT = T0;
+	// a fixed time step (measurements only) counts nodes instead of time, so a busy computer gives bots no slower paths
+	const bool bFixedStep = FApp::UseFixedTimeStep() && !bSynthetic; int32 NodesLeft = FMath::Max(48, FMath::RoundToInt(Budget * 1000.0 * NodesPerMs));
 	while (true)
 	{
 		if (!bActive)
@@ -435,7 +438,7 @@ void FOPNav::Pump(double Budget)
 			C.Start = Cur.Start; C.Goal = Cur.Goal; C.Team = Cur.Team; C.Flags = Cur.Flags; C.T = Game; C.R = Res;
 			bActive = false;
 		}
-		if (FPlatformTime::Seconds() - T0 >= Budget) break;
+		if (bFixedStep ? (NodesLeft -= 48) <= 0 : FPlatformTime::Seconds() - T0 >= Budget) break;
 	}
 	const double Spent = (FPlatformTime::Seconds() - T0) * 1000.0;
 	if (bActive) CurSpent += FPlatformTime::Seconds() - CurSliceT;

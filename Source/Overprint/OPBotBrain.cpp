@@ -37,6 +37,10 @@ FOPTeamBrain& FOPTeamBrain::Get(EOPTeam T)
 void FOPTeamBrain::ResetAll()
 {
 	// a new match restarts world time at zero: nothing may survive
+	// dev: -benchmark always starts from the same random numbers, so every measured series needs its own -OPBotSeed=N
+	static bool bSeeded = false; int32 Seed = 0;
+	if (!bSeeded && FParse::Value(FCommandLine::Get(), TEXT("OPBotSeed="), Seed)) { FMath::RandInit(Seed * 7919 + 1); FMath::SRandInit(Seed * 7919 + 1); }
+	bSeeded = true;
 	for (int32 i = 0; i < 3; ++i) { FOPTeamBrain& B = Get((EOPTeam)i); B = FOPTeamBrain(); B.Team = (EOPTeam)i; B.Rnd.GenerateNewSeed(); }
 }
 
@@ -1251,8 +1255,8 @@ void FOPBotStats::Report(UWorld* W)
 	for (int32 L = 0; L < 3; ++L) if (Shots[L] > 0) UE_LOG(LogTemp, Display, TEXT("OPBOTSTATS level %d: shots=%lld hits=%lld hitRate=%.1f%% kills=%d"), L, Shots[L], Hits[L], 100.0 * Hits[L] / Shots[L], KillsByLevel[L]);
 	UE_LOG(LogTemp, Display, TEXT("OPBOTSTATS avgReaction=%.3fs (n=%d)"), NReact ? SumReact / NReact : 0.0, NReact);
 	UE_LOG(LogTemp, Display, TEXT("OPBOTSTATS bots server time per frame (all 10 bots, think+move+aim, without pathfinding pump): avg=%.4f ms worst=%.3f ms over %lld frames"), BotFrames ? BotMsSum / BotFrames : 0.0, BotMsMax, BotFrames);
-	UE_LOG(LogTemp, Display, TEXT("OPBOTSTATS pathfinding pump per frame: avg=%.4f ms worst=%.3f ms; searches=%lld avgSearch=%.3f ms worst=%.3f ms cacheHits=%lld rebuilds=%lld analysis=%.1f ms"),
-		Nav.Frames ? Nav.SumFrameMs / Nav.Frames : 0.0, Nav.MaxFrameMs, Nav.SearchCount, Nav.SearchCount ? Nav.SumSearchMs / Nav.SearchCount : 0.0, Nav.MaxSearchMs, Nav.CacheHits, Nav.Rebuilds, Nav.AnalysisMs);
+	UE_LOG(LogTemp, Display, TEXT("OPBOTSTATS pathfinding pump per frame: avg=%.4f ms worst=%.3f ms; searches=%lld avgSearch=%.3f ms worst=%.3f ms cacheHits=%lld rebuilds=%lld analysis=%.1f ms nodesPerMs=%.0f"),
+		Nav.Frames ? Nav.SumFrameMs / Nav.Frames : 0.0, Nav.MaxFrameMs, Nav.SearchCount, Nav.SearchCount ? Nav.SumSearchMs / Nav.SearchCount : 0.0, Nav.MaxSearchMs, Nav.CacheHits, Nav.Rebuilds, Nav.AnalysisMs, Nav.SumSearchMs > 0 ? Nav.ExpandedSum / Nav.SumSearchMs : 0.0);
 	UE_LOG(LogTemp, Display, TEXT("OPBOTSTATS siteEntries=%d avgTimeToSite=%.1fs avgTimeToPlant=%.1fs plantStarts=%d defuseStarts=%d avgFrameWall=%.3f ms over %lld live frames"),
 		SiteRounds, SiteRounds ? SiteSum / SiteRounds : 0.0, Plants ? PlantAtSum / Plants : 0.0, PlantStarts, DefuseStarts, WallFrames ? 1000.0 * WallSum / WallFrames : 0.0, WallFrames);
 	UE_LOG(LogTemp, Display, TEXT("OPBOTSTATS buys: pistol=%d eco=%d half=%d full=%d | smokes thrown=%d flashes thrown=%d breaches=%d retakes=%d rotations=%d"), BuyCount[0], BuyCount[1], BuyCount[2], BuyCount[3], SmokesThrown, FlashesThrown, Breaches, Retakes, RotateEvents);
