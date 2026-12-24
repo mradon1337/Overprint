@@ -22,6 +22,8 @@ namespace OPDressDetail
 	extern TArray<FBox> GMurals;   // painted wall areas: no window boxes or climbing plants over them
 	/** depth / height rules for the scene pieces (called from -OPDressCheck); returns the number of violations */
 	int32 SceneCheck(AOPMap* M);
+	/** the painted dado bands asked for by the scenes, placed once the walls are resolved */
+	void Bands(AOPMap* M);
 	/** pitched roof of a house run: dormers and an aerial on the ridge (R slopes, ridge at V = 30 - 176.6 R) */
 	void Roof(OPDr::FCtx& C, int32 Idx, const OPDr::FFace& F, float RU0, float RU1, float T, int32 R, uint32 Hs);
 	/** Largest depth (cm) a piece may stand out of a wall below 2.2 m in -OPDressCheck (15 cm for everything else). */

@@ -504,9 +504,10 @@ namespace OPMarksNS
 			float Uc = 0.f;
 			for (const float Try : { 0.f, 100.f, -100.f, 200.f, -200.f, 300.f, -300.f, 400.f, -400.f, 500.f, -500.f, 600.f, -600.f, 700.f, -700.f, 800.f, -800.f }) { const FBox Rb = RegionBox(F, Try - 250.f, Try + 250.f, 3.5f, 24.f, 0.f, 400.f); const bool bEx = GS.Overlaps && GS.Overlaps(Rb); bool bOc = false; for (const FBox& O : GOcc) if (O.Intersect(Rb)) bOc = true; GMsgs.Add(FString::Printf(TEXT("OPMARKS gate try %.0f ext %d own %d"), Try, (int32)bEx, (int32)bOc)); if (!bEx && !bOc) { Uc = Try; break; } }
 			GMsgs.Add(FString::Printf(TEXT("OPMARKS attack gate at U %.0f on run len %.0f centre (%.0f,%.0f)"), Uc, W->Len, W->O.X, W->O.Y));
-			PutQ(FName("arch_400"), F.P(Uc, 0.f, 0.f), F.Q(), FVector(1.f, 0.4f, 1.f), FName("Stone"), FName("Plaster"), CMid, false, KWall, FLinearColor(0.98f, 0.95f, 1.08f));
-			CubeF(F, Uc, 6.f, 168.f, FVector(396.f, 6.f, 336.f), FName("WoodDark"), KWall, CMid);
-			PutQ(FName("gate_iron"), F.P(Uc, 4.f, 0.f), F.Q(), FVector(1.45f, 1.f, 1.3f), FName("Stone"), FName("Iron"), CMid, false, KWall);
+			PutQ(FName("arch_400"), F.P(Uc, -14.f, 0.f),   // set back: the plaster above the ring stuck out and read as two thin poles
+ F.Q(), FVector(1.f, 0.4f, 1.f), FName("Stone"), FName("Plaster"), CMid, false, KWall, FLinearColor(0.98f, 0.95f, 1.08f));
+			CubeF(F, Uc, 0.f, 168.f, FVector(396.f, 6.f, 336.f), FName("WoodDark"), KWall, CMid);
+			PutQ(FName("gate_iron"), F.P(Uc, 1.f, 0.f), F.Q(), FVector(1.45f, 1.f, 1.3f), FName("Stone"), FName("Iron"), CMid, false, KWall);
 			GOcc.Add(RegionBox(F, Uc - 250.f, Uc + 250.f, 3.f, 24.f, 0.f, 400.f));
 			GateU = Uc;
 		}

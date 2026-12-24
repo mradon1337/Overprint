@@ -211,6 +211,31 @@ namespace OPDr
 	void ResolveWalls(AOPMap* Map)
 	{
 		OPWall::Begin(Map);
+		for (const FPlaced& P : GPlaced)
+			if (P.Piece == NCube)
+			{
+				const FVector S = P.T.GetScale3D().GetAbs() * 100.f;
+				if ((S.X >= 80.f) + (S.Y >= 80.f) + (S.Z >= 80.f) >= 2) OPWall::AddBacking(FBox(FVector(-50.f), FVector(50.f)).TransformBy(P.T));
+			}
+		// two medallions with one letter side by side: the small one next to its arrow stays
+		{
+			auto IsLetter = [](FName N) { return N.ToString().StartsWith(TEXT("wall_letter")); };
+			const int32 Before = GPlaced.Num();
+			if (!FParse::Param(FCommandLine::Get(), TEXT("OPNoWallFix")))
+				for (int32 i = GPlaced.Num() - 1; i >= 0; --i)
+				{
+					const FPlaced A = GPlaced[i];
+					if (!IsLetter(A.Piece)) continue;
+					const FVector Na = A.T.GetRotation().RotateVector(FVector::YAxisVector), Pa = A.T.GetLocation();
+					for (const FPlaced& B : GPlaced)
+					{
+						if (B.Piece != A.Piece || B.T.GetScale3D().X >= A.T.GetScale3D().X - 0.05f) continue;
+						const FVector D = B.T.GetLocation() - Pa;
+						if (FVector::DotProduct(Na, B.T.GetRotation().RotateVector(FVector::YAxisVector)) > 0.9f && FMath::Abs(FVector::DotProduct(D, Na)) < 20.f && D.Size2D() < 450.f) { GPlaced.RemoveAt(i); break; }
+					}
+				}
+			if (Before != GPlaced.Num()) UE_LOG(LogTemp, Display, TEXT("OPWALLFIX removed %d doubled site letters"), Before - GPlaced.Num());
+		}
 		TArray<TPair<int32, int32>> Order;   // priority, index
 		TMap<FName, int32> Prio;
 		for (int32 i = 0; i < GPlaced.Num(); ++i)
@@ -234,6 +259,7 @@ namespace OPDr
 		int32 n = 0;
 		for (int32 i = 0; i < GPlaced.Num(); ++i) if (!Gone[i]) { if (n != i) GPlaced[n] = GPlaced[i]; ++n; }
 		GPlaced.SetNum(n);
+		OPDressDetail::Bands(Map);   // after the walls are settled: a band is cut only at what really stands
 		if (!FParse::Param(FCommandLine::Get(), TEXT("OPNoWallFix"))) CutPlinths();
 		GProtDirty = true;
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPWallDump")))

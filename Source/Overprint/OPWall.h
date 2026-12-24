@@ -9,6 +9,7 @@ namespace OPWall
 {
 	/** Forget everything (also the signs). Claims are accepted unchanged until Begin. */
 	void Reset();
+	void AddBacking(const FBox& Box);
 	/** A painted arrow or site sign: fixed, nothing may stand on it or in front of it. */
 	void AddSign(const FBox& Box, const FVector& Nrm);
 	/** A thing built from plain blocks (boards, gate frames, shelves): fixed, others keep clear of it. */

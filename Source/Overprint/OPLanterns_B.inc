@@ -21,7 +21,7 @@ struct FB
 	void Br(float X, float Y, const FVector& N, float Z = 290.f, float Power = 2.2f)
 	{
 		FVector Face = At(X + N.X * 0.3f, Y + N.Y * 0.3f, Z) - N * 30.f;
-		if (!M.Beside(Face, N, 49.f, 38.f, 30.f, 40.f)) return;
+		if (!M.Beside(Face, N, 49.f, 38.f, 30.f, 40.f) || !M.ClaimBracket(Face, N)) return;
 		const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y));
 		M.Item(TEXT("lan_bracket"), Face, Yaw);
 		Box(Face + N * 49.f, 0.95f, Yaw);
@@ -76,7 +76,7 @@ struct FB
 	void Banner(float X, float Y, float Z, const FVector& N, const TCHAR* Cloth)
 	{
 		FVector P = At(X + N.X * 0.3f, Y + N.Y * 0.3f, Z) - N * 30.f;
-		if (!M.Beside(P, N, 9.f, 90.f, 45.f, 95.f)) return;
+		if (!M.Beside(P, N, 9.f, 90.f, 45.f, 95.f) || !M.ClaimBanner(P, N)) return;
 		M.Item(TEXT("banner_fest"), P + N * 9.f, FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y)), 1.f, FName(Cloth));
 	}
 };

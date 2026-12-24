@@ -70,6 +70,7 @@ namespace
 			// every hanging lantern of both sides goes through here: none of them in front of a mural or a direction sign
 			const FString Nm(Piece);
 			if ((Nm == TEXT("lan_round") || Nm == TEXT("lan_tall") || Nm == TEXT("lan_box") || Nm == TEXT("nb_box") || Nm == TEXT("nb_mini")) && Covers(Map, P - FVector(0, 0, 38.f * Scale), 28.f * Scale, 36.f * Scale)) return;
+			if (Nm == TEXT("na_drape") && Covers(Map, P - FVector(0, 0, 80.f * Scale), 70.f * Scale, 80.f * Scale)) return;
 			L.Items.Add({ FName(Piece), P, Yaw, Scale, Paper, bShadow, bExtra });
 		}
 		void Lamp(const FVector& P, const FLinearColor& C, float Power, float Radius) { L.Lamps.Add({ FVector3f(P), C * Power, Radius }); }
@@ -158,16 +159,28 @@ namespace
 			}
 			return false;
 		}
+		/** The bracket with its lantern takes a clear place on the wall (or none). */
+		bool ClaimBracket(FVector& Face, const FVector& N) const
+		{
+			const FVector T(FMath::Abs(N.Y), FMath::Abs(N.X), 0.f);
+			FBox W(ForceInit); W += Face - T * 30.f - FVector(0, 0, 78.f); W += Face + T * 30.f + N * 78.f + FVector(0, 0, 14.f);
+			FVector Move; float Sz; if (!OPWall::Claim(TEXT("lan_bracket"), W, N, Move, Sz)) return false;
+			Face += Move;
+			return !Covers(Map, Face + N * 49.f - FVector(0, 0, 38.f), 28.f, 36.f);   // moved in front of a sign: no bracket without its lantern
+		}
+		bool ClaimBanner(FVector& Face, const FVector& N) const
+		{
+			const FOPKitPiece* Bk = FOPKit::Find(TEXT("banner_fest")); if (!Bk) return true;
+			const float Yw = FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y));
+			const FBox W = FBox(Bk->BMin, Bk->BMax).TransformBy(FTransform(FRotator(0.f, Yw, 0.f), Face + N * 9.f));
+			FVector Move; float Sz; if (!OPWall::Claim(TEXT("banner_fest"), W, N, Move, Sz)) return false;
+			Face += Move;
+			return !Covers(Map, Face + N * 9.f - FVector(0, 0, 90.f), 45.f, 95.f);
+		}
 		void Bracket(const FVector& Face0, const FVector& N, int32 Kind, float Power = 2.4f)
 		{ FVector Face = Face0; if (!Beside(Face, N, 49.f, 38.f, 30.f, 40.f)) return;
 		  if (FParse::Param(FCommandLine::Get(), TEXT("OPFacadeDump"))) UE_LOG(LogTemp, Display, TEXT("OPFD B %.0f %.0f %.0f %.0f %.0f"), Face.X, Face.Y, Face.Z, N.X, N.Y);
-			{   // the bracket with its lantern: a clear place on the wall (only while the walls are being resolved)
-				const FVector T(FMath::Abs(N.Y), FMath::Abs(N.X), 0.f);
-				FBox W(ForceInit); W += Face - T * 30.f - FVector(0, 0, 78.f); W += Face + T * 30.f + N * 78.f + FVector(0, 0, 14.f);
-				FVector Move; float Sz; if (!OPWall::Claim(TEXT("lan_bracket"), W, N, Move, Sz)) return;
-				Face += Move;
-				if (Covers(Map, Face + N * 49.f - FVector(0, 0, 38.f), 28.f, 36.f)) return;   // moved in front of a sign: no bracket without its lantern
-			}
+			if (!ClaimBracket(Face, N)) return;
 			const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y));   // local +Y = out of the wall
 			Item(TEXT("lan_bracket"), Face, Yaw);
 			Hang(Face + N * 49.f + FVector(0, 0, 0.f), Kind, 1.f, Yaw);
@@ -176,14 +189,7 @@ namespace
 		void Banner(const FVector& Face0, const FVector& N, bool bWarm)
 		{ FVector Face = Face0; if (!Beside(Face, N, 9.f, 90.f, 45.f, 95.f)) return;
 		  if (FParse::Param(FCommandLine::Get(), TEXT("OPFacadeDump"))) UE_LOG(LogTemp, Display, TEXT("OPFD A %.0f %.0f %.0f %.0f %.0f"), Face.X, Face.Y, Face.Z, N.X, N.Y);
-			if (const FOPKitPiece* Bk = FOPKit::Find(TEXT("banner_fest")))
-			{
-				const float Yw = FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y));
-				const FBox W = FBox(Bk->BMin, Bk->BMax).TransformBy(FTransform(FRotator(0.f, Yw, 0.f), Face + N * 9.f));
-				FVector Move; float Sz; if (!OPWall::Claim(TEXT("banner_fest"), W, N, Move, Sz)) return;
-				Face += Move;
-				if (Covers(Map, Face + N * 9.f - FVector(0, 0, 90.f), 45.f, 95.f)) return;
-			}
+			if (!ClaimBanner(Face, N)) return;
 			Item(TEXT("banner_fest"), Face + N * 9.f, FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Y)), 1.f, bWarm ? FName(TEXT("BannerWarm")) : FName(TEXT("Banner")));
 		}
 		void Candles(const FVector& P, float Yaw)

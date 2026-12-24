@@ -565,6 +565,8 @@ namespace OPDressDetail
 	/** One 2 m dado section asked for by a scene line; the sections are only placed once every door, window and pilaster stands. */
 	struct FDado { FName Piece; FVector Nrm, Pos; FVector Sc; FLinearColor Tint; uint8 Cls; int32 Line; const TCHAR* Note; };
 
+	TArray<FDado> GDados;
+
 	/** Painted bands run from corner to corner or from opening to opening: the sections of one wall are joined, grown along the wall,
 	 *  cut at frames and pilasters, and get a painted end motif where they stop in front of bare wall. Plaster damage in their way goes. */
 	int32 PlaceDados(AOPMap* M, const TArray<FDado>& In)
@@ -673,7 +675,7 @@ namespace OPDressDetail
 		if (!Enabled() || FParse::Param(FCommandLine::Get(), TEXT("OPNoScenes"))) return;
 		AOPMap* M = C.Map; constexpr int32 GW = AOPMap::GW, GH = AOPMap::GH;
 		int32 NPut = 0, NSkip = 0, NRem = 0;
-		TArray<FDado> Dados;
+		TArray<FDado>& Dados = GDados; Dados.Reset();
 		TArray<FVector> Gone;   // windows and balconies that were not placed: their flower boxes and pots must not hang there alone
 		for (int32 li = 0; li < UE_ARRAY_COUNT(GSceneLines); ++li)
 		{
@@ -754,8 +756,13 @@ namespace OPDressDetail
 				GSceneNat.Add({ L.Piece, Pos, Yaw, FVector(L.Sx, L.Sy, L.Sz), 0, (uint8)L.Cls, (uint8)(Op == TEXT("N") ? 0 : 1) }); ++NPut;
 			}
 		}
-		NPut += PlaceDados(M, Dados);
 		UE_LOG(LogTemp, Display, TEXT("OPSCENE placed %d lines, skipped %d (protected pieces), removed %d base pieces"), NPut, NSkip, NRem);
+	}
+	void Bands(AOPMap* M)
+	{
+		const int32 N = PlaceDados(M, GDados);
+		UE_LOG(LogTemp, Display, TEXT("OPSCENE bands placed %d"), N);
+		GDados.Reset();
 	}
 	int32 SceneCheck(AOPMap* M)
 	{

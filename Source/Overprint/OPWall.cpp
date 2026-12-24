@@ -37,6 +37,7 @@ namespace
 		int32 N = -1; float L = 0.f, U0 = 0.f, U1 = 0.f, Z0 = 0.f, Z1 = 0.f, Back = 0.f, Depth = 0.f, FaceA = 0.f, FaceB = 0.f, Floor = 0.f;
 	};
 	TArray<FIt> GItems, GSigns, GFixed;
+	TArray<FBox> GBacking;                        // house fronts built of boxes, which the grid does not know
 	AOPMap* GMap = nullptr;
 	bool GFix = true;
 	int32 GDrop = 0, GMoved = 0;
@@ -200,6 +201,23 @@ namespace
 			if ((O.Kind == KBalcony || O.Kind == KWindow) && O.Box.ExpandBy(FVector(8.f, 8.f, 0.f)).Intersect(FBox(FVector(Box.Min.X, Box.Min.Y, Box.Min.Z - 15.f), FVector(Box.Max.X, Box.Max.Y, Box.Min.Z + 5.f)))) return false;
 		return true;
 	}
+	/** A wall-mounted piece that no grid face took: is there a fixed wall (not a breakable one), a house front, an arch or a balcony behind it? */
+	bool NeedsWall(EKind K) { return K == KLamp || K == KBanner || K == KEmblem || K == KFest || K == KBoard || K == KPlant || K == KAttach || K == KAwning || K == KPipe || K == KPilaster || K == KWindow; }
+	bool Supported(const FIt& It)
+	{
+		const FVector C = It.Box.GetCenter();
+		for (const FVector& P : { FVector(It.Box.Min.X - 10.f, C.Y, C.Z), FVector(It.Box.Max.X + 10.f, C.Y, C.Z), FVector(C.X, It.Box.Min.Y - 10.f, C.Z), FVector(C.X, It.Box.Max.Y + 10.f, C.Z) })
+			if (Cell(P) == '#') return true;
+		const FBox B = It.Box.ExpandBy(FVector(8.f));
+		for (const FBox& O : GBacking) if (O.Intersect(B)) return true;
+		for (const FIt& O : GItems) if ((O.Kind == KStruct || O.Kind == KBalcony) && !O.Box.Equals(It.Box, 1.f) && O.Box.Intersect(B)) return true;
+		return false;
+	}
+	/** Two medallions with the same letter next to each other on one wall read as a copy. */
+	bool Twin(const FIt& A, const FIt& B)
+	{
+		return A.Kind == KSign && B.Kind == KSign && A.N >= 0 && A.Name == B.Name && A.Name.StartsWith(TEXT("wall_letter")) && SameWall(A, B) && FMath::Abs((A.U0 + A.U1) - (B.U0 + B.U1)) < 800.f;
+	}
 	bool Drop(const FIt& It, const FString& Why)
 	{
 		++GDrop; ++GDropBy.FindOrAdd(FString(KindName[It.Kind]));
@@ -211,7 +229,8 @@ namespace
 
 namespace OPWall
 {
-	void Reset() { GItems.Reset(); GSigns.Reset(); GFixed.Reset(); GMap = nullptr; GDrop = GMoved = 0; GDropBy.Reset(); }
+	void AddBacking(const FBox& Box) { GBacking.Add(Box); }
+	void Reset() { GBacking.Reset(); GItems.Reset(); GSigns.Reset(); GFixed.Reset(); GMap = nullptr; GDrop = GMoved = 0; GDropBy.Reset(); }
 
 	void AddSign(const FBox& Box, const FVector& Nrm)
 	{
@@ -304,7 +323,12 @@ namespace OPWall
 			if (!Why.IsEmpty()) return Drop(It, Why);
 			GItems.Add(It); return true;
 		}
-		if (!bAnchored) { const FIt* S = BlocksSign(It); if (S) return Drop(It, TEXT("covers a sign")); GItems.Add(It); return true; }
+		if (!bAnchored)
+		{
+			if (BlocksSign(It)) return Drop(It, TEXT("covers a sign"));
+			if (NeedsWall(K) && !Supported(It)) return Drop(It, TEXT("no wall behind it"));
+			GItems.Add(It); return true;
+		}
 
 		if (K == KAttach)                       // shutters, curtains and bars follow their window; one pair of shutters per window
 		{
@@ -372,7 +396,9 @@ namespace OPWall
 		{
 			const FIt& It = GItems[i];
 			if (It.Kind == KSign && It.N >= 0 && (It.U0 < It.FaceA - 3.f || It.U1 > It.FaceB + 3.f)) Say(It, FString::Printf(TEXT("cut by a corner (%.0f cm past)"), FMath::Max(It.FaceA - It.U0, It.U1 - It.FaceB)));
+			if (It.Kind == KSign) for (int32 j = 0; j < i; ++j) if (Twin(It, GItems[j])) { Say(It, TEXT("same site letter twice on one wall")); break; }
 			if (It.Kind == KLine || It.Kind == KSign) continue;
+			if (It.N < 0 && NeedsWall(It.Kind) && !Supported(It)) { Say(It, TEXT("no wall behind it")); continue; }
 			if (It.Kind == KNever) { Say(It, TEXT("piece that reads as an error (blade awning, empty bracket, stump)")); continue; }
 			if (It.Kind == KAttach && It.Name.StartsWith(TEXT("shutters")))
 				for (int32 j = 0; j < i; ++j) if (GItems[j].Kind == KAttach && GItems[j].Name.StartsWith(TEXT("shutters")) && Overlap(It, GItems[j], 25.f)) { Say(It, TEXT("second pair of shutters on one window")); break; }
