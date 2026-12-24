@@ -78,6 +78,15 @@ void OPApplyLook(FPostProcessSettings& PP)
 		PP.bOverride_ColorGainHighlights = true; PP.ColorGainHighlights = FVector4(1.04, 1.0, 0.95, 1.0);
 		PP.bOverride_ColorGainShadows = true; PP.ColorGainShadows = FVector4(0.98, 0.99, 1.05, 1.0);
 	}
+	if (Lv >= 1 && !FParse::Param(FCommandLine::Get(), TEXT("OPOldGrade")))
+	{
+		// deeper curve and a glow that belongs to the lamps only (threshold above the lit walls); toe stays open enough to see players
+		PP.BloomIntensity = 0.85f; PP.BloomThreshold = 1.0f;
+		PP.FilmSlope = 0.92f; PP.FilmToe = 0.49f; PP.FilmShoulder = 0.24f;
+		PP.ColorSaturation = FVector4(1.05, 1.05, 1.05, 1.0);
+		// the very bottom goes to navy, never to black (part of the grading table, no extra cost); contact shadows keep their steps
+		PP.bOverride_ColorOffsetShadows = true; PP.ColorOffsetShadows = FVector4(0.0029, 0.0055, 0.0150, 0.0);
+	}
 	PP.bOverride_VignetteIntensity = true; PP.VignetteIntensity = Lv >= 1 ? 0.28f : 0.f;
 	PP.bOverride_MotionBlurAmount = true; PP.MotionBlurAmount = 0.f;
 	PP.bOverride_AmbientOcclusionIntensity = true; PP.AmbientOcclusionIntensity = 0.f;   // screen AO did nothing in forward; contact darkening comes from the light volume

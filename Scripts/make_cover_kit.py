@@ -377,18 +377,18 @@ def p_drum():
         o.xform(R=rot_y(90)); o.xform(t=(0, 0, zc)); m.add(o)
     for k in range(16):                                                              # staves
         o = Mesh(); d = 0.0 if k % 2 == 0 else -1.0
-        o.revolve([(r + d, z) for r, z in prof], seg=1, a0=k * 22.5 + 0.6, a1=(k + 1) * 22.5 - 0.6, mat=1, crease=60, wear=0.0, var=0.15 if k % 2 else 0.85); lay(o)
-    o = Mesh(); o.revolve([(68.0, -44.0), (80.0, 0.0), (68.0, 44.0)], seg=18, mat=4, wear=0.0); lay(o)    # closes the grooves between staves
+        o.revolve([(r + d, z) for r, z in prof], seg=3, a0=k * 22.5 + 0.6, a1=(k + 1) * 22.5 - 0.6, mat=1, crease=60, wear=0.0, var=0.15 if k % 2 else 0.85); lay(o)
+    o = Mesh(); o.revolve([(68.0, -44.0), (80.0, 0.0), (68.0, 44.0)], seg=48, mat=4, wear=0.0); lay(o)    # closes the grooves between staves
     for x0 in (-27.0, 27.0):                                                         # two iron hoops
-        o = Mesh(); o.revolve([(80.5, x0 - 4), (85.6, x0 - 3), (85.6, x0 + 3), (80.5, x0 + 4)], seg=18, mat=4, wear=0.0); lay(o)
+        o = Mesh(); o.revolve([(80.5, x0 - 4), (85.6, x0 - 3), (85.6, x0 + 3), (80.5, x0 + 4)], seg=48, mat=4, wear=0.0); lay(o)
     for sx in (-1, 1):                                                               # rims of the skins
-        o = Mesh(); o.revolve([(68.0, sx * 45.0), (74.5, sx * 45.5), (73.0, sx * 49.0), (66.0, sx * 49.2)][::sx], seg=18, mat=1, wear=0.0, var=0.5); lay(o)
+        o = Mesh(); o.revolve([(68.0, sx * 45.0), (74.5, sx * 45.5), (73.0, sx * 49.0), (66.0, sx * 49.2)][::sx], seg=48, mat=1, wear=0.0, var=0.5); lay(o)
     def head(f, i):
-        disc(f, 0, zc, 68, 48.0, 2, n=18)
+        disc(f, 0, zc, 68, 48.0, 2, n=48)
         for k in range(12):
             a = 2 * math.pi * k / 12
             disc(f, math.cos(a) * 62.5, zc + math.sin(a) * 62.5, 3.4, 48.6, 3, n=6)
-        ring(f, 0, zc, 29, 32.5, 48.4, 1, n=18)
+        ring(f, 0, zc, 29, 32.5, 48.4, 1, n=36)
         for k in range(3):                                                           # three swirling commas
             a0 = 2 * math.pi * k / 3 + 0.5
             outer = [(math.cos(a0 + t * 1.9) * 25, zc + math.sin(a0 + t * 1.9) * 25) for t in (0.0, 0.25, 0.5, 0.75, 1.0)]
