@@ -8,8 +8,10 @@ One cell = 1 m.  Heights in cm.  Everything C++ needs is generated; no map liter
 import json, math, os, struct, sys, zlib, heapq, random
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-GW, GH = 112, 100
 CELL = 100.0
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import map_design as design
+GW, GH = design.size()
 RUN_CMS = 560.0          # rifle run speed from the OPWeapon table (cm/s)
 STEP_UP = 35.0           # max climb between neighbouring cells (cm); CMC MaxStepHeight is 45
 DROP_MAX = 180.0         # max one-way drop (cm)
@@ -101,9 +103,6 @@ class Map:
 
 
 # ------------------------------------------------------------------------------------------------ the layout
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import map_design as design
-
 def layout():
     m = design.build(Map())
     finish(m)
@@ -270,12 +269,13 @@ def spawns(m):
     m.spawns = {'T': [], 'D': []}
     for r in range(4):
         for c in range(6):
-            x, y = 4.5 + c * 2.0, 43.5 + r * 4.0
-            m.spawns['T'].append((x, y, aim_spawn(m, x, y, (20.0, 49.5))))
+            x, y = 4.5 + c * 2.0, design.FY(43.5 + r * 4.0)
+            m.spawns['T'].append((x, y, aim_spawn(m, x, y, (design.FX(20.0), design.FY(49.5)))))
     for (y, goal) in ((48.5, (102.0, 42.0)), (49.5, (102.0, 42.0)), (51.5, (106.0, 58.0)), (52.5, (106.0, 58.0))):
+        y = design.FY(y)
         for c in range(4):
-            x = 101.5 + c * 2.0
-            m.spawns['D'].append((x, y, aim_spawn(m, x, y, goal)))
+            x = design.FX(101.5) + c * 2.0
+            m.spawns['D'].append((x, y, aim_spawn(m, x, y, (design.FX(goal[0]), design.FY(goal[1])))))
 
 
 def finish(m):
@@ -610,7 +610,7 @@ def analyse(m, verbose=True):
     # defence rows: every spawn slot of each row to both plants
     pa = (int(m.points['PlantA'][0]), int(m.points['PlantA'][1])); pb = (int(m.points['PlantB'][0]), int(m.points['PlantB'][1]))
     da_ = dijkstra(m, pa); db_ = dijkstra(m, pb)
-    rowN = [(x, y) for (x, y, _) in m.spawns['D'] if y < 50]; rowS = [(x, y) for (x, y, _) in m.spawns['D'] if y > 50]
+    rowN = [(x, y) for (x, y, _) in m.spawns['D'] if y < design.FY(50.0)]; rowS = [(x, y) for (x, y, _) in m.spawns['D'] if y > design.FY(50.0)]
     def rowt(row, dd): v = [sec(dd.get((int(x), int(y)), 1e9)) for (x, y) in row]; return min(v), max(v)
     for nm, row, dd, lo, hi in (('def N row -> A (near)', rowN, da_, 5, 7), ('def S row -> B (near)', rowS, db_, 5, 7),
                                 ('def N row -> B (far)', rowN, db_, 5, 7.5), ('def S row -> A (far)', rowS, da_, 5, 7.5)):

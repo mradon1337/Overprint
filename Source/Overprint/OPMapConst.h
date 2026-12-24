@@ -3,8 +3,8 @@
 #include "CoreMinimal.h"
 namespace OPMapData
 {
-	constexpr int32 GW = 112;
-	constexpr int32 GH = 100;
+	constexpr int32 GW = 134;
+	constexpr int32 GH = 119;
 	constexpr float CellCm = 100.0f;
 	constexpr int32 ZoneCount = 13;
 	constexpr float RunSpeedCmS = 560.0f;
