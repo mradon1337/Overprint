@@ -5,6 +5,7 @@
 # test   one game without graphics (-nullrhi) at a time
 # gpu    one game with graphics at a time; waits until the player closes the game
 # cisza  measurements (FPS, network): takes all three, so nothing else of ours runs; waits for the player too
+# PILNE=1 before the command (work for the next release): the others let it go first.
 # Everything runs at low priority except "cisza". The command's exit code is passed on. Run long ones in the background.
 Q=/d/Overprint/Saved/kolejka; mkdir -p "$Q"
 KIND=$1; shift
@@ -12,7 +13,7 @@ case $KIND in build|test|gpu) NEED="$KIND";; cisza) NEED="build gpu test";; *) e
 [ $# -gt 0 ] || { echo "kolejka: brak polecenia"; exit 2; }
 HELD=""
 release() { for k in $HELD; do rm -f "$Q/$k.lock/pid" "$Q/$k.lock/info"; rmdir "$Q/$k.lock" 2>/dev/null; done; HELD=""; }
-trap release EXIT
+trap 'release; rm -f "$Q/pilne.$$"' EXIT
 trap 'exit 130' INT TERM HUP
 
 player_busy() {   # the player's own game: Manor Lords, or Overprint started from Dist\Windows
@@ -33,7 +34,13 @@ take() {   # one lock; a lock whose owner is gone is removed
 	echo $$ > "$d/pid"; echo "$(date +%H:%M:%S) $PWD: $CMD" > "$d/info"; HELD="$HELD $1"
 }
 CMD="$*"
+[ -n "$PILNE" ] && echo $$ > "$Q/pilne.$$"
+urgent_waits() {   # someone urgent is in the queue (markers of dead owners are ignored and removed)
+	local f p; for f in "$Q"/pilne.*; do [ -e "$f" ] || continue; p=${f##*.}
+		if kill -0 "$p" 2>/dev/null; then return 0; else rm -f "$f"; fi; done; return 1
+}
 while :; do
+	if [ -z "$PILNE" ] && urgent_waits; then [ -z "$U" ] && { echo "kolejka: przepuszczam pilne"; U=1; }; sleep 5; continue; fi
 	for k in $NEED; do take $k; done
 	case $KIND in gpu|cisza) if player_busy; then
 		[ -z "$W" ] && { echo "kolejka: gracz gra, czekam"; W=1; }
