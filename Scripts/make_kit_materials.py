@@ -453,8 +453,8 @@ if (K.w > 0.5) {
   float el = dot(E, float3(0.30, 0.59, 0.11));
   float dim = 1.0 - smoothstep(0.05, 0.60, el);
   float wm = saturate((E.r - E.b) / max(E.r, 0.02) * 2.0);   // how amber the light is: a pool fades out amber, not olive
-  E = lerp(E, el * float3(0.90, 0.92, 1.70), COOLK * dim * (1.0 - 0.45 * wm));
-  E *= lerp(float3(1.0, 1.0, 1.0), WARMK, wm * (1.0 - 0.45 * dim));   // paper light stays amber on grey stone
+  E = lerp(E, el * float3(0.90, 0.92, 1.70), COOLK * dim * (1.0 - 0.2 * wm));
+  E *= lerp(float3(1.0, 1.0, 1.0), WARMK, wm * (1.0 - 0.85 * dim));   // paper light stays amber on grey stone
   // navy lettering and cloth: amber light has no blue, so they went black. Strongly blue paint keeps a neutral share of the light (same brightness)
   float navy = smoothstep(0.50, 0.75, (Base.b - max(Base.r, Base.g)) / max(Base.b, 1e-3));
   E = lerp(E, el * float3(0.85, 0.97, 1.45), 0.7 * navy);
