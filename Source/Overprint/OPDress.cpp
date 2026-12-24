@@ -462,6 +462,68 @@ namespace OPDr
 			}
 	}
 
+	/** No two surfaces in one plane: they fight for the depth buffer and flicker while the player moves (found by -OPSurfCheck).
+	 *  Of two blocks sharing a plane the smaller face comes forward by 4 mm; faces on the map grid (walls, breakable blocks) are left the same way. */
+	void Unfight()
+	{
+		struct FCube { int32 I; double M[2][3]; bool bMoved = false; };
+		TArray<FCube> Q; TMap<FIntPoint, TArray<int32>> At;
+		const auto Set = [](FCube& C, int32 s, int32 a, double By) { C.M[s][a] += s ? By : -By; C.bMoved = true; };
+		int32 NFace = 0, NKit = 0;
+		for (int32 i = 0; i < GPlaced.Num(); ++i)
+		{
+			FPlaced& P = GPlaced[i];
+			const FQuat R = P.T.GetRotation();
+			if (P.Piece != NCube)
+			{
+				const FString N = P.Piece.ToString(); FVector Off = FVector::ZeroVector;
+				if (N.StartsWith(TEXT("na_mon")) || N.StartsWith(TEXT("nb_sign")) || N.StartsWith(TEXT("dt_tiles")) || N.StartsWith(TEXT("shopfront")) || N.StartsWith(TEXT("planter_stone"))) Off = FVector(0.f, 0.6f, 0.f);
+				else if (N.StartsWith(TEXT("cornice_"))) Off = FVector(0.f, 0.3f, -0.3f);
+				else if (N.StartsWith(TEXT("step_edge"))) Off = FVector(0.f, 0.3f, 0.3f);
+				else if (N.StartsWith(TEXT("quoin_"))) Off = FVector(0.f, 0.f, -0.3f);
+				else if (N.StartsWith(TEXT("door_"))) Off = FVector(0.f, 0.3f, 0.f);
+				else if (N == TEXT("candles")) Off = FVector(0.f, 0.f, 0.6f);
+				if (!Off.IsZero()) { P.T.AddToTranslation(R.RotateVector(Off)); ++NKit; }
+				continue;
+			}
+			if (R.GetUpVector().Z < 0.99999) continue;
+			if (R.GetForwardVector().GetAbsMax() < 0.99999) { P.T.AddToTranslation(FVector(0.f, 0.f, -0.2f)); continue; }      // blocks along chamfered corners
+			const FBox B = FBox(FVector(-50.f), FVector(50.f)).TransformBy(P.T);
+			FCube C; C.I = i; for (int32 a = 0; a < 3; ++a) { C.M[0][a] = B.Min[a]; C.M[1][a] = B.Max[a]; }
+			for (int32 a = 0; a < 2; ++a) for (int32 s = 0; s < 2; ++s) if (FMath::Abs(C.M[s][a] - FMath::RoundToDouble(C.M[s][a] / 50.) * 50.) < 0.1) { Set(C, s, a, 0.4); ++NFace; }
+			const int32 Id = Q.Add(C);
+			for (int32 x = FMath::FloorToInt(B.Min.X / 300.f); x <= FMath::FloorToInt(B.Max.X / 300.f); ++x) for (int32 y = FMath::FloorToInt(B.Min.Y / 300.f); y <= FMath::FloorToInt(B.Max.Y / 300.f); ++y) At.FindOrAdd(FIntPoint(x, y)).Add(Id);
+		}
+		bool bAgain = true; int32 Pass = 0;
+		for (; Pass < 8 && bAgain; ++Pass)
+		{
+			bAgain = false;
+			for (const auto& KV : At)
+				for (int32 u = 0; u < KV.Value.Num(); ++u) for (int32 v = u + 1; v < KV.Value.Num(); ++v)
+				{
+					FCube &A = Q[KV.Value[u]], &B = Q[KV.Value[v]];
+					for (int32 a = 0; a < 3; ++a) for (int32 s = 0; s < 2; ++s)
+					{
+						if ((a == 2 && s == 0) || FMath::Abs(A.M[s][a] - B.M[s][a]) > 0.2) continue;
+						const int32 b = (a + 1) % 3, c = (a + 2) % 3;
+						if (FMath::Min(A.M[1][b], B.M[1][b]) - FMath::Max(A.M[0][b], B.M[0][b]) < 1. || FMath::Min(A.M[1][c], B.M[1][c]) - FMath::Max(A.M[0][c], B.M[0][c]) < 1.) continue;
+						const double Fa = (A.M[1][b] - A.M[0][b]) * (A.M[1][c] - A.M[0][c]), Fb = (B.M[1][b] - B.M[0][b]) * (B.M[1][c] - B.M[0][c]);
+						const bool bA = Fa < Fb - 1. || (FMath::Abs(Fa - Fb) <= 1. && A.I > B.I);
+						Set(bA ? A : B, s, a, 0.4); ++NFace; bAgain = true;
+					}
+				}
+		}
+		for (const FCube& C : Q)
+		{
+			if (!C.bMoved) continue;
+			FTransform& T = GPlaced[C.I].T;
+			const FVector Mn(C.M[0][0], C.M[0][1], C.M[0][2]), Mx(C.M[1][0], C.M[1][1], C.M[1][2]); FVector S = (Mx - Mn) / 100.f;
+			if (FMath::Abs(T.GetRotation().GetForwardVector().X) < 0.5f) Swap(S.X, S.Y);
+			T.SetLocation((Mn + Mx) * 0.5f); T.SetScale3D(S);
+		}
+		UE_LOG(LogTemp, Display, TEXT("OPUNFIGHT %d block faces brought forward in %d passes, %d kit pieces"), NFace, Pass, NKit);
+	}
+
 	// ------------------------------------------------------------------------------------------------ flush into chunked instanced meshes
 	struct FFlushStats { int32 Inst = 0, Comps = 0; };
 	FFlushStats Flush(AActor* Owner, USceneComponent* Root)
@@ -682,6 +744,37 @@ namespace OPDr
 	}
 
 	// ------------------------------------------------------------------------------------------------ one unit of a facade
+	/** Tiled roofs of this build. On a corner house two of them cross; when the gable of one stands over most of the other,
+	 *  only a strip of eave sticks out of the gable wall, so that other roof goes. */
+	struct FRoofRun { FFace F; float U0, U1, T, VEnd; int32 First, Last; };
+	TArray<FRoofRun> GRoofs;
+	void DropCrossedRoofs()
+	{
+		TArray<int32> Out;
+		for (int32 a = 0; a < GRoofs.Num(); ++a)
+		{
+			const FRoofRun& A = GRoofs[a]; bool bGone = false;
+			for (int32 b = 0; b < GRoofs.Num() && !bGone; ++b)
+			{
+				const FRoofRun& B = GRoofs[b];
+				if (b == a || Out.Contains(b) || FMath::Abs(FVector::DotProduct(A.F.N, B.F.N)) > 0.1f || B.T - A.T < -60.f || B.T - A.T > 400.f) continue;
+				for (const float Ue : { B.U0 + 3.f, B.U1 - 3.f })
+				{
+					const FVector P0 = B.F.P(Ue, 0.f, 0.f) - A.F.P(0.f, 0.f, 0.f), P1 = B.F.P(Ue, B.VEnd, 0.f) - A.F.P(0.f, 0.f, 0.f);
+					const float V = FVector::DotProduct(P0, A.F.N); if (V > 30.f || V < -150.f) continue;                 // the gable stands right behind the front of A ...
+					const float Mid = FVector::DotProduct(B.F.P((B.U0 + B.U1) * 0.5f, 0.f, 0.f) - A.F.P(0.f, 0.f, 0.f), A.F.N); if (Mid > V) continue;   // ... and its roof runs back over A
+					const float Ua = FVector::DotProduct(P0, A.F.X), Ub = FVector::DotProduct(P1, A.F.X);
+					if (FMath::Min(A.U1, FMath::Max(Ua, Ub)) - FMath::Max(A.U0, FMath::Min(Ua, Ub)) > 0.6f * (A.U1 - A.U0)) { bGone = true; break; }
+				}
+			}
+			if (bGone) { Out.Add(a); const FVector P = A.F.P((A.U0 + A.U1) * 0.5f, 0.f, 0.f); UE_LOG(LogTemp, Display, TEXT("OPDRESS roof dropped at %.0f %.0f top %.0f, %.0f cm"), P.X, P.Y, A.T, A.U1 - A.U0); }
+		}
+		for (int32 i = Out.Num() - 1; i >= 0; --i) GPlaced.RemoveAt(GRoofs[Out[i]].First, GRoofs[Out[i]].Last - GRoofs[Out[i]].First, EAllowShrinking::No);
+		GProtDirty = true;
+		UE_LOG(LogTemp, Display, TEXT("OPDRESS %d of %d tiled roofs dropped: they stood inside the gable of the next house"), Out.Num(), GRoofs.Num());
+		GRoofs.Reset();
+	}
+
 	void DressUnit(FCtx& C, int32 Idx, const FFace& F, float L, bool bFlip, float U0, float U1, float Base, float T, int32 Depth, const FEnd& EL, const FEnd& ER, int32 Unit)
 	{
 		const FOPMapSlot& S = (*C.Slots)[Idx];
@@ -866,6 +959,7 @@ namespace OPDr
 		}
 		else if (RU1 - RU0 > 150.f)
 		{
+			const int32 RoofFirst = GPlaced.Num();
 			const bool bDouble = DepthCm >= 440.f;
 			const int32 R = bDouble ? FMath::Clamp(FMath::FloorToInt((DepthCm - 40.f) / 353.f), 1, 2) : 1;
 			const float Dd = FMath::Min(DepthCm, bDouble ? R * 353.f + 40.f : 240.f);
@@ -916,6 +1010,7 @@ namespace OPDr
 				Put(FName("chimney_a"), F.P(Pu, 30.f - 176.6f * R - 10.f, T + 3.f + 93.9f * R - 30.f), Psi, FVector(1.f), White, NAME_None, NAME_None, CMid, true, ARoof, GItem, Idx);
 			}
 			OPDressDetail::Roof(C, Idx, F, RU0, RU1, T, R, (uint32)Idx * 977u + (uint32)Unit * 61u + 5u);
+			GRoofs.Add({ F, RU0, RU1, T, bDouble ? 30.f - 353.2f * R : 30.f - 176.6f * R, RoofFirst, GPlaced.Num() });
 		}
 
 		// ---- openings from the slots
@@ -1317,6 +1412,8 @@ namespace OPDr
 			const FQuat R = FRotationMatrix::MakeFromXZ(D / Ln, N).ToQuat();
 			PutQ(NCube, (a + b) * 0.5f + N * (Off + Ht * 0.5f), R, FVector(Ln + Stroke, Stroke, Ht) / 100.f, FLinearColor::White, Slot, NAME_None, Cls, false, Ht < 3.f ? AFlat : AFree, GNone, -1);
 		}
+		// the two legs of an A cross at the top and leave a ragged end: a short bar squares it off
+		if (Ch == TEXT('A')) PutQ(NCube, Ctr + V * (150.f * Sc + Stroke * 0.36f) + N * (Off + Ht * 0.5f), FRotationMatrix::MakeFromXZ(U, N).ToQuat(), FVector(Stroke * 1.25f, Stroke * 0.52f, Ht) / 100.f, FLinearColor::White, Slot, NAME_None, Cls, false, Ht < 3.f ? AFlat : AFree, GNone, -1);
 	}
 
 	void DressFlat(FCtx& C)
@@ -1762,7 +1859,8 @@ namespace OPDress
 			if (C.HouseK[w] < 0) C.HouseK[w] = K0;
 		}
 		PickSigns(C);
-		for (int32 w : Walls) DressWallSlot(C, w);
+		GRoofs.Reset(); for (int32 w : Walls) DressWallSlot(C, w);
+		DropCrossedRoofs();
 		for (int32 i = 0; i < S.Num(); ++i)
 		{
 			if (S[i].Kind == TEXT("cut")) DressCut(C, S[i], i);
@@ -1832,6 +1930,7 @@ namespace OPDress
 		ResolveWalls(Map);
 		TidyGround(Map, false);
 		const double T1 = FPlatformTime::Seconds();
+		if (!FParse::Param(FCommandLine::Get(), TEXT("OPNoWallFix"))) Unfight();
 		const FFlushStats St = Flush(Owner, Root);
 		OPDressNature::Build(Owner, Root, Map);   // greenery, hanging life and skyline (OPDressNature.cpp)
 		const double T2 = FPlatformTime::Seconds();

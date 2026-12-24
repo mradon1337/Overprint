@@ -194,7 +194,7 @@ namespace
 		}
 		void Candles(const FVector& P, float Yaw)
 		{
-			Item(TEXT("candles"), P, Yaw, 1.f, NAME_None, true);
+			Item(TEXT("candles"), P + FVector(0.f, 0.f, 0.6f), Yaw, 1.f, NAME_None, true);   // not in the plane of the kerb
 			Lamp(P + FVector(0, 0, 45.f), LOrange, 0.55f, 2.6f);
 		}
 	};
@@ -380,7 +380,7 @@ namespace OPLanterns
 		{
 			if (I.bExtra && !bExtras) continue;
 			if (FParse::Param(FCommandLine::Get(), TEXT("OPWallDump"))) UE_LOG(LogTemp, Display, TEXT("OPWALLALL %s item n-1 %.0f %.0f %.0f %.0f %.0f %.0f"), *I.Piece.ToString(), I.Loc.X - 30.f, I.Loc.Y - 30.f, I.Loc.Z - 30.f, I.Loc.X + 30.f, I.Loc.Y + 30.f, I.Loc.Z + 30.f);
-			(I.bShadow ? PShadow : P).Add(I.Piece, FTransform(FRotator(0.f, I.Yaw, 0.f), I.Loc, FVector(I.Scale)), FLinearColor::White, I.Paper);
+			(I.bShadow ? PShadow : P).Add(I.Piece, FTransform(FRotator(0.f, I.Yaw, 0.f), I.Loc, FVector(I.Piece == FName(TEXT("crate_cloth")) ? I.Scale * 1.006f : I.Scale)), FLinearColor::White, I.Paper);   // two crates side by side: the cloth must not lie in the plane of the other crate
 		}
 		P.Flush(); P.ChunkCm = 0.f;
 		// sky lanterns drifting far above the town: few, small, never near head height, so they cannot be confused with players
