@@ -19,7 +19,6 @@ static const FSceneLine GSceneLines[] = {
 	{ TEXT("K"), TEXT("sign_bread"), 61.2f, 25.f, -90.f, 335.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("bakery sign") },
 	{ TEXT("K"), TEXT("wall_lamp"), 55.2f, 25.f, -90.f, 300.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 1, TEXT("lamp left of the door") },
 	{ TEXT("NF"), TEXT("PotPlantA"), 55.6f, 24.72f, 0.f, 0.f, 0.f, 0.55f, 0.55f, 0.55f, TEXT(""), 1, TEXT("pot by the door") },
-	{ TEXT("NF"), TEXT("PotPlantA"), 57.45f, 24.72f, 0.f, 0.f, 90.f, 0.55f, 0.55f, 0.55f, TEXT(""), 1, TEXT("pot by the door") },
 	// two balconies on the upper floor (in front of the shuttered windows), flower boxes, laundry between them
 	{ TEXT("K"), TEXT("balcony_a"), 53.5f, 25.f, -90.f, 336.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 0, TEXT("balcony over") },
 	{ TEXT("K"), TEXT("balcony_a"), 59.5f, 25.f, -90.f, 336.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 0, TEXT("balcony over") },

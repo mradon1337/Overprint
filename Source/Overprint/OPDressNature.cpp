@@ -4,6 +4,7 @@
 #include "OPKitNature.h"
 #include "OPDressMarks.h"
 #include "OPDressDetail.h"
+#include "OPLanterns.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Misc/CommandLine.h"
 #include "HAL/PlatformTime.h"
@@ -81,8 +82,21 @@ namespace OPDressNature
 		FOPKitScatter G(Owner, Root);
 		G.ChunkCm = 2000.f;
 		const TArray<FOPMapSlot>& S = Map->GetSlots();
-		auto Put = [&](const TCHAR* Name, const FVector& Pos, float Yaw, const FVector& Sc, uint8 Cls, uint8 Kind, int32 Var = 0)
+		TArray<FVector> Candles;   // groups of candles on the floor (their lamp hangs 45 cm over it): no flower pot in the flames
 		{
+			TArray<FOPLampDesc> Lamps; OPLanterns::Lamps(Map, Lamps);
+			for (const FOPLampDesc& D : Lamps) { int32 X, Y; const FVector P(D.Pos); if (Map->WorldToCell(P, X, Y) && P.Z - Map->FloorZ(X, Y) < 60.f) Candles.Add(P); }
+		}
+		int32 NPotSkip = 0;
+		auto Put = [&](const TCHAR* Name, const FVector& Pos, float Yaw, const FVector& Sc0, uint8 Cls, uint8 Kind, int32 Var = 0)
+		{
+			FVector Sc = Sc0;
+			if (FCString::Strstr(Name, TEXT("PotPlant")))
+			{
+				if (Candles.ContainsByPredicate([&](const FVector& C) { return FVector::Dist2D(C, Pos) < 42.f && FMath::Abs(C.Z - Pos.Z) < 80.f; })) { ++NPotSkip; return; }
+				// the blades of PotPlantB turn into black smears when seen edge on (shared leaf material, mode 1): the leafy pot stands in for it
+				if (FCString::Strcmp(Name, TEXT("PotPlantB")) == 0) { Name = TEXT("PotPlantA"); Sc = FVector(0.40f, 0.40f, 0.44f); }
+			}
 			const FOPNatPiece* P = OPKitFind(Name); if (!P) return;
 			{ const FString Nm(Name); if ((Nm.StartsWith(TEXT("FlowerBox")) || Nm.Contains(TEXT("Ivy")) || Nm.Contains(TEXT("Vine")) || Nm.Contains(TEXT("Bougain"))) && OPDressDetail::GMurals.ContainsByPredicate([&](const FBox& B)
 			{
@@ -343,7 +357,7 @@ namespace OPDressNature
 		G.Flush();
 		for (int32 c = 0; c < 3; ++c) GCls[c] = G.Created[c];
 		UE_LOG(LogTemp, Display, TEXT("OPNATURE walls used %d skipped %d"), NWalls, NSkip);
-		UE_LOG(LogTemp, Display, TEXT("OPNATURE built: %d instances (climbers %d, flower boxes %d, pots %d, trees %d, ropes %d, misc %d) in %.0f ms"), G.NumInstances, NClimb, NBox, NPot, NTree, NRope, NMisc, (FPlatformTime::Seconds() - T0) * 1000.0);
+		UE_LOG(LogTemp, Display, TEXT("OPNATURE built: %d instances (climbers %d, flower boxes %d, pots %d (candles in the way %d), trees %d, ropes %d, misc %d) in %.0f ms"), G.NumInstances, NClimb, NBox, NPot, NPotSkip, NTree, NRope, NMisc, (FPlatformTime::Seconds() - T0) * 1000.0);
 
 		// ------------------------------------------------------------------ fairness check (dev): nothing may hide a player between 0 and 2.2 m deeper than 25 cm from a wall, outside cover cells
 		if (FParse::Param(CL, TEXT("OPDressCheck")))

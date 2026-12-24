@@ -139,6 +139,13 @@ def cypress():
     return [build_cypress(0), build_cypress(1), build_cypress(2)]
 
 # ---------------------------------------------------------------- shared small builders
+def solid_out(m, slots, up=()):
+    """this generator winds triangles the wrong way round for the engine: invisible on two-sided leaves, but a one-sided pot shows only its far inner wall. Turns the given slots outwards; "up" slots (soil) get upward normals."""
+    for s in slots: m.sec[s] = [(a, c, b) for a, b, c in m.sec.get(s, [])]
+    for s in up:
+        for t in m.sec.get(s, []):
+            for i in t: m.N[i] = (0.0, 0.0, 1.0)
+
 def terracotta_pot(m, slot, h, r_base, r_top, soil_slot="soil", color=(0, 0, 0.5, 1.0), lip=3.0):
     prof = [(r_base * 0.85, 0), (r_base, 2), (lerp(r_base, r_top, 0.5), h * 0.5), (r_top - 2, h - 5), (r_top + lip, h - 3), (r_top + lip, h + 1), (r_top - 1.5, h + 1)]
     lathe(m, slot, prof, 16, (0, 0, 0), color)
@@ -356,6 +363,7 @@ def build_lemon(lod):
             a = rng.uniform(0, 6.28); rr = rng.uniform(18, 48)
             p = (math.cos(a) * rr, math.sin(a) * rr, rng.uniform(140, 185))
             lathe(m, "fruit", [(0.01, -3.6), (2.8, -2.0), (3.4, 0.5), (2.6, 3.0), (0.01, 4.4)], 6, p, (0, 0, 0.5, 1.0))
+    solid_out(m, ("pot", "bark", "fruit"), ("soil",))
     return m
 
 @piece("LemonPot", "Nature", ["nature", "floor"], {"pot": "MI_Terracotta", "soil": "MI_Soil", "bark": "MI_Bark", "leaf": "MI_Lemon", "fruit": "MI_Fruit"}, collision=("cyl", 40.0, 215.0, 0.0), screen=(1.0, 0.2, 0.06),
@@ -369,6 +377,7 @@ def build_potA(lod):
     terracotta_pot(m, "pot", 36, 17, 25)
     fan_cards(m, "leaf", rng, (0, 0, 34), (22, 10, 6)[lod], 50, 1.15, 3, 28, 80, droop=0.35, rows=2 if lod == 0 else 1, crown_c=(0, 0, 40), ao_lo=0.45)
     fan_cards(m, "leaf", rng, (0, 0, 34), (10, 5, 3)[lod], 34, 1.15, 2, 60, 85, droop=0.15, rows=1, crown_c=(0, 0, 40), ao_lo=0.55, yaw0=17)
+    solid_out(m, ("pot",), ("soil",))
     return m
 @piece("PotPlantA", "Nature", ["nature", "floor"], {"pot": "MI_Terracotta", "soil": "MI_Soil", "leaf": "MI_PotLeaf"}, collision=("cyl", 30.0, 90.0, 0.0), screen=(1.0, 0.2, 0.06),
        notes="Terracotta pot with a leafy plant, 90 cm, solid (cylinder 30 x 90 cm).")
@@ -379,6 +388,7 @@ def build_potB(lod):
     lathe(m, "pot", [(15, 0), (20, 4), (24, 25), (23, 42), (26, 46), (26, 49), (22, 49)], 16, (0, 0, 0), (0, 0, 0.5, 1.0))
     lathe(m, "soil", [(0.01, 44), (21, 44)], 12, (0, 0, 0), (0, 0, 0.5, 1))
     fan_cards(m, "blade", rng, (0, 0, 44), (13, 7, 5)[lod], 62, 0.42, 2, 55, 88, droop=0.28, rows=2 if lod == 0 else 1, crown_c=(0, 0, 50), ao_lo=0.5, bend=0.25)
+    solid_out(m, ("pot",), ("soil",))
     return m
 @piece("PotPlantB", "Nature", ["nature", "floor"], {"pot": "MI_GlazeTeal", "soil": "MI_Soil", "blade": "MI_Agave"}, collision=("cyl", 28.0, 100.0, 0.0), screen=(1.0, 0.2, 0.06),
        notes="Glazed pot with an agave-like plant, 1 m, solid.")
