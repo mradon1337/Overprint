@@ -532,8 +532,6 @@ void UOPLightSubsystem::UploadStage()
 	{
 		bReady = true; bBaking = false;
 		UpdateMpc(true);
-		// some starts showed the green channel of the upper layers wrong (teal walls and roofs, also in v0.7.0): write the whole box once more through the update path
-		if (!FParse::Param(FCommandLine::Get(), TEXT("OPNoVolRefresh"))) { I.UpMin = FIntVector(0, 0, 0); I.UpMax = FIntVector(I.PX - 1, I.PY - 1, OPL_K - 1); I.bUploadDue = true; }
 		UE_LOG(LogTemp, Display, TEXT("OPLIGHT %s probes %dx%dx%d (valid %d)  bake %.0f ms (worker)  GPU tex %.2f MB  hash %08x"), I.bFromCache ? TEXT("cache") : TEXT("baked"), I.PX, I.PY, OPL_K, I.ValidCount, I.BakeMs, (I.PX * I.PY * OPL_K * 8.0 * 3 + I.PX * I.PY * 8.0) / 1048576.0, I.HashV);
 	}
 }
