@@ -49,6 +49,8 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
 - Prośby z 24.12.2026 (wieczór, po graniu w v0.7.0): usunąć peleryny postaci; popracować nad odrzutem i jego wzorami w każdej broni; naprawić błędy tekstur mapy i przenikanie ubrań postaci;
   dodać tryb deathmatch i edytor mapy do ręcznego ustawiania detali; mapa większa o ok. 50% (użytkownik niepewny; przyjęte: 50% powierzchni, czyli ok. 22% na bok, czasy dojścia rosną o tyle samo);
   być bardzo ambitnym w grafice i wyglądzie gry.
+- Większa mapa (0.8.0): układ 134 x 119 m zatwierdzony przez użytkownika 24.12.2026 (o 50% więcej miejsca do chodzenia; nowe: Schodki, Przesmyk, Warsztat, Taras).
+  Czasy docelowe od tej wersji: atak do site'u 17–20 s (drogi okrężne do 21 s), obrona do bliższego 6–9 s, rotacja 16–20 s. Zastępują wartości z 22.12.2026.
 - Niszczenie mapy w stylu Teardowna, „w pewnym sensie” (21.12.2026). Ma nie być odczuwalne w FPS-ach.
   Potwierdzone: tylko wybrane elementy, nie cała mapa, oraz kupowany ładunek wyburzeniowy
   (ok. 600, przyklejany do ściany i odpalany). Bez granatu wybuchowego.
