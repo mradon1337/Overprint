@@ -13,6 +13,7 @@ Content/Light/
 # removed since: the three style prototypes (still in the published history)
 Content/Style/
 Content/Materials/
+Content/Sounds/
 Content/UI/
 Content/Weapons/Models/
 Docs/

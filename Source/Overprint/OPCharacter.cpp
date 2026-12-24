@@ -327,7 +327,8 @@ void AOPCharacter::TickFootSounds(float DT)
 		{
 			int32 X, Y;
 			// planks inside the houses, and whatever stands on the ground and can be walked on (crates, carts)
-			St.bWood = OPDress::WoodFloor(Map->AreaKey(Foot)) || (Map->WorldToCell(Foot, X, Y) && !Map->IsRampCell(X, Y) && Foot.Z > Map->FloorZ(X, Y) + 30.f);
+			St.Surface = OPDress::StepFloor(Map->AreaKey(Foot));
+			if (Map->WorldToCell(Foot, X, Y) && !Map->IsRampCell(X, Y) && Foot.Z > Map->FloorZ(X, Y) + 30.f) St.Surface = 2;
 		}
 		OPPlayStep(this, St, Foot, bOwn, bOwn ? (bLand ? 0.6f : 0.45f) : 1.f);
 	};

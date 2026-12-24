@@ -1351,7 +1351,7 @@ namespace OPDr
 // ==================================================================================================== public
 namespace OPDress
 {
-	bool WoodFloor(FName AreaKey) { return OPDr::FloorStyle(AreaKey.ToString()) == 3; }
+	uint8 StepFloor(FName AreaKey) { const int32 S = OPDr::FloorStyle(AreaKey.ToString()); return S == 3 ? 2 : (S == 0 ? 0 : 1); }
 	bool AreaAlbedo(FName Area, FLinearColor& Wall, FLinearColor& Floor)
 	{
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPNoDress"))) return false;

@@ -13,8 +13,8 @@ namespace OPDress
 	void SetDetailLevel(int32 Level);
 	/** Average painted wall / floor colour of an area for the bounce light (false when the dressing is off). */
 	bool AreaAlbedo(FName Area, FLinearColor& Wall, FLinearColor& Floor);
-	/** Planks underfoot in this area (ascii key): the footsteps ask. */
-	bool WoodFloor(FName AreaKey);
+	/** What the feet are on in this area (ascii key), for the footsteps: 0 paving, 1 slabs and concrete, 2 planks. */
+	uint8 StepFloor(FName AreaKey);
 	/** Fixed eye-height views of the big map for comparable before/after pictures (appended to the layout cameras by -OPTour). */
 	void AppendTourViews(AOPMap* Map, TArray<FOPMapCam>& Views);
 }
