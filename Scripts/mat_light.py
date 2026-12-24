@@ -132,7 +132,8 @@ _UVW = """
 float3 q = P + N * 20.0;
 float2 uv = (q.xy - Org.xy) * Inv.xy;
 float zc = (q.z - F.r) * Inv.z;
-return float3(uv, saturate(zc));
+return float3(uv, clamp(zc, 0.5 / %d.0, 1.0 - 0.5 / %d.0));   // half a layer in: never blends the lowest with the highest layer, whatever the sampler says
+""" % (LAYERS, LAYERS) + """
 """
 _IRR = """
 float3 n = normalize(N);
@@ -195,11 +196,12 @@ def irradiance(mat, wpos_expr, normal_expr, x=-1400, y=1500, wpos_out="", normal
 _CONTACT = """
 if (K.x <= 0.0 || Inv.w < 0.5) return 1.0;
 float up = 1.0 - abs(N.z);   // on walls look a little upwards: shade gathers under sills and roofs, not as a halo all round them
-float3 p0 = (P + N * 15.0 + float3(0.0, 0.0, 7.0 * up) - Org.xyz) * Inv.xyz;
-float3 p1 = (P + N * 42.0 + float3(0.0, 0.0, 18.0 * up) - Org.xyz) * Inv.xyz;
+float dg = 1.0 - max(abs(N.x), max(abs(N.y), abs(N.z)));   // a 45 degree wall is a staircase of voxels (steps 17.7 cm): stand further off, or it shows as stripes
+float3 p0 = (P + N * (15.0 + 20.0 * dg) + float3(0.0, 0.0, 7.0 * up) - Org.xyz) * Inv.xyz;
+float3 p1 = (P + N * (42.0 + 30.0 * dg) + float3(0.0, 0.0, 18.0 * up) - Org.xyz) * Inv.xyz;
 float near_ = Texture3DSampleLevel(VC, VCSampler, p0, 0).r;
 float wide = Texture3DSampleLevel(VW, VWSampler, p1, 0).r;
-float ao = max((1.0 - 0.56 * saturate(near_ * 1.45)) * (1.0 - 0.46 * saturate((wide - 0.04) * 2.7)), 0.32);
+float ao = max((1.0 - 0.56 * saturate(near_ * 1.45)) * (1.0 - 0.46 * saturate((wide - 0.04) * 2.7)), 0.44);   // floor: the inside of a drum or a stall stays readable
 return lerp(1.0, ao, K.x);
 """
 

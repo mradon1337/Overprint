@@ -348,7 +348,7 @@ if (K.z > 0.5 && st != 6 && st != 12) {
   if (st == 3) rough = 0.52; else if (st == 7) rough = min(rough, 0.46); else if (st == 11) rough = 0.27; else if (st == 4) rough = min(rough, 0.40);
   else if (st == 1) rough = 0.72; else if (st == 2) rough = 0.74;   // roofs: matt fired clay, or the moon turns every ridge white
   if (st == 5) col *= 0.97 + 0.22 * blot;
-  if (st != 5 && st != 8) rough += blot * 0.45 + smudge * 0.16 - edge * 0.22;
+  if (st != 0 && st != 5 && st != 8 && st != 9 && st != 10) rough += blot * 0.45 + smudge * 0.16 - edge * 0.22;
   if (st == 8) rough = rough < 0.48 ? 0.22 : rough - 0.12 + blot * 0.3;   // wet patches glint, dry setts stay soft
 }
 if (K.w > 0.5) {
@@ -454,6 +454,9 @@ if (K.w > 0.5) {
   float dim = 1.0 - smoothstep(0.05, 0.60, el);
   E = lerp(E, el * float3(0.90, 0.92, 1.70), COOLK * dim);
   E *= lerp(float3(1.0, 1.0, 1.0), WARMK, saturate((E.r - E.b) / max(E.r, 0.02) * 2.0) * (1.0 - dim));   // paper light stays amber on grey stone
+  // navy lettering and cloth: amber light has no blue, so they went black. Strongly blue paint keeps a neutral share of the light (same brightness)
+  float navy = smoothstep(0.50, 0.75, (Base.b - max(Base.r, Base.g)) / max(Base.b, 1e-3));
+  E = lerp(E, el * float3(0.85, 0.97, 1.45), 0.7 * navy);
   E = max(E, 0.0);
   E *= lerp(POOLLO, POOLHI, smoothstep(0.12, 0.95, el));   // a pool of light has a core and an edge
 }
@@ -473,7 +476,7 @@ float3 R = reflect(V, N); R.z = abs(R.z);
 float3 q = P + R * 220.0;
 float2 uv = (q.xy - Org.xy) * Inv.xy;
 float fh = Texture3DSampleLevel(VF, VFSampler, float3(uv, 0.5), 0).r;
-float3 uvw = float3(uv, saturate((q.z - fh) * Inv.z));
+float3 uvw = float3(uv, clamp((q.z - fh) * Inv.z, 0.0625, 0.9375));   // half a layer in (8 layers)
 float4 TR = Texture3DSampleLevel(VR, VRSampler, uvw, 0);
 float4 TG = Texture3DSampleLevel(VG, VGSampler, uvw, 0);
 float4 TB = Texture3DSampleLevel(VB, VBSampler, uvw, 0);
@@ -511,7 +514,7 @@ float3 s = D * Vis * Fr * NoL * Lc * dirness * 3.6;
 float3 R = reflect(-V, N);
 float gloss = 1.0 - r;
 float3 Er = Lc * dirness * 1.7 * pow(saturate(dot(R, L)), lerp(2.0, 22.0, gloss * gloss)) + max(float3(TR.x, TG.x, TB.x), 0.0) * 0.10 + float3(0.016, 0.026, 0.070) * saturate(R.z + 0.2);
-float3 env = Er * (F0 + (max(gloss.xxx, F0) - F0) * pow(1.0 - NoV, 5.0)) * gloss * gloss * 2.0;
+float3 env = Er * (F0 + (max(gloss.xxx, F0) - F0) * pow(1.0 - NoV, 5.0) * GRAZE) * gloss * gloss * 2.0;
 float3 o = s + env;
 return o / (1.0 + 1.6 * dot(o, lw)) * AO * K.y;
 """
@@ -524,7 +527,7 @@ def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nban
     mat_light.ensure_assets()
     E = mat_light.irradiance(mat, wpos_expr, normal_expr, -2700, 1500)
     samples = mat_light.irradiance.samples
-    k = custom(mat, (KNEE.replace("0.40, 0.0) * 1.6", "0.42, 0.0) * 0.95") if style == 8 else KNEE).replace("WARMK", "float3(1.13, 0.96, 0.56)" if style == 8 else "float3(1.06, 0.99, 0.74)").replace("COOLK", "0.05" if not timber else "0.20" if style in (3, 7, 10) else "0.58").replace("POOLLO", {8: "0.92", 0: "0.96", 1: "0.96"}.get(style, "1.0")).replace("POOLHI", {8: "1.25", 0: "1.10", 1: "1.10"}.get(style, "1.0"))\
+    k = custom(mat, (KNEE.replace("0.40, 0.0) * 1.6", "0.42, 0.0) * 0.95") if style == 8 else KNEE).replace("WARMK", "float3(1.22, 0.92, 0.50)" if style == 8 else "float3(1.16, 0.94, 0.66)").replace("COOLK", "0.05" if not timber else "0.20" if style in (3, 7, 10) else "0.58").replace("POOLLO", {8: "0.92", 0: "0.96", 1: "0.96"}.get(style, "1.0")).replace("POOLHI", {8: "1.25", 0: "1.10", 1: "1.10"}.get(style, "1.0"))\
         .replace("return r;", "r.b = min(r.b, r.g * 0.82);   // bare timber stays brown in blue light, never rose\nreturn r;" if timber and style in (3, 10) else "r.b = min(r.b, max(r.r, r.g) * 2.1 + 0.004);   // deep blue houses stay slate, not ink\nreturn r;"), ("E", "Base", "P", "N", "Muz", "T", "K"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
     lib.connect_material_expressions(E, "", k, "E"); lib.connect_material_expressions(base_rgb, "", k, "Base")
     lib.connect_material_expressions(mat_light._mpc(mat, "Look", -1200, 1900), "", k, "K")
@@ -536,7 +539,9 @@ def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nban
         ao = mat_light.contact(mat, wpos_expr, vnormal_expr, -2700, 3300)
         kao = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -700, 1500)
         lib.connect_material_expressions(k, "", kao, "A"); lib.connect_material_expressions(ao, "", kao, "B")
-        sp = custom(mat, SPEC, ("TR", "TG", "TB", "N", "P", "Cam", "Rough", "Base", "Metal", "F", "K", "AO"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 3000)
+        if style in (0, 5, 9, 10): return kao, ao   # plaster, cloth, brick, planks: far too matt for a visible highlight, so it is not paid for on every wall
+        sp = custom(mat, SPEC.replace("GRAZE", "0.3" if style == 11 else "1.0"), (   # enamel signs seen edge-on must keep their letters
+            "TR", "TG", "TB", "N", "P", "Cam", "Rough", "Base", "Metal", "F", "K", "AO"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 3000)
         fk = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -1200, 3000); fk.set_editor_property("r", F0_BY_STYLE.get(style, 0.03))
         for nm, t in zip(("TR", "TG", "TB"), samples):
             lib.connect_material_expressions(t, "RGBA", sp, nm)
