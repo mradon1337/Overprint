@@ -45,6 +45,7 @@ class OVERPRINT_API FOPKitPlacer
 public:
 	FOPKitPlacer(AActor* InOwner, USceneComponent* InRoot, bool bInCastShadow = true) : Owner(InOwner), Root(InRoot), bCastShadow(bInCastShadow) {}
 	float ChunkCm = 0.f;   // > 0: one component per piece and map square of this size (hidden squares are not drawn at all)
+	int32 EditLayer = -1;  // >= 0: the player's map changes of this layer apply to these pieces (OPMapEdit::ELayer)
 	/** Slot1 (optional) replaces material slot 1 (e.g. the plaster fill of arches) with /Game/Kit/Materials/MI_Kit_<Slot1>. */
 	bool Add(FName Piece, const FTransform& T, const FLinearColor& Tint = FLinearColor::White, FName Slot1 = NAME_None);
 	void Flush();
@@ -53,6 +54,9 @@ public:
 private:
 	AActor* Owner; USceneComponent* Root; bool bCastShadow; int32 Count = 0, Comps = 0;
 	TMap<FString, TArray<FTransform>> Inst; TMap<FString, TArray<FLinearColor>> Tints;
+	struct FRaw { FName Piece, Slot1; FTransform T; FLinearColor Tint; };
+	TArray<FRaw> Raw; TMap<FString, TArray<int32>> Ids;   // used only while map changes are active
+	void Put(FName Piece, const FTransform& T, const FLinearColor& Tint, FName Slot0, FName Slot1, int32 Id);
 };
 
 /** -OPKitShow: builds a street corner and a courtyard from the kit away from the map and photographs them (see OPKitShow.cpp). */

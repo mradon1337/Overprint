@@ -31,6 +31,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UActorComponent>> Keep;
 	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> DecorDetail;
 	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> DecorSky;
+	TFunction<void()> EditLightBake;      // kept only while the map editor is open
 	TFunction<void()> PendingLightBake;   // run by Decorate, after the dressing told the lanterns what must stay uncovered
 	void BuildLighting();
 	UPROPERTY() TObjectPtr<class UDirectionalLightComponent> SunComp;
@@ -38,6 +39,8 @@ private:
 public:
 	/** Re-applies the "Efekty obrazu" level (grading, bloom, cloud shadows, sun shafts) to this environment. */
 	void RefreshLook();
+	/** Map editor: bakes the light of the lanterns again (background, a few seconds). */
+	void RebakeLight() { if (EditLightBake) EditLightBake(); }
 private:
 	void BuildAOTexture();
 #if !UE_BUILD_SHIPPING

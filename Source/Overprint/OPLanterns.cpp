@@ -1,4 +1,5 @@
 #include "OPLanterns.h"
+#include "OPMapEdit.h"
 #include "OPWall.h"
 #include "OPMap.h"
 #include "OPCover.h"
@@ -375,6 +376,7 @@ namespace OPLanterns
 		const FLayout& L = Layout(Map);
 		const bool bExtras = OPLookLevel() >= 1;
 		FOPKitPlacer P(Owner, Root, false), PShadow(Owner, Root, true);
+		P.EditLayer = PShadow.EditLayer = OPMapEdit::LLantern;
 		P.ChunkCm = PShadow.ChunkCm = 1000.f;   // groups behind walls are skipped as a whole, so small groups are cheaper than one per type for the whole map
 		for (const FItem& I : L.Items)
 		{
@@ -382,7 +384,7 @@ namespace OPLanterns
 			if (FParse::Param(FCommandLine::Get(), TEXT("OPWallDump"))) UE_LOG(LogTemp, Display, TEXT("OPWALLALL %s item n-1 %.0f %.0f %.0f %.0f %.0f %.0f"), *I.Piece.ToString(), I.Loc.X - 30.f, I.Loc.Y - 30.f, I.Loc.Z - 30.f, I.Loc.X + 30.f, I.Loc.Y + 30.f, I.Loc.Z + 30.f);
 			(I.bShadow ? PShadow : P).Add(I.Piece, FTransform(FRotator(0.f, I.Yaw, 0.f), I.Loc, FVector(I.Scale)), FLinearColor::White, I.Paper);
 		}
-		P.Flush(); P.ChunkCm = 0.f;
+		P.Flush(); P.ChunkCm = 0.f; P.EditLayer = -1;
 		// sky lanterns drifting far above the town: few, small, never near head height, so they cannot be confused with players
 		FRandomStream R(4321);
 		for (int32 i = 0; i < (bExtras ? 260 : 80); ++i)
@@ -401,10 +403,18 @@ namespace OPLanterns
 		Cord->SetCollisionEnabled(ECollisionEnabled::NoCollision); Cord->bDisableCollision = true;
 		Cord->SetCastShadow(false); Cord->SetCanEverAffectNavigation(false);
 		Cord->SetupAttachment(Root); Cord->RegisterComponent();
+		TArray<OPMapEdit::FItem> Edited;
 		for (const FCord& C : L.Cords)
 		{
 			const FVector D = C.B - C.A;
-			Cord->AddInstance(FTransform(FRotationMatrix::MakeFromX(D.GetSafeNormal()).ToQuat(), (C.A + C.B) * 0.5f, FVector(D.Size() / 100.f, 0.011f, 0.011f)), true);
+			const FTransform T(FRotationMatrix::MakeFromX(D.GetSafeNormal()).ToQuat(), (C.A + C.B) * 0.5f, FVector(D.Size() / 100.f, 0.011f, 0.011f));
+			if (OPMapEdit::Active()) { OPMapEdit::FItem& I = Edited.AddDefaulted_GetRef(); I.Piece = OPMapEdit::NCord; I.bShadow = false; I.Base.T = T; }
+			else Cord->AddInstance(T, true);
+		}
+		if (OPMapEdit::Active())
+		{
+			OPMapEdit::Pass(OPMapEdit::LLantern, Edited);
+			for (const OPMapEdit::FItem& I : Edited) if (!I.Cur.bGone && I.Piece == OPMapEdit::NCord) OPMapEdit::Bind(I.Id, Cord, Cord->AddInstance(I.Cur.T, true));
 		}
 		UE_LOG(LogTemp, Display, TEXT("OPLANTERNS %d pieces, %d cords, %d lamps"), L.Items.Num(), L.Cords.Num(), L.Lamps.Num());
 		if (OPWall::Report() >= 0) FPlatformMisc::RequestExit(false);

@@ -1,4 +1,5 @@
 #include "OPPlayerController.h"
+#include "OPMapEditor.h"
 #include "OPView.h"
 #include "OPCharacter.h"
 #include "OPWeaponComponent.h"
@@ -128,6 +129,7 @@ void AOPPlayerController::SetupInputComponent()
 void AOPPlayerController::MouseX(float V)
 {
 	if (bMenu || V == 0.f || OPLoading::IsActive(GetWorld())) return;
+	if (FOPMapEditor* Ed = FOPMapEditor::Get(GetWorld())) { Ed->Look(V, 0.f); return; }
 	if (bBuyMenu) { Wheel.Move(V, 0.f); return; }   // the mouse steers the wheel, the view stays where it is
 	AOPCharacter* C = GetOPChar();
 	const float Mul = (C && C->Weapon && C->Weapon->IsScoped()) ? OPS().ScopeMul : 1.f;
@@ -139,6 +141,7 @@ void AOPPlayerController::MouseX(float V)
 void AOPPlayerController::MouseY(float V)
 {
 	if (bMenu || V == 0.f || OPLoading::IsActive(GetWorld())) return;
+	if (FOPMapEditor* Ed = FOPMapEditor::Get(GetWorld())) { Ed->Look(0.f, V); return; }
 	if (bBuyMenu) { Wheel.Move(0.f, V); return; }
 	AOPCharacter* C = GetOPChar();
 	const float Mul = (C && C->Weapon && C->Weapon->IsScoped()) ? OPS().ScopeMul : 1.f;
@@ -189,6 +192,12 @@ void AOPPlayerController::PlayBots()
 {
 	SetMenuOpen(false);
 	UGameplayStatics::OpenLevel(this, FName(TEXT("/Engine/Maps/Entry")), true, FString::Printf(TEXT("Bots=1?BotLevel=%d"), OPS().BotLevel));
+}
+
+void AOPPlayerController::OpenMapEditor()
+{
+	SetMenuOpen(false);
+	UGameplayStatics::OpenLevel(this, FName(TEXT("/Engine/Maps/Entry")), true, TEXT("Bots=0?Edit=1"));
 }
 
 void AOPPlayerController::HostGame(bool bBots)
@@ -342,6 +351,7 @@ void AOPPlayerController::PlayerTick(float DeltaTime)
 	OPLoading::Tick(this);
 	// a failed join or a lost host: the engine has put us back in a local game, say why
 	if (!bMenu && !OPNetMessage().IsEmpty() && !OPLoading::IsActive(GetWorld())) SetMenuOpen(true);
+	if (FOPMapEditor* Ed = FOPMapEditor::Get(GetWorld())) { Ed->Tick(this, DeltaTime); return; }
 	OPReport::DevTick(this);
 	UpdateSpectate(DeltaTime);
 	TickSounds();
@@ -415,6 +425,7 @@ bool AOPPlayerController::InputKey(const FInputKeyEventArgs& P)
 	AOPHUD* Hud = Cast<AOPHUD>(GetHUD());
 	if (bDown && K == EKeys::Escape && bMenu && Hud && Hud->Menu.Escape()) return true;
 	if (bDown && K == EKeys::Escape && bBuyMenu && !bMenu) { SetBuyOpen(false); return true; }
+	if (FOPMapEditor* Ed = bMenu ? nullptr : FOPMapEditor::Get(GetWorld())) if (bDown && K == EKeys::Escape && Ed->Escape()) return true;
 	if (bDown && (K == EKeys::Escape || K == EKeys::F1)) { SetMenuOpen(!bMenu); return true; }
 
 	if (bMenu)
@@ -459,6 +470,7 @@ bool AOPPlayerController::InputKey(const FInputKeyEventArgs& P)
 		return Super::InputKey(P);
 	}
 
+	if (FOPMapEditor* Ed = FOPMapEditor::Get(GetWorld())) { if (!OPLoading::IsActive(GetWorld())) Ed->Key(K, P.Event); return Super::InputKey(P); }
 	if (OPLoading::IsActive(GetWorld())) return true;   // shader warm-up screen: only the menu (above) works
 
 	AOPCharacter* C = GetOPChar();

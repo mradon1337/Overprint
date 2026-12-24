@@ -1,4 +1,5 @@
 #include "OPHUD.h"
+#include "OPMapEditor.h"
 #include "OPReport.h"
 #include "CanvasItem.h"
 #include "Camera/PlayerCameraManager.h"
@@ -760,6 +761,12 @@ void AOPHUD::DrawHUD()
 	if (OPLoading::IsActive(GetWorld()))
 	{
 		DrawLoading(OPLoading::Info());
+		if (PC->bMenu) Menu.Draw(this);
+		return;
+	}
+	if (FOPMapEditor* Ed = FOPMapEditor::Get(GetWorld()))   // the map editor has its own screen
+	{
+		Ed->Draw(this);
 		if (PC->bMenu) Menu.Draw(this);
 		return;
 	}

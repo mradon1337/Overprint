@@ -22,6 +22,7 @@ public:
 
 protected:
 	friend class FOPMenu;
+	friend class FOPMapEditor;
 	UPROPERTY() TObjectPtr<class UFont> UiFont;
 	TMap<int32, FSlateFontInfo> Fonts;
 	TMap<TPair<int32, FString>, FVector2D> Widths;

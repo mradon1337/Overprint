@@ -1,4 +1,5 @@
 #include "OPEnv.h"
+#include "OPMapEdit.h"
 #include "OPSettings.h"
 #include "OPMap.h"
 #include "OPBreakable.h"
@@ -94,6 +95,7 @@ int32 AOPEnv::AreaOf(int32 X, int32 Y) const { return LookOfZone(Map ? Map->GetZ
 void AOPEnv::Prepare(AOPMap* InMap)
 {
 	Map = InMap;
+	OPMapEdit::BeginWorld(GetWorld(), InMap);
 	Map->EnsureGrid();
 	BuildAOTexture();
 	BuildLighting();
@@ -222,6 +224,7 @@ void AOPEnv::BuildLighting()
 		LP.SunRadiometry = MoonColor * SunLux;
 		LP.SkyZenith = FLinearColor(0.078f, 0.092f, 0.168f); LP.SkyHorizon = FLinearColor(0.135f, 0.120f, 0.215f); LP.Gain = 1.5f; LP.EndFill = 0.3f;
 		OPLanterns::Lamps(Map, LP.Lamps);
+		OPMapEdit::PassLights(LP.Lamps);
 		if (!FParse::Param(FCommandLine::Get(), TEXT("OPOldLight")))   // warmer, stronger pools against a deeper night
 		{
 			for (FOPLampDesc& L : LP.Lamps) L.Color = FLinearColor(L.Color.R * 1.45f, L.Color.G * 1.40f, L.Color.B * 1.32f);
@@ -419,7 +422,9 @@ void AOPEnv::Decorate()
 	OPApplyWorld(GetWorld());
 	if (!bDressed) OPDressNature::Build(this, Root, Map);   // dressed maps get it from OPDress::Build
 	OPLanterns::Build(this, Root, Map);
+	if (OPMapEdit::Editing()) EditLightBake = PendingLightBake;
 	if (PendingLightBake) { PendingLightBake(); PendingLightBake = nullptr; }   // last: the bake reads the placed meshes (contact grid)
+	OPMapEdit::EndWorld();
 #if !UE_BUILD_SHIPPING
 	if (FParse::Param(FCommandLine::Get(), TEXT("OPNatureShow")))   // dev scene of the nature kit, far above the map (see OPKitNature.cpp)
 	{

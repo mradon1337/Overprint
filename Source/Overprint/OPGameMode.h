@@ -59,6 +59,7 @@ protected:
 	TMap<TWeakObjectPtr<AController>, FSavedLoadout> Saved;
 	FString LoggedBotLevels;
 	bool bUseBots = true;
+	bool bEditMap = false;        // map editor: no teams, no rounds
 	bool bWarmupArmed = false;
 	bool bResetLoadouts = true;   // next round starts with pistols only
 	int32 LossStreak[3] = {0, 0, 0}; // index = EOPTeam
