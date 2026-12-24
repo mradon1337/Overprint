@@ -22,12 +22,21 @@ N = (nl > 1e-6) ? N * rsqrt(nl) : float3(0.0, 0.0, 1.0);
 float3 A = abs(N);
 bool bTop = A.z > 0.7;
 float sd = Seed * 13.7;
+//DAMPN
 float2 q = (bTop ? P.xy : ((A.x > A.y) ? float2(P.y, P.z) : float2(P.x, P.z))) + float2(sd * 3.1, sd * 1.7);
 float aa = max(0.03, max(length(ddx(P)), length(ddy(P))));
 int st = (int)(Style + 0.5);
 float wearM = saturate(1.0 - VC.r) * Wear;
 float vr = VC.b;
 float lz = (Cube > 0.5) ? (LP.z + 50.0) * SZ : LP.z;
+float ga = LP.z, gc = LP.x;   // timber: along / across the grain; the across axis follows the face, so boards never run diagonally
+if (st == 3 || st == 7) {
+  float3 an = abs(cross(ddx(LP), ddy(LP))); an /= max(max(an.x, max(an.y, an.z)), 1e-9);
+  bool fz = an.z > 0.99, fx = !fz && an.x > an.y;
+  if (Alt < 0.5) { ga = fz ? LP.x : LP.z; gc = fz ? LP.y : (fx ? LP.y : LP.x); }
+  else if (Alt < 1.5) { ga = fx ? LP.z : LP.x; gc = fx ? LP.y : (fz ? LP.y : LP.z); }
+  else { ga = (!fx && !fz) ? LP.z : LP.y; gc = (!fx && !fz) ? LP.x : (fz ? LP.x : LP.z); }
+}
 """
 
 COLOR = r"""
@@ -162,24 +171,22 @@ else if (st == 2) {
 }
 else if (st == 3 || st == 7) {
   // wood: grain along the local axis chosen by Alt (0 = Z, 1 = X, 2 = Y); st 7 is painted with chipped edges
-  float ga = (Alt < 0.5) ? LP.z : ((Alt < 1.5) ? LP.x : LP.y);
-  float gc = (Alt < 0.5) ? LP.x + LP.y : ((Alt < 1.5) ? LP.y + LP.z : LP.x + LP.z);
   float2 g = float2(gc, ga);
   float pl = floor(gc / 14.0 + sd);
   float ptone = frac(sin(pl * 12.9 + sd) * 43.7);
   float grain = FB3(float2(gc * 0.9 + pl * 7.0, ga / 28.0) + sd, aa / 1.1) * 0.6 + lerp(0.5, VN(float2(gc * 3.2 + pl * 3.0, ga / 6.0)), saturate(1.0 - aa / 0.35)) * 0.4;
-  float3 wood = lerp(C2, C2 * 0.72, ptone * 0.7) * (0.82 + 0.36 * grain);
+  float broad = FB3(float2(gc / 5.0 + pl * 3.0, ga / 60.0) + sd, aa / 5.0);
+  float3 wood = lerp(C2, C2 * 0.74, ptone * 0.7) * (0.80 + 0.24 * broad + 0.16 * grain);
   float knot = smoothstep(0.82, 0.9, lerp(0.5, VN(float2(gc / 3.4 + pl * 5.0, ga / 11.0) + sd), saturate(1.0 - aa / 1.6)));
-  wood *= 1.0 - 0.3 * knot;
+  wood *= 1.0 - 0.18 * knot;
   float seam = 1.0 - smoothstep(0.25, 0.25 + aa * 0.7 + 0.25, min(frac(gc / 14.0), 1.0 - frac(gc / 14.0)) * 14.0);
   if (st == 3) {
-    col = wood * Tint * (1.0 - 0.45 * seam * saturate(1.0 - aa / 6.0));
+    col = wood * Tint * (1.0 - 0.36 * seam * saturate(1.0 - aa / 6.0));
     rough = 0.72; col += edgeLight * 0.4; col = lerp(col, col * C3, low * 0.4 * Wear);
   } else {
-    float3 paint = C1 * Tint * (0.93 + 0.08 * grain) * (0.97 + 0.06 * tone);
-    float peel = smoothstep(0.80, 0.92, chip * 0.7 + wearM * 0.8 - 0.05 + 0.2 * (grain - 0.5)) * Wear;
-    col = lerp(paint, wood * 0.9, saturate(peel + expo * 0.6));
-    col *= 1.0 - 0.35 * seam * saturate(1.0 - aa / 6.0);
+    float3 paint = C1 * Tint * (0.95 + 0.05 * grain) * (0.90 + 0.20 * tone);
+    float peel = smoothstep(0.86, 0.98, chip * 0.7 + wearM * 0.8 - 0.05 + 0.2 * (grain - 0.5)) * Wear;
+    col = lerp(paint, wood * 0.9, saturate(peel + expo * 0.35));   // joinery is modelled: no drawn board seams in the paint
     rough = 0.62 + 0.18 * peel;
     col += edgeLight * 0.5;
   }
@@ -205,14 +212,27 @@ else if (st == 5) {
   float edgeS = min(frac(LP.x / sw + sd), 1.0 - frac(LP.x / sw + sd)) * sw;
   col *= 1.0 - 0.10 * (1.0 - smoothstep(0.0, 1.2 + aa, edgeS)) * saturate(1.0 - aa / 4.0);
   rough = 0.95; spec = 0.12;
+  if (K.z > 0.5) {
+    float th = saturate(1.0 - aa / 0.22);   // threads over and under, 5 mm, only within about 2 m
+    float2 tw = q / 0.5; float ck = fmod(abs(floor(tw.x) + floor(tw.y)), 2.0);
+    float2 tf = abs(frac(tw) - 0.5) * 2.0;
+    col *= 1.0 - 0.16 * th * (ck > 0.5 ? tf.x * tf.x : tf.y * tf.y);
+    float fold = NB4(float2(q.x / 15.0, q.y / 95.0) + sd + 3.0).g - 0.5;
+    col *= 1.0 + 0.55 * fold;
+    float fz_ = 1.0 - saturate(dot(N, normalize(Cam - P)));
+    col += col * 0.55 * fz_ * fz_ * fz_;
+  }
 }
 else if (st == 11) {
   // glazed enamel tile: smooth, soft highlight, per-tile colour variation from vertex colour B, thin darker joints from edge wear
   float3 en = C1 * Tint * (0.93 + 0.14 * vr);
   en *= 1.0 + 0.05 * (1.0 - smoothstep(0.0, 1.0, saturate(abs(N.z)))) ;
   float joint = saturate(wearM * 1.6);
-  col = lerp(en, C3, joint * 0.55 * saturate(1.0 - aa / 3.0));
-  col = lerp(col, col * 1.12, smoothstep(0.55, 0.9, tone) * 0.5);
+  float3 Vl = normalize(Cam - P); float fl = 1.0 - saturate(dot(N, Vl));
+  en *= (0.72 + 0.36 * CTR(FB3(q / 46.0 + sd, aa / 46.0))) * lerp(0.74, 1.0, saturate(lz / 70.0 + (1.0 - vert)));
+  en *= 1.0 - 0.45 * smoothstep(0.02, 0.45, wearM) * saturate(1.0 - aa / 5.0);
+  col = lerp(en, C3, smoothstep(0.55, 0.95, joint) * 0.40 * saturate(1.0 - aa / 3.0));
+  col *= 1.0 - 0.25 * fl * fl;
   rough = 0.20; spec = 0.7;
 }
 else if (st == 9) {
@@ -258,7 +278,7 @@ else if (st == 8) {
   float dome = saturate(-d / 5.0);
   float far = saturate(1.0 - aa / 14.0);
   col = lerp(C1, C2, lerp(0.5, h1, far)) * Tint * (0.82 + 0.36 * lerp(0.5, h2, far));
-  float3 hue = h3 < 0.16 ? float3(1.18, 0.99, 0.80) : (h3 < 0.34 ? float3(0.84, 1.08, 0.98) : float3(1.0, 1.0, 1.0));
+  float3 hue = h3 < 0.16 ? float3(1.07, 1.00, 0.90) : (h3 < 0.34 ? float3(0.95, 1.00, 1.03) : float3(1.0, 1.0, 1.0));
   col *= lerp(float3(1, 1, 1), hue, far);
   float g2 = saturate(1.0 - aa / 1.1);
   col *= (0.86 + 0.28 * lerp(0.5, VN(q / 1.3 + id), g2)) * (0.76 + 0.48 * FB3(q / 8.0 + id * 3.0, aa / 8.0));
@@ -273,6 +293,7 @@ else if (st == 8) {
   float water = smoothstep(0.25, 0.65, pudA * 1.35 - dome * 0.35 + joint * 0.25);
   col *= lerp(float3(1.0, 1.0, 1.0), float3(0.56, 0.62, 0.78), water) * lerp(1.0, 0.85, pudA);
   rough = lerp(lerp(0.52 + 0.20 * h2, 0.72, joint), 0.46, water);
+  //DAMP
 }
 else if (st == 12) {
   // lit paper (lanterns) and flames: hot core facing the eye, paper ribs, darker rim
@@ -320,6 +341,24 @@ else {
   rough = 0.10; spec = 0.6;
 }
 col *= 1.0 + edgeLight * (st == 0 ? 0.4 : 0.0);
+if (K.z > 0.5 && st != 6 && st != 12) {
+  // High: painted highlight on the edges the mesh marks as worn (vertex colour), and a surface that is not equally matt everywhere
+  float edge = wearM * saturate(1.0 - aa / 3.5);
+  float eg = st == 11 ? 0.55 : (st == 4 ? 0.30 : (st == 2 ? 0.12 : (st == 5 ? 0.0 : (st == 0 ? 0.20 : 0.34))));
+  col = col * (1.0 + eg * edge) + edge * eg * 0.018;
+  float blot = NB4(q / 57.0 + sd + 21.0).g - 0.5, smudge = lerp(0.5, VN(q / 7.0 + sd + 3.0), saturate(1.0 - aa / 3.0)) - 0.5;
+  if (st == 3) rough = 0.52; else if (st == 7) rough = min(rough, 0.46); else if (st == 11) rough = 0.27; else if (st == 4) rough = min(rough, 0.40);
+  else if (st == 1) rough = 0.72; else if (st == 2) rough = 0.74;   // roofs: matt fired clay, or the moon turns every ridge white
+  if (st == 5) col *= 0.97 + 0.22 * blot;
+  if (st != 0 && st != 5 && st != 8 && st != 9 && st != 10) rough += blot * 0.45 + smudge * 0.16 - edge * 0.22;
+  if (st == 8) rough = lerp(rough - 0.12 + blot * 0.3, 0.40, saturate((0.56 - rough) * 10.0));   // wet patches glint softly, without an edge and never as a white sheet that hides a player
+}
+if (K.w > 0.5) {
+  // colour hierarchy: walls, ground and timber step back, cloth, enamel and lamps keep their colour
+  float sat = st == 0 ? 0.90 : (st == 1 ? 0.88 : (st == 8 ? 0.72 : (st == 3 ? 0.84 : (st == 2 ? 0.85 : ((st == 7 || st == 10 || st == 9) ? 0.78 : 1.0)))));
+  float val = st == 0 ? 1.04 : (st == 8 ? 0.90 : (st == 1 ? 0.93 : (st == 2 ? 0.78 : 1.0)));
+  col = lerp(dot(col, float3(0.30, 0.59, 0.11)).xxx, col, sat) * val;
+}
 col *= lerp(1.0, VC.g, 0.9);
 col *= 1.0 + EdgeAmt * 0.0;
 col = max(col, 0.0);
@@ -333,8 +372,6 @@ HEIGHT = r"""
 float h = 0.0;
 float2 gq = float2(0.0, 0.0);   // baked-gradient part of dh/dq (q = the two world axes of the face)
 float fd = saturate(1.0 - aa / 6.0);
-float ga = (Alt < 0.5) ? LP.z : ((Alt < 1.5) ? LP.x : LP.y);
-float gc = (Alt < 0.5) ? LP.x + LP.y : ((Alt < 1.5) ? LP.y + LP.z : LP.x + LP.z);
 if (st == 0) {
   float2 d1 = NBD(float2(q.x / 7.0, q.y / 70.0) + sd * 2.0);
   float2 d2 = NBD(float2(q.x / 26.0 + q.y / 90.0, q.y / 11.0) + sd);
@@ -347,8 +384,8 @@ else if (st == 1) {
 else if (st == 2) { gq = 0.5 * NBD(q / 5.0 + sd) / 5.0; }
 else if (st == 3 || st == 7) {
   float pl = floor(gc / 14.0 + sd);
-  h = 0.30 * FB3(float2(gc * 0.9 + pl * 7.0, ga / 28.0) + sd, aa / 1.1)
-    - 0.30 * (1.0 - smoothstep(0.25, 0.25 + aa * 0.7 + 0.55, min(frac(gc / 14.0), 1.0 - frac(gc / 14.0)) * 14.0));
+  h = (st == 7 ? 0.08 : 0.15) * FB3(float2(gc * 0.9 + pl * 7.0, ga / 28.0) + sd, aa / 1.1)
+    - (st == 7 ? 0.0 : 0.16) * (1.0 - smoothstep(0.25, 0.25 + aa * 0.7 + 0.55, min(frac(gc / 14.0), 1.0 - frac(gc / 14.0)) * 14.0));
 }
 else if (st == 4) { gq = 0.35 * NBD(q / 2.2 + sd) / 2.2; }
 else if (st == 8) {
@@ -359,14 +396,28 @@ else if (st == 8) {
   float h2 = H2(id + 19.0), h3 = H2(id + 3.0);
   float2 wob = (float2(NB4(q / 6.0 + 13.0).g, NB4(q / 6.0 + 57.0).g) - 0.5) * 2.6;
   float2 hsz = float2(10.0, 7.6) - float2(2.0 * h2 * h2, 1.4 * h3 * h3);
-  float d = length(max(abs(f + wob) - (hsz - 4.6), 0.0)) - 4.6;
+  float2 pm = f + wob, m = max(abs(pm) - (hsz - 4.6), 0.0);
+  float L = length(m), d = L - 4.6;
   float dome = sqrt(saturate(-d / 5.5));
   float pudA = smoothstep(0.515, 0.60, NB4(q / 420.0 + 2.0).g + (NB4(q / 47.0 + 9.0).g - 0.5) * 0.10);
   float calm = 1.0 - smoothstep(0.25, 0.65, pudA * 1.35 - saturate(-d / 5.0) * 0.35);
-  h = (1.4 * dome + 0.8 * (h2 - 0.5) * dot(f, float2(0.09, 0.05)) * dome) * calm;
-  gq = 0.30 * NBD(q / 3.0 + sd) / 3.0 * calm;
+  // the slope of the round edge is written out, not taken with ddx / ddy: those are one value per 2x2 pixels and the square root is vertical at the rim,
+  // so every stone had a dotted, stepped outline that MSAA cannot smooth. The slope is limited and spread over at least a pixel.
+  float w = max(aa * 0.8, 0.6);
+  float sl = 0.127 / sqrt(max(-d / 5.5, max(0.08, aa * 0.18))) * (1.0 - smoothstep(-w, w, d)) * smoothstep(0.0, 1.5, L);
+  gq = (0.30 * NBD(q / 3.0 + sd) / 3.0 - sl * sign(pm) * m / max(L, 1e-3) + 0.8 * (h2 - 0.5) * float2(0.09, 0.05) * dome) * calm;
 }
-else if (st == 5) { h = 0.25 * lerp(0.5, VN(float2(q.x / 0.9, q.y / 0.9)), saturate(1.0 - aa / 0.5)); }
+else if (st == 5) { gq = 2.2 * NBD(float2(q.x / 15.0, q.y / 95.0) + sd + 3.0) * float2(1.0 / 15.0, 1.0 / 95.0); }
+if (K.z > 0.5) {
+  float2 fine = NBD(q / 1.3 + sd + 5.0) * saturate(1.0 - aa / 0.9);
+  float2 mid = NBD(q / 11.0 + sd + 9.0) * saturate(1.0 - aa / 8.0);
+  if (st == 0) gq += 0.16 * fine / 1.3 + 0.55 * mid / 11.0;            // sand grain and trowel dents
+  else if (st == 1) gq += 0.22 * fine / 1.3 + 1.6 * mid / 11.0;        // tooled stone
+  else if (st == 2 || st == 11) gq += 0.45 * mid / 11.0;               // uneven glaze: the highlight breaks up
+  else if (st == 4) gq += 0.20 * fine / 1.3;
+  else if (st == 3 || st == 7) h += 0.03 * lerp(0.5, VN(float2(gc * 2.4, ga / 9.0) + sd), saturate(1.0 - aa / 0.6));
+  else if (st == 8) gq += 0.10 * fine / 1.3;
+}
 h *= fd * BumpAmt; gq *= fd * BumpAmt;
 float3 tqx = bTop ? float3(1, 0, 0) : ((A.x > A.y) ? float3(0, 1, 0) : float3(1, 0, 0));
 float3 tqy = bTop ? float3(0, 1, 0) : float3(0, 0, 1);
@@ -403,6 +454,19 @@ KNEE = """
 float3 md = Muz.xyz - P;   // short warm glow around the last muzzle flash: 70 ms, 4.5 m, no real light
 float mf = saturate(1.0 - (T - Muz.w) / 0.07) * pow(saturate(1.0 - dot(md, md) / 202500.0), 2.0);
 E += float3(1.00, 0.60, 0.24) * 0.6 * mf * saturate(dot(N, md) / max(length(md), 1.0) * 0.6 + 0.4);
+if (K.w > 0.5) {
+  // night mood: where lantern light runs out the surface turns blue-violet, inside a pool it stays amber; same luminance, so nobody gets darker or brighter
+  float el = dot(E, float3(0.30, 0.59, 0.11));
+  float dim = 1.0 - smoothstep(0.05, 0.60, el);
+  float wm = saturate((E.r - E.b) / max(E.r, 0.02) * 2.0);   // how amber the light is: a pool fades out amber, not olive
+  E = lerp(E, el * float3(0.90, 0.92, 1.70), COOLK * dim * (1.0 - 0.2 * wm));
+  E *= lerp(float3(1.0, 1.0, 1.0), WARMK, wm * (1.0 - 0.85 * dim));   // paper light stays amber on grey stone
+  // navy lettering and cloth: amber light has no blue, so they went black. Strongly blue paint keeps a neutral share of the light (same brightness)
+  float navy = smoothstep(0.50, 0.75, (Base.b - max(Base.r, Base.g)) / max(Base.b, 1e-3));
+  E = lerp(E, el * float3(0.85, 0.97, 1.45), 0.7 * navy);
+  E = max(E, 0.0);
+  E *= lerp(POOLLO, POOLHI, smoothstep(0.12, 0.95, el));   // a pool of light has a core and an edge
+}
 E.r = min(E.r, E.g * 1.5 + 0.02);   // red bounce off roofs and awnings must not paint walls rose
 float l = dot(E, float3(0.30, 0.59, 0.11));
 float3 r = Base * E / (1.0 + max(l - 0.40, 0.0) * 1.6);
@@ -419,7 +483,7 @@ float3 R = reflect(V, N); R.z = abs(R.z);
 float3 q = P + R * 220.0;
 float2 uv = (q.xy - Org.xy) * Inv.xy;
 float fh = Texture3DSampleLevel(VF, VFSampler, float3(uv, 0.5), 0).r;
-float3 uvw = float3(uv, saturate((q.z - fh) * Inv.z));
+float3 uvw = float3(uv, clamp((q.z - fh) * Inv.z, 0.0625, 0.9375));   // half a layer in (8 layers)
 float4 TR = Texture3DSampleLevel(VR, VRSampler, uvw, 0);
 float4 TG = Texture3DSampleLevel(VG, VGSampler, uvw, 0);
 float4 TB = Texture3DSampleLevel(VB, VBSampler, uvw, 0);
@@ -434,16 +498,65 @@ float3 w = refl * fres * lerp(0.10 + 0.15 * stone, 1.2, pud);
 return w / (1.0 + 3.0 * dot(w, float3(0.30, 0.59, 0.11)));   // never a white sheet
 """
 
-def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nbank_expr):
+# lantern highlights and gloss reflections without any light or capture: the SH L1 of the volume gives the strongest direction and its colour
+# (GGX lobe), and the same SH read along the mirrored view ray gives what a glossy surface reflects. High / Ultra (Look.y).
+SPEC = """
+if (K.y <= 0.0) return float3(0.0, 0.0, 0.0);
+float3 lw = float3(0.30, 0.59, 0.11);
+float3 V = normalize(Cam - P);
+float nl2 = dot(N, N); N = nl2 > 1e-6 ? N * rsqrt(nl2) : float3(0, 0, 1);
+float3 d = lw.r * TR.yzw + lw.g * TG.yzw + lw.b * TB.yzw;
+float dl = length(d);
+float3 L = d / max(dl, 1e-5);
+float dirness = saturate(dl / (dot(lw, float3(TR.x, TG.x, TB.x)) * 1.6 + 1e-4));
+float3 Lc = float3(length(TR.yzw), length(TG.yzw), length(TB.yzw));
+float r = clamp(Rough, 0.14, 1.0), a = r * r, a2 = a * a;
+float3 Hv = normalize(L + V);
+float NoH = saturate(dot(N, Hv)), NoL = saturate(dot(N, L)), NoV = saturate(abs(dot(N, V)) + 1e-4), VoH = saturate(dot(V, Hv));
+float3 F0 = lerp(F.xxx, saturate(Base * 1.6), Metal);
+float3 Fr = F0 + (1.0 - F0) * pow(1.0 - VoH, 5.0);
+float D = a2 / max(3.14159 * pow(NoH * NoH * (a2 - 1.0) + 1.0, 2.0), 1e-5);
+float Vis = 0.25 / max(lerp(2.0 * NoL * NoV, NoL + NoV, a), 1e-3);
+float3 s = D * Vis * Fr * NoL * Lc * dirness * 3.6;
+float3 R = reflect(-V, N);
+float gloss = 1.0 - r;
+float3 Er = Lc * dirness * 1.7 * pow(saturate(dot(R, L)), lerp(2.0, 22.0, gloss * gloss)) + max(float3(TR.x, TG.x, TB.x), 0.0) * 0.10 + float3(0.016, 0.026, 0.070) * saturate(R.z + 0.2);
+float3 env = Er * (F0 + (max(gloss.xxx, F0) - F0) * pow(1.0 - NoV, 5.0) * GRAZE) * gloss * gloss * 2.0;
+float3 o = s + env;
+return o / (1.0 + 1.6 * dot(o, lw)) * AO * K.y;
+"""
+F0_BY_STYLE = {4: 0.22, 11: 0.08, 6: 0.08, 8: 0.035, 2: 0.05, 7: 0.05, 3: 0.04, 1: 0.035}
+
+def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nbank_expr, vnormal_expr=None, rough_expr=None, metal_expr=None, timber=True):
+    """returns (emissive expression, contact expression or None)."""
     """irradiance from the baked volume (Scripts/mat_light.py) times Base with a knee; the paving also mirrors the lantern light."""
     import mat_light
     mat_light.ensure_assets()
     E = mat_light.irradiance(mat, wpos_expr, normal_expr, -2700, 1500)
-    k = custom(mat, KNEE.replace("0.40, 0.0) * 1.6", "0.28, 0.0) * 2.4") if style == 8 else KNEE, ("E", "Base", "P", "N", "Muz", "T"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
+    samples = mat_light.irradiance.samples
+    k = custom(mat, (KNEE.replace("0.40, 0.0) * 1.6", "0.42, 0.0) * 0.95").replace("min(r.r, r.b)", "min(r.r, r.b * 1.07)").replace("E.g * 1.5 + 0.02", "E.g * (1.42 + 0.43 * smoothstep(0.12, 0.45, E.g)) + 0.02") if style == 8 else KNEE).replace("WARMK", "float3(1.33, 0.82, 0.58)" if style == 8 else "float3(1.23, 0.875, 0.76)").replace("COOLK", "0.05" if not timber else "0.20" if style in (3, 7, 10) else "0.58").replace("POOLLO", {8: "0.92", 0: "0.96", 1: "0.96"}.get(style, "1.0")).replace("POOLHI", {8: "1.25", 0: "1.10", 1: "1.10"}.get(style, "1.0"))\
+        .replace("return r;", "r.b = min(r.b, r.g * 0.82);   // bare timber stays brown in blue light, never rose\nreturn r;" if timber and style in (3, 10) else "r.b = min(r.b, max(r.r, r.g) * 2.1 + 0.004);   // deep blue houses stay slate, not ink\nreturn r;"), ("E", "Base", "P", "N", "Muz", "T", "K"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
     lib.connect_material_expressions(E, "", k, "E"); lib.connect_material_expressions(base_rgb, "", k, "Base")
+    lib.connect_material_expressions(mat_light._mpc(mat, "Look", -1200, 1900), "", k, "K")
     muz = mat_light._mpc(mat, "Muzzle", -1200, 1750); tm = lib.create_material_expression(mat, unreal.MaterialExpressionTime, -1200, 1830)
     lib.connect_material_expressions(wpos_expr, "", k, "P"); lib.connect_material_expressions(normal_expr, "", k, "N"); lib.connect_material_expressions(muz, "", k, "Muz"); lib.connect_material_expressions(tm, "", k, "T")
-    if style != 8: return k
+    ao = None
+    out = k
+    if vnormal_expr is not None and style not in (6, 12):
+        ao = mat_light.contact(mat, wpos_expr, vnormal_expr, -2700, 3300)
+        kao = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -700, 1500)
+        lib.connect_material_expressions(k, "", kao, "A"); lib.connect_material_expressions(ao, "", kao, "B")
+        if style in (0, 5, 9, 10): return kao, ao   # plaster, cloth, brick, planks: far too matt for a visible highlight, so it is not paid for on every wall
+        sp = custom(mat, SPEC.replace("GRAZE", "0.3" if style == 11 else "1.0"), (   # enamel signs seen edge-on must keep their letters
+            "TR", "TG", "TB", "N", "P", "Cam", "Rough", "Base", "Metal", "F", "K", "AO"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 3000)
+        fk = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -1200, 3000); fk.set_editor_property("r", F0_BY_STYLE.get(style, 0.03))
+        for nm, t in zip(("TR", "TG", "TB"), samples):
+            lib.connect_material_expressions(t, "RGBA", sp, nm)
+        for nm, e in (("N", normal_expr), ("P", wpos_expr), ("Cam", cam_expr), ("Rough", rough_expr), ("Base", base_rgb), ("Metal", metal_expr), ("F", fk), ("K", mat_light._mpc(mat, "Look", -1200, 3100)), ("AO", ao)):
+            lib.connect_material_expressions(e, "", sp, nm)
+        out = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -600, 1500)
+        lib.connect_material_expressions(kao, "", out, "A"); lib.connect_material_expressions(sp, "", out, "B")
+    if style != 8: return out, ao
     names = ("P", "N", "Cam", "NBank", "VR", "VG", "VB", "VF", "Org", "Inv", "Prm")
     wet = custom(mat, WET, names, unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 2300)
     src = {"P": wpos_expr, "N": normal_expr, "Cam": cam_expr, "NBank": nbank_expr}
@@ -453,8 +566,8 @@ def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nban
     src["Org"] = mat_light._mpc(mat, "LightOrigin", -1400, 2700); src["Inv"] = mat_light._mpc(mat, "LightInvExt", -1400, 2760); src["Prm"] = mat_light._mpc(mat, "LightParams", -1400, 2820)
     for n in names: lib.connect_material_expressions(src[n], "", wet, n)
     add = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -600, 1900)
-    lib.connect_material_expressions(k, "", add, "A"); lib.connect_material_expressions(wet, "", add, "B")
-    return add
+    lib.connect_material_expressions(out, "", add, "A"); lib.connect_material_expressions(wet, "", add, "B")
+    return add, ao
 
 def noise_texture(name="T_KitNoiseBank"):
     """Tileable noise bank (Scripts/gen_noise_bank.py -> Saved/gen/T_KitNoiseBank.png), imported once as /Game/Kit/Textures/T_KitNoiseBank (16-bit linear uncompressed, mips, wrap)."""
@@ -475,8 +588,17 @@ def noise_texture(name="T_KitNoiseBank"):
     unreal.EditorAssetLibrary.save_asset(tp)
     return tex
 
+# damp ground round wells and fountains: a flat disc that repeats the paving under it and darkens towards the middle with a soft, ragged edge;
+# its rim has exactly the colour of the paving, so the outline of the disc cannot be seen. An own master, the plain paving pays nothing for it.
+DAMP = """float rr = length(LP.xy) / 50.0;
+  float dk = smoothstep(0.26, 0.78, rr + (NB4(q / 62.0 + 27.0).g - 0.5) * 1.1 + (NB4(q / 17.0 + 5.0).g - 0.5) * 0.45);
+  dk = max(dk, smoothstep(0.80, 0.96, rr));
+  col *= lerp(float3(0.56, 0.58, 0.64), float3(1.0, 1.0, 1.0), dk); rough -= 0.10 * (1.0 - dk);"""
+
 def make_master(style):
-    name = "M_Kit_S%d" % style; full = PATH + "/" + name
+    damp = style == 13
+    if damp: style = 8
+    name = "M_Kit_S8D" if damp else "M_Kit_S%d" % style; full = PATH + "/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(full):
         mat = unreal.EditorAssetLibrary.load_asset(full); lib.delete_all_material_expressions(mat)
     else:
@@ -507,9 +629,10 @@ def make_master(style):
     names = {}
     for nm, dv, y in (("Style", 0.0, 900), ("Seed", 0.0, 950), ("Wear", 1.0, 1000), ("Scale", 1.0, 1050), ("Alt", 0.0, 1100), ("EdgeAmt", 0.0, 1150), ("Emis", 0.0, 1200), ("BumpAmt", 1.0, 1250), ("Cube", 0.0, 1300), ("Detail", 1.0, 1350)):
         names[nm] = sparam(mat, nm, dv, -1400, y)
-    ins = ["P", "N", "LP", "VC", "Tint", "C1", "C2", "C3", "Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Cube", "Detail", "SZ", "VA", "NBank", "Cam"]
+    ins = ["P", "N", "LP", "VC", "Tint", "C1", "C2", "C3", "Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Cube", "Detail", "SZ", "VA", "NBank", "Cam", "K"]
     PRE = PRELUDE.replace("int st = (int)(Style + 0.5);", "int st = %d;" % style)   # constant style: the compiler drops every other branch
-    code = COLOR
+    if damp: PRE = PRE.replace("//DAMPN", "N = float3(0.0, 0.0, 1.0); bTop = true;")
+    code = COLOR.replace("//DAMP", DAMP) if damp else COLOR
     col = custom(mat, PRE + code, ins, unreal.CustomMaterialOutputType.CMOT_FLOAT4, -300, 300)
     srcs = {"P": wpos, "N": vn, "LP": lp, "VC": vc, "Tint": tint, "C1": c1, "C2": c2, "C3": c3}
     szk = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -1600, 1400)
@@ -528,22 +651,29 @@ def make_master(style):
     nbd = lib.create_material_expression(mat, unreal.MaterialExpressionTextureObject, -1600, 1580)
     nbd.set_editor_property("texture", noise_texture("T_KitNoiseBankD")); srcs["NBankD"] = nbd
     cam = lib.create_material_expression(mat, unreal.MaterialExpressionCameraPositionWS, -1600, 1650); srcs["Cam"] = cam
+    import mat_light
+    mat_light.ensure_assets()
+    look = mat_light._mpc(mat, "Look", -1600, 1720); srcs["K"] = look
     for k in ins:
         if k == "VA": lib.connect_material_expressions(vc, "A", col, "VA")
         else: lib.connect_material_expressions(srcs[k], "", col, k)
-    bump = custom(mat, PRE + HEIGHT, ["P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank", "NBankD"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 800)
+    bump = custom(mat, PRE + HEIGHT, ["P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank", "NBankD", "K"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 800)
     srcs["BumpAmt"] = names["BumpAmt"]
-    for k in ("P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank", "NBankD"): lib.connect_material_expressions(srcs[k], "", bump, k)
+    for k in ("P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank", "NBankD", "K"): lib.connect_material_expressions(srcs[k], "", bump, k)
     mrgb = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -100, 250)
     mrgb.set_editor_property("r", True); mrgb.set_editor_property("g", True); mrgb.set_editor_property("b", True); mrgb.set_editor_property("a", False)
     lib.connect_material_expressions(col, "", mrgb, "")
     ma = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -100, 400)
     ma.set_editor_property("r", False); ma.set_editor_property("g", False); ma.set_editor_property("b", False); ma.set_editor_property("a", True)
     lib.connect_material_expressions(col, "", ma, "")
-    lib.connect_material_property(mrgb, "", unreal.MaterialProperty.MP_BASE_COLOR)
     lib.connect_material_property(ma, "", unreal.MaterialProperty.MP_ROUGHNESS)
     lib.connect_material_property(bump, "", unreal.MaterialProperty.MP_NORMAL)
-    amb = add_ambient_kit(mat, mrgb, bump, wpos, style, cam, nbk)
+    amb, ao = add_ambient_kit(mat, mrgb, bump, wpos, style, cam, nbk, vn, ma, sparam(mat, "Metal", 0.0, -1400, 1400))
+    base = mrgb
+    if ao is not None:   # contact also dims the moon a little, or a crate would still float in moonlight
+        cc = custom(mat, "return C * lerp(1.0, A, 0.6);", ["C", "A"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -100, 100)
+        lib.connect_material_expressions(mrgb, "", cc, "C"); lib.connect_material_expressions(ao, "", cc, "A"); base = cc
+    lib.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
     em = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 600)
     lib.connect_material_expressions(mrgb, "", em, "A"); lib.connect_material_expressions(names["Emis"], "", em, "B")
     tot = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -500, 600)
@@ -583,8 +713,8 @@ SLOTS = {
     "Iron":       (4, (0.33, 0.35, 0.43), (0.50, 0.52, 0.62), (0.40, 0.26, 0.18), 16.0, 0, 1.0, 1),
     "Fabric":     (5, (0.94, 0.62, 0.26), (0.24, 0.22, 0.46), (0.5, 0.5, 0.5), 17.0, 0, 1.0, 1),
     "FabricSand": (5, (0.22, 0.46, 0.50), (0.82, 0.74, 0.62), (0.5, 0.5, 0.5), 18.0, 0, 1.0, 1),
-    "Banner":     (5, (0.22, 0.21, 0.48), (0.25, 0.24, 0.52), (0.5, 0.5, 0.5), 35.0, 0, 1.0, 1.6),
-    "BannerWarm": (5, (0.76, 0.40, 0.16), (0.70, 0.35, 0.13), (0.5, 0.5, 0.5), 36.0, 0, 1.0, 1.6),
+    "Banner":     (5, (0.22, 0.21, 0.48), (0.22, 0.21, 0.48), (0.5, 0.5, 0.5), 35.0, 0, 1.0, 1.6),
+    "BannerWarm": (5, (0.62, 0.32, 0.17), (0.62, 0.32, 0.17), (0.5, 0.5, 0.5), 36.0, 0, 1.0, 1.6),
     "Sack":       (5, (0.62, 0.52, 0.44), (0.56, 0.47, 0.40), (0.5, 0.5, 0.5), 19.0, 0, 1.0, 0.18),
     "Lemon":      (2, (0.96, 0.74, 0.20), (0.90, 0.52, 0.12), (0.6, 0.4, 0.2), 22.0, 0, 0.3, 1),
     "Soil":       (1, (0.24, 0.19, 0.18), (0.20, 0.15, 0.15), (0.16, 0.16, 0.16), 23.0, 0, 0.3, 1),
@@ -597,6 +727,7 @@ SLOTS = {
     "EnamelBlue": (11, (0.18, 0.28, 0.56), (0.9, 0.9, 0.9), (0.06, 0.12, 0.30), 33.0, 0, 1.0, 1),
     "EnamelGold": (11, (0.94, 0.68, 0.26), (0.9, 0.9, 0.9), (0.55, 0.34, 0.10), 34.0, 0, 1.0, 1),
     "Paving":     (8, (0.50, 0.50, 0.57), (0.40, 0.41, 0.50), (0.48, 0.45, 0.52), 25.0, 0, 1.0, 1),
+    "PavingDamp": (13, (0.50, 0.50, 0.57), (0.40, 0.41, 0.50), (0.48, 0.45, 0.52), 25.0, 0, 1.0, 1),
     "Glass":      (6, (0.08, 0.10, 0.22), (0.22, 0.30, 0.52), (0.5, 0.5, 0.5), 20.0, 0, 1.0, 1),
     "Lamp":       (12, (1.0, 0.62, 0.20), (1.0, 0.90, 0.60), (0.5, 0.5, 0.5), 21.0, 0, 1.0, 1),
     "PaperAmber": (12, (1.0, 0.64, 0.20), (1.0, 0.88, 0.55), (0.5, 0.5, 0.5), 37.0, 0, 1.0, 1),
@@ -622,6 +753,7 @@ def make_instances(masters):
         emis = EMIS.get(nm, 0.0)
         for pn, v in (("Style", style), ("Seed", seed), ("Alt", alt), ("Wear", wear), ("Scale", scale), ("Emis", emis)):
             lib.set_material_instance_scalar_parameter_value(mi, pn, float(v))
+        lib.set_material_instance_scalar_parameter_value(mi, "Metal", 0.85 if nm == "EnamelGold" else 0.0)
         lib.set_material_instance_scalar_parameter_value(mi, "Cube", 1.0 if nm.startswith(("Plaster", "Wall")) else 0.0)
         unreal.EditorAssetLibrary.save_asset(full)
     print("OK: kit instances " + str(len(SLOTS)))

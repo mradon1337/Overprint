@@ -39,10 +39,11 @@ namespace
 	}
 	FLinearColor OPDetailFloorTint(int32 St, int32 Grp)
 	{
-		if (St == 0) return Grp == 2 ? FLinearColor(0.30f, 0.36f, 0.45f) : (Grp == 1 ? FLinearColor(0.34f, 0.37f, 0.42f) : FLinearColor(0.36f, 0.38f, 0.44f));
-		if (St == 1) return Grp == 2 ? FLinearColor(0.58f, 0.64f, 0.72f) : FLinearColor(0.62f, 0.66f, 0.74f);
-		if (St == 4) return FLinearColor(0.33f, 0.34f, 0.37f);
-		if (St == 2) return FLinearColor(0.82f, 0.46f, 0.32f);
+		// the same tints as the floor slabs in OPDress.cpp (DressGround)
+		if (St == 0) return Grp == 2 ? FLinearColor(0.88f, 0.94f, 1.02f) : (Grp == 1 ? FLinearColor(0.96f, 0.96f, 0.96f) : FLinearColor(1.f, 0.98f, 0.98f));
+		if (St == 1) return Grp == 2 ? FLinearColor(1.14f, 1.16f, 1.20f) : FLinearColor(1.22f, 1.18f, 1.18f);
+		if (St == 4) return FLinearColor(0.70f, 0.70f, 0.72f);
+		if (St == 2) return FLinearColor(1.30f, 0.82f, 0.62f);
 		return FLinearColor(0.9f, 0.85f, 0.8f);
 	}
 }
@@ -524,15 +525,13 @@ namespace OPDressDetail
 				for (int32 k = 0; k < 3; ++k) Box(FVector(P.X, P.Y, Z0 + 1.55f), 60.f * k + 15.f, FVector(48.f, 2.4f, 0.4f), FName("Iron"), FLinearColor(0.7f, 0.7f, 0.7f), CSmall, false, AFlat);
 			}
 		}
-		// damp zones around wells and fountains: three stacked darker discs
+		// damp zones around wells and fountains: one disc, the material fades it into the paving
 		for (const FOPMapSlot& K : S)
 		{
 			if (K.Kind != TEXT("prop") || !(K.Tag == TEXT("well") || K.Tag == TEXT("fountain"))) continue;
 			int32 X, Y; if (!M->WorldToCell(K.Loc, X, Y)) continue;
 			const FString Ar = AreaOf(X, Y); const int32 St = FloorStyle(Ar), Grp = GroupOf(Ar); const FLinearColor B0 = OPDetailFloorTint(St, Grp);
-			static const float Rd[3] = { 2.8f, 2.1f, 1.5f }, Kd[3] = { 0.84f, 0.72f, 0.60f };
-			for (int32 k = 0; k < 3; ++k)
-				Put(NCyl, FVector(K.Loc.X + 10.f * k, K.Loc.Y - 8.f * k, K.Loc.Z + 0.7f + 0.12f * k), 0.f, FVector(Rd[k] * 2.f, Rd[k] * 1.7f, 0.004f), FLinearColor(B0.R * Kd[k], B0.G * Kd[k], B0.B * Kd[k] * 0.98f), FName("Paving"), NAME_None, CSmall, false, AFlat, GNone, -1, -1);
+			Put(NCyl, FVector(K.Loc.X, K.Loc.Y, K.Loc.Z + 0.7f), 0.f, FVector(5.6f, 4.8f, 0.004f), B0, FName("PavingDamp"), NAME_None, CSmall, false, AFlat, GNone, -1, -1);
 		}
 	}
 

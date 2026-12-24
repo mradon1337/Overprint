@@ -95,6 +95,16 @@ def ear_clip(poly):
     return tris
 
 # ---------------------------------------------------------------- mesh
+def smooth_prof(p, sub=3):
+    """Catmull-Rom through the points of a lathe profile: round paper lanterns without corners in the outline."""
+    out = []
+    for i in range(len(p) - 1):
+        a, b, c, d = p[max(i - 1, 0)], p[i], p[i + 1], p[min(i + 2, len(p) - 1)]
+        for k in range(sub):
+            t = k / sub
+            out.append(tuple(0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t ** 3) for j in range(2)))
+    return out + [tuple(p[-1])]
+
 class Mesh:
     def __init__(s):
         s.P = []; s.N = []; s.UV = []; s.C = []; s.T = []; s.M = []
@@ -369,5 +379,6 @@ def save_static_mesh(path, name, m, materials, lod_ratios=(1.0, 0.4, 0.15), min_
     if sm is None: raise RuntimeError("create failed " + name)
     for i, mid in enumerate(mats0):
         sm.set_material(i, materials[mid])
+    sm.set_editor_property("allow_cpu_access", True)   # OPLightContact reads the triangles at load time, also in the packaged game
     unreal.EditorAssetLibrary.save_asset(full)
     return counts

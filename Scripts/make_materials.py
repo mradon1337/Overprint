@@ -449,7 +449,10 @@ def make_paint(name="M_Paint", hemi=False, style_n=None):
         amb = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -700, 220)
         lib.connect_material_expressions(mrgb, "", amb, "A"); lib.connect_material_expressions(lp2, "", amb, "B")
     else:
-        amb = mat_light.lit_color(mat, mrgb, vn, wpos, "", -2200, 1500)
+        # the look of the kit (night mood, contact shade) for everything still painted with M_Paint: pots, bark, soil, boxes, wall shards
+        moo = mat_light.mood_color(mat, mrgb, vn, wpos, 0.88, -2200, 1500)
+        amb = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -640, 1500)
+        lib.connect_material_expressions(moo, "", amb, "A"); lib.connect_material_expressions(mat_light.contact(mat, wpos, vn, -2200, 3000), "", amb, "B")
     tot = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -500, 600)
     lib.connect_material_expressions(amb, "", tot, "A"); lib.connect_material_expressions(mul, "", tot, "B")
     lib.connect_material_property(tot, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)

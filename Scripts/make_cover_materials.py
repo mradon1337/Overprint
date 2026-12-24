@@ -8,7 +8,7 @@ exec(compile(_src[:_src.index("\ntry:\n    unreal.EditorAssetLibrary.make_direct
 
 # name: (style, C1, C2, C3, seed, wear, emissive); colours as seen on screen. Muted: cover must stay calmer than the players' glow. No pink, no cyan.
 CV = {
-    "CvRed":     (11, (0.57, 0.20, 0.13), (0.9, 0.9, 0.9), (0.80, 0.48, 0.28), 51.0, 0.7, 0.0),
+    "CvRed":     (11, (0.55, 0.18, 0.14), (0.9, 0.9, 0.9), (0.80, 0.48, 0.28), 51.0, 0.7, 0.0),
     "CvTeal":    (11, (0.13, 0.36, 0.40), (0.9, 0.9, 0.9), (0.36, 0.58, 0.58), 52.0, 0.7, 0.0),
     "CvPlum":    (11, (0.37, 0.24, 0.37), (0.9, 0.9, 0.9), (0.54, 0.47, 0.64), 53.0, 0.7, 0.0),
     "CvBrass":   (11, (0.76, 0.56, 0.24), (0.9, 0.9, 0.9), (0.90, 0.73, 0.42), 54.0, 0.6, 0.0),
@@ -215,10 +215,13 @@ def make_breakable():
     ma = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -100, 400)
     ma.set_editor_property("r", False); ma.set_editor_property("g", False); ma.set_editor_property("b", False); ma.set_editor_property("a", True)
     lib.connect_material_expressions(col, "", ma, "")
-    lib.connect_material_property(mrgb, "", unreal.MaterialProperty.MP_BASE_COLOR)
     lib.connect_material_property(ma, "", unreal.MaterialProperty.MP_ROUGHNESS)
     lib.connect_material_property(bump, "", unreal.MaterialProperty.MP_NORMAL)
-    amb = add_ambient_kit(mat, mrgb, bump, wpos, 3, None, nbk)
+    cam = lib.create_material_expression(mat, unreal.MaterialExpressionCameraPositionWS, -1400, 600)
+    amb, ao = add_ambient_kit(mat, mrgb, bump, wpos, 3, cam, nbk, vn, ma, sparam(mat, "Metal", 0.0, -1400, 700), timber=False)
+    base = custom(mat, "return C * lerp(1.0, A, 0.55);", ["C", "A"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -100, 100)
+    lib.connect_material_expressions(mrgb, "", base, "C"); lib.connect_material_expressions(ao, "", base, "A")
+    lib.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
     lib.connect_material_property(amb, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     spec = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -100, 700); spec.set_editor_property("r", 0.25)
     lib.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
@@ -240,7 +243,7 @@ def make_cv():
         mi.set_editor_property("parent", unreal.load_asset(PATH + "/M_Kit_S%d" % style))
         for pn, v in (("C1", c1), ("C2", c2), ("C3", c3)):
             l = lin(v); lib.set_material_instance_vector_parameter_value(mi, pn, unreal.LinearColor(l[0], l[1], l[2], 1))
-        for pn, v in (("Style", style), ("Seed", seed), ("Alt", 0.0), ("Wear", wear), ("Scale", SCALE.get(nm, 1.0)), ("Emis", emis), ("Cube", 0.0)):
+        for pn, v in (("Style", style), ("Seed", seed), ("Alt", 0.0), ("Wear", wear), ("Scale", SCALE.get(nm, 1.0)), ("Emis", emis), ("Metal", 0.85 if nm == "CvBrass" else 0.0), ("Cube", 0.0)):
             lib.set_material_instance_scalar_parameter_value(mi, pn, float(v))
         unreal.EditorAssetLibrary.save_asset(full)
     print("OK: cover instances " + str(len(CV)))

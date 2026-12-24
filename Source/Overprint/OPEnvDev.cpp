@@ -63,8 +63,49 @@ namespace
 	}
 }
 
+/** -OPPerfAB: one process, material layers switched on the fly (MPC_OPLight "Look"), three fixed views, so clock changes and other load hit all variants alike. */
+static void OPPerfAB(UWorld* W, AOPMap* Map, AActor*& Cam)
+{
+	static const float Views[3][5] = { { 75.5f, 20.5f, 165.f, 0.f, -1.f }, { 53.5f, 15.5f, 165.f, 63.f, -2.f }, { 86.9f, 13.5f, 155.f, -102.f, -20.f } };
+	static const TCHAR* const Names[5] = { TEXT("off"), TEXT("contact"), TEXT("highlights"), TEXT("detail"), TEXT("all") };
+	static const FLinearColor Looks[5] = { {0,0,0,1}, {1,0,0,1}, {0,1,0,1}, {0,0,1,1}, {1,1,1,1} };
+	static TArray<float> S[3][5]; static double T0 = 0; static int32 Last = -1; static bool bDone = false;
+	APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;
+	if (!PC || !Map || bDone || W->GetTimeSeconds() < 4.f) return;
+	if (!Cam) { FActorSpawnParameters SP; SP.ObjectFlags |= RF_Transient; ACameraActor* C = W->SpawnActor<ACameraActor>(FVector::ZeroVector, FRotator::ZeroRotator, SP); C->GetCameraComponent()->SetFieldOfView(100.f); C->GetCameraComponent()->bConstrainAspectRatio = false; Cam = C; }
+	const double Now = FPlatformTime::Seconds();
+	static double Start = 0; if (Start == 0) Start = Now;
+	if (T0 == 0) { T0 = Now; if (GEngine) GEngine->Exec(W, TEXT("stat unit")); }
+	const bool bCompiling = GShaderCompilingManager && GShaderCompilingManager->IsCompiling(), bBaking = OPLightBusy(W);
+	{ static double LastSay = 0; if (Now - LastSay > 15.0) { LastSay = Now; UE_LOG(LogTemp, Display, TEXT("OPPERFAB progress t %.0f s compiling %d baking %d samples %d"), Now - T0 - 25.0, bCompiling, bBaking, S[0][0].Num()); } }
+	if (Now - T0 < 25.0 && (bCompiling || bBaking) && Now - Start < 120.0) { T0 = Now; return; }   // only the warm-up waits for them
+	const double T = Now - T0 - 25.0;   // warm up
+	const int32 Slot = T < 0 ? 0 : (int32)(T / 1.2);
+	const int32 Rounds = 6, V = (Slot / 5) % 3, K = Slot % 5;
+	if (Slot >= Rounds * 15)
+	{
+		bDone = true;
+		for (int32 v = 0; v < 3; ++v) for (int32 k = 0; k < 5; ++k)
+		{
+			S[v][k].Sort(); const int32 N = S[v][k].Num(); if (!N) continue;
+			UE_LOG(LogTemp, Display, TEXT("OPPERFAB view %c %s n %d gpu min %.3f p10 %.3f med %.3f"), TEXT("abc")[v], Names[k], N, S[v][k][0], S[v][k][N / 10], S[v][k][N / 2]);
+		}
+		FPlatformMisc::RequestExit(false);
+		return;
+	}
+	const float* Vw = Views[V];
+	Cam->SetActorLocationAndRotation(FVector((Vw[0] - AOPMap::GW * 0.5f) * 100.f, (Vw[1] - AOPMap::GH * 0.5f) * 100.f, Map->FloorZ((int32)Vw[0], (int32)Vw[1]) + Vw[2]), FRotator(Vw[4], Vw[3], 0.f));
+	PC->SetViewTarget(Cam); if (PC->MyHUD) PC->MyHUD->bShowHUD = false;
+	for (TActorIterator<AOPCharacter> It(W); It; ++It) It->SetActorHiddenInGame(true);
+	if (UMaterialParameterCollection* C = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Light/MPC_OPLight.MPC_OPLight")))
+		if (UMaterialParameterCollectionInstance* I = W->GetParameterCollectionInstance(C)) I->SetVectorParameterValue(TEXT("Look"), Looks[K]);
+	const bool bSettled = T >= 0 && FMath::Fmod(T, 1.2) > 0.35;
+	if (bSettled && GEngine && GEngine->GameViewport) if (const FStatUnitData* D = GEngine->GameViewport->GetStatUnitData()) S[V][K].Add(D->RawGPUFrameTime[0]);
+}
+
 void AOPEnv::TickPerf(float Dt)
 {
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPPerfAB"))) { AActor* Cam = TourCam.Get(); OPPerfAB(GetWorld(), Map, Cam); TourCam = Cam; return; }
 	if (bPerfDone) return;
 	// -OPPerfCam=<view name part>: measure from one fixed tour view (A-B comparisons of the town dressing)
 	FString CamArg;
@@ -84,6 +125,21 @@ void AOPEnv::TickPerf(float Dt)
 					TourCam->SetActorLocationAndRotation(Eye, (-N).Rotation()); break;
 				}
 			PC->SetViewTarget(TourCam); if (PC->MyHUD) PC->MyHUD->bShowHUD = false;
+		}
+	}
+	// -OPPerfAt=X,Y,Z,Yaw,Pitch (same units as -OPShots): measure from any spot
+	FString At;
+	if (Map && FParse::Value(FCommandLine::Get(), TEXT("OPPerfAt="), At, false))
+	{
+		TArray<FString> P; At.ParseIntoArray(P, TEXT(","));
+		UWorld* W = GetWorld(); APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;
+		if (P.Num() >= 5 && PC && W->GetTimeSeconds() > 4.f)
+		{
+			if (!TourCam) { FActorSpawnParameters SP; SP.ObjectFlags |= RF_Transient; TourCam = W->SpawnActor<ACameraActor>(FVector::ZeroVector, FRotator::ZeroRotator, SP); if (ACameraActor* C = Cast<ACameraActor>(TourCam)) { C->GetCameraComponent()->SetFieldOfView(100.f); C->GetCameraComponent()->bConstrainAspectRatio = false; } }
+			const float X = FCString::Atof(*P[0]), Y = FCString::Atof(*P[1]);
+			TourCam->SetActorLocationAndRotation(FVector((X - AOPMap::GW * 0.5f) * 100.f, (Y - AOPMap::GH * 0.5f) * 100.f, Map->FloorZ((int32)X, (int32)Y) + FCString::Atof(*P[2])), FRotator(FCString::Atof(*P[4]), FCString::Atof(*P[3]), 0.f));
+			PC->SetViewTarget(TourCam); if (PC->MyHUD) PC->MyHUD->bShowHUD = false;
+			if (FParse::Param(FCommandLine::Get(), TEXT("OPTourClean"))) for (TActorIterator<AOPCharacter> It(W); It; ++It) It->SetActorHiddenInGame(true);
 		}
 	}
 	const double Now = FPlatformTime::Seconds();
@@ -272,7 +328,7 @@ void AOPEnv::TickTour(float Dt)
 	++TourWait;
 	if (TourWait == 0) ++TourWait;
 	// -OPTourClean: no characters in the pictures and in the draw call figures (bots walking past change them by more than a hundred)
-	if (FParse::Param(FCommandLine::Get(), TEXT("OPTourClean"))) for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It) It->SetActorHiddenInGame(true);
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPTourClean"))) for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It) It->SetActorHiddenInGame(!It->Dbg.bOn);   // -OPDummies figures stay
 	{	// draw calls of every tour view (median of frames 24..39 standing still), for before / after comparisons
 		static TArray<int32> Tc;
 		if (TourWait >= 24 && TourWait < 40) Tc.Add(GNumDrawCallsRHI[0]);
