@@ -44,6 +44,45 @@ def set_colors(dm, cols):
     cl = unreal.GeometryScript_List.convert_array_to_color_list(cols)
     unreal.GeometryScript_VertexColors.set_mesh_per_vertex_colors(dm, cl)
 
+def copy_skin(dm, gm, names):
+    """vertices marked "@prefix,prefix|_side" (char_design.skin) take the blended weights of the nearest body vertices whose main bone fits:
+    the cloth then bends, twists and stretches exactly like the body it covers. The same bones on both sides of a seam give the same motion."""
+    pos = unreal.GeometryScript_MeshQueries.get_all_vertex_positions(dm, True)[1].convert_vector_list_to_array()
+    body = []
+    for v, p in enumerate(pos):
+        acc = {}
+        for w in unreal.GeometryScript_BoneWeights.get_vertex_bone_weights(dm, v)[1]:
+            if w.weight > 0.004: acc[names[w.bone_index]] = acc.get(names[w.bone_index], 0) + w.weight
+        if acc: body.append((max(acc, key=acc.get), (p.x, p.y, p.z), acc))
+    grids = {}; C = 4.0
+    def grid(key):
+        if key not in grids:
+            pre, _, side = key[1:].partition("|"); pre = tuple(pre.split(",")); g = {}
+            for b in body:
+                if b[0].startswith(pre) and (not side or b[0].endswith(side) or not b[0].endswith(("_l", "_r"))):
+                    g.setdefault(tuple(int(math.floor(c / C)) for c in b[1]), []).append(b)
+            grids[key] = g
+        return grids[key]
+    memo = {}; n = 0
+    for i, ws in enumerate(gm.W):
+        key = ws[0][0]
+        if not key.startswith("@"): continue
+        p = gm.P[i]; mk = (key,) + tuple(round(c, 2) for c in p)
+        if mk not in memo:
+            g = grid(key); c0 = tuple(int(math.floor(c / C)) for c in p); near = []
+            for R in range(1, 9):
+                near = [(sum((a - b) ** 2 for a, b in zip(p, q[1])), k, q[2]) for x in range(-R, R + 1) for y in range(-R, R + 1) for z in range(-R, R + 1) for k, q in enumerate(g.get((c0[0] + x, c0[1] + y, c0[2] + z), ()))]
+                if len(near) >= 6 and sorted(q[0] for q in near)[5] <= (R * C) ** 2: break
+            acc = {}
+            near.sort(key=lambda q: q[0])
+            for d, _, a in near[:6]:
+                for bn, w in a.items(): acc[bn] = acc.get(bn, 0) + w / (d + 1.0)
+            top = sorted(acc.items(), key=lambda q: -q[1])[:8]; tot = sum(w for _, w in top)
+            if not top: raise RuntimeError("no body under " + str(mk))
+            memo[mk] = [(bn, w / tot) for bn, w in top]
+        gm.W[i] = memo[mk]; n += 1
+    print("PY: copied weights for %d of %d gear vertices" % (n, len(gm.W)))
+
 def append_gear(dm, gm, bidx):
     """append GMesh to dm; per material one buffer; returns the number of vertices appended"""
     base = len(unreal.GeometryScript_MeshQueries.get_all_vertex_positions(dm, True)[1].convert_vector_list_to_array())
@@ -83,6 +122,7 @@ def merged(team, tris):
     unreal.GeometryScript_MeshSimplification.apply_simplify_to_triangle_count(dm, BODY_TRIS[0], unreal.GeometryScriptSimplifyMeshOptions())
     set_colors(dm, body_colors(dm, bidx, names))
     gm = build_attack(build_envs()) if team == "Attack" else build_defend(build_envs())
+    copy_skin(dm, gm, names)
     n = append_gear(dm, gm, bidx)
     print("PY: %s gear bounds x %.1f %.1f y %.1f %.1f z %.1f %.1f" % ((team,) + tuple(f(p[i] for p in gm.P) for i in range(3) for f in (min, max))))
     if tris and dm.get_triangle_count() > tris:
