@@ -74,8 +74,11 @@ static void OPPerfAB(UWorld* W, AOPMap* Map, AActor*& Cam)
 	if (!PC || !Map || bDone || W->GetTimeSeconds() < 4.f) return;
 	if (!Cam) { FActorSpawnParameters SP; SP.ObjectFlags |= RF_Transient; ACameraActor* C = W->SpawnActor<ACameraActor>(FVector::ZeroVector, FRotator::ZeroRotator, SP); C->GetCameraComponent()->SetFieldOfView(100.f); C->GetCameraComponent()->bConstrainAspectRatio = false; Cam = C; }
 	const double Now = FPlatformTime::Seconds();
+	static double Start = 0; if (Start == 0) Start = Now;
 	if (T0 == 0) { T0 = Now; if (GEngine) GEngine->Exec(W, TEXT("stat unit")); }
-	if ((GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) || OPLightBusy(W)) { T0 = Now; return; }
+	const bool bCompiling = GShaderCompilingManager && GShaderCompilingManager->IsCompiling(), bBaking = OPLightBusy(W);
+	{ static double LastSay = 0; if (Now - LastSay > 15.0) { LastSay = Now; UE_LOG(LogTemp, Display, TEXT("OPPERFAB progress t %.0f s compiling %d baking %d samples %d"), Now - T0 - 25.0, bCompiling, bBaking, S[0][0].Num()); } }
+	if (Now - T0 < 25.0 && (bCompiling || bBaking) && Now - Start < 120.0) { T0 = Now; return; }   // only the warm-up waits for them
 	const double T = Now - T0 - 25.0;   // warm up
 	const int32 Slot = T < 0 ? 0 : (int32)(T / 1.2);
 	const int32 Rounds = 6, V = (Slot / 5) % 3, K = Slot % 5;
