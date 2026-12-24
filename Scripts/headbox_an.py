@@ -11,19 +11,22 @@ def rot(q, v):
     u = q[:3]; c = cross(u, add(cross(u, v), [q[3]*x for x in v])); return [x+2*y for x, y in zip(v, c)]
 def inv(q, v): return rot([-q[0], -q[1], -q[2], q[3]], v)
 def pct(a, p): a = sorted(a); return a[min(len(a)-1, int(round((len(a)-1)*p/100)))]
+def lines(name):      # runs with -OPBodyLog keep these lines in a separate file
+    f = f'{L}/{name}.body'
+    return open(f if os.path.exists(f) else f'{L}/{name}.log', encoding='utf-8', errors='ignore')
 rows = []   # (deviation vector, server record, client record)
 raw = []
 import bisect
 for tag in sys.argv[1:]:
     srv = collections.defaultdict(list); n0 = len(raw); far = 0; tele_n = 0
-    for l in open(f'{L}/nethost_{tag}.log', encoding='utf-8', errors='ignore'):
+    for l in lines(f'nethost_{tag}'):
         i = l.find('OPHS ')
         if i < 0: continue
         w = l[i+5:].split()
         if len(w) == 13: srv[w[0]].append([float(x) for x in w[1:]])
         elif len(w) == 14: srv['#' + w[13]].append([float(x) for x in w[1:13]])   # by player id: exact pairing
     T = {k: [r[0] for r in v] for k, v in srv.items()}
-    for l in open(f'{L}/netclient_{tag}.log', encoding='utf-8', errors='ignore'):
+    for l in lines(f'netclient_{tag}'):
         i = l.find('OPHC ')
         if i < 0: continue
         w = l[i+5:].split()
