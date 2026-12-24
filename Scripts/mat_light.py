@@ -137,7 +137,8 @@ return float3(uv, saturate(zc));
 _IRR = """
 float3 n = normalize(N);
 float3 E = float3(dot(TR.yzw, n) + TR.x, dot(TG.yzw, n) + TG.x, dot(TB.yzw, n) + TB.x);
-E = max(E, 0.0) * Prm.x;
+// behind a strong lantern the L1 lobe goes below zero, red first: the wall turned teal there. A share of the mean keeps the hue.
+E = max(E, 0.24 * float3(TR.x, TG.x, TB.x)) * Prm.x;
 // fallback: plain hemisphere (night), used before the bake is ready and outside the volume
 float3 hemi = lerp(float3(0.095, 0.078, 0.10), float3(0.105, 0.125, 0.27), n.z * 0.5 + 0.5);
 float2 o = max(max(-UVW.xy, UVW.xy - 1.0), 0.0) / max(Inv.xy, 1e-8);

@@ -464,7 +464,7 @@ def p_lan_round(): return lan_round_mesh()
 def p_lan_tall():
     m = Mesh()
     m.box((0, 0, -5), (1.0, 1.0, 10), r=0, mat=0, faces="xXyY")
-    _paper(m, [(8, 0), (13, 3), (15, 14), (15, 40), (13, 51), (8, 54)], 22, -66)
+    _paper(m, smooth_prof([(8, 0), (12.6, 4), (15, 14), (15.4, 27), (15, 40), (12.6, 50), (8, 54)]), 22, -66)
     for zz, rr, hh in ((-70, 10, 5), (-13, 11, 4), (-9, 7, 3)):
         c = Mesh(); c.revolve([(0, 0), (rr, 0), (rr, hh), (0, hh)], seg=20, closed=True, mat=0, crease=55); m.add(c, t=(0, 0, zz))
     for k in range(4):

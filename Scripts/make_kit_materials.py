@@ -28,6 +28,14 @@ int st = (int)(Style + 0.5);
 float wearM = saturate(1.0 - VC.r) * Wear;
 float vr = VC.b;
 float lz = (Cube > 0.5) ? (LP.z + 50.0) * SZ : LP.z;
+float ga = LP.z, gc = LP.x;   // timber: along / across the grain; the across axis follows the face, so boards never run diagonally
+if (st == 3 || st == 7) {
+  float3 an = abs(cross(ddx(LP), ddy(LP))); an /= max(max(an.x, max(an.y, an.z)), 1e-9);
+  bool fz = an.z > 0.99, fx = !fz && an.x > an.y;
+  if (Alt < 0.5) { ga = fz ? LP.x : LP.z; gc = fz ? LP.y : (fx ? LP.y : LP.x); }
+  else if (Alt < 1.5) { ga = fx ? LP.z : LP.x; gc = fx ? LP.y : (fz ? LP.y : LP.z); }
+  else { ga = (!fx && !fz) ? LP.z : LP.y; gc = (!fx && !fz) ? LP.x : (fz ? LP.x : LP.z); }
+}
 """
 
 COLOR = r"""
@@ -162,24 +170,22 @@ else if (st == 2) {
 }
 else if (st == 3 || st == 7) {
   // wood: grain along the local axis chosen by Alt (0 = Z, 1 = X, 2 = Y); st 7 is painted with chipped edges
-  float ga = (Alt < 0.5) ? LP.z : ((Alt < 1.5) ? LP.x : LP.y);
-  float gc = (Alt < 0.5) ? LP.x + LP.y : ((Alt < 1.5) ? LP.y + LP.z : LP.x + LP.z);
   float2 g = float2(gc, ga);
   float pl = floor(gc / 14.0 + sd);
   float ptone = frac(sin(pl * 12.9 + sd) * 43.7);
   float grain = FB3(float2(gc * 0.9 + pl * 7.0, ga / 28.0) + sd, aa / 1.1) * 0.6 + lerp(0.5, VN(float2(gc * 3.2 + pl * 3.0, ga / 6.0)), saturate(1.0 - aa / 0.35)) * 0.4;
-  float3 wood = lerp(C2, C2 * 0.72, ptone * 0.7) * (0.82 + 0.36 * grain);
+  float broad = FB3(float2(gc / 5.0 + pl * 3.0, ga / 60.0) + sd, aa / 5.0);
+  float3 wood = lerp(C2, C2 * 0.74, ptone * 0.7) * (0.80 + 0.24 * broad + 0.16 * grain);
   float knot = smoothstep(0.82, 0.9, lerp(0.5, VN(float2(gc / 3.4 + pl * 5.0, ga / 11.0) + sd), saturate(1.0 - aa / 1.6)));
-  wood *= 1.0 - 0.3 * knot;
+  wood *= 1.0 - 0.18 * knot;
   float seam = 1.0 - smoothstep(0.25, 0.25 + aa * 0.7 + 0.25, min(frac(gc / 14.0), 1.0 - frac(gc / 14.0)) * 14.0);
   if (st == 3) {
-    col = wood * Tint * (1.0 - 0.45 * seam * saturate(1.0 - aa / 6.0));
+    col = wood * Tint * (1.0 - 0.36 * seam * saturate(1.0 - aa / 6.0));
     rough = 0.72; col += edgeLight * 0.4; col = lerp(col, col * C3, low * 0.4 * Wear);
   } else {
-    float3 paint = C1 * Tint * (0.93 + 0.08 * grain) * (0.97 + 0.06 * tone);
-    float peel = smoothstep(0.80, 0.92, chip * 0.7 + wearM * 0.8 - 0.05 + 0.2 * (grain - 0.5)) * Wear;
-    col = lerp(paint, wood * 0.9, saturate(peel + expo * 0.6));
-    col *= 1.0 - 0.35 * seam * saturate(1.0 - aa / 6.0);
+    float3 paint = C1 * Tint * (0.95 + 0.05 * grain) * (0.90 + 0.20 * tone);
+    float peel = smoothstep(0.86, 0.98, chip * 0.7 + wearM * 0.8 - 0.05 + 0.2 * (grain - 0.5)) * Wear;
+    col = lerp(paint, wood * 0.9, saturate(peel + expo * 0.35));   // joinery is modelled: no drawn board seams in the paint
     rough = 0.62 + 0.18 * peel;
     col += edgeLight * 0.5;
   }
@@ -205,14 +211,27 @@ else if (st == 5) {
   float edgeS = min(frac(LP.x / sw + sd), 1.0 - frac(LP.x / sw + sd)) * sw;
   col *= 1.0 - 0.10 * (1.0 - smoothstep(0.0, 1.2 + aa, edgeS)) * saturate(1.0 - aa / 4.0);
   rough = 0.95; spec = 0.12;
+  if (K.z > 0.5) {
+    float th = saturate(1.0 - aa / 0.22);   // threads over and under, 5 mm, only within about 2 m
+    float2 tw = q / 0.5; float ck = fmod(abs(floor(tw.x) + floor(tw.y)), 2.0);
+    float2 tf = abs(frac(tw) - 0.5) * 2.0;
+    col *= 1.0 - 0.16 * th * (ck > 0.5 ? tf.x * tf.x : tf.y * tf.y);
+    float fold = NB4(float2(q.x / 15.0, q.y / 95.0) + sd + 3.0).g - 0.5;
+    col *= 1.0 + 0.55 * fold;
+    float fz_ = 1.0 - saturate(dot(N, normalize(Cam - P)));
+    col += col * 0.55 * fz_ * fz_ * fz_;
+  }
 }
 else if (st == 11) {
   // glazed enamel tile: smooth, soft highlight, per-tile colour variation from vertex colour B, thin darker joints from edge wear
   float3 en = C1 * Tint * (0.93 + 0.14 * vr);
   en *= 1.0 + 0.05 * (1.0 - smoothstep(0.0, 1.0, saturate(abs(N.z)))) ;
   float joint = saturate(wearM * 1.6);
-  col = lerp(en, C3, joint * 0.55 * saturate(1.0 - aa / 3.0));
-  col = lerp(col, col * 1.12, smoothstep(0.55, 0.9, tone) * 0.5);
+  float3 Vl = normalize(Cam - P); float fl = 1.0 - saturate(dot(N, Vl));
+  en *= (0.72 + 0.36 * CTR(FB3(q / 46.0 + sd, aa / 46.0))) * lerp(0.74, 1.0, saturate(lz / 70.0 + (1.0 - vert)));
+  en *= 1.0 - 0.45 * smoothstep(0.02, 0.45, wearM) * saturate(1.0 - aa / 5.0);
+  col = lerp(en, C3, smoothstep(0.55, 0.95, joint) * 0.40 * saturate(1.0 - aa / 3.0));
+  col *= 1.0 - 0.25 * fl * fl;
   rough = 0.20; spec = 0.7;
 }
 else if (st == 9) {
@@ -323,19 +342,19 @@ col *= 1.0 + edgeLight * (st == 0 ? 0.4 : 0.0);
 if (K.z > 0.5 && st != 6 && st != 12) {
   // High: painted highlight on the edges the mesh marks as worn (vertex colour), and a surface that is not equally matt everywhere
   float edge = wearM * saturate(1.0 - aa / 3.5);
-  float eg = st == 11 ? 0.55 : (st == 4 ? 1.1 : (st == 5 ? 0.0 : (st == 0 ? 0.20 : 0.50)));
-  col = col * (1.0 + eg * edge) + edge * eg * 0.035;
+  float eg = st == 11 ? 0.55 : (st == 4 ? 0.30 : (st == 2 ? 0.12 : (st == 5 ? 0.0 : (st == 0 ? 0.20 : 0.34))));
+  col = col * (1.0 + eg * edge) + edge * eg * 0.018;
   float blot = NB4(q / 57.0 + sd + 21.0).g - 0.5, smudge = lerp(0.5, VN(q / 7.0 + sd + 3.0), saturate(1.0 - aa / 3.0)) - 0.5;
-  if (st == 3) rough = 0.52; else if (st == 7) rough = min(rough, 0.46); else if (st == 11) rough = 0.17; else if (st == 4) rough = min(rough, 0.40);
-  else if (st == 1) rough = 0.72; else if (st == 2) rough -= 0.18;
-  if (st == 5) col *= 0.93 + 0.34 * saturate(blot + 0.25) + 0.10 * smudge;   // cloth: soft folds of light, not one flat colour
+  if (st == 3) rough = 0.52; else if (st == 7) rough = min(rough, 0.46); else if (st == 11) rough = 0.27; else if (st == 4) rough = min(rough, 0.40);
+  else if (st == 1) rough = 0.72; else if (st == 2) rough = 0.74;   // roofs: matt fired clay, or the moon turns every ridge white
+  if (st == 5) col *= 0.97 + 0.22 * blot;
   if (st != 5 && st != 8) rough += blot * 0.45 + smudge * 0.16 - edge * 0.22;
   if (st == 8) rough = rough < 0.48 ? 0.22 : rough - 0.12 + blot * 0.3;   // wet patches glint, dry setts stay soft
 }
 if (K.w > 0.5) {
   // colour hierarchy: walls, ground and timber step back, cloth, enamel and lamps keep their colour
-  float sat = st == 0 ? 0.82 : (st == 1 ? 0.65 : (st == 8 ? 0.55 : (st == 3 ? 0.82 : (st == 2 ? 0.72 : ((st == 7 || st == 10 || st == 9) ? 0.78 : 1.0)))));
-  float val = st == 0 ? 1.04 : (st == 8 ? 0.90 : (st == 1 ? 0.93 : 1.0));
+  float sat = st == 0 ? 0.90 : (st == 1 ? 0.88 : (st == 8 ? 0.72 : (st == 3 ? 0.84 : (st == 2 ? 0.85 : ((st == 7 || st == 10 || st == 9) ? 0.78 : 1.0)))));
+  float val = st == 0 ? 1.04 : (st == 8 ? 0.90 : (st == 1 ? 0.93 : (st == 2 ? 0.78 : 1.0)));
   col = lerp(dot(col, float3(0.30, 0.59, 0.11)).xxx, col, sat) * val;
 }
 col *= lerp(1.0, VC.g, 0.9);
@@ -351,8 +370,6 @@ HEIGHT = r"""
 float h = 0.0;
 float2 gq = float2(0.0, 0.0);   // baked-gradient part of dh/dq (q = the two world axes of the face)
 float fd = saturate(1.0 - aa / 6.0);
-float ga = (Alt < 0.5) ? LP.z : ((Alt < 1.5) ? LP.x : LP.y);
-float gc = (Alt < 0.5) ? LP.x + LP.y : ((Alt < 1.5) ? LP.y + LP.z : LP.x + LP.z);
 if (st == 0) {
   float2 d1 = NBD(float2(q.x / 7.0, q.y / 70.0) + sd * 2.0);
   float2 d2 = NBD(float2(q.x / 26.0 + q.y / 90.0, q.y / 11.0) + sd);
@@ -365,8 +382,8 @@ else if (st == 1) {
 else if (st == 2) { gq = 0.5 * NBD(q / 5.0 + sd) / 5.0; }
 else if (st == 3 || st == 7) {
   float pl = floor(gc / 14.0 + sd);
-  h = 0.30 * FB3(float2(gc * 0.9 + pl * 7.0, ga / 28.0) + sd, aa / 1.1)
-    - 0.30 * (1.0 - smoothstep(0.25, 0.25 + aa * 0.7 + 0.55, min(frac(gc / 14.0), 1.0 - frac(gc / 14.0)) * 14.0));
+  h = (st == 7 ? 0.08 : 0.15) * FB3(float2(gc * 0.9 + pl * 7.0, ga / 28.0) + sd, aa / 1.1)
+    - (st == 7 ? 0.0 : 0.16) * (1.0 - smoothstep(0.25, 0.25 + aa * 0.7 + 0.55, min(frac(gc / 14.0), 1.0 - frac(gc / 14.0)) * 14.0));
 }
 else if (st == 4) { gq = 0.35 * NBD(q / 2.2 + sd) / 2.2; }
 else if (st == 8) {
@@ -384,7 +401,7 @@ else if (st == 8) {
   h = (1.4 * dome + 0.8 * (h2 - 0.5) * dot(f, float2(0.09, 0.05)) * dome) * calm;
   gq = 0.30 * NBD(q / 3.0 + sd) / 3.0 * calm;
 }
-else if (st == 5) { h = 0.25 * lerp(0.5, VN(float2(q.x / 0.9, q.y / 0.9)), saturate(1.0 - aa / 0.5)); }
+else if (st == 5) { gq = 2.2 * NBD(float2(q.x / 15.0, q.y / 95.0) + sd + 3.0) * float2(1.0 / 15.0, 1.0 / 95.0); }
 if (K.z > 0.5) {
   float2 fine = NBD(q / 1.3 + sd + 5.0) * saturate(1.0 - aa / 0.9);
   float2 mid = NBD(q / 11.0 + sd + 9.0) * saturate(1.0 - aa / 8.0);
@@ -392,7 +409,7 @@ if (K.z > 0.5) {
   else if (st == 1) gq += 0.22 * fine / 1.3 + 1.6 * mid / 11.0;        // tooled stone
   else if (st == 2 || st == 11) gq += 0.45 * mid / 11.0;               // uneven glaze: the highlight breaks up
   else if (st == 4) gq += 0.20 * fine / 1.3;
-  else if (st == 3 || st == 7) h += 0.07 * lerp(0.5, VN(float2(gc * 2.4, ga / 9.0) + sd), saturate(1.0 - aa / 0.6));
+  else if (st == 3 || st == 7) h += 0.03 * lerp(0.5, VN(float2(gc * 2.4, ga / 9.0) + sd), saturate(1.0 - aa / 0.6));
   else if (st == 8) gq += 0.10 * fine / 1.3;
 }
 h *= fd * BumpAmt; gq *= fd * BumpAmt;
@@ -431,7 +448,14 @@ KNEE = """
 float3 md = Muz.xyz - P;   // short warm glow around the last muzzle flash: 70 ms, 4.5 m, no real light
 float mf = saturate(1.0 - (T - Muz.w) / 0.07) * pow(saturate(1.0 - dot(md, md) / 202500.0), 2.0);
 E += float3(1.00, 0.60, 0.24) * 0.6 * mf * saturate(dot(N, md) / max(length(md), 1.0) * 0.6 + 0.4);
-E = lerp(E, dot(E, float3(0.30, 0.59, 0.11)).xxx, 0.16 * K.w);   // shade is coloured, not pure blue
+if (K.w > 0.5) {
+  // night mood: where lantern light runs out the surface turns blue-violet, inside a pool it stays amber; same luminance, so nobody gets darker or brighter
+  float el = dot(E, float3(0.30, 0.59, 0.11));
+  float dim = 1.0 - smoothstep(0.10, 0.48, el);
+  E = lerp(E, el * float3(0.90, 0.92, 1.70), COOLK * dim);
+  E *= lerp(float3(1.0, 1.0, 1.0), float3(1.06, 0.99, 0.74), saturate((E.r - E.b) / max(E.r, 0.02) * 2.0) * (1.0 - dim));   // paper light stays amber on grey stone
+  E = max(E, 0.0);
+}
 E.r = min(E.r, E.g * 1.5 + 0.02);   // red bounce off roofs and awnings must not paint walls rose
 float l = dot(E, float3(0.30, 0.59, 0.11));
 float3 r = Base * E / (1.0 + max(l - 0.40, 0.0) * 1.6);
@@ -484,8 +508,8 @@ float D = a2 / max(3.14159 * pow(NoH * NoH * (a2 - 1.0) + 1.0, 2.0), 1e-5);
 float Vis = 0.25 / max(lerp(2.0 * NoL * NoV, NoL + NoV, a), 1e-3);
 float3 s = D * Vis * Fr * NoL * Lc * dirness * 3.6;
 float3 R = reflect(-V, N);
-float3 Er = max(float3(dot(TR.yzw, R) + TR.x, dot(TG.yzw, R) + TG.x, dot(TB.yzw, R) + TB.x), 0.0) + float3(0.016, 0.026, 0.070) * saturate(R.z + 0.2);
 float gloss = 1.0 - r;
+float3 Er = Lc * dirness * 1.7 * pow(saturate(dot(R, L)), lerp(2.0, 22.0, gloss * gloss)) + max(float3(TR.x, TG.x, TB.x), 0.0) * 0.10 + float3(0.016, 0.026, 0.070) * saturate(R.z + 0.2);
 float3 env = Er * (F0 + (max(gloss.xxx, F0) - F0) * pow(1.0 - NoV, 5.0)) * gloss * gloss * 2.0;
 float3 o = s + env;
 return o / (1.0 + 1.6 * dot(o, lw)) * AO * K.y;
@@ -499,7 +523,7 @@ def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nban
     mat_light.ensure_assets()
     E = mat_light.irradiance(mat, wpos_expr, normal_expr, -2700, 1500)
     samples = mat_light.irradiance.samples
-    k = custom(mat, KNEE.replace("0.40, 0.0) * 1.6", "0.28, 0.0) * 2.4") if style == 8 else KNEE, ("E", "Base", "P", "N", "Muz", "T", "K"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
+    k = custom(mat, (KNEE.replace("0.40, 0.0) * 1.6", "0.36, 0.0) * 1.3") if style == 8 else KNEE).replace("COOLK", "0.28" if style in (3, 7, 10) else "0.58"), ("E", "Base", "P", "N", "Muz", "T", "K"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
     lib.connect_material_expressions(E, "", k, "E"); lib.connect_material_expressions(base_rgb, "", k, "Base")
     lib.connect_material_expressions(mat_light._mpc(mat, "Look", -1200, 1900), "", k, "K")
     muz = mat_light._mpc(mat, "Muzzle", -1200, 1750); tm = lib.create_material_expression(mat, unreal.MaterialExpressionTime, -1200, 1830)
@@ -665,8 +689,8 @@ SLOTS = {
     "Iron":       (4, (0.33, 0.35, 0.43), (0.50, 0.52, 0.62), (0.40, 0.26, 0.18), 16.0, 0, 1.0, 1),
     "Fabric":     (5, (0.94, 0.62, 0.26), (0.24, 0.22, 0.46), (0.5, 0.5, 0.5), 17.0, 0, 1.0, 1),
     "FabricSand": (5, (0.22, 0.46, 0.50), (0.82, 0.74, 0.62), (0.5, 0.5, 0.5), 18.0, 0, 1.0, 1),
-    "Banner":     (5, (0.22, 0.21, 0.48), (0.25, 0.24, 0.52), (0.5, 0.5, 0.5), 35.0, 0, 1.0, 1.6),
-    "BannerWarm": (5, (0.76, 0.40, 0.16), (0.70, 0.35, 0.13), (0.5, 0.5, 0.5), 36.0, 0, 1.0, 1.6),
+    "Banner":     (5, (0.22, 0.21, 0.48), (0.22, 0.21, 0.48), (0.5, 0.5, 0.5), 35.0, 0, 1.0, 1.6),
+    "BannerWarm": (5, (0.62, 0.32, 0.17), (0.62, 0.32, 0.17), (0.5, 0.5, 0.5), 36.0, 0, 1.0, 1.6),
     "Sack":       (5, (0.62, 0.52, 0.44), (0.56, 0.47, 0.40), (0.5, 0.5, 0.5), 19.0, 0, 1.0, 0.18),
     "Lemon":      (2, (0.96, 0.74, 0.20), (0.90, 0.52, 0.12), (0.6, 0.4, 0.2), 22.0, 0, 0.3, 1),
     "Soil":       (1, (0.24, 0.19, 0.18), (0.20, 0.15, 0.15), (0.16, 0.16, 0.16), 23.0, 0, 0.3, 1),

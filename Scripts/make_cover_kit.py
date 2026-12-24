@@ -304,7 +304,7 @@ def p_rack():
             for q, x in enumerate((-21, 21)):
                 h = 34.0 + 8.0 * ((q + row + i) % 2)
                 prof = [(9.0, 0.0), (17.5, h * 0.22), (14.5, h * 0.5), (17.5, h * 0.78), (9.0, h - 1)]
-                o = Mesh(); o.revolve(prof, seg=3, a0=0.0, a1=180.0, mat=1, crease=50, wear=0.0, var=hash01(i, row, q))
+                o = Mesh(); o.revolve(smooth_prof(prof, 2), seg=7, a0=0.0, a1=180.0, mat=1, crease=50, wear=0.0, var=hash01(i, row, q))
                 o.xform(t=(x, 43.5, z0 + 3)); squashed(o, 43.5, 0.36); f.add(o)
                 plate(f, [(x - 9, z0 + h), (x + 9, z0 + h), (x + 9, z0 + h + 5), (x - 9, z0 + h + 5)], 48.6, 0)
                 line(f, (x, z0 + h + 5), (x, z1 + 3), 1.4, 46.0, 0)

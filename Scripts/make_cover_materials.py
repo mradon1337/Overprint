@@ -8,7 +8,7 @@ exec(compile(_src[:_src.index("\ntry:\n    unreal.EditorAssetLibrary.make_direct
 
 # name: (style, C1, C2, C3, seed, wear, emissive); colours as seen on screen. Muted: cover must stay calmer than the players' glow. No pink, no cyan.
 CV = {
-    "CvRed":     (11, (0.57, 0.20, 0.13), (0.9, 0.9, 0.9), (0.80, 0.48, 0.28), 51.0, 0.7, 0.0),
+    "CvRed":     (11, (0.55, 0.18, 0.14), (0.9, 0.9, 0.9), (0.80, 0.48, 0.28), 51.0, 0.7, 0.0),
     "CvTeal":    (11, (0.13, 0.36, 0.40), (0.9, 0.9, 0.9), (0.36, 0.58, 0.58), 52.0, 0.7, 0.0),
     "CvPlum":    (11, (0.37, 0.24, 0.37), (0.9, 0.9, 0.9), (0.54, 0.47, 0.64), 53.0, 0.7, 0.0),
     "CvBrass":   (11, (0.76, 0.56, 0.24), (0.9, 0.9, 0.9), (0.90, 0.73, 0.42), 54.0, 0.6, 0.0),
