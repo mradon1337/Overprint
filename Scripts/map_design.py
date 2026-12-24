@@ -291,7 +291,7 @@ def extend(m):
     m.brk('w', 88, 107, 88, 109)
     A('warsztat', 65, 105, 88, 110)
     # ---- Taras: back stairs of the defence from yard A up to heaven
-    RP(121, 16, 124, 30, 'N', HD, 270, 9); P(121, 12, 124, 15, '.', 270, 9); P(116, 12, 120, 15, '.', 270, 9)
+    P(121, 30, 124, 30, '.', HD, 9); RP(121, 16, 124, 29, 'N', HD, 270, 9); P(121, 12, 124, 15, '.', 270, 9); P(116, 12, 120, 15, '.', 270, 9)
     A('taras', 116, 12, 124, 30)
 
     # ---- cover in the longer streets and larger squares

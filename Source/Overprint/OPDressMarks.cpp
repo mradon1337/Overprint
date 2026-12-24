@@ -244,8 +244,8 @@ namespace OPMarksNS
 	const FSignSpec GSpecs[] = {
 		{ TEXT("att_N_A"), 20.5f, 40.5f, 0 }, { TEXT("att_S_B"), 20.5f, 58.5f, 1 }, { TEXT("att_mid_A"), 33.5f, 47.5f, 0 }, { TEXT("att_mid_B"), 33.5f, 53.5f, 1 },
 		{ TEXT("plac_A"), 66.5f, 43.5f, 0 }, { TEXT("plac_B"), 66.5f, 55.5f, 1 }, { TEXT("rynek_B"), 42.5f, 55.5f, 1 }, { TEXT("zaulek_A"), 42.5f, 43.5f, 0 },
-		{ TEXT("rot_A_to_B"), 96.5f, 27.5f, 1 }, { TEXT("rot_B_to_A"), 94.5f, 69.5f, 0 }, { TEXT("ashort_B"), 75.5f, 33.5f, 1 }, { TEXT("bshort_A"), 78.5f, 63.5f, 0 },
-		{ TEXT("def_N_A"), 102.5f, 41.5f, 0 }, { TEXT("def_S_B"), 106.5f, 58.5f, 1 }, { TEXT("def_W_A"), 90.5f, 46.5f, 0 }, { TEXT("def_W_B"), 90.5f, 46.5f, 1 } };
+		{ TEXT("rot_A_to_B"), 96.5f, 27.5f, 1 }, { TEXT("rot_B_to_A"), 93.0f, 69.5f, 0 }, { TEXT("ashort_B"), 75.5f, 33.5f, 1 }, { TEXT("bshort_A"), 78.5f, 63.5f, 0 },
+		{ TEXT("def_N_A"), 102.5f, 41.5f, 0 }, { TEXT("def_S_B"), 106.5f, 58.5f, 1 }, { TEXT("def_W_A"), 90.5f, 46.5f, 0 }, { TEXT("def_W_B"), 94.0f, 47.5f, 1 } };
 
 	void PlaceArrowSign(AOPMap* M, const FSignSpec& Sp, int32 Try = 0)   // tries: 0 free wall in view, 1 crowded or short wall in view, 2 and 3 the same out of view
 	{

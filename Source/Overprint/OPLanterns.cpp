@@ -283,12 +283,13 @@ namespace
 
 #include "OPLanterns_A.inc"
 #include "OPLanterns_B.inc"
+#include "OPLanterns_2.inc"
 
-	/** Cells composed by hand in the tables. Columns and rows added in layout 2 and its new places are not: the general rules light them. */
+	/** Cells composed by hand in the tables. Columns and rows added in layout 2 are not: the general rules light them. */
 	bool ByHand(const AOPMap* Map, int32 X, int32 Y)
 	{
 		static const FName New[] = { TEXT("schodki"), TEXT("przesmyk"), TEXT("warsztat"), TEXT("taras") };
-		const FName Ar = AOPMap::AreaKeyById(Map->AreaId(X, Y)); for (const FName& N : New) if (Ar == N) return false;
+		const FName Ar = AOPMap::AreaKeyById(Map->AreaId(X, Y)); for (const FName& N : New) if (Ar == N) return true;   // Hand2
 		int32 Ox, Oy; if (!OPMapRemap::OldCell(X, Y, Ox, Oy)) return false;
 		const float Cx = Ox + 0.5f, Cy = Oy + 0.5f;
 		return InCourt(Cx, Cy) || InLane(Cx, Cy) || InHandA(Cx, Cy) || InHandB(Cx, Cy);
@@ -340,7 +341,7 @@ namespace
 		FMaker M{ Map, L };
 		// every site sign and arrow of the wall registry: no lantern, banner or bracket in front of it
 		OPWall::ForEachSign([](const FVector& Face, const FVector& N, float HalfW, float Z0, float Z1) { OPLanterns::KeepClear(Face, N, HalfW, Z0, Z1); });
-		Courtyard(M); Lane(M); HandA(M); HandB(M); Rules(M);
+		Courtyard(M); Lane(M); HandA(M); HandB(M); Hand2(M); Rules(M);
 		// the cellar yard was dark: two warm wall lanterns
 		M.Bracket(M.W(24.0f, 36.0f, 290.f), FVector(1, 0, 0), 0, 2.8f);
 		M.Bracket(M.W(28.6f, 40.0f, 290.f), FVector(0, -1, 0), 1, 2.8f);
