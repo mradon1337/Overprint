@@ -16,6 +16,7 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
   Zbiorczy zrzut: `Scripts/sheet.ps1 -Prefix host -Idx '0,5,8' -Out sheet.png`.
 - Materiał `M_Flat` powstaje ze skryptu: `bash Scripts/materials.sh`. Kolory palety są w `OPVisuals.h`.
 - Paczka do grania: `bash Scripts/package.sh` buduje ostatni commit w osobnej kopii (`Saved/PackSrc`) do `Dist/Windows`.
+- Budowanie i testy kilku agentów naraz tylko przez wspólną kolejkę: `bash /d/Overprint/Scripts/kolejka.sh build|test|gpu|cisza <polecenie>` (gpu i cisza czekają, gdy użytkownik gra; cisza = pomiary FPS i sieci).
 - Git, commit po każdym działającym etapie. Każdą wersję wgraną do `Dist` wysyłać na GitHub (prośba użytkownika, 22.12.2026):
   `bash Scripts/publish.sh v0.2.0 "opis"`. Repozytorium jest publiczne (decyzja użytkownika): https://github.com/mradon1337/Overprint. Nigdy nie wysyłać zwykłym `git push`: skrypt wycina pliki Epica z całej historii.
   Do każdej wersji dołączyć ZIP z grą w Releases (`gh release create ... --verify-tag`), z `Docs/wydanie/LICENCJA.txt` w środku i bez folderu `Saved`; najpierw rozpakować i uruchomić.
@@ -45,6 +46,9 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
 - Uwagi po v0.7.0 (23.12.2026): kroki brzmią fatalnie (były jednym sztucznym szumem), detale mapy mają sporo błędów (nakładanie, ucięcia, rzeczy bez podparcia),
   a gra „wygląda za bardzo jak mobilka”. Najpierw poprawność i jakość tego, co jest, dopiero potem nowe ozdoby. Zdjęcia mapy oglądać w pełnej rozdzielczości, nie na arkuszach.
 - Nowy wygląd z prototypu (cienie kontaktowe, chłodny cień i bursztynowe światło, odblaski lampionów, zużyte krawędzie) wprowadzić na całą mapę (24.12.2026, po obejrzeniu zdjęć).
+- Prośby z 24.12.2026 (wieczór, po graniu w v0.7.0): usunąć peleryny postaci; popracować nad odrzutem i jego wzorami w każdej broni; naprawić błędy tekstur mapy i przenikanie ubrań postaci;
+  dodać tryb deathmatch i edytor mapy do ręcznego ustawiania detali; mapa większa o ok. 50% (użytkownik niepewny; przyjęte: 50% powierzchni, czyli ok. 22% na bok, czasy dojścia rosną o tyle samo);
+  być bardzo ambitnym w grafice i wyglądzie gry.
 - Niszczenie mapy w stylu Teardowna, „w pewnym sensie” (21.12.2026). Ma nie być odczuwalne w FPS-ach.
   Potwierdzone: tylko wybrane elementy, nie cała mapa, oraz kupowany ładunek wyburzeniowy
   (ok. 600, przyklejany do ściany i odpalany). Bez granatu wybuchowego.
