@@ -15,6 +15,10 @@
 #include "Sound/SoundWavePCMBuffer.h"
 #include "UObject/Package.h"
 #include "UObject/UObjectGlobals.h"
+#include "Audio.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 /*
  * Playback: USoundWavePCMBuffer (engine class, 5.9). It is a procedural wave whose CreateSoundGenerator() hands every play
@@ -161,6 +165,126 @@ namespace
 		}
 	};
 
+	// ---------------------------------------------------------------- footsteps
+	// A step is two contacts (heel, then the sole rolling down), a few short resonances of the boot or the planks, grains of dust under the
+	// sole and a trace of the walls around. No bass and no long tail: the first new version was called too boomy.
+	// Every foot has its own takes, so two steps in a row are never the same recording.
+
+	constexpr int32 StepTakes = 5, LandTakes = 3, StepWaves = 2 * 2 * StepTakes + 2 * LandTakes;
+
+	struct FStepSynth : FSynth
+	{
+		using FSynth::FSynth;
+		float Rnd(float A, float B) { return R.FRandRange(A, B); }
+
+		/** Noise with a steeper top end than FSynth::Noise. */
+		void Rub(float Start, float Dur, float Tau, float Gain, float LP, float HP, float Attack)
+		{
+			const int32 I0 = FMath::RoundToInt(Start * OPSampleRate), N = FMath::RoundToInt(Dur * OPSampleRate);
+			const float aL = Coef(LP), aH = Coef(HP), Rel = FMath::Min(0.006f, Dur * 0.4f);
+			const float Comp = FMath::Min(1.f / FMath::Sqrt(FMath::Min(FMath::Max(LP - HP, 60.f) / (OPSampleRate * 0.5f), 1.f)), 8.f);
+			float L = 0.f, L2 = 0.f, H = 0.f;
+			for (int32 i = 0; i < N && I0 + i < S.Num(); ++i)
+			{
+				const float t = (float)i / OPSampleRate;
+				L += aL * (White() - L); L2 += aL * (L - L2); H += aH * (L2 - H);
+				S[I0 + i] += (L2 - H) * FMath::Exp(-t / Tau) * FMath::Min(1.f, t / Attack) * FMath::Min(1.f, (Dur - t) / Rel) * Gain * Comp;
+			}
+		}
+
+		/** One resonance, a little higher at the moment of the hit. */
+		void Mode(float Start, float F, float Tau, float Gain, float Drop = 0.f)
+		{
+			const int32 I0 = FMath::RoundToInt(Start * OPSampleRate), N = FMath::RoundToInt(FMath::Min(Tau * 7.f, 0.5f) * OPSampleRate);
+			float Phase = 0.f;
+			for (int32 i = 0; i < N && I0 + i < S.Num(); ++i)
+			{
+				const float t = (float)i / OPSampleRate;
+				Phase = FMath::Fmod(Phase + 2.f * PI * F * (1.f + Drop * FMath::Exp(-t / 0.012f)) / OPSampleRate, 2.f * PI);
+				S[I0 + i] += FMath::Sin(Phase) * FMath::Exp(-t / Tau) * FMath::Min(1.f, t / 0.0008f) * Gain;
+			}
+		}
+
+		/** Dust under the sole: many tiny grains, a few of them loud. */
+		void Grit(float Start, float Span, int32 Count, float Gain, float Lo, float Hi)
+		{
+			for (int32 g = 0; g < Count; ++g)
+			{
+				const float At = Start + Span * FMath::Pow(R.FRand(), 1.5f), F = Lo * FMath::Pow(Hi / Lo, R.FRand());
+				const float A = Gain * FMath::Pow(R.FRand(), 3.f) * (1.f - 0.6f * (At - Start) / Span), Tau = Rnd(0.0006f, 0.0022f), P = Rnd(0.f, 2.f * PI);
+				const int32 I0 = FMath::RoundToInt(At * OPSampleRate), N = FMath::RoundToInt(Tau * 6.f * OPSampleRate);
+				for (int32 i = 0; i < N && I0 + i < S.Num(); ++i)
+				{
+					const float t = (float)i / OPSampleRate;
+					S[I0 + i] += FMath::Sin(P + 2.f * PI * F * t) * FMath::Exp(-t / Tau) * A;
+				}
+			}
+		}
+
+		void Stone(float T0, float G, bool bLeft)
+		{
+			const float V = Rnd(0.88f, 1.14f), Q = bLeft ? 0.95f : 1.05f, Roll = T0 + Rnd(0.050f, 0.070f);
+			Rub(T0, 0.030f, 0.0060f, 1.0f * G, 1900.f * V, 420.f, 0.0005f); Rub(T0, 0.012f, 0.0022f, 0.38f * G, 6500.f, 1800.f, 0.0002f);
+			Mode(T0, Rnd(400.f, 510.f) * Q, 0.0065f, 0.55f * G); Mode(T0, Rnd(900.f, 1150.f) * Q, 0.0035f, 0.24f * G); Mode(T0, Rnd(1700.f, 2100.f) * Q, 0.0022f, 0.14f * G);
+			Rub(Roll, 0.045f, 0.011f, 0.42f * G, 2600.f * V, 550.f, 0.005f); Rub(Roll + 0.003f, 0.030f, 0.007f, 0.08f * G, 7000.f, 2600.f, 0.003f);
+			Grit(T0 + 0.003f, 0.10f, R.RandRange(8, 14), 0.07f * G, 2000.f, 6500.f); Grit(Roll + 0.01f, 0.07f, R.RandRange(3, 7), 0.05f * G, 2400.f, 7000.f);
+		}
+
+		void Wood(float T0, float G, bool bLeft)
+		{
+			const float Plank = Rnd(0.90f, 1.13f) * (bLeft ? 0.95f : 1.05f), Roll = Rnd(0.052f, 0.072f);
+			static const float M[5][3] = { { 262.f, 0.013f, 0.30f }, { 405.f, 0.011f, 0.36f }, { 610.f, 0.008f, 0.28f }, { 930.f, 0.006f, 0.20f }, { 1420.f, 0.004f, 0.13f } };
+			for (int32 k = 0; k < 2; ++k)
+			{
+				const float At = T0 + k * Roll, Gk = (k ? 0.38f : 1.f) * G;
+				for (const auto& X : M) Mode(At, X[0] * Plank * Rnd(0.97f, 1.03f), X[1], X[2] * Gk * Rnd(0.7f, 1.2f), 0.08f);
+				Rub(At, 0.030f, 0.006f, 0.80f * Gk, 2600.f, 500.f, 0.0006f); Rub(At, 0.012f, 0.0025f, 0.40f * Gk, 7000.f, 1800.f, 0.0003f);
+			}
+			Grit(T0 + 0.005f, 0.09f, R.RandRange(10, 18), 0.14f * G, 1800.f, 6000.f);
+		}
+
+		/** Two early reflections of a narrow street, bass cut (two poles), a tail that ends soon. */
+		TArray<int16> Close(float Room, float CutHz, float DryMs)
+		{
+			const TArray<float> Src = S;
+			static const float E[4][2] = { { 0.0093f, 0.30f }, { 0.0151f, -0.22f }, { 0.0237f, 0.17f }, { 0.0342f, -0.11f } };
+			for (const auto& X : E)
+			{
+				const int32 D = FMath::RoundToInt(X[0] * OPSampleRate); float L = 0.f;
+				for (int32 i = D; i < S.Num(); ++i) { L += 0.35f * (Src[i - D] - L); S[i] += L * X[1] * Room; }
+			}
+			const float A = 1.f / (1.f + 2.f * PI * CutHz / OPSampleRate);
+			for (int32 Pass = 0; Pass < 2; ++Pass)
+			{
+				float Y = 0.f, Xp = 0.f;
+				for (float& V : S) { const float X = V; Y = A * (Y + X - Xp); Xp = X; V = Y; }
+			}
+			const int32 N0 = FMath::RoundToInt(DryMs * 0.001f * OPSampleRate);
+			for (int32 i = N0; i < S.Num(); ++i) S[i] *= FMath::Exp(-(i - N0) / (0.018f * OPSampleRate));
+			return Finish(1.05f, 25.f);
+		}
+	};
+
+	/** Index of a take: steps [wood][foot][take], then landings [wood][take]. */
+	int32 StepIndex(bool bWood, bool bLeft, int32 Take) { return ((bWood ? 2 : 0) + (bLeft ? 0 : 1)) * StepTakes + Take; }
+	int32 LandIndex(bool bWood, int32 Take) { return 4 * StepTakes + (bWood ? LandTakes : 0) + Take; }
+
+	TArray<int16> BuildStep(int32 Idx)
+	{
+		const bool bLand = Idx >= 4 * StepTakes;
+		const int32 K = bLand ? (Idx - 4 * StepTakes) / LandTakes : Idx / StepTakes;
+		const bool bWood = bLand ? K == 1 : K >= 2, bLeft = !(K & 1);
+		FStepSynth Y(bLand ? 0.30f : 0.24f, 5000 + Idx * 91);
+		if (!bLand) { if (bWood) Y.Wood(0.f, 1.f, bLeft); else Y.Stone(0.f, 1.f, bLeft); }
+		else   // both feet, almost together
+		{
+			const float Gap = Y.Rnd(0.012f, 0.024f);
+			if (bWood) { Y.Wood(0.f, 1.f, true); Y.Wood(Gap, 0.8f, false); } else { Y.Stone(0.f, 1.f, true); Y.Stone(Gap, 0.8f, false); }
+			Y.Rub(0.f, 0.07f, 0.018f, 0.55f, 900.f, 180.f, 0.001f);
+		}
+		return Y.Close(bWood ? 0.18f : 0.22f, bLand ? 150.f : (bWood ? 210.f : 200.f), bLand ? 150.f : 115.f);
+	}
+
 	/** Sound table: volume (mix level of the -3 dBFS wave), 3D max audible distance (cm), concurrency group. */
 	struct FOPSoundInfo { float Volume; float MaxDist; uint8 Group; };
 	// Groups: 0 = shots, 1 = feet, 2 = everything else
@@ -290,22 +414,6 @@ namespace
 			Y.Noise(0.f, 0.03f, 0.006f, 0.9f, 9000.f, 2500.f, 0.0003f);
 			Y.Tone(0.f, 0.03f, 900.f, 700.f, 0.3f, 0.f, 0.0005f, 0.01f);
 			return Y.Finish(1.3f);
-		}
-		case EOPSound::Step:
-		{
-			FSynth Y(0.13f, Seed);
-			Y.Noise(0.f, 0.09f, 0.022f, 1.0f, 1400.f, 120.f, 0.003f);
-			Y.Thump(0.f, 120.f, 62.f, 0.07f, 0.02f, 0.03f, 0.7f);
-			Y.Noise(0.f, 0.02f, 0.005f, 0.25f, 5000.f, 1500.f, 0.001f);
-			return Y.Finish(1.3f);
-		}
-		case EOPSound::Land:
-		{
-			FSynth Y(0.22f, Seed);
-			Y.Noise(0.f, 0.14f, 0.040f, 1.0f, 1000.f, 60.f, 0.003f);
-			Y.Thump(0.f, 100.f, 44.f, 0.15f, 0.03f, 0.06f, 1.0f);
-			Y.Noise(0.f, 0.03f, 0.008f, 0.25f, 4000.f, 1000.f, 0.001f);
-			return Y.Finish(1.5f, 20.f);
 		}
 		case EOPSound::HitBody:
 		{
@@ -454,6 +562,7 @@ namespace
 	struct FOPSoundState
 	{
 		USoundWavePCMBuffer* Waves[NumSounds] = {};
+		USoundWavePCMBuffer* Steps[StepWaves] = {};
 		TMap<int32, USoundAttenuation*> Attenuations;
 		USoundConcurrency* Concurrency[3] = {};
 		bool bExitHookAdded = false;
@@ -468,6 +577,11 @@ namespace
 		{
 			if (GSnd.Waves[i] && GSnd.Waves[i]->IsRooted()) GSnd.Waves[i]->RemoveFromRoot();
 			GSnd.Waves[i] = nullptr;
+		}
+		for (USoundWavePCMBuffer*& W : GSnd.Steps)
+		{
+			if (W && W->IsRooted()) W->RemoveFromRoot();
+			W = nullptr;
 		}
 		for (auto& Pair : GSnd.Attenuations)
 		{
@@ -504,6 +618,19 @@ namespace
 			if (!Wave) return nullptr;
 			Wave->AddToRoot();
 			Wave->SetPCMData(BuildSound(Id), 1, OPSampleRate);
+		}
+		return Wave;
+	}
+
+	USoundWavePCMBuffer* GetStepWave(int32 Idx)
+	{
+		USoundWavePCMBuffer*& Wave = GSnd.Steps[Idx];
+		if (!Wave)
+		{
+			Wave = NewObject<USoundWavePCMBuffer>(GetTransientPackage());
+			if (!Wave) return nullptr;
+			Wave->AddToRoot();
+			Wave->SetPCMData(BuildStep(Idx), 1, OPSampleRate);
 		}
 		return Wave;
 	}
@@ -584,8 +711,6 @@ namespace
 	{
 		switch (Sound)
 		{
-		case EOPSound::Step:        return FMath::FRandRange(0.92f, 1.08f);
-		case EOPSound::Land:        return FMath::FRandRange(0.95f, 1.05f);
 		case EOPSound::ShotPistol: case EOPSound::ShotHeavyPistol: case EOPSound::ShotSMG:
 		case EOPSound::ShotQuiet:  case EOPSound::ShotHeavy:       case EOPSound::ShotSniper:
 			return FMath::FRandRange(0.97f, 1.03f);
@@ -598,6 +723,7 @@ namespace
 void OPWarmUpSounds()
 {
 	if (!CanUseAudio()) return;
+	for (int32 i = 0; i < StepWaves; ++i) GetStepWave(i);
 	for (int32 i = 0; i < NumSounds; ++i)
 	{
 		GetWave((EOPSound)i);
@@ -636,6 +762,42 @@ void OPPlaySound2D(const UObject* WorldContext, EOPSound Sound, float Volume, fl
 	UGameplayStatics::PlaySound2D(WorldContext, Wave, Volume * I.Volume * OPSoundGain((uint8)Sound), FMath::Clamp(Pitch, 0.1f, 4.f) * Jitter(Sound), 0.f,
 		GetConcurrency(I.Group), nullptr, false);
 }
+
+void OPPlayStep(const UObject* WorldContext, const FOPStep& P, const FVector& Location, bool bOwn, float Volume)
+{
+	if (Volume <= 0.f || !ResolveWorld(WorldContext)) return;
+	const EOPSound Id = P.bLand ? EOPSound::Land : EOPSound::Step;
+#if !UE_BUILD_SHIPPING
+	LogSound(Id, !bOwn, Location);
+	static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("OPSoundLog"));
+	if (bLog) UE_LOG(LogTemp, Display, TEXT("OPSTEP %s %s %s take %d"), P.bLand ? TEXT("land") : TEXT("step"), P.bWood ? TEXT("wood") : TEXT("stone"), P.bLeft ? TEXT("L") : TEXT("R"), P.Take % (P.bLand ? LandTakes : StepTakes));
+#endif
+	if (!CanUseAudio()) return;
+	USoundWavePCMBuffer* Wave = GetStepWave(P.bLand ? LandIndex(P.bWood, P.Take % LandTakes) : StepIndex(P.bWood, P.bLeft, P.Take % StepTakes));
+	if (!Wave) return;
+	const FOPSoundInfo& I = Info(Id);
+	const float V = Volume * I.Volume * OPSoundGain((uint8)Id) * FMath::FRandRange(0.85f, 1.f), Pitch = FMath::FRandRange(0.97f, 1.03f);
+	if (bOwn) UGameplayStatics::PlaySound2D(WorldContext, Wave, V, Pitch, 0.f, GetConcurrency(I.Group), nullptr, false);
+	else UGameplayStatics::PlaySoundAtLocation(WorldContext, Wave, Location, FRotator::ZeroRotator, V, Pitch, 0.f, GetAttenuation(I.MaxDist), GetConcurrency(I.Group), nullptr, nullptr);
+}
+
+#if !UE_BUILD_SHIPPING
+/** "op.StepWav": writes every take to Saved/Kroki as .wav, to listen to them and to look at them outside the game. */
+static FAutoConsoleCommand GStepWav(TEXT("op.StepWav"), TEXT("Writes all footstep takes to Saved/Kroki"), FConsoleCommandDelegate::CreateLambda([]
+{
+	for (int32 i = 0; i < StepWaves; ++i)
+	{
+		const TArray<int16> Pcm = BuildStep(i);
+		TArray<uint8> Wav;
+		SerializeWaveFile(Wav, (const uint8*)Pcm.GetData(), Pcm.Num() * sizeof(int16), 1, OPSampleRate);
+		const bool bLand = i >= 4 * StepTakes; const int32 K = bLand ? (i - 4 * StepTakes) / LandTakes : i / StepTakes;
+		const FString Name = bLand ? FString::Printf(TEXT("skok_%s_%d"), K ? TEXT("deski") : TEXT("bruk"), (i - 4 * StepTakes) % LandTakes)
+			: FString::Printf(TEXT("krok_%s_%s_%d"), K >= 2 ? TEXT("deski") : TEXT("bruk"), (K & 1) ? TEXT("P") : TEXT("L"), i % StepTakes);
+		FFileHelper::SaveArrayToFile(Wav, *(FPaths::ProjectSavedDir() / TEXT("Kroki") / (Name + TEXT(".wav"))));
+	}
+	UE_LOG(LogTemp, Display, TEXT("OPSND wrote %d footstep takes"), StepWaves);
+}));
+#endif
 
 EOPSound OPShotSound(EOPWeaponId Id)
 {

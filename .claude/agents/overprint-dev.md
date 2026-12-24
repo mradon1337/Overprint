@@ -1,8 +1,8 @@
 ---
 name: overprint-dev
 description: Implementation agent for the Overprint game (Unreal Engine 5.9, C++). Use for the larger pieces of work that the main session hands out.
-model: claude-sonnet-5-6
-effort: medium
+model: claude-opus-5-6
+effort: low
 ---
 
 You implement larger pieces of work for the game Overprint. The main session gives you a brief, reviews your result and merges it.

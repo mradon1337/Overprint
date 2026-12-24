@@ -6,6 +6,9 @@
 #include "OPVisuals.h"
 #include "OPFx.h"
 #include "OPGameState.h"
+#include "OPGfxAuto.h"
+#include "OPSettings.h"
+#include "HAL/IConsoleManager.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -41,6 +44,16 @@ namespace
 	};
 	FState GState;
 	bool GRestart = false;
+
+	void SetLoadingCap()
+	{
+		float Cap = 30.f;
+#if !UE_BUILD_SHIPPING
+		FParse::Value(FCommandLine::Get(), TEXT("OPLoadCap="), Cap);   // measurement: 0 = as before
+#endif
+		static IConsoleVariable* CV = IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"));
+		if (CV && Cap > 0.f) CV->Set(Cap, ECVF_SetByConsole);
+	}
 
 	bool Disabled()
 	{
@@ -181,7 +194,7 @@ namespace OPLoading
 		for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
 			if (It->Get() && It->Get()->IsLocalController()) { bLocal = true; break; }
 		if (!bLocal) return true;                       // dedicated server
-		if (GState.World.Get() != World) return false;      // local player exists but its first tick has not run yet
+		if (GState.World.Get() != World || GRestart) return false;      // local player exists but its first tick has not run yet
 		return GState.bDone;
 	}
 
@@ -205,6 +218,10 @@ namespace OPLoading
 
 		FOPLoadInfo& I = GState.Info;
 		I.Elapsed = Now - GState.Start;
+
+		// Behind the screen nothing needs hundreds of frames a second, and they take processor time from the threads that build the pipelines.
+		// (The measurement of the graphics level takes the limit off again.)
+		SetLoadingCap();
 
 		const uint32 Prec = PipelineStateCache::NumActivePrecacheRequests();
 		const int32 Tasks = PipelineStateCache::GetNumActivePipelinePrecompileTasks();
@@ -254,13 +271,23 @@ namespace OPLoading
 			UE_LOG(LogTemp, Display, TEXT("OPLOAD t=%.1f stage=%d pending=%d (precache %u tasks %d cache %u shaders %d) created=%u stable=%d warm=%d prog=%.2f"),
 				I.Elapsed, I.Stage, Pending, Prec, Tasks, Cache, Shaders, Created, GState.Stable, GState.WarmFrames, I.Progress);
 		}
+		// a first start (or a request from the menu): the graphics level is measured now that everything is built
+		if (bReady && OPGfxAuto::Pending())
+		{
+			I.Stage = 3;
+			I.Progress = FMath::Max(I.Progress, 0.9f + 0.1f * OPGfxAuto::Progress());
+			if (AActor* Wa = GState.Warm.Get()) Wa->Destroy();
+			if (OPGfxAuto::Tick(PC)) return;
+			if (GRestart) return;   // the chosen level needs other pipelines: once more from the start
+		}
 		if (bReady || bTimeout)
 		{
+			OPApplyFpsLimit();
 			I.bTimedOut = bTimeout && !bReady;
 			I.bActive = false; I.Progress = 1.f; GState.bDone = true;
 			if (AActor* Wa = GState.Warm.Get()) Wa->Destroy();
 			GState.Warm = nullptr;
-			UE_LOG(LogTemp, Display, TEXT("OPLOAD done after %.1f s%s"), I.Elapsed, I.bTimedOut ? TEXT(" (TIMEOUT)") : TEXT(""));
+			UE_LOG(LogTemp, Display, TEXT("OPLOAD done after %.1f s, peak %d pipelines%s"), I.Elapsed, GState.Peak, I.bTimedOut ? TEXT(" (TIMEOUT)") : TEXT(""));
 		}
 	}
 }

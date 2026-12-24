@@ -39,3 +39,10 @@ Zob. raport: najsłabsze elementy to stall_market/cart_hand (za dużo trójkąt�
 - Zniszczalne ściany i skrzynie: jeden wzór (ciemna rama, dwie żelazne obręcze, medalion festiwalowy), trzy kolory (morski z falami, rdzawy z lampionem,
   indygo ze słońcem). Medalion na wysokości oczu (ok. 1,5 m), pod nim szablonowy szlaczek na ok. 1 m. Wzór liczony w materiale od środka i rozmiaru ściany (MID w `AOPBreakable::BeginPlay`), więc dziury go nie przesuwają; odsłonięte boki pokazują surowe drewno.
 - Zdjęcia kontrolne: `-OPCoverShot` (`OPCoverShot.cpp`, tylko poza Shipping): każdy model z bliska i ściany całe / rozbite do `Saved/Shots/cv_*`, `br_*`.
+
+## Poprawki modeli po v0.7.0 (gałąź `bledy`, 23.12.2026)
+- `stall_market`: jedna całość (grubsze słupki, zamknięta lada 96 cm, wspólny blat). Daszek i słupki wyżej niż kolizja 100 cm, jak dotąd.
+- Beczki: obręcze przylegają do klepek (te same segmenty co korpus).
+- `floor_border_100`: 4 romby na metr, łączą się na stykach.
+- `cv_cart`: płótno ochrowe z zaokrąglonym wierzchem. `cv_drum`: jedna deska podstawy z okrągłym wycięciem (było wcięcie i blada łata), ciemne obręcze. `cv_rack`: lampiony z żebrami, jasny papier, słaby blask (`CvPaper`).
+- Zostaje: czerwony płaski krążek na końcu podstawy bębna i plamiste okucia z bliska; wierzch bel w `cv_bales` wygląda jak falista pokrywa.

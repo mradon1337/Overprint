@@ -21,6 +21,10 @@ OVERPRINT_API void OPPlaySound(const UObject* WorldContext, EOPSound Sound, cons
 /** Non-spatial one-shot (own weapon, HUD feedback, round jingles). */
 OVERPRINT_API void OPPlaySound2D(const UObject* WorldContext, EOPSound Sound, float Volume = 1.f, float Pitch = 1.f);
 
+/** One footstep or landing. Take picks the recording: the caller counts on, so a foot never sounds the same twice in a row. */
+struct FOPStep { bool bWood = false, bLeft = false, bLand = false; int32 Take = 0; };
+OVERPRINT_API void OPPlayStep(const UObject* WorldContext, const FOPStep& Step, const FVector& Location, bool bOwn, float Volume = 1.f);
+
 /** Fire sound of a weapon. */
 OVERPRINT_API EOPSound OPShotSound(EOPWeaponId Id);
 

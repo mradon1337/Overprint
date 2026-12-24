@@ -559,6 +559,7 @@ float ndl = dot(Nn, L);
 float litf = smoothstep(-0.25, 0.55, ndl);
 int st = (int)(Style + 0.5);
 float3 col = C1;
+float lit = 0.0; float litHue = 0.5;   // night: how much of this pixel is a lit window (facades only)
 float seed = IR * 23.0 + VC.b * 31.0;
 float2 uvm = UV;                       // facade: metres (u along the wall, v height)
 float fw = max(length(ddx(uvm)), length(ddy(uvm)));
@@ -568,7 +569,7 @@ if (st == 0)
   // old-town house: plaster wall, floors of windows (3 patterns), shutters, balcony, cornice, laundry; VC.r = wall(1)/roof(0), VC.g*40 = height in m, VC.b = house id
   float isWall = step(0.5, VC.r);
   float Hm = max(VC.g * 40.0, 4.0);
-  float id = VC.b;
+  float id = floor(VC.b * 255.0 + 0.5) / 255.0;   // vertex colour is not bit-exact across a face: a raw id makes the hashes below random per pixel
   float hid = H1(id * 91.7 + 3.0);
   float det = saturate(1.0 - fw * 0.5);
   float3 wall = lerp(C1, C2, 0.5 * H1(id * 17.3));
@@ -600,7 +601,7 @@ if (st == 0)
   float3 shutCol = lerp(C3, lerp(C3, float3(0.28, 0.42, 0.30), 0.6), step(0.5, H1(id * 9.9)));
   shutCol *= 0.85 + 0.25 * H1(cid.x * 3.0 + id * 11.0);
   float3 col0 = wall;
-  float slat = 0.88 + 0.12 * step(0.5, frac(cf.y * 7.0)) * det;
+  float slat = 0.88 + 0.12 * step(0.5, frac(cf.y * 7.0)) * saturate(1.0 - (fw - 0.02) / 0.04);
   col0 = lerp(col0, shutCol * slat, saturate(shut) * det);
   col0 = lerp(col0, glass, win);
   col0 = lerp(col0, wall * 1.08, frame * 0.6 * det);
@@ -615,7 +616,7 @@ if (st == 0)
   float balc = step(0.55, H1(id * 4.3)) * step(1.0, cid.y) * step(cid.y, 1.5);
   float2 bd = abs(cf - float2(bayW * 0.5, wc.y - wh * 0.5 - 0.05)) - float2(ww * 0.5 + 0.55, 0.09);
   float slab = (1.0 - smoothstep(-aaw, aaw, max(bd.x, bd.y))) * balc * hasWin;
-  float rail = balc * hasWin * step(abs(cf.x - bayW * 0.5), ww * 0.5 + 0.5) * step(wc.y - wh * 0.5 + 0.05, cf.y) * step(cf.y, wc.y - wh * 0.5 + 0.55) * step(0.5, frac(cf.x * 5.0)) * det;
+  float rail = balc * hasWin * step(abs(cf.x - bayW * 0.5), ww * 0.5 + 0.5) * step(wc.y - wh * 0.5 + 0.05, cf.y) * step(cf.y, wc.y - wh * 0.5 + 0.55) * step(0.5, frac(cf.x * 5.0)) * saturate(1.0 - (fw - 0.025) / 0.04);
   col0 = lerp(col0, wall * 0.55, slab * det);
   col0 = lerp(col0, float3(0.12, 0.12, 0.12), rail * 0.55);
   float plant = balc * hasWin * step(abs(cf.x - bayW * 0.5 - 0.35), 0.25) * step(wc.y - wh * 0.5 + 0.05, cf.y) * step(cf.y, wc.y - wh * 0.5 + 0.40) * det;
@@ -626,6 +627,19 @@ if (st == 0)
   float lh = H2(floor(uvm.x * 1.3) + id * 60.0);
   lc = (lh < 0.3) ? float3(0.92, 0.92, 0.9) : ((lh < 0.55) ? float3(0.25, 0.5, 0.65) : ((lh < 0.8) ? float3(0.95, 0.78, 0.3) : float3(0.9, 0.9, 0.92)));
   col0 = lerp(col0, lc, laun * 0.9);
+  // lit windows: only the window shape itself on a wall, one hash per window (about one in five), a closed shutter stays dark.
+  // Near: the clean opening with a mullion and a transom. Further: a soft round glow. Very far: the mean light of the facade.
+  {
+    float h1 = H2(cid + id * 57.0 + 11.0);
+    float on = step(0.80, h1) * hasWin * (1.0 - ground) * isWall * (1.0 - saturate(closedSh));
+    litHue = frac(h1 * 31.7);
+    float bar = max(1.0 - smoothstep(0.04, 0.04 + aaw, abs(cf.x - wc.x)), 1.0 - smoothstep(0.035, 0.035 + aaw, abs(cf.y - wc.y - wh * 0.12)));
+    float sharp = win * (1.0 - 0.55 * bar);
+    float2 g = (cf - wc) / float2(ww * 0.75, wh * 0.75);
+    float soft = exp(-dot(g, g) * 1.6) * 0.75;
+    lit = on * lerp(sharp, soft, saturate((fw - 0.10) / 0.25));
+    lit = lerp(lit, 0.028 * isWall * step(0.6, uvm.y) * step(uvm.y, Hm - 0.9), saturate((fw - 0.8) / 0.9));
+  }
   // far away the single windows would shimmer: blend to the mean facade tone by pixel footprint
   col0 = lerp(col0, wall * 0.86, saturate(fw * 1.1 - 0.08));
   // cornice under the roof and a plinth at the bottom
@@ -681,12 +695,11 @@ float h = 1.0 - exp(-max(dist - 6000.0, 0.0) * HazeDens * 1.7);   // the nearest
 h = saturate(h * (0.6 + 0.8 * saturate(1.0 - WP.z / 24000.0)));
 col = lerp(col, HazeCol, h * HazeAmt);
 { // night: the town is a quiet dark silhouette with a few amber windows
-  float l_ = dot(col, float3(0.3, 0.59, 0.11));
-  float3 c_ = floor(WP / float3(170.0, 170.0, 210.0)); float r_ = frac(sin(dot(c_, float3(12.9898, 78.233, 37.719))) * 43758.5453);
   float3 n_ = col * float3(0.050, 0.060, 0.17) + float3(0.004, 0.006, 0.022);
-  float win_ = (st == 0) ? step(0.86, r_) * step(l_, 0.30) : 0.0;
-  n_ = lerp(n_, float3(0.80, 0.40, 0.10), win_);
-  col = lerp(n_, float3(0.035, 0.040, 0.13), saturate((dist - 6000.0) / 36000.0) * 0.85);
+  float farK = saturate((dist - 6000.0) / 36000.0);
+  col = lerp(n_, float3(0.035, 0.040, 0.13), farK * 0.85);
+  float3 amber = lerp(float3(0.74, 0.34, 0.07), float3(0.78, 0.50, 0.18), litHue) * lerp(1.0, 0.45, farK);
+  col = lerp(col, amber, saturate(lit));
 }
 return max(col, 0.0);
 """

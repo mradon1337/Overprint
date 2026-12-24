@@ -20,7 +20,7 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
   `bash Scripts/publish.sh v0.2.0 "opis"`. Repozytorium jest publiczne (decyzja użytkownika): https://github.com/mradon1337/Overprint. Nigdy nie wysyłać zwykłym `git push`: skrypt wycina pliki Epica z całej historii.
   Do każdej wersji dołączyć ZIP z grą w Releases (`gh release create ... --verify-tag`), z `Docs/wydanie/LICENCJA.txt` w środku i bez folderu `Saved`; najpierw rozpakować i uruchomić.
 - Test sieci nie przy każdej iteracji (prośba użytkownika, 22.12.2026): tylko gdy zmienia się ruch, trafienia lub replikacja, i wtedy jeden krótki. Reszta: budowanie, mecz botów, wydanie.
-- Główna sesja dyryguje i sprawdza, większe zadania piszą agenci na Sonnecie 5.6, wysiłek średni (prośba użytkownika, 22.12.2026): typ agenta `overprint-dev`, bo skrót `sonnet` uruchamiał 5.5.
+- Główna sesja dyryguje i sprawdza, większe zadania piszą agenci na Opusie 5.6, wysiłek niski (prośba użytkownika, 24.12.2026; wcześniej Sonnet 5.6, średni): typ agenta `overprint-dev`, bez skrótów nazw modeli (skrót `sonnet` uruchamiał 5.5).
 
 ## Decyzje użytkownika
 - Silnik: Unreal Engine (nie Unity).
@@ -42,6 +42,8 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
 - Mapa ma mieć dużo więcej detali; jej wielkość na razie jest dobra (22.12.2026, po zagraniu).
 - Wszystkie modele otoczenia robimy sami, bez gotowych paczek z Fab (22.12.2026, zmiana wcześniejszej zgody).
 - Sklep ma być kołem: najpierw kategorie, potem wybór broni (23.12.2026, po zobaczeniu listy w v0.5.0).
+- Uwagi po v0.7.0 (23.12.2026): kroki brzmią fatalnie (były jednym sztucznym szumem), detale mapy mają sporo błędów (nakładanie, ucięcia, rzeczy bez podparcia),
+  a gra „wygląda za bardzo jak mobilka”. Najpierw poprawność i jakość tego, co jest, dopiero potem nowe ozdoby. Zdjęcia mapy oglądać w pełnej rozdzielczości, nie na arkuszach.
 - Niszczenie mapy w stylu Teardowna, „w pewnym sensie” (21.12.2026). Ma nie być odczuwalne w FPS-ach.
   Potwierdzone: tylko wybrane elementy, nie cała mapa, oraz kupowany ładunek wyburzeniowy
   (ok. 600, przyklejany do ściany i odpalany). Bez granatu wybuchowego.

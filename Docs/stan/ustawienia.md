@@ -54,6 +54,34 @@ wynik w `Saved/Bench/bench_<res>_<tag>.csv`, zrzuty `Saved/Shots/bench_<res>_<op
 `OPUi.h` – wspólna paleta (menu, HUD, ładowanie). Panele z akcentem, pigułki żywych graczy, czas do wybuchu, pasek zdrowia i magazynka, klawisze z ustawień na chipach granatów,
 sklep i tabela w stylu menu, nazwy kolegów przez ściany (mniejsze i wyblakłe bez linii wzroku), `-OPHudDemo` (kolejne panele do zrzutów), `-OPHudCost` (koszt DrawHUD).
 
+## Poziom grafiki dobierany przy pierwszym starcie (23.12.2026, gałąź `start`) – `OPGfxAuto.h/.cpp`
+- Kto: tylko gracz bez żadnych zapisanych ustawień (brak `DisplayInit` i `Preset` w `[Overprint]`) oraz każdy, kto wciśnie „Dobierz automatycznie” na karcie Grafika.
+  Kto ma plik ustawień, temu nic się nie zmienia. Ultra nigdy nie jest wybierane samo. Zmiana dowolnej opcji grafiki kasuje znacznik (`GfxAuto=0`).
+- `GfxAuto`: 0 własny wybór, 1 czeka na pomiar, 2 dobrane pomiarem (w menu linijka „dobrane automatycznie”).
+- Jak: po zbudowaniu pipeline'ów, za ekranem ładowania, świat jest rysowany z dwóch stałych widoków (site A i B w stronę środka), 25 klatek uspokojenia + do 90 próbek
+  (najwyżej 3 s na widok), bez limitu FPS. Z próbek brany jest 10. percentyl (inne programy tylko wydłużają klatki), z widoków gorszy.
+- Decyzja: czas GPU High = zmierzony / koszt poziomu (Low 0,45, Medium 0,75, High 1); wybierany najwyższy z Low/Medium/High, który mieści się w 0,6 × 6,94 = 4,17 ms.
+  Procesor ponad 5,9 ms i wyraźnie wolniejszy od karty obniża o jeden stopień. Zintegrowana grafika zaczyna od Low (bez budowania pipeline'ów dwa razy).
+- Test: `-OPGfxAuto` (wymusza pomiar), `-OPGfxAutoScale=N` (udaje N razy wolniejszą maszynę), `-graphicsadapter=1` (zintegrowany Radeon).
+  Pomiary `-OPBench`, `-OPPerf`, `-OPTour`, `-OPMenuShots`, `-OPNoLoading` nie dobierają poziomu. Log: `OPGFX`.
+- Ograniczenie: pomiar robiony na zajętej karcie (inne gry, kompilacje) wypada za wysoko i daje niższy poziom; na tym komputerze przy 84 % obcego obciążenia wyszło Low,
+  przy 12 % High. Gracz może powtórzyć pomiar z menu.
+- Zmierzone 23.12.2026 (1440p): RTX 4070 Ti przy wolnej karcie High 3,3–3,7 ms (dostaje High); Radeon zintegrowany High 83, Medium 61, Low 33 ms (dostaje Low).
+  Na Radeonie koszt Medium/High 0,74 i Low/High 0,40; na 4070 Ti 0,66 i 0,59. Ze skalą `-OPGfxAutoScale` na Radeonie sprawdzone wszystkie trzy wyniki: 3,67 ms High, 4,76 Medium, 6,63 Low.
+- Pierwszy start (ok. 26–61 s zależnie od obciążenia) to prawie wyłącznie kompilacja ok. 2300–2600 pipeline'ów przez sterownik; światło (ok. 2,5 s, na zajętym procesorze dużo więcej)
+  liczy się w tym czasie w tle. Zmiana poziomu po pomiarze buduje brakujące pipeline'y jeszcze raz (w próbie 0,8 s).
+- Ekran ładowania trzyma 30 FPS (`-OPLoadCap=0` jak dawniej), żeby wątki budujące pipeline'y miały procesor. Zysk niepotwierdzony pomiarem (maszyna była obciążona).
+
+## „Zgłoś błąd” (F8, 23.12.2026) – `OPReport.h/.cpp`
+- W meczu, przy obserwowaniu i w czasie zakupów zapisuje do `Saved/Zgloszenia` obraz (`zgloszenie_001.png`, pełna rozdzielczość okna) i linię w `zgloszenia.txt`:
+  data, wersja (`ProjectVersion` z DefaultGame.ini, do podbijania przy wydaniu), data budowy, miejsce na mapie, pozycja i obrót kamery, do trzech elementów pod celownikiem
+  (siatka, rozmiar, materiał, pozycja; liczone po pudełkach siatek, bo dekoracje nie mają kolizji) i element z kolizją. Na HUD „Zapisano zgłoszenie 1”. Nic nie pauzuje.
+  W menu i przy wpisywaniu nie działa. Klawisz zmienia się w ustawieniach jak inne.
+- Test (nie w Shipping): `-OPViewAt=x,y,z,pitch,yaw` stawia kamerę dokładnie tam (napis można skopiować z pliku), `-OPReportOnce` naciska klawisz raz.
+
+## Zimny start na próbę
+Kopia `Overprint.exe` pod nową nazwą dostaje pusty cache sterownika NVIDII (cache jest per nazwa programu), więc ładowanie trwa jak u nowego gracza, bez czyszczenia czyjegokolwiek cache.
+
 ## Następne kroki
 1. `bash Saved/runshots.sh 1920x1080` (też 1280x720, 3440x1440) – regresja menu; wszystko powinno dać `ok`.
 2. Build standalone: `Build.bat Overprint Win64 Development <uproject> -WaitMutex`.
