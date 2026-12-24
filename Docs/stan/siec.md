@@ -80,3 +80,34 @@ Analiza: `grep OPNET` w logach; pary `OPNET shot n=` (klient) z `OPNET server n=
 - Klient wysyła ruch 128 razy/s (było 60), Reflex domyślnie włączony (inne karty: `r.OneFrameThreadLag=0`), stuknięcie krótsze niż klatka liczy się.
 - Start rundy: klient rusza według zegara serwera, a każdy ruch niesie flagę „zamrożony” (`FLAG_Custom_1`), więc nie ma szarpnięcia. Bieg 60 ms, 5 min: 0 korekt większych niż 2 cm (było 16).
 - Koledzy z drużyny nie kolidują (kanały `OP_PAWN_*`), bez korekt w sieci.
+
+## Zegar innych graczy (24.12.2026, gałąź `migawki`)
+### Co było źle
+- Zegar obrazu liczył się z czasu świata, który w długiej klatce (wczytywanie, przycięcie) stoi, a paczki z tego czasu są już przetwarzane. Po dołączeniu zegar wyprzedzał serwer o 110–320 ms i wracał kilka sekund.
+- Gdy gracz stanął, serwer nie wysyłał już migawki, więc klient niósł ciało dalej przez 50 ms (do 28 cm) i trzymał je tam do następnej migawki (do 250 ms).
+- Gdy serwer miał klatkę dłuższą niż 0,4 s, jego czas świata zostawał w tyle na stałe, a zegar klienta schodził do niego nawet 8 s.
+
+### Co jest teraz (`OPLagCompComponent.cpp`)
+- Zegar z czasu rzeczywistego (`FPlatformTime`), raz na klatkę. Migawka od razu po zatrzymaniu. Gdy przez pół sekundy każda migawka jest ponad 60 ms poniżej zegara, zegar zaczyna od nowa.
+- **Opóźnienie obrazu bez zmian.** Stary zegar przez przypadek rysował innych o jedną klatkę bliżej niż `InterpDelay`; pierwsza wersja poprawki to gubiła (+7 ms przy 144 FPS, +17 ms przy 60). Teraz odejmujemy średni czas klatki, najwyżej 17 ms.
+- **Granica 50 ms** za najnowszą migawką, tak jak w `UpdateVisual`. Próba 10 ms powodowała zacinanie: przy paczkach co 70 ms biegnący gracz stał w 36 % klatek.
+- Wysłany czas strzału (`GetShotTime`) to nadal czas narysowany w ostatniej klatce. Limit cofania 200 ms bez zmian. Obraz hosta (`UpdateHostVisual`) i ruch własny: kod nietknięty.
+- `-OPNetOld` na obu końcach: stare zachowanie na tych samych plikach.
+
+### Model bez gry (`python Scripts/netclock_sim.py`), niezależny od obciążenia; błąd ciała przy ruszaniu i zatrzymaniu w cm, p95 / max
+Model odtwarza wzory w Pythonie, nie uruchamia kodu gry.
+| | stary | nowy | opóźnienie stary / nowy |
+| --- | --- | --- | --- |
+| 0 ms | 0,7 / 0,7 | 0,0 / 0,2 | 24,6 / 24,6 ms |
+| 20 ± 10 ms w jedną stronę | 0,7 / 2,2 | 0,1 / 0,5 | 38,9 / 39,0 ms |
+| 20 ms, 2 % strat | 0,7 / 0,7 | 0,0 / 0,7 | 44,2 / 44,2 ms |
+| paczki co 70 ms | 2,7 / 8,5 | 2,7 / 8,3 | 53,0 / 53,1 ms |
+| klatka klienta 250 ms co 4 s | 6,6 / 81 | 0,0 / 0,2 | 42,6 / 43,1 ms |
+| klatka serwera 250 ms co 4 s | 0,7 / 92 | 0,0 / 5,9 | 43,1 / 43,2 ms |
+
+Dodatkowe migawki: +0,15 %. Krok biegnącego gracza na klatkę: tak samo równy jak dotąd.
+
+### Pomiar w grze: DO POWTÓRZENIA
+Wszystkie pary z 24.12 (14:46–15:40) szły przy procesorze zajętym w 80–100 % (gra użytkownika i inne kopie), a od 15:20 dodatkowo z klientem na cudzym serwerze. Nie są dowodem.
+Powtórka na wolnym komputerze: `bash Scripts/netab_all.sh 31 c0 c4 cl ch c0 c4 cl`, potem `python Scripts/bodylog_an.py c0o31,c0o35 c0n31,c0n35 ...` i `python Scripts/headbox_an.py <nazwa>`.
+Każdy bieg ma własny port. Zapis ciał idzie do `Saved/Logs/*.body`, bo zwykły log przy tej liczbie wierszy spóźniał się o minutę.

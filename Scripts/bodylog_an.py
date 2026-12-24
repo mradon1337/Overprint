@@ -89,6 +89,7 @@ for group in sys.argv[1:]:
             if abs(d-fin) > 10: ok = None
             elif ok is None: ok = r
             elif r-ok > 1: break
+        if fin < -1000 or not [1 for r, d in delays if r > t0+20]: print(f'!! {tag}: shorter than 20 s, or the client was on another server - not a result'); continue
         late = [d for r, d in delays if r > t0+20]; G['delay'] += late; G['frame'] += [f for f in ft]
         G['join'].append((ok-t0 if ok else 99)*1000); G['first'].append(delays[min(5, len(delays)-1)][1]-fin)
         # shots: same order on both ends, the number restarts with every weapon component
@@ -104,6 +105,7 @@ for group in sys.argv[1:]:
             m = re.search(r'\s'+re.escape(c_[2])+r'=SKIP', s_[3]); G['dead'].append(1) if 'alive0' in s_[3] else G['miss'].append(1)
         G['rew'] += [s[2] for s in sv]; G['corr'] += corr
         G['snap'].append(0)
+    if not G['join']: continue
     print(f'== {group}')
     print('  delay behind the server ms ', q(G['delay']), '| client frame ms', q(G['frame']), '| host frame ms', q(G['hf']))
     print('  after joining: ms until right', [round(x) for x in G['join']], 'error at first ms', [round(x) for x in G['first']], '| body error cm in the first 8 s', q(G['joinerr']))
