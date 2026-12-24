@@ -27,6 +27,8 @@ for group in sys.argv[1:]:
             if m: sv.append((int(m[1]), int(m[2]), float(m[3]), l))
         T = {k: [r[0] for r in v] for k, v in S.items()}; CR = [c[0] for c in clock]
         G['hf'] += [(clock[i][0]-clock[i-1][0])*1000 for i in range(len(clock)//4, len(clock))]
+        slow = [CR_ for i in range(1, len(clock)) if clock[i][0]-clock[i-1][0] > 0.025 for CR_ in (clock[i][1],)]
+        def calm(t): j = bisect.bisect_left(slow, t-0.2); return j >= len(slow) or slow[j] > t+0.2     # no host frame over 25 ms near that moment
         def at(k, t):
             v = S.get(k)
             if not v: return None
@@ -70,6 +72,9 @@ for group in sys.argv[1:]:
             # speed over three stretches: before, now, after
             v0, v1, v2 = d2(a, c)/0.12, d2(c, e)/0.05, d2(e, b)/0.08
             err = math.dist((x, y, z), p); G['all'].append(err)
+            if calm(rt):
+                G['call'].append(err)
+                if max(v0, v1, v2) - min(v0, v1, v2) > 200: G['css'].append(err)
             if max(v0, v1, v2) - min(v0, v1, v2) > 200: G['startstop'].append(err)
             elif max(v0, v1, v2) < 5: G['rest'].append(err)
             if min(v0, v1, v2) > 400 and max(v0, v1, v2)-min(v0, v1, v2) < 40 and abs(p[2]-a[2]) < 2:
@@ -77,7 +82,7 @@ for group in sys.argv[1:]:
                 dt = real-old[0] if old else 0
                 if 0 < dt < 0.034:
                     st = d2((x, y), old[1:3]); want = v1*dt
-                    G['step'].append(abs(st-want)); G['still'].append(st < 0.2*want)
+                    G['step'].append(abs(st-want)); (G['cstep'].append(abs(st-want)) if calm(rt) else None); (G['cstill'].append(st < 0.2*want) if calm(rt) else None); G['still'].append(st < 0.2*want)
         fin = pct([d for r, d in delays if r > delays[0][0]+20], 50) if delays else 0
         t0 = delays[0][0]; ok = None
         for r, d in delays:     # right = within 10 ms of the settled value for one second
@@ -104,4 +109,5 @@ for group in sys.argv[1:]:
     print('  after joining: ms until right', [round(x) for x in G['join']], 'error at first ms', [round(x) for x in G['first']], '| body error cm in the first 8 s', q(G['joinerr']))
     print('  body error cm (med/p95/p99/max): start-stop', q(G['startstop']), '| run', q(G['run']), '| rest', q(G['rest']), '| all', q(G['all']))
     print('  step error cm at steady run', q(G['step'], 2), f"| frames standing still {100*sum(G['still'])/max(1, len(G['still'])):.1f}%")
+    print('  with no host frame over 25 ms within 0.2 s: start-stop', q(G['css']), '| all', q(G['call']), '| step', q(G['cstep'], 2), f"| still {100*sum(G['cstill'])/max(1, len(G['cstill'])):.1f}%")
     print(f"  client hits {len(G['chit'])}, server agrees {len(G['both'])}, victim or somebody dead {len(G['dead'])}, other misses {len(G['miss'])}, server only {len(G['ghost'])} | rewind ms {q(G['rew'])} | corrections {len(G['corr'])} {[round(x) for x in sorted(G['corr'])[-8:]]}")

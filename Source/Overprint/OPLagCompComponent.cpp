@@ -26,7 +26,7 @@ namespace
 	// only the heartbeats arrive (4 Hz), and there is nothing to run ahead of.
 	// FrameDt = usual frame time. The old clock compared the packets with the world time of the previous frame and so drew one frame less behind
 	// than InterpDelay says; that is kept on purpose (other players are not shown any later than before), but a single long frame does not count.
-	struct FEst { double Offset = 0; double Newest = 0; bool bNewestMoving = false; double FrameDt = 0.007, LastFrame = 0; double LastRender = 0; double Drawn = 0; uint64 DrawnFrame = 0; bool bInit = false; };
+	struct FEst { double Offset = 0; double Newest = 0; bool bNewestMoving = false; double FrameDt = 0.007, LastFrame = 0; double WinStart = 0, WinMax = 0; int32 WinNum = 0; double LastRender = 0; double Drawn = 0; uint64 DrawnFrame = 0; bool bInit = false; };
 	TMap<TWeakObjectPtr<const UWorld>, FEst> GEst;
 #if !UE_BUILD_SHIPPING
 	// -OPNetOld (on both ends): the clock and the sending as in v0.7.0, so before and after can be measured with the same binaries
@@ -250,6 +250,19 @@ void UOPLagCompComponent::OnRep_Snap()
 	FEst& E = GEst.FindOrAdd(TWeakObjectPtr<const UWorld>(W));
 	if (!E.bInit) { E.bInit = true; E.Offset = Sample; }
 	else E.Offset += (Sample - E.Offset) * (Sample > E.Offset ? 0.3 : 0.01);
+	// The server's world time loses up to seconds in a very long frame (the engine advances it by 0.4 s at most). The slow way down above would then
+	// leave the clock ahead for many seconds, so when even the best sample of half a second is far below the estimate, start again from that one.
+	if (!OPNetOld())
+	{
+		const double Real = FPlatformTime::Seconds();
+		if (E.WinNum == 0) { E.WinStart = Real; E.WinMax = Sample; }
+		E.WinMax = FMath::Max(E.WinMax, Sample); ++E.WinNum;
+		if (Real - E.WinStart > 0.5)
+		{
+			if (E.WinNum >= 8 && E.WinMax < E.Offset - 0.06) { E.Offset = E.WinMax; E.LastRender = 0; }
+			E.WinNum = 0;
+		}
+	}
 	const bool bChange = Snaps.Num() == 0 || FVector::DistSquared(FVector(Snap.Loc), Snaps.Last().L) > 0.0025 || FMath::Abs(FMath::FindDeltaAngleDegrees(Snap.Yaw * (360.f / 65536.f), Snaps.Last().Yaw)) > 0.01f;
 	if (Snap.Time > E.Newest) { E.Newest = Snap.Time; E.bNewestMoving = bChange; }
 	else if (Snap.Time == E.Newest) E.bNewestMoving |= bChange;

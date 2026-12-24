@@ -28,7 +28,7 @@ def run(mode, ahead, stop, lag, jit, loss, hitch=None, comp=True, burst=0.0, fps
         elif snap: pk.append((t+lag+0.03+2*lag, t, snap))     # a lost property is sent again after the NAK
     if burst: pk = [(math.ceil(a/burst)*burst, st, sn) for a, st, sn in pk]
     pk.sort(key=lambda x: x[0])
-    OFF = 100.0; off = None; newest = 0; last = 0; snaps = []; world = 0; i = 0; f = 0.0; res = dict(err=[], ss=[], step=[], still=[], delay=[]); prev = None; ph = 4.0
+    OFF = 100.0; off = None; newest = 0; last = 0; snaps = []; world = 0; win = []; i = 0; f = 0.0; res = dict(err=[], ss=[], step=[], still=[], delay=[]); prev = None; ph = 4.0
     t = 0.2; fd = 1/fps
     lastf = t
     while t < SEC-0.3:
@@ -42,6 +42,12 @@ def run(mode, ahead, stop, lag, jit, loss, hitch=None, comp=True, burst=0.0, fps
             else:
                 for _ in range(3): off += (s-off)*(0.3 if s > off else 0.01)
             newest = max(newest, st)
+            if mode == 'new':
+                if not win: win = [t, s, 0]
+                win[1] = max(win[1], s); win[2] += 1
+                if t-win[0] > 0.5:
+                    if win[2] >= 8 and win[1] < off-0.06: off = win[1]; last = 0
+                    win = []
             if snap and (not snaps or snap[0] > snaps[-1][0]): snaps.append((snap[0], snap[1])); snaps = snaps[-32:]
         fd += (min(t-lastf, 0.017)-fd)*0.05
         c = t+off-(DELAY-(fd if mode == 'new' and comp else 0)) if off is not None else 0
