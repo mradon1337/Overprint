@@ -24,6 +24,7 @@ def custom(m, code, names, x, y, out):
 # UV = metres along the part, E = cm to the border of the part (second UV channel), t = finish (vertex colour B). Evaluated three times for the slope.
 BUMP = r"""
 #define H2(p) frac(sin(dot((p), float2(127.1, 311.7))) * 43758.5453)
+#define ENC(x) pow(max(x, 0.0001), 1.0 / 2.2)
 struct Rf {
   float vn(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f); return lerp(lerp(H2(i), H2(i + float2(1,0)), f.x), lerp(H2(i + float2(0,1)), H2(i + float2(1,1)), f.x), f.y); }
   float groove(float d, float w) { return saturate(1 - abs(d) / w); }
@@ -50,7 +51,7 @@ struct Rf {
 float3 N = normalize(Nrm);
 if (Style < 0.5 || Style > 1.5) return N;
 float2 dux = ddx(UV), duy = ddy(UV), dex = ddx(E), dey = ddy(E);
-float aa = max(length(dux), length(duy)), t = VC.b;
+float aa = max(length(dux), length(duy)), t = ENC(VC.b);
 float k = saturate(1.6 - aa * 100.0 / 0.5);            // gone from about 20 m on: far figures stay as clean as they were
 if (k <= 0.0 || t > 0.93) return N;
 float h0 = rf.h(UV, E, t, aa), hx = rf.h(UV + dux, E + dex, t, aa) - h0, hy = rf.h(UV + duy, E + dey, t, aa) - h0;
@@ -59,6 +60,8 @@ float3 g = sign(det) * (hx * r1 + hy * r2) * k; float l = length(g), mx = abs(de
 return normalize(abs(det) * N - g);
 """
 PRE = r"""
+// the mesh keeps its colours as sRGB bytes and the sampler decodes them: without this every finish slid down one step (plate looked like leather, brass like cloth)
+VC = pow(max(VC, 0.0001), 1.0 / 2.2);
 #define H2(p) frac(sin(dot((p), float2(127.1, 311.7))) * 43758.5453)
 #define VN(p) lerp(lerp(H2(floor((p))), H2(floor((p)) + float2(1,0)), smoothstep(0,1,frac((p)).x)), lerp(H2(floor((p)) + float2(0,1)), H2(floor((p)) + float2(1,1)), smoothstep(0,1,frac((p)).x)), smoothstep(0,1,frac((p)).y))
 float3 N = normalize(Nrm);
@@ -90,7 +93,7 @@ else if (st == 1) {
   float3 plate = float3(0.075, 0.095, 0.150);
   float3 cloth = float3(0.040, 0.046, 0.125);
   float3 cloth2 = float3(0.095, 0.115, 0.215);
-  float3 brass = float3(0.62, 0.34, 0.07);
+  float3 brass = float3(0.42, 0.23, 0.06);
   float3 lamp = float3(0.90, 0.42, 0.07);
   col = leather; rough = 0.62;
   col = lerp(col, plate, step(0.2, t));   col = lerp(col, cloth, step(0.4, t)); col = lerp(col, cloth2, step(0.59, t));
@@ -113,13 +116,16 @@ else if (st == 1) {
   float patch = VN(c * float2(0.55, 0.9) + 11.0);
   col *= lerp(1.0, 0.75 + 0.75 * patch * patch, isHide * mid);
   float chip = smoothstep(0.50, 0.62, VN(c * 1.7) + 0.75 * smoothstep(1.3, 0.0, m) - 0.35) * isPlate * mid;
-  col = lerp(col, float3(0.25, 0.29, 0.38), chip * 0.7);
+  col = lerp(col, float3(0.15, 0.18, 0.25), chip * 0.6);
   col = lerp(col, float3(0.42, 0.25, 0.08), smoothstep(0.15, 0.07, abs(m - 1.9)) * isPlate * mid * 0.8);
   col = lerp(col, float3(0.13, 0.17, 0.27), isPlate * 0.35 * smoothstep(0.55, 0.8, brush) * mid);
   col *= lerp(1.0, 0.70 + 0.5 * patch, isBrass * mid);
   // painted edge light: cold on plates, soft on cloth, warm on brass and leather
   float3 hi = col * 2.1 + float3(0.020, 0.028, 0.060) * (1.0 - isHide) + float3(0.040, 0.022, 0.012) * isHide;
-  col = lerp(col, hi, edge * lerp(0.75, 0.35, isCloth) * lerp(1.0, 0.55 + 0.8 * brush, mid));
+  col = lerp(col, hi, edge * lerp(0.75, 0.35, isCloth) * lerp(1.0, 0.55, isPlate) * lerp(1.0, 0.55 + 0.8 * brush, mid));
+  // from afar the bright finishes would wash out the faction colour: metal, brass and light cloth sink into the dark base
+  float away = smoothstep(700.0, 2500.0, Dist);
+  col *= 1.0 - away * (0.62 * isPlate + 0.80 * isBrass + 0.40 * step(0.59, t) * (1.0 - step(0.76, t)));
   rough = lerp(rough, 0.36 + 0.25 * broad, isPlate);
   rough = lerp(rough, 0.88, isCloth);
   rough = lerp(rough, 0.32 + 0.25 * patch, isBrass);
@@ -130,10 +136,11 @@ else {
 }
 col *= lerp(0.55, 1.12, saturate(N.z * 0.5 + 0.5)) * lerp(0.60, 1.0, ao);
 // own arms (Key = 1) sit right in front of the lens with a key light on them: darker cloth, or the sleeve draws the eye
-if (st < 2) col *= lerp(1.0, 0.55, Key);
+if (st < 2) col *= lerp(1.0, (st == 1 && VC.b > 0.76 && VC.b < 0.93) ? 0.28 : 0.55, Key);   // the brass cuff most of all
 return float4(col, rough);
 """
 EMI = r"""
+VC = pow(max(VC, 0.0001), 1.0 / 2.2);
 float3 N = normalize(Nrm); float3 V = normalize(Cam);
 float NdV = saturate(dot(normalize(NrmV), V));      // the outline follows the plain shape, not the stitches
 float f = pow(1.0 - NdV, 4.0);
@@ -169,7 +176,7 @@ e += Team * RimStr * (lerp(f, pow(1.0 - NdV, 2.0), far * 0.6) * (1.0 + 0.25 * fa
 return e;
 """
 MET = r"""
-int st = (int)(Style + 0.5); float t = VC.b;
+int st = (int)(Style + 0.5); float t = pow(max(VC.b, 0.0001), 1.0 / 2.2);
 float m = 0.0;
 if (st == 1) m = step(0.2, t) * (1.0 - step(0.4, t)) * 0.25 + step(0.76, t) * (1.0 - step(0.93, t)) * 0.65;
 return m;
@@ -200,14 +207,14 @@ try:
     nrm = custom(m, BUMP, ["Nrm", "UV", "E", "VC", "Style", "WP"], -900, 700, unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     for k, n in (("Nrm", nrmv), ("UV", uv), ("E", uv1), ("VC", vc), ("Style", st), ("WP", wp0)): lib.connect_material_expressions(n, "", nrm, k)
     lib.connect_material_property(nrm, "", unreal.MaterialProperty.MP_NORMAL)
-    col = custom(m, PRE + COL, ["E", "Nrm", "UV", "VC", "Style", "C1", "C2", "Team", "Key"], -400, 300, unreal.CustomMaterialOutputType.CMOT_FLOAT4)
+    col = custom(m, PRE + COL, ["E", "Nrm", "UV", "VC", "Style", "C1", "C2", "Team", "Key", "Dist"], -400, 300, unreal.CustomMaterialOutputType.CMOT_FLOAT4)
     for k, n in (("E", uv1), ("Nrm", nrm), ("UV", uv), ("VC", vc), ("Style", st), ("C1", c1), ("C2", c2), ("Team", team), ("Key", key)): lib.connect_material_expressions(n, "", col, k)
     wp = lib.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -1400, 1300)
     irr = mat_light.irradiance(m, wp, nrmv, -1400, 1500)
     emi = custom(m, EMI, ["NrmV", "Nrm", "Cam", "Base", "VC", "Style", "Lift", "RimStr", "Team", "Glow", "Key", "Amb", "Dist"], -400, 800, unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     cpos = lib.create_material_expression(m, unreal.MaterialExpressionCameraPositionWS, -1100, 1180)
     dist = lib.create_material_expression(m, unreal.MaterialExpressionDistance, -900, 1150)
-    lib.connect_material_expressions(wp, "", dist, "A"); lib.connect_material_expressions(cpos, "", dist, "B")
+    lib.connect_material_expressions(wp, "", dist, "A"); lib.connect_material_expressions(cpos, "", dist, "B"); lib.connect_material_expressions(dist, "", col, "Dist")
     for k, n in (("NrmV", nrmv), ("Dist", dist), ("Nrm", nrm), ("Cam", cam), ("Base", col), ("VC", vc), ("Style", st), ("Lift", lift), ("RimStr", rims), ("Team", team), ("Glow", glow), ("Key", key), ("Amb", irr)): lib.connect_material_expressions(n, "", emi, k)
     met = custom(m, MET, ["VC", "Style"], -400, 1100, unreal.CustomMaterialOutputType.CMOT_FLOAT1)
     lib.connect_material_expressions(vc, "", met, "VC"); lib.connect_material_expressions(st, "", met, "Style")

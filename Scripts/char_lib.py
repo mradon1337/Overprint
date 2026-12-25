@@ -132,9 +132,9 @@ def axis_samples(L, bevel, nb, step, hem=0.0):
     return [x / L for x in out], b
 
 def grid_patch(m, F, wcm, hcm, off=0.4, th=1.0, bevel=0.8, nb=3, mat=1, step=2.5, closed=False, hfun=None, wear=1.0, var=0.5,
-               ao=1.0, skirt=0.5, weights=None, bevel_u=None, bevel_v=None, flip=False, shade=1.0, aux=1.0, step_v=None, hem=0.0):
+               ao=1.0, skirt=0.5, weights=None, bevel_u=None, bevel_v=None, flip=False, shade=1.0, aux=1.0, step_v=None, hem=0.0, end=True):
     """Shell on a parametric surface F(u,v)->(pos, n): outer face at height off + th*profile, bevelled at the borders, skirt down to the body.
-    step_v: finer rows along the part (folds); hem: height of the thick rolled border at both ends (cm)."""
+    step_v: finer rows along the part (folds); hem: height of the thick rolled border at both ends (cm); end=False: v = 1 is a pole or hidden, no seam there."""
     m.surface()
     bu = bevel if bevel_u is None else bevel_u; bv = bevel if bevel_v is None else bevel_v
     us, bu = axis_samples(wcm, bu, nb, step) if not closed else ([i / max(2, int(round(wcm / step))) for i in range(max(2, int(round(wcm / step))) + 1)], 0.0)
@@ -166,7 +166,7 @@ def grid_patch(m, F, wcm, hcm, off=0.4, th=1.0, bevel=0.8, nb=3, mat=1, step=2.5
             nn = norm(nn) if length(nn) > 1e-9 else n0
             if dot(nn, n0) < 0: nn = mul(nn, -1)
             wr = clamp(1.0 - e) * wear
-            m.edge = (min(us[i], 1 - us[i]) * wcm, min(vs[j], 1 - vs[j]) * hcm)
+            m.edge = (min(us[i], 1 - us[i]) * wcm, (min(vs[j], 1 - vs[j]) if end else vs[j]) * hcm)
             if weights: m.cur = weights(us[i], vs[j]) if callable(weights) else weights
             row.append(m.v(pos, nn, (us[i] * wcm * 0.01, vs[j] * hcm * 0.01), (1.0 - wr, ao * (0.7 + 0.3 * smooth(e)) if ao else 1.0, var, aux)))
         ids.append(row)

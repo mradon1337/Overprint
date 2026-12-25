@@ -291,6 +291,8 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 				Samp(Rest, 0.0, Tmp, false);   // arms hanging, legs standing: lying down they rest along the body
 				for (int32 B : { BClav[0], BClav[1], BUpL, BLoL, BHandL, BUpR, BLoR, BHandR })
 					if (B != INDEX_NONE) Out.Pose[FCompactPoseBoneIndex(B)].BlendWith(Tmp.Pose[FCompactPoseBoneIndex(B)], 1.f);
+				for (int32 B : { BSpine1, BSpine[0], BSpine[1], BSpine[2], BSpine[3], BNeck[0], BNeck[1], BNeck[2] })   // a straight back: the clip leans forward, so the lying head hung 20 cm over the floor
+					if (B != INDEX_NONE) Out.Pose[FCompactPoseBoneIndex(B)].SetRotation(Tmp.Pose[FCompactPoseBoneIndex(B)].GetRotation());
 				for (int32 B : { BThigh[0], BThigh[1], BCalf[0], BCalf[1] })
 					if (B != INDEX_NONE) Out.Pose[FCompactPoseBoneIndex(B)].BlendWith(Tmp.Pose[FCompactPoseBoneIndex(B)], 0.8f);
 			}
@@ -304,6 +306,16 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 				const FVector Fd = V <= 3 ? FVector(0, -1, 0) : (V == 4 ? FVector(-1, 0, 0) : FVector(1, 0, 0));
 				const FVector Axis = FVector::CrossProduct(FVector(0, 0, 1), Fd).GetSafeNormal();
 				const FQuat Q(Axis, HALF_PI * W);
+				// on its back the seat is the lowest point and straight legs hung 11 cm over the floor: let them sink from the hips until the heels touch
+				if (V <= 3)
+					for (int32 B : { BThigh[0], BThigh[1] })
+						if (B != INDEX_NONE)
+						{
+							const FQuat Par = CSOf(P, FCompactPoseBoneIndex(BPelvis)).GetRotation();
+							const FQuat Sink(FVector(1, 0, 0), -FMath::DegreesToRadians(7.f) * W);
+							FTransform& L0 = P[FCompactPoseBoneIndex(B)];
+							L0.SetRotation((Par.Inverse() * Sink * Par * L0.GetRotation()).GetNormalized());
+						}
 				float MinZ = 1e9f;
 				for (int32 B : { BPelvis, BSpine[0], BSpine[3], BNeck[2], BHandL, BHandR, BFoot[0], BFoot[1], BUpL, BClav[0], BClav[1] })
 					if (B != INDEX_NONE) MinZ = FMath::Min(MinZ, Q.RotateVector(CSOf(P, FCompactPoseBoneIndex(B)).GetLocation()).Z);
@@ -514,11 +526,11 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 	// turn about their own -Z), the right hand closes on the grip with the index finger on the trigger, the left one holds the fore-end from below.
 	if (!bFP && In.Set != EOPAnimSet::Unarmed)
 	{
-		static const float Bend[2][5][3] = { { { 38, 40, 22 }, { 42, 38, 22 }, { 46, 38, 22 }, { 50, 38, 24 }, { 4, 14, 16 } }, { { 26, 34, 18 }, { 56, 52, 34 }, { 60, 52, 34 }, { 62, 52, 34 }, { 6, 22, 24 } } };
+		static const float Bend[2][5][3] = { { { 46, 44, 26 }, { 46, 38, 22 }, { 46, 38, 22 }, { 50, 38, 24 }, { 4, 14, 16 } }, { { 26, 34, 18 }, { 56, 52, 34 }, { 60, 52, 34 }, { 62, 52, 34 }, { 6, 22, 24 } } };
 		FCompactPose& P = Out.Pose;
 		for (int32 s = 0; s < 2; ++s)
 		{
-			const float W = s ? 1.f : SmIK;
+			const float W = s ? 1.f : FMath::Max(SmIK, In.Set == EOPAnimSet::Pistol ? 0.9f : 0.f);
 			if (W > 0.01f) for (int32 f = 0; f < 5; ++f) for (int32 j = 0; j < 3; ++j)
 				if (BFing[s][f][j] != INDEX_NONE)
 				{

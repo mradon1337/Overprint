@@ -58,12 +58,12 @@ def folds(at, width, amp, n=3.0, seed=0.0, tuck=0.0):
         return w * amp * (math.sin((v - at) / width * n * 2.6 + 0.9 * math.sin(a + seed) + 0.4 * math.sin(3 * a + seed * 2)) * (0.65 + 0.35 * math.cos(a - seed)) + tuck)
     return f
 
-def two_sided(m, F, wcm, hcm, var, mat=M_ARM, weights=None, th=0.6, closed=False, step=3.0):
+def two_sided(m, F, wcm, hcm, var, mat=M_ARM, weights=None, th=0.6, closed=False, step=3.0, end=True):
     """a hanging sheet visible from both sides (cape, flaps, brim)"""
-    grid_patch(m, F, wcm, hcm, off=0.25, th=th, bevel=0.4, mat=mat, var=var, weights=weights, closed=closed, skirt=0, step=step, wear=0.4)
+    grid_patch(m, F, wcm, hcm, off=0.25, th=th, bevel=0.4, mat=mat, var=var, weights=weights, closed=closed, skirt=0, step=step, wear=0.4, end=end)
     def Fi(u, v):
         p, n = F(u, v); return add(p, mul(n, 0.05)), mul(n, -1)
-    grid_patch(m, Fi, wcm, hcm, off=0.25, th=0.05, bevel=0.0, mat=mat, var=var, weights=weights, closed=closed, skirt=0, step=step, flip=True, wear=0.2)
+    grid_patch(m, Fi, wcm, hcm, off=0.25, th=0.05, bevel=0.0, mat=mat, var=var, weights=weights, closed=closed, skirt=0, step=step, flip=True, wear=0.2, end=end)
     if closed: return
     # the cut edge of the cloth: without it a sheet seen from the side is two thin lines with a slit between them
     nu, nv = max(3, int(wcm / step)), max(3, int(hcm / step)); m.surface(); c, _ = F(0.5, 0.5)
@@ -167,10 +167,11 @@ def build_attack(E):
         pinch = 1.0 - 0.40 * max(0.0, math.cos(a)) ** 4                                   # sides drawn in towards the top: a pointed head without adding height
         return ((rx + fold) * math.sin(a) * pinch, y - 3.0 * peak, z + 2.5 * peak), norm((math.sin(a), 0.6 * v - 0.15, math.cos(a)))
     cowl = true_normals(cowl)
-    two_sided(m, cowl, 66.0, 36.0, CLOTH, th=0.9, step=2.2)
+    two_sided(m, cowl, 66.0, 36.0, CLOTH, th=0.9, step=2.2, end=False)
+    tip, _ = cowl(0.5, 0.995); xcyl(m, (0.0, tip[1] - 0.3, tip[2]), (0, -1, 0), 1.5, 1.4, seg=12, r=0.5, mat=M_ARM, var=BRASS)      # button that gathers the cloth behind the head
     def lip(u, v): return cowl(u, v * 0.10)
     grid_patch(m, lip, 66.0, 3.6, off=1.3, th=0.8, bevel=0.5, mat=M_TEAM, var=0.5, skirt=0)      # glowing round hood rim: a ring at distance
-    def ridge(u, v): return cowl(0.5 + (u - 0.5) * (0.075 + 0.10 * v), 0.14 + 0.76 * v)
+    def ridge(u, v): return cowl(0.5 + (u - 0.5) * (0.075 + 0.10 * v), 0.10 + 0.80 * v)
     grid_patch(m, ridge, 5.0, 26.0, off=1.45, th=0.7, bevel=0.4, mat=M_TEAM, var=0.5, skirt=0)     # lit seam over the crown and down the back of the hood
     grid_patch(m, ellipsoid_F((0, 5.0, 164.2), 8.8, 11.4, 9.4, -82, 82, -62, -10), 24.0, 9.0, off=0.9, th=1.2, bevel=0.9, mat=M_ARM, var=LEATHER)                   # half mask
     grid_patch(m, ellipsoid_F((0, 5.0, 164.2), 8.8, 11.4, 9.4, -82, 82, -18, -10), 24.0, 1.6, off=1.9, th=0.5, bevel=0.3, mat=M_ARM, var=BRASS)
@@ -238,7 +239,7 @@ def build_attack(E):
     for sd in ("l", "r"):
         m.part = "spodnie"
         th = E["thigh_" + sd]; m.cur = skin("thigh", "calf", sd=sd); kf = folds(0.86, 0.14, 0.45, n=2.4, seed=2.2)
-        shell(m, E, "thigh_" + sd, 4, th.s1 + 1.0, 1.0, LEATHER, hfun=lambda u, v: 2.6 * math.sin(min(1.0, v * 1.02) * math.pi) * v * (0.55 + 0.45 * math.sin((u - 0.5) * 2 * math.pi)) + kf(u, v), step_v=1.5)
+        shell(m, E, "thigh_" + sd, 7, th.s1 + 1.0, 1.0, LEATHER, hfun=lambda u, v: 2.6 * math.sin(min(1.0, v * 1.02) * math.pi) * v * (0.55 + 0.45 * math.sin((u - 0.5) * 2 * math.pi)) + kf(u, v), step_v=1.5)
         env_patch(m, th, (90 - 21, 90 + 21), (26, th.s1 - 5), off=4.0, th=0.7, bevel=0.6, mat=M_TEAM, var=0.5, hfun=lambda u, v: 2.4 * math.sin(v * math.pi * 0.9) * v, step=2.0)
         m.part = "nogawka"
         ca = E["calf_" + sd]; m.cur = skin("calf", "thigh", sd=sd)
@@ -258,7 +259,7 @@ def build_defend(E):
     m.part = "helm"
     face_core(m); eyes(m, 9.9, 11.3, phi=66.0, lat0=-7.0, lat1=7.0, off=1.2)
     m.cur = [("head", 1.0)]
-    grid_patch(m, ellipsoid_F((0, 4.0, 172.0), 11.2, 12.2, 11.0, -180, 180, 2, 90, n=2.3), 72.0, 16.0, off=0.3, th=1.3, bevel=0.0, mat=M_ARM, closed=True, var=PLATE, skirt=1.0)
+    grid_patch(m, ellipsoid_F((0, 4.0, 172.0), 11.2, 12.2, 11.0, -180, 180, 2, 90, n=2.3), 72.0, 16.0, off=0.3, th=1.3, bevel=0.0, mat=M_ARM, closed=True, var=PLATE, skirt=1.0, end=False)
     def brim(u, v):                                   # v: 0 = outer edge .. 1 = inner
         a = u * 2 * math.pi
         rr = 16.4 - (16.4 - 10.4) * v

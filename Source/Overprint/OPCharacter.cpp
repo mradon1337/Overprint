@@ -895,7 +895,7 @@ void AOPCharacter::UpdateCorpse(float DT)
 			const uint32 i = Sec.BaseVertexIndex + k;
 			const FVector Rest(LOD.StaticVertexBuffers.PositionVertexBuffer.VertexPosition(i));
 			// the pack on the back does not hold the body up (it lay hovering 10 cm over the floor): it goes under, out of sight, and the back rests on the floor
-			if (Rest.Y < -15.8 && Rest.Z > 98.0 && Rest.Z < 147.0) continue;
+			if (FMath::Abs(Rest.X) > 24.0 || (Rest.Y < -15.8 && Rest.Z > 98.0 && Rest.Z < 147.0)) continue;   // nor do the elbows
 			FVector Pos = FVector::ZeroVector;
 			for (int32 w = 0; w < MAX_TOTAL_INFLUENCES; ++w)
 			{
