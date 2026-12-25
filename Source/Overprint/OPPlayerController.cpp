@@ -375,7 +375,7 @@ void AOPPlayerController::PlayerTick(float DeltaTime)
 	Super::PlayerTick(DeltaTime);
 	if (!IsLocalController()) return;
 	OPLoading::Tick(this);
-	if (!bWorldReadySent && !OPLoading::IsActive(GetWorld())) { bWorldReadySent = true; ServerWorldReady(); }
+	if (!bWorldReadySent && !OPLoading::IsActive(GetWorld())) { bWorldReadySent = true; ServerWorldReady(); UE_LOG(LogTemp, Display, TEXT("OPREADY client=%d deathmatch=%d"), GetNetMode() == NM_Client ? 1 : 0, OPIsDeathmatch(GetWorld()) ? 1 : 0); }
 	// a failed join or a lost host: the engine has put us back in a local game, say why
 	if (!bMenu && !OPNetMessage().IsEmpty() && !OPLoading::IsActive(GetWorld())) SetMenuOpen(true);
 	OPReport::DevTick(this);
