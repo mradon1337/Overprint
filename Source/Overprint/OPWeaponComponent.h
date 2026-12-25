@@ -57,6 +57,9 @@ public:
 	// Server only
 	void ServerResetLoadout();        // pistol only, no utility
 	void ServerRefill();              // full ammo at round start for survivors
+	/** Recoil practice: takes this weapon into the hands, whatever was carried. */
+	void PracticeTake(EOPWeaponId Id);
+	void PracticeReserve() { AmmoRes[0] = (int16)OPWeapon(Primary).Reserve; AmmoRes[1] = (int16)OPWeapon(Pistol).Reserve; }
 	bool ServerGive(EOPItem Item);    // false when it cannot be carried (max 1 smoke, 2 flash, 1 charge)
 
 	UPROPERTY(Replicated) EOPWeaponId Primary = EOPWeaponId::None;
