@@ -240,7 +240,7 @@ arch_piece("arch_600", 600, 235, 105)
 # ================================================================= windows, shutters, doors
 def window_mesh(W, H, kind):
     m = Mesh(); RV = 11.0                      # the stone surround stands 11 cm out and the glass lies back at the wall: a reveal of 10 cm (it was 3)
-    gy, fy = 0.2, 3.2                          # glass and sash
+    gy, fy = 1.4, 4.0                          # glass and sash
     ao = lambda p: lerp(0.42, 1.0, S(clamp((p[1] - 0.5) / 9.5)))
     sill_w = W + 30
     m.box((0, 9, 3.5), (sill_w, 18, 7), r=1.5, seg=1, mat=0, faces="YZzxXy", var=0.5)

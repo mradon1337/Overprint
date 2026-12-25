@@ -269,7 +269,7 @@ def p_oculus():
     m = Mesh()
     ring = Mesh(); ring.revolve([(30, 0), (44, 0), (44, 5.4), (42.6, 7.2), (40, 8), (36, 8), (34.4, 7.4), (33.4, 5.6), (30.6, 4.6), (30, 3.8)], seg=48, closed=True, mat=0, crease=50)
     ring.xform(rot(-90, 0, 0)); m.add(ring, t=(0, 0, 50))
-    g = Mesh(); g.revolve([(0, 0), (31, 0), (31, 1.2), (0, 1.2)], seg=48, closed=True, mat=2); g.xform(rot(-90, 0, 0)); m.add(g, t=(0, 1.6, 50))
+    g = Mesh(); g.revolve([(0, 0), (31, 0), (31, 1.2), (0, 1.2)], seg=48, closed=True, mat=2); g.xform(rot(-90, 0, 0)); m.add(g, t=(0, 3.2, 50))
     m.box((0, 4.5, 50), (62, 3, 3.4), r=0.6, mat=3, faces="YZzxX"); m.box((0, 4.5, 50), (3.4, 3, 62), r=0.6, mat=3, faces="YxX")
     for k in range(4): m.box((math.cos(k * 1.5708 + .78) * 40, 3.5, 50 + math.sin(k * 1.5708 + .78) * 40), (9, 6.4, 9), r=1.0, mat=0, faces="YxXZz", rotz=0, var=hash01(k, 4))
     return m
