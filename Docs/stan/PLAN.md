@@ -1,4 +1,4 @@
-# Stan i plan (24.12.2026)
+# Stan i plan (25.12.2026)
 
 Zacznij tutaj. Szczegóły obszarów są w tym folderze (`siec.md`, `mapa.md`, `postacie.md`, `ustawienia.md`, `swiatlo.md`, `efekty.md`, `znaki.md`). Wtyczka do edytora: `../unreal-mcp.md`.
 
@@ -6,11 +6,11 @@ Zacznij tutaj. Szczegóły obszarów są w tym folderze (`siec.md`, `mapa.md`, `
 | Gałąź | Kopia robocza | Stan |
 | --- | --- | --- |
 | `main` | `D:\Overprint` (zwykle otwarta jest gałąź robocza) | ostatnia wersja wydana graczowi |
-| `scalanie` | `D:\Overprint` | przyszła v0.7.1: nagrane kroki, poprawione ściany, grunt i osłony, boty, automatyczny poziom grafiki, F8. Buduje się, sprawdzenia mapy bez okna przechodzą; bez zdjęć, meczu i pomiaru płynności |
+| `scalanie` | `D:\Overprint` | równa v0.7.1; tu scalamy prace do v0.8.0 |
 | `wyglad` | `Saved/Wk_styl` | scalone 24.12.2026; dalej `grafika2` (drugi etap jakości obrazu) |
-| `detal3` | `Saved/Wk_modele` | poprawki błędów mapy ze zdjęć, w toku |
-| `postacie7` | `Saved/Wk_postacie` | bez peleryn, przenikanie ubrań, w toku |
-| `odrzut` | `Saved/Wk_naprawa` | odrzut i wzory, w toku |
+| `detal3` | `Saved/Wk_modele` | scalone 25.12.2026 (v0.7.1) |
+| `postacie7` | `Saved/Wk_postacie` | bez peleryn scalone (v0.7.1); przenikanie ubrań w toku |
+| `odrzut` | `Saved/Wk_naprawa` | scalone 25.12.2026 (v0.7.1) |
 | `dm` | `Saved/Wk_boty` | tryb deathmatch, w toku |
 | `edytor` | `Saved/Wk_ubranie` | edytor detali w grze, w toku |
 | `mapa150` | `Saved/Wk_mapa` | mapa większa o 50% powierzchni, w toku |
@@ -38,8 +38,8 @@ Stracilibyśmy konsolę, przełączniki testowe `-OP...` i logi (w silniku z lau
 
 ## Następne kroki
 Zrobione po v0.5.0: sklep jako koło (`OPBuyWheel.h`, `OPHUDBuy.cpp`, ikony `Scripts/make_icons.py`, test `-OPWheelTest`), czytelne przeładowanie, ciężki pistolet, poziomy botów co ok. 67 %, kolorowe fronty w zakątkach (v0.5.1, v0.5.2); 12 modeli osłon, malowane ściany do zniszczenia, 11 malowideł, komplet drogowskazów (v0.6.0); głowa w miejscu pola trafienia, sylwetki drużyn, sprzątanie pamięci w czasie zakupów, atak botów razem (v0.7.0).
-0. **v0.7.1:** pełne zdjęcia mapy oglądane w 2560x1440, mecz botów, kroki na deskach i po skoku, próby sieci, płynność względem v0.7.0, wydanie (opis: `Saved/Release/opis-v0.7.1.md`).
-   Nowy wygląd jest scalony; koszt GPU jeszcze niezmierzony (cel: najwyżej 0,5 ms w każdym widoku, inaczej optymalizacja przed wydaniem). Do tej wersji także: bez peleryn, poprawki mapy, odrzut (jeśli gotowy).
+0. **v0.7.1 wydana 25.12.2026** (paczka z beea20f). Koszt nowego wyglądu wobec v0.7.0 w 1440p na Wysokich: od -0,09 do +0,09 ms na klatkę w 8 miejscach (jedna runda; drugą i pomiar w meczu przerwano na prośbę użytkownika, do powtórzenia przy v0.8.0).
+   Zostało z tej wersji: 62 pary nakładających się powierzchni z `-OPSurfCheck`, naramienniki obrońcy przebijają świecące listwy, próby sieci gałęzi `migawki`.
    **v0.8.0** (prośby z 24.12.2026): deathmatch, edytor detali mapy, mapa większa o 50% powierzchni, drugi etap grafiki.
 1. Uwagi po graniu w v0.7.0 (czułość wskaźnika w kole: `FOPBuyWheel::Reach` i `Dead`).
 2. Głowa a pole trafienia (v0.7.0, paczka, PktLag 60, p95): równy bieg 1–2 cm, skok 2 cm, zmiana kucania 3–5 cm. Zostają pojedyncze spóźnione migawki, gdy przesunięte jest całe ciało. Bieg z bliska nieoceniony przez gracza.
