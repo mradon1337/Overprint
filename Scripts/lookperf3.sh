@@ -1,5 +1,5 @@
 #!/bin/bash
-# GPU cost of three looks on the same geometry, alternating, 2560x1440 High: g2 = now, g1 = scalanie 489a571, g0 = v0.7.0 look (dcb296e). Scripts/lookperf3.sh [rounds]
+# GPU cost of three looks on the same geometry, alternating, 2560x1440 High: g2 = now, g1 = scalanie 2c667a5, g0 = v0.7.0 look (dcb296e). Scripts/lookperf3.sh [rounds]
 # Commit Content first. Run as one command under "kolejka.sh cisza". Compare the minima.
 cd "$(dirname "$0")/.."; N=${1:-3}
 [ -z "$(git status --porcelain Content)" ] || { echo "Content has uncommitted changes"; exit 1; }

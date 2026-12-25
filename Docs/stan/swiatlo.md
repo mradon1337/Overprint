@@ -75,3 +75,14 @@ Bake: 96 promieni, 2 odbicia: 2,2 s na cichym komputerze, 7–8 s przy obciążo
 - Skyline poza wolumenem używa półkuli; wolumen sięga 4 m nad podłogę kolumny (wyższe fragmenty ścian dostają warstwę 7).
 - Widoczność postaci 5/15/35 m w każdej strefie: nie sprawdzono systematycznie (tylko zrzuty -OPWatch).
 - Klienci liczą wolumen sami (deterministycznie, ten sam hash); klient dołączający w trakcie rundy dostaje zmiany z `OnBreakableChanged`.
+
+## Grafika 2, prototyp (25.12.2026, gałąź `grafika2`)
+- `OPAir.h/.cpp`: poświaty lampionów (533 karty) i mgiełka u wylotów ulic (95 kart, nie niżej niż 4,2 m nad podłogą), materiał `M_Glow`.
+  Poziom obrazu 0: brak, 1: poświaty, 2: poświaty i mgiełka. Wyłącznik do porównań: `-OPNoGlow`. Budowa przy starcie: 16 ms.
+- Woda (`M_KitWater`): lustro 512x128 malowane przy starcie z pozycji lampionów, księżyca i domów. Nie odbija graczy.
+- Liście: światło lampionów przechodzi przez liść (`leaf_color` w `mat_light.py`), nowa roślina w donicy (`cv_plant`).
+- Niebo: dwie warstwy płynących chmur ze srebrnym brzegiem; dalekie miasto z mgłą i światłem u stóp domów. Lampiony okrąglejsze, płomienie migoczą.
+- Koszt GPU, 1440p, Wysokie, edytor `-game`, mediany z 2 przebiegów na przemian (`Scripts/lookperf3.sh 2`), widoki a / b / c / targ / site B:
+  wobec wyglądu v0.7.0 +0,21 / +0,17 / +0,10 / +0,24 / +0,17 ms; wobec v0.7.1 +0,08 / +0,08 / +0,03 / +0,12 / +0,05 ms.
+- Kolejność generowania: `make_materials.py` (`OP_MAT_ONLY=make_sky`), `make_materials_nature.py`, `make_kit_materials.py`, `make_cover_materials.py`, `make_air_materials.py`, potem siatki.
+- Otwarte: chmury i dalekie miasto są też na Niskich, koszt tam niezmierzony; ruch chmur i migotanie widziane tylko na nieruchomych zdjęciach.
