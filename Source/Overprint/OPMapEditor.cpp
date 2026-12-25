@@ -60,17 +60,7 @@ void FOPMapEditor::Built()
 	if (!GEditor3) return;
 	FOPMapEditor& E = *GEditor3; AOPMap* M = E.Map.Get(); if (!M) return;
 	E.bBuilt = true;
-	// parts that stand for cover with collision (crates, stalls, planters...) are found by their cell
-	int32 N = 0;
-	for (FItem& I : Doc())
-	{
-		if (I.bAdded || I.Layer == LLight || I.Piece == NCord) continue;
-		const FVector P = I.Base.T.GetLocation(); int32 X, Y; if (!M->WorldToCell(P, X, Y)) continue;
-		const char C = M->GetCell(X, Y); const float Hc = C == 'C' ? 200.f : (C == 'F' ? 120.f : (C == 'c' ? 100.f : 0.f));
-		if (Hc <= 0.f || P.Z > M->FloorZ(X, Y) + Hc + 60.f) continue;
-		const FBox B = E.WorldBox(I); if (B.Max.Z < M->FloorZ(X, Y) + 8.f) continue;   // paving
-		I.Cover = Y * AOPMap::GW + X; ++N;
-	}
+	int32 N = 0, Nc = 0; for (const FItem& I : Doc()) { N += I.Cover >= 0; Nc += I.Layer == LCover; }
 	for (const FOPNatPiece& P : OPKitNaturePieces()) if (OPMapNames::CategoryOf(FName(P.Name)) >= 0) { FPal& A = E.Pal.AddDefaulted_GetRef(); A.Piece = FName(P.Name); }
 	for (const FOPKitPiece& P : FOPKit::All()) if (OPMapNames::CategoryOf(P.Name) >= 0) { FPal& A = E.Pal.AddDefaulted_GetRef(); A.Piece = P.Name; }
 	{ FPal& A = E.Pal.AddDefaulted_GetRef(); A.Piece = NLight; }
@@ -79,7 +69,7 @@ void FOPMapEditor::Built()
 	const FTransform Sp = M->GetSpawn(EOPTeam::Attack, 0);
 	E.Eye = GHasLast ? GLastEye : Sp.GetLocation() + FVector(0, 0, 260.f); E.Dir = GHasLast ? GLastDir : FRotator(-8.f, Sp.Rotator().Yaw, 0.f);
 	if (LayoutNotice()) E.Say(FString::Printf(TEXT("Zapis pochodzi ze starszej mapy (układ %d); położenia przeliczono na nową."), LayoutNotice()));
-	UE_LOG(LogTemp, Display, TEXT("OPEDITOR ready: %d parts, %d of cover, palette %d"), Doc().Num(), N, E.Pal.Num());
+	UE_LOG(LogTemp, Display, TEXT("OPEDITOR ready: %d parts, %d covers of %d parts, palette %d"), Doc().Num(), Nc, N, E.Pal.Num());
 }
 
 // ------------------------------------------------------------------------------------------------ camera
@@ -132,6 +122,7 @@ void FOPMapEditor::FocusSel()
 {
 	if (!Sel.Num()) return;
 	FBox B(ForceInit); for (int32 Id : Sel) B += WorldBox(Doc()[Id]);
+	if (!B.IsValid) return;
 	Eye = B.GetCenter() - Dir.Vector() * FMath::Clamp(B.GetExtent().Size() * 2.6, 120.0, 4000.0);
 }
 
@@ -179,6 +170,12 @@ const FOPMapEditor::FSoup* FOPMapEditor::SoupOf(UStaticMesh* M)
 
 FBox FOPMapEditor::WorldBox(const FItem& I) const
 {
+	if (I.Layer == LCover)
+	{
+		TArray<FIntVector> Cs; CoverCells(I.Cur, Cs); FBox B(ForceInit);
+		for (const FIntVector& C : Cs) { FVector P = AOPMap::GetCellCenter(C.X, C.Y); P.Z = I.Cur.T.GetLocation().Z; B += FBox(P - FVector(50, 50, 0), P + FVector(50, 50, C.Z == 'C' ? 200 : (C.Z == 'F' ? 120 : 100))); }
+		return B;
+	}
 	FVector Mn, Mx; if (!Bounds(I.Piece, Mn, Mx)) return FBox(I.Cur.T.GetLocation() - FVector(20), I.Cur.T.GetLocation() + FVector(20));
 	return FBox(Mn, Mx).TransformBy(I.Cur.T);
 }
@@ -240,7 +237,7 @@ FOPMapEditor::FRayHit FOPMapEditor::Cast(const FVector& O, const FVector& D, con
 	const TArray<FItem>& Dc = Doc();
 	for (int32 i = 0; i < Dc.Num(); ++i)
 	{
-		const FItem& I = Dc[i]; if (I.Cur.bGone || I.Layer == LLight || I.Piece == NCord || Skip.Contains(i)) continue;
+		const FItem& I = Dc[i]; if (I.Cur.bGone || I.Layer == LLight || I.Layer == LCover || I.Piece == NCord || Skip.Contains(i)) continue;
 		double T; FVector N; if (!RayItem(I, O, D, FMath::Min(R.T, 30000.0), T, N) || T >= R.T) continue;
 		R.bHit = true; R.T = T; R.N = N; R.P = O + D * T; R.Id = i;
 	}
@@ -266,9 +263,10 @@ int32 FOPMapEditor::PickAt(const FVector2D& M)
 	int32 Best = -1; double Bt = FMath::Min(Wall, 30000.0);
 	for (int32 i = 0; i < Dc.Num(); ++i)
 	{
-		const FItem& I = Dc[i]; if (I.Cur.bGone || I.Layer == LLight) continue;
+		const FItem& I = Dc[i]; if (I.Cur.bGone || I.Layer == LLight || I.Layer == LCover) continue;
 		double T; FVector N; if (RayItem(I, O, D, Bt, T, N) && T < Bt) { Bt = T; Best = i; }
 	}
+	if (Best >= 0 && Dc[Best].Cover >= 0) return Dc[Best].Cover;   // a crate is taken with everything that lies on it
 	return Best >= 0 && OPEdBackground(Dc[Best]) ? -1 : Best;
 }
 
@@ -305,7 +303,7 @@ void FOPMapEditor::Hide(FItem& I)
 void FOPMapEditor::Redraw(int32 Id)
 {
 	FItem& I = Doc()[Id];
-	if (I.Layer == LLight) return;
+	if (I.Layer == LLight || I.Layer == LCover) return;
 	UInstancedStaticMeshComponent* C = I.Comp.Get();
 	const bool bNat = IsNature(I.Piece);
 	const bool bSame = C && I.DrawnS0 == I.Cur.S0 && I.DrawnS1 == I.Cur.S1 && I.DrawnVar == I.Cur.Var;
@@ -354,11 +352,43 @@ void FOPMapEditor::Redraw(int32 Id)
 	Bind(Id, C, Inst); I.bOwnComp = true;
 }
 
-bool FOPMapEditor::Locked(int32 Id, bool bTell)
+// ---- covers
+
+void FOPMapEditor::Members(int32 U, TArray<int32>& Out) const { const TArray<FItem>& Dc = Doc(); for (int32 i = 0; i < Dc.Num(); ++i) if (Dc[i].Cover == U && !Dc[i].Cur.bGone) Out.Add(i); }
+
+FString FOPMapEditor::NameOf(int32 Id) const
 {
-	if (Doc()[Id].Cover < 0) return false;
-	if (bTell) Say(TEXT("To osłona z kolizją: na razie nie można jej ruszać."), true);
-	return true;
+	const FItem& I = Doc()[Id]; if (I.Layer != LCover) return OPMapNames::Piece(I.Piece);
+	TArray<int32> M; Members(Id, M); FName Best; double Bv = 0;
+	for (int32 m : M) { const FItem& P = Doc()[m]; const double V = WorldBox(P).GetVolume(); if (OPMapNames::CategoryOf(P.Piece) >= 0 && V > Bv) { Bv = V; Best = P.Piece; } }
+	return Best.IsNone() ? FString(TEXT("Osłona")) : OPMapNames::Piece(Best);
+}
+
+bool FOPMapEditor::AxisOk(int32 A) const
+{
+	if (CoverSel() < 0) return true;
+	return Mode == EMode::Move ? A < 2 : (Mode == EMode::Turn && A == 2);
+}
+
+void FOPMapEditor::CarryGrab(const FLook& Unit)
+{
+	const FLook Was = Grab[0].Was; FLook N = Unit; FitCover(Map.Get(), N);
+	if (N.Same(Doc()[Grab[0].Id].Cur)) return;
+	Doc()[Grab[0].Id].Cur = N;
+	for (int32 i = 1; i < Grab.Num(); ++i) { FItem& I = Doc()[Grab[i].Id]; I.Cur = Grab[i].Was; I.Cur.T = Carry(Grab[i].Was.T, Was.T, N.T); I.Cur.bGone = N.bGone; Redraw(Grab[i].Id); }
+	CoverWhy.Reset(); ApplyCovers(Map.Get(), CoverWhy);
+}
+
+void FOPMapEditor::RefreshCovers()
+{
+	FString Why; if (!ApplyCovers(Map.Get(), Why)) UE_LOG(LogTemp, Warning, TEXT("OPEDITOR covers not applied: %s"), *Why);
+	Map->BuildCovers();
+	for (TActorIterator<AOPEnv> It(World.Get()); It; ++It) { It->BuildAOTexture(); break; }
+}
+
+void FOPMapEditor::CoverChange(const FString& Name, TFunctionRef<void(FLook&)> Fn)
+{
+	BeginGrab(); FLook N = Grab[0].Was; Fn(N); CoverWhy.Reset(); CarryGrab(N); Drag = EDrag::Surface; EndGrab(Name);
 }
 
 int32 FOPMapEditor::AddItem(FName Piece, uint8 Layer, const FLook& L)
@@ -391,7 +421,11 @@ void FOPMapEditor::Attached(const TArray<int32>& Of, TArray<int32>& Out) const
 		if (Best >= 0 && In.Contains(Best)) Out.Add(i);
 	}
 }
-TArray<int32> FOPMapEditor::Moving() const { TArray<int32> R = Sel, A; Attached(Sel, A); R.Append(A); return R; }
+TArray<int32> FOPMapEditor::Moving() const
+{
+	TArray<int32> R = Sel, A; if (CoverSel() >= 0) Members(Sel[0], R);
+	Attached(R, A); R.Append(A); return R;
+}
 
 void FOPMapEditor::Push(FStep&& St)
 {
@@ -402,7 +436,8 @@ void FOPMapEditor::Push(FStep&& St)
 }
 void FOPMapEditor::Apply(const FStep& St, bool bBack)
 {
-	for (const FChange& C : St.C) { Doc()[C.Id].Cur = bBack ? C.Before : C.After; Redraw(C.Id); }
+	bool bCov = false; for (const FChange& C : St.C) { Doc()[C.Id].Cur = bBack ? C.Before : C.After; Redraw(C.Id); bCov |= Doc()[C.Id].Layer == LCover; }
+	if (bCov) RefreshCovers();
 	Sel.RemoveAll([](int32 Id) { return Doc()[Id].Cur.bGone; }); Hover = -1; bLightOld = true;
 }
 void FOPMapEditor::DoUndo() { DropGhost(); CancelGrab(); if (!Undo.Num()) { Say(TEXT("Nie ma czego cofać.")); return; } FStep St = Undo.Pop(); Apply(St, true); Say(TEXT("Cofnięto: ") + St.Name); Redo.Add(MoveTemp(St)); }
@@ -411,8 +446,7 @@ void FOPMapEditor::DoRedo() { DropGhost(); CancelGrab(); if (!Redo.Num()) { Say(
 /** One change of the selection as one undo step. */
 void FOPMapEditor::Edit(const FString& Name, TFunctionRef<void(FItem&)> Fn, bool bWithAttached)
 {
-	if (!Sel.Num()) return;
-	for (int32 Id : Sel) if (Locked(Id, true)) return;
+	if (!Sel.Num() || CoverSel() >= 0) return;
 	FStep St; St.Name = Name;
 	for (int32 Id : (bWithAttached ? Moving() : Sel)) { FItem& I = Doc()[Id]; const FLook Was = I.Cur; Fn(I); if (I.Cur.Same(Was)) continue; St.C.Add({ Id, Was, I.Cur }); Redraw(Id); }
 	Push(MoveTemp(St));
@@ -422,6 +456,8 @@ void FOPMapEditor::SetSel(const FString& Name, TFunction<void(FItem&)> Fn) { Edi
 void FOPMapEditor::Select(int32 Id, bool bAdd)
 {
 	Pop = 0; EndType(true);
+	const bool bCov = CoverSel() >= 0 || (Id >= 0 && Doc()[Id].Layer == LCover);
+	if (bAdd && bCov && Sel.Num() && Id >= 0) { Say(TEXT("Osłony zaznacza się pojedynczo.")); bAdd = false; }
 	if (!bAdd) { Sel.Reset(); if (Id >= 0) Sel.Add(Id); return; }
 	if (Id < 0) return;
 	if (Sel.Contains(Id)) Sel.Remove(Id); else Sel.Add(Id);
@@ -430,8 +466,9 @@ void FOPMapEditor::Select(int32 Id, bool bAdd)
 void FOPMapEditor::Remove()
 {
 	const int32 N = Sel.Num(); if (!N) return;
-	const FString Nm = N == 1 ? OPMapNames::Piece(Doc()[Sel[0]].Piece) : FString::Printf(TEXT("%d elementów"), N);
+	const FString Nm = N == 1 ? NameOf(Sel[0]) : FString::Printf(TEXT("%d elementów"), N);
 	const int32 Before = Undo.Num();
+	if (CoverSel() >= 0) CoverChange(TEXT("usunięcie osłony"), [](FLook& L) { L.bGone = true; }); else
 	Edit(TEXT("usunięcie"), [](FItem& I) { I.Cur.bGone = true; }, true);
 	if (Undo.Num() > Before) { Sel.Reset(); Hover = -1; Say(FString::Printf(TEXT("Usunięto: %s (Ctrl+Z cofa)"), *Nm)); }
 }
@@ -439,7 +476,7 @@ void FOPMapEditor::Remove()
 void FOPMapEditor::Duplicate(bool bOffset)
 {
 	if (!Sel.Num()) return;
-	for (int32 Id : Sel) if (Locked(Id, true)) return;
+	const int32 Cv = CoverSel(); if (Cv >= 0) bOffset = false;
 	const TArray<int32> From = Moving(); const int32 Own1 = Sel.Num();
 	FVector Off = FVector::ZeroVector;
 	if (bOffset)
@@ -453,26 +490,48 @@ void FOPMapEditor::Duplicate(bool bOffset)
 	for (int32 i = 0; i < From.Num(); ++i)
 	{
 		const FItem Src = Doc()[From[i]]; FLook L = Src.Cur; L.T.AddToTranslation(Off);
-		const uint8 Lay = Src.Layer == LLight ? LLight : (Src.Piece == NCord ? LLantern : (IsNature(Src.Piece) ? LGreen : LTown));
+		const uint8 Lay = Src.Layer == LLight || Src.Layer == LCover ? Src.Layer : (Src.Piece == NCord ? LLantern : (IsNature(Src.Piece) ? LGreen : LTown));
 		const int32 Id = AddItem(Src.Piece, Lay, L); FLook Gone = L; Gone.bGone = true;
-		Doc()[Id].Cur = L; St.C.Add({ Id, Gone, L }); Redraw(Id); if (i < Own1) New.Add(Id);
+		if (Cv >= 0 && Src.Cover == Cv) { Doc()[Id].bCov = true; Doc()[Id].Cover = New[0]; }   // a light above it stays an ordinary light
+		Doc()[Id].Cur = L; St.C.Add({ Id, Gone, L }); if (Cv < 0) Redraw(Id); if (i < Own1) New.Add(Id);
+	}
+	if (Cv >= 0)   // the nearest place where it may stand
+	{
+		const FVector R = FRotationMatrix(FRotator(0.f, Dir.Yaw, 0.f)).GetUnitAxis(EAxis::Y); TArray<FVector> Try;
+		for (int32 y = -7; y <= 7; ++y) for (int32 x = -7; x <= 7; ++x) if (x || y) Try.Add(FVector(x, y, 0) * 100.0);
+		Try.Sort([&](const FVector& A, const FVector& B) { return A.Size() - 0.4 * FVector::DotProduct(A, R) < B.Size() - 0.4 * FVector::DotProduct(B, R); });
+		const FLook Was = St.C[0].After; FString Why; bool bOk = false;
+		for (const FVector& T : Try) { FLook N = Was; N.T.AddToTranslation(T); FitCover(Map.Get(), N); Doc()[New[0]].Cur = N; if (ApplyCovers(Map.Get(), Why)) { bOk = true; break; } }
+		if (!bOk) { for (const FChange& C : St.C) Doc()[C.Id].Cur.bGone = true; Say(TEXT("W pobliżu nie ma miejsca na kopię tej osłony."), true); return; }
+		for (int32 i = 0; i < St.C.Num(); ++i) { FItem& I = Doc()[St.C[i].Id]; if (i) I.Cur.T = Carry(St.C[i].After.T, Was.T, Doc()[New[0]].Cur.T); St.C[i].After = I.Cur; I.Base = I.Cur; Redraw(St.C[i].Id); }
+		RefreshCovers();
 	}
 	Push(MoveTemp(St)); Sel = New;
 }
 
 void FOPMapEditor::ResetSel()
 {
+	if (const int32 C = CoverSel(); C >= 0) { if (!Doc()[C].bAdded) { const FLook B = Doc()[C].Base; CoverChange(TEXT("przywrócenie osłony"), [&](FLook& L) { L = B; }); } return; }
 	Edit(TEXT("przywrócenie części"), [](FItem& I) { if (!I.bAdded) I.Cur = I.Base; }, true);
 }
 
 void FOPMapEditor::TurnBy(float Deg)
 {
-	if (Ghost.Num()) { GhostYaw = FRotator::NormalizeAxis(GhostYaw + Deg); return; }
+	if (Ghost.Num()) { GhostYaw = FRotator::NormalizeAxis(Doc()[Ghost[0]].Layer == LCover ? FMath::RoundToFloat(GhostYaw / 90.f) * 90.f + (Deg > 0 ? 90.f : -90.f) : GhostYaw + Deg); return; }
+	if (CoverSel() >= 0) { CoverChange(TEXT("obrót osłony"), [&](FLook& L) { L.T.SetRotation(FQuat(FRotator(0.0, L.T.Rotator().Yaw + (Deg > 0 ? 90.0 : -90.0), 0.0))); }); return; }
 	FVector P; if (!PivotOf(P)) return;
 	const FQuat Q(FVector::UpVector, FMath::DegreesToRadians(Deg));
 	Edit(TEXT("obrót"), [&](FItem& I) { I.Cur.T.SetLocation(P + Q.RotateVector(I.Cur.T.GetLocation() - P)); I.Cur.T.SetRotation((Q * I.Cur.T.GetRotation()).GetNormalized()); }, true);
 }
-void FOPMapEditor::Nudge(const FVector& D) { Edit(TEXT("przesunięcie"), [&](FItem& I) { I.Cur.T.AddToTranslation(D); }, true); }
+void FOPMapEditor::Nudge(const FVector& D)
+{
+	if (CoverSel() >= 0)
+	{
+		if (FMath::Abs(D.Z) > 0.0) Say(TEXT("Osłona zawsze stoi na podłodze.")); else CoverChange(TEXT("przesunięcie osłony"), [&](FLook& L) { L.T.AddToTranslation(D.GetSafeNormal() * 100.0); });
+		return;
+	}
+	Edit(TEXT("przesunięcie"), [&](FItem& I) { I.Cur.T.AddToTranslation(D); }, true);
+}
 
 // ------------------------------------------------------------------------------------------------ dragging
 
@@ -499,16 +558,20 @@ void FOPMapEditor::BeginGrab()
 {
 	Grab.Reset(); PivotOf(Pivot);
 	for (int32 Id : Moving()) Grab.Add({ Id, Doc()[Id].Cur });
+	CoverWhy.Reset(); if (CoverSel() >= 0) Map->SetCoverCollision(false);   // its own box must not be in the way of the mouse
 }
 void FOPMapEditor::CancelGrab()
 {
+	const bool bCov = Grab.Num() && Doc()[Grab[0].Id].Layer == LCover;
 	for (const FGrab& G : Grab) { Doc()[G.Id].Cur = G.Was; Redraw(G.Id); }
-	Grab.Reset(); Drag = EDrag::None;
+	Grab.Reset(); Drag = EDrag::None; CoverWhy.Reset(); if (bCov) RefreshCovers();
 }
 void FOPMapEditor::EndGrab(const FString& Name)
 {
+	const bool bCov = Grab.Num() && Doc()[Grab[0].Id].Layer == LCover;
+	if (bCov && !CoverWhy.IsEmpty()) { Say(TEXT("Osłona nie może tu stać: ") + CoverWhy + TEXT("."), true); CancelGrab(); return; }
 	FStep St; St.Name = Name; for (const FGrab& G : Grab) St.C.Add({ G.Id, G.Was, Doc()[G.Id].Cur });
-	Grab.Reset(); Drag = EDrag::None; Push(MoveTemp(St));
+	Grab.Reset(); Drag = EDrag::None; Push(MoveTemp(St)); if (bCov) RefreshCovers();
 }
 
 void FOPMapEditor::PutOn(FItem& I, const FVector& P0, const FVector& N, float Yaw, bool bKeepYaw)
@@ -549,7 +612,6 @@ void FOPMapEditor::UpdateDrag()
 	if (Drag == EDrag::Press)
 	{
 		if (!bPressSel || FVector2D::Distance(Mouse, PressAt) < 5.0 * S) return;
-		if (Locked(PressId, true)) { Drag = EDrag::None; return; }
 		if (PC->IsInputKeyDown(EKeys::LeftAlt)) Duplicate(false);
 		Drag = EDrag::Surface; BeginGrab();
 		TSet<int32> Skip; for (const FGrab& G : Grab) Skip.Add(G.Id);
@@ -559,6 +621,19 @@ void FOPMapEditor::UpdateDrag()
 	if (!Grab.Num()) return;
 	auto Each = [&](TFunctionRef<void(FItem&, const FLook&)> Fn) { for (const FGrab& G : Grab) { FItem& I = Doc()[G.Id]; Fn(I, G.Was); Redraw(G.Id); } };
 	const FVector A = AxisDir(Axis);
+	if (CoverSel() >= 0)
+	{
+		FLook N = Grab[0].Was; FVector O, D; Ray(Mouse, O, D);
+		if (Drag == EDrag::Axis) N.T.AddToTranslation(A * (AxisT(Pivot, A) - GrabT));
+		else if (Drag == EDrag::Surface) { TSet<int32> Skip; for (const FGrab& G : Grab) Skip.Add(G.Id); const FRayHit R = Cast(O, D, Skip, true); if (!R.bHit) return; const FVector Mv = R.P - GrabHit; N.T.AddToTranslation(FVector(Mv.X, Mv.Y, 0)); }
+		else if (Drag == EDrag::Ring)
+		{
+			const double Dn = FVector::DotProduct(D, A); if (FMath::Abs(Dn) < 0.02) return; const FVector V = O + D * (FVector::DotProduct(Pivot - O, A) / Dn) - Pivot;
+			FVector U, Vv; A.FindBestAxisVectors(U, Vv); const double Dg = FMath::RadiansToDegrees(FMath::Atan2(FVector::DotProduct(V, FVector::CrossProduct(A, U)), FVector::DotProduct(V, U)) - GrabT);
+			N.T.SetRotation(FQuat(FRotator(0.0, N.T.Rotator().Yaw + FMath::RoundToDouble(Dg / 90.0) * 90.0, 0.0)));
+		}
+		CarryGrab(N); return;
+	}
 	if (Drag == EDrag::Axis)
 	{
 		const double D = Snap(AxisT(Pivot, A) - GrabT);
@@ -630,9 +705,11 @@ int32 FOPMapEditor::GizmoAt(const FVector2D& M)
 		const FVector2D Ab = Pb - Pa; const double T = FMath::Clamp(FVector2D::DotProduct(M - Pa, Ab) / FMath::Max(1e-6, Ab.SizeSquared()), 0.0, 1.0), Q = FVector2D::Distance(M, Pa + Ab * T);
 		if (Q < Bd) { Bd = Q; Best = Id; }
 	};
+	if (Mode == EMode::Size && CoverSel() >= 0) return -1;
 	if (Mode == EMode::Size) { FVector2D C; if (Project(P, C) && FVector2D::Distance(C, M) < 16.0 * S) return 3; if (Sel.Num() > 1) return -1; }
 	for (int32 a = 0; a < 3; ++a)
 	{
+		if (!AxisOk(a)) continue;
 		const FVector A = AxisDir(a);
 		if (Mode != EMode::Turn) { Seg(P + A * L * 0.18, P + A * L, a); continue; }
 		FVector U, V; A.FindBestAxisVectors(U, V); V = FVector::CrossProduct(A, U);
@@ -646,6 +723,14 @@ int32 FOPMapEditor::GizmoAt(const FVector2D& M)
 void FOPMapEditor::StartAdding(FName Piece)
 {
 	DropGhost(); Sel.Reset(); Pop = 0; EndType(true);
+	bGhostShown = false; GhostHang = 285.f; CoverWhy.Reset();
+	if (const FName Sh = CoverShape(Piece); !Sh.IsNone())   // a crate is a cover: collision, grid of the bots
+	{
+		FLook U; U.S0 = Sh; Ghost.Add(AddItem(NCover, LCover, U)); Ghost.Add(AddItem(Piece, LTown, FLook()));
+		if (Piece.ToString().StartsWith(TEXT("crate_"))) { FLook C; C.S0 = TEXT("WoodDark"); C.T = FTransform(FQuat::Identity, FVector(0, 0, 50), FVector(0.94, 0.94, 0.96)); Ghost.Add(AddItem(FName(TEXT("$cube")), LTown, C)); }   // the slats must not look see-through
+		for (int32 i = 1; i < Ghost.Num(); ++i) { Doc()[Ghost[i]].bCov = true; Doc()[Ghost[i]].Cover = Ghost[0]; }
+		return;
+	}
 	const bool bNat = IsNature(Piece); FLook L; if (Piece == NLight) { L.Tint = OPMapNames::LightColours()[0].C * 2.4f; L.Radius = 6.f; }
 	Ghost.Add(AddItem(Piece, Piece == NLight ? LLight : (bNat ? LGreen : LTown), L));
 	if (IsLantern(Piece) && Piece != FName(TEXT("cv_rack")) && Piece != FName(TEXT("stall_market")))   // a lantern brings its light
@@ -654,7 +739,6 @@ void FOPMapEditor::StartAdding(FName Piece)
 		FLook G; G.Tint = OPMapNames::LightColours()[bLow ? 1 : 0].C * (bBig ? 4.f : (bLow ? 0.6f : 2.2f)); G.Radius = bBig ? 9.f : (bLow ? 2.8f : 6.f);
 		Ghost.Add(AddItem(NLight, LLight, G));
 	}
-	bGhostShown = false; GhostHang = 285.f;
 }
 
 void FOPMapEditor::MoveGhost()
@@ -663,7 +747,16 @@ void FOPMapEditor::MoveGhost()
 	FRayHit R; if (!OverUi() && !bLook) { FVector O, D; Ray(Mouse, O, D); TSet<int32> Skip(Ghost); R = Cast(O, D, Skip, true); } else if (bLook) return;
 	FItem& I = Doc()[Ghost[0]];
 	if (!R.bHit || R.T > 12000.0) { if (bGhostShown) { bGhostShown = false; for (int32 G : Ghost) { Doc()[G].Cur.bGone = true; Redraw(G); } } return; }
-	bGhostShown = true; I.Cur.bGone = false; PutOn(I, R.P, R.N, GhostYaw, false); Redraw(Ghost[0]);
+	bGhostShown = true;
+	if (I.Layer == LCover)
+	{
+		FLook N = I.Cur; N.bGone = false; N.T = FTransform(FRotator(0.0, FMath::RoundToDouble(GhostYaw / 90.0) * 90.0, 0.0), R.P + R.N * (FMath::Abs(R.N.Z) < 0.5 ? 40.0 : 0.0)); FitCover(Map.Get(), N);
+		if (N.Same(I.Cur)) return;
+		I.Cur = N; CoverWhy.Reset(); ApplyCovers(Map.Get(), CoverWhy);
+		for (int32 k = 1; k < Ghost.Num(); ++k) { FItem& P = Doc()[Ghost[k]]; P.Cur.bGone = false; P.Cur.T = Carry(P.Base.T, FTransform::Identity, N.T); Redraw(Ghost[k]); }
+		return;
+	}
+	I.Cur.bGone = false; PutOn(I, R.P, R.N, GhostYaw, false); Redraw(Ghost[0]);
 	if (Ghost.Num() > 1)
 	{
 		FVector Mn, Mx; Bounds(I.Piece, Mn, Mx); FItem& L = Doc()[Ghost[1]]; L.Cur.bGone = false;
@@ -676,15 +769,18 @@ void FOPMapEditor::MoveGhost()
 void FOPMapEditor::PlaceGhost(bool bAgain)
 {
 	if (!Ghost.Num() || !bGhostShown) return;
-	FStep St; const FName Piece = Doc()[Ghost[0]].Piece; St.Name = TEXT("dodanie: ") + OPMapNames::Piece(Piece);
+	const bool bCov = Doc()[Ghost[0]].Layer == LCover;
+	if (bCov && !CoverWhy.IsEmpty()) { Say(TEXT("Osłona nie może tu stać: ") + CoverWhy + TEXT("."), true); return; }
+	FStep St; const FName Piece = Doc()[Ghost[bCov ? 1 : 0]].Piece; St.Name = TEXT("dodanie: ") + OPMapNames::Piece(Piece);
 	for (int32 G : Ghost) { FLook Gone = Doc()[G].Cur; Gone.bGone = true; Doc()[G].Base = Doc()[G].Cur; St.C.Add({ G, Gone, Doc()[G].Cur }); }
-	const int32 First = Ghost[0]; const float Yw = GhostYaw, Hg = GhostHang; Ghost.Reset(); Push(MoveTemp(St));
+	const int32 First = Ghost[0]; const float Yw = GhostYaw, Hg = GhostHang; Ghost.Reset(); Push(MoveTemp(St)); if (bCov) RefreshCovers();
 	if (bAgain) { StartAdding(Piece); GhostYaw = Yw; GhostHang = Hg; } else { Sel = { First }; Mode = EMode::Move; }
 }
 void FOPMapEditor::DropGhost()
 {
+	const bool bCov = Ghost.Num() && Doc()[Ghost[0]].Layer == LCover;
 	for (int32 G : Ghost) { Doc()[G].Cur.bGone = true; Redraw(G); }
-	Ghost.Reset(); bGhostShown = false;
+	Ghost.Reset(); bGhostShown = false; CoverWhy.Reset(); if (bCov) RefreshCovers();
 }
 
 // ------------------------------------------------------------------------------------------------ light and file
@@ -822,7 +918,6 @@ void FOPMapEditor::Click(const FVector2D& M)
 	const int32 G = GizmoAt(M);
 	if (G >= 0)
 	{
-		for (int32 Id : Sel) if (Locked(Id, true)) return;
 		BeginGrab(); Axis = FMath::Min(G, 2);
 		if (Mode == EMode::Move) { Drag = EDrag::Axis; GrabT = AxisT(Pivot, AxisDir(Axis)); }
 		else if (Mode == EMode::Size) { Drag = G == 3 ? EDrag::SizeAll : EDrag::SizeAxis; GrabT = AxisT(Pivot, AxisDir(Axis)); }

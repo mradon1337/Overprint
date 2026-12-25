@@ -105,6 +105,7 @@ bool FOPMapEditor::ClickUi(const FVector2D& M)
 void FOPMapEditor::OutlineOf(OPDraw::FTris& T, const FItem& I, const FLinearColor& C, float Th)
 {
 	auto Ln = [&](const FVector& A, const FVector& B) { FVector2D Pa, Pb; if (ProjectLine(A, B, Pa, Pb)) OPDraw::Line(T, Pa, Pb, Th, C); };
+	if (I.Layer == LCover) { const int32 U = (int32)(&I - Doc().GetData()); for (const FItem& M : Doc()) if (M.Cover == U && !M.Cur.bGone && M.Layer != LLight) OutlineOf(T, M, C, Th); return; }
 	const FSoup* Sp = I.Layer == LLight ? nullptr : SoupOf(MeshOf(I.Piece));
 	if (Sp && Sp->T.Num() && Sp->T.Num() < 9000)
 	{
@@ -131,7 +132,13 @@ void FOPMapEditor::DrawWorld()
 		}
 	if (Hover >= 0 && !Sel.Contains(Hover) && Drag == EDrag::None) OutlineOf(T, Dc[Hover], OPUi::A(OPUi::Text, 0.75f), FMath::Max(1.f, 1.2f * S));
 	int32 N = 0; for (int32 Id : Sel) if (++N <= 40) OutlineOf(T, Dc[Id], OPUi::Amber, FMath::Max(1.f, 1.8f * S));
-	if (Ghost.Num() && bGhostShown) OutlineOf(T, Dc[Ghost[0]], OPUi::AmberHi, FMath::Max(1.f, 1.6f * S));
+	if (Ghost.Num() && bGhostShown) OutlineOf(T, Dc[Ghost[0]], CoverWhy.IsEmpty() ? OPUi::AmberHi : EdAxis[0], FMath::Max(1.f, 1.6f * S));
+	const int32 Cv = Ghost.Num() && bGhostShown && Dc[Ghost[0]].Layer == LCover ? Ghost[0] : CoverSel();
+	if (Cv >= 0 && !Dc[Cv].Cur.bGone)   // the cells it takes
+	{
+		TArray<FIntVector> Cs; CoverCells(Dc[Cv].Cur, Cs); const FLinearColor Co = CoverWhy.IsEmpty() ? OPUi::Amber : EdAxis[0];
+		for (const FIntVector& Cc : Cs) { FVector Q = AOPMap::GetCellCenter(Cc.X, Cc.Y); Q.Z = Dc[Cv].Cur.T.GetLocation().Z + 2.0; for (int32 k = 0; k < 4; ++k) { static const double Ox[5] = { -50, 50, 50, -50, -50 }, Oy[5] = { -50, -50, 50, 50, -50 }; FVector2D Pa, Pb; if (ProjectLine(Q + FVector(Ox[k], Oy[k], 0), Q + FVector(Ox[k + 1], Oy[k + 1], 0), Pa, Pb)) OPDraw::Line(T, Pa, Pb, 2.5f * S, Co); } }
+	}
 	for (int32 Id : Sel)   // reach of a selected light
 		if (Dc[Id].Layer == LLight) for (int32 a = 0; a < 3; ++a) for (int32 k = 0; k < 48; ++k)
 		{
@@ -145,6 +152,7 @@ void FOPMapEditor::DrawWorld()
 		FVector2D C, E, Pa, Pb;
 		for (int32 a = 0; a < 3 && !(Mode == EMode::Size && Sel.Num() > 1); ++a)
 		{
+			if (!AxisOk(a)) continue;
 			const FVector A = AxisDir(a); const FLinearColor Co = Hot == a ? OPUi::AmberHi : EdAxis[a]; const float Th = (Hot == a ? 5.f : 3.5f) * S;
 			if (Mode == EMode::Turn)
 			{
@@ -164,13 +172,17 @@ void FOPMapEditor::DrawWorld()
 	if (PivotOf(P) && !Ghost.Num() && Drag != EDrag::Surface && Mode != EMode::Turn && !(Mode == EMode::Size && Sel.Num() > 1))
 	{
 		const double L = FVector::Dist(P, Eye) * 0.17; FVector2D Q;
-		for (int32 a = 0; a < 3; ++a) if (Project(P + AxisDir(a) * L * 1.2, Q)) Hud->Text(EdAxisName[a], Q.X, Q.Y - 9.f * S, 16, EdAxis[a], 1, OPUi::EFace::Bold);
+		for (int32 a = 0; a < 3; ++a) if (AxisOk(a) && Project(P + AxisDir(a) * L * 1.2, Q)) Hud->Text(EdAxisName[a], Q.X, Q.Y - 9.f * S, 16, EdAxis[a], 1, OPUi::EFace::Bold);
 	}
 	// what is under the mouse
 	if (Hover >= 0 && Drag == EDrag::None && !Ghost.Num())
 	{
-		const FString Nm = OPMapNames::Piece(Dc[Hover].Piece) + (Dc[Hover].Cover >= 0 ? TEXT("  (osłona z kolizją)") : TEXT("")); const float Bw = Hud->TextW(Nm, 17) + 24.f * S, Bx = FMath::Min(Mouse.X + 18.f * S, W - Bw - 8.f * S), By = Mouse.Y + 20.f * S;
+		const FString Nm = NameOf(Hover) + (Dc[Hover].Layer == LCover ? TEXT("  (osłona z kolizją)") : TEXT("")); const float Bw = Hud->TextW(Nm, 17) + 24.f * S, Bx = FMath::Min(Mouse.X + 18.f * S, W - Bw - 8.f * S), By = Mouse.Y + 20.f * S;
 		Hud->Rect(Bx, By, Bw, 28.f * S, OPUi::HudPanel); Txt(Nm, Bx + 12.f * S, By, Bw - 20.f * S, 28.f * S, 17, OPUi::Text);
+	}
+	if (!CoverWhy.IsEmpty() && (Ghost.Num() ? bGhostShown : Grab.Num() > 0))
+	{
+		const FString Tx = TEXT("Nie można: ") + CoverWhy; const float Bw = Hud->TextW(Tx, 18) + 24.f * S; Hud->Rect(Mouse.X + 18.f * S, Mouse.Y + 18.f * S, Bw, 30.f * S, OPUi::HudPanel); Txt(Tx, Mouse.X + 30.f * S, Mouse.Y + 18.f * S, Bw - 20.f * S, 30.f * S, 18, EdAxis[0], 0, OPUi::EFace::Bold);
 	}
 	// live measure while dragging
 	if (Grab.Num() && Drag != EDrag::Press && Drag != EDrag::None)
@@ -268,6 +280,7 @@ void FOPMapEditor::DrawPalette()
 				if (Pc->IsValid() && (*Pc)->GetResource()) { FCanvasTileItem It(FVector2D(Tx + 2 * S, Ty + 2 * S), (*Pc)->GetResource(), FVector2D(Tw - 4 * S, Tw - 4 * S), FLinearColor::White); It.BlendMode = SE_BLEND_Opaque; Hud->Canvas->DrawItem(It); }
 			}
 			else PicQueue.Insert(P.Piece, 0);
+			if (!CoverShape(P.Piece).IsNone()) { Hud->Rect(Tx + 4 * S, Ty + 4 * S, 54 * S, 19 * S, OPUi::HudPanel); Txt(TEXT("osłona"), Tx + 4 * S, Ty + 4 * S, 54 * S, 19 * S, 13, OPUi::AmberHi, 1); }
 			// name in up to two lines
 			FString A = P.Name, B; if (Hud->TextW(A, 14) > Tw - 6 * S) { int32 Cut = INDEX_NONE; for (int32 q = A.Len() - 1; q > 0; --q) if (A[q] == TEXT(' ') && Hud->TextW(A.Left(q), 14) <= Tw - 6 * S) { Cut = q; break; } if (Cut > 0) { B = A.Mid(Cut + 1); A.LeftInline(Cut); } }
 			Txt(A, Tx + 3 * S, Ty + Tw - 1 * S, Tw - 6 * S, B.IsEmpty() ? 38 * S : 19 * S, 14, bHov ? OPUi::AmberHi : OPUi::Text, 1); if (!B.IsEmpty()) Txt(B, Tx + 3 * S, Ty + Tw + 16 * S, Tw - 6 * S, 19 * S, 14, bHov ? OPUi::AmberHi : OPUi::Text, 1);
@@ -293,9 +306,9 @@ void FOPMapEditor::DrawProps()
 		return;
 	}
 	const FItem& I = Dc[Sel.Last()]; const bool bOne = Sel.Num() == 1, bLamp = I.Layer == LLight, bNat = IsNature(I.Piece);
-	bool bCover = false; for (int32 Id : Sel) bCover |= Dc[Id].Cover >= 0;
+	const bool bCover = I.Layer == LCover;
 	const FOPNatPiece* Np = bNat ? OPKitFind(*I.Piece.ToString()) : nullptr; const int32 Vars = Np ? OPKitVariantCount(*Np) : 1;
-	float Ht = 0.f; if (!bOne) Ht = 150.f; else if (bCover) Ht = 118.f; else Ht = 408.f + (bLamp ? 66.f : (bNat ? (Vars > 1 ? 44.f : 0.f) : 176.f));
+	float Ht = 0.f; if (!bOne) Ht = 150.f; else if (bCover) Ht = 246.f; else Ht = 408.f + (bLamp ? 66.f : (bNat ? (Vars > 1 ? 44.f : 0.f) : 176.f));
 	Panel(X, Y0, Wd, Ht * S);
 	if (!bOne)
 	{
@@ -304,11 +317,18 @@ void FOPMapEditor::DrawProps()
 		Btn(TEXT("sel.dup"), TEXT("Duplikuj"), Ix, Y + 62.f * S, Iw * 0.5f - 3 * S, 32.f * S, [this]() { Duplicate(true); }); Btn(TEXT("sel.del"), TEXT("Usuń"), Ix + Iw * 0.5f + 3 * S, Y + 62.f * S, Iw * 0.5f - 3 * S, 32.f * S, [this]() { Remove(); });
 		return;
 	}
-	FVector Mn, Mx; Bounds(I.Piece, Mn, Mx); const FVector Sz = (Mx - Mn) * I.Cur.T.GetScale3D().GetAbs();
-	Txt(OPMapNames::Piece(I.Piece), Ix, Y, Iw, 30.f * S, 22, OPUi::Text, 0, OPUi::EFace::Bold); Y += 30.f * S;
+	FVector Mn, Mx; Bounds(I.Piece, Mn, Mx); const FVector Sz = bCover ? WorldBox(I).GetSize() : (Mx - Mn) * I.Cur.T.GetScale3D().GetAbs();
+	Txt(NameOf(Sel[0]), Ix, Y, Iw, 30.f * S, 22, OPUi::Text, 0, OPUi::EFace::Bold); Y += 30.f * S;
 	Txt(bLamp ? FString::Printf(TEXT("światło, zasięg %s m"), *EdNum(I.Cur.Radius, 1)) : FString::Printf(TEXT("%s × %s × %s cm  (szer. × gł. × wys.)"), *EdNum(Sz.X, 0), *EdNum(Sz.Y, 0), *EdNum(Sz.Z, 0)), Ix, Y, Iw, 22.f * S, 15, OPUi::Muted); Y += 22.f * S;
-	if (bCover) { Txt(TEXT("Osłona z kolizją. Zatrzymuje strzały i boty,"), Ix, Y, Iw, 20.f * S, 15, OPUi::AmberHi); Txt(TEXT("dlatego nie można jej tu zmieniać."), Ix, Y + 19.f * S, Iw, 20.f * S, 15, OPUi::AmberHi); return; }
-	Txt(I.bAdded ? TEXT("dodana przez Ciebie") : (I.Cur.Same(I.Base) ? TEXT("część oryginalnej mapy") : TEXT("zmieniona")), Ix, Y, Iw, 20.f * S, 15, I.bAdded || !I.Cur.Same(I.Base) ? OPUi::Amber : OPUi::Faint); Y += 26.f * S;
+	if (bCover) { 
+		Txt(TEXT("Osłona: zatrzymuje strzały i graczy."), Ix, Y, Iw, 20.f * S, 15, OPUi::AmberHi); Txt(TEXT("Stoi co metr, obraca się co 90°."), Ix, Y + 20.f * S, Iw, 20.f * S, 15, OPUi::Muted); Y += 48.f * S;
+		const float Hb = Iw * 0.5f - 3 * S;
+		Btn(TEXT("cov.l"), TEXT("Obróć −90°"), Ix, Y, Hb, 30 * S, [this]() { TurnBy(-90.f); }, false, true, 16); Btn(TEXT("cov.r"), TEXT("Obróć +90°"), Ix + Hb + 6 * S, Y, Hb, 30 * S, [this]() { TurnBy(90.f); }, false, true, 16); Y += 36.f * S;
+		Btn(TEXT("sel.dup"), TEXT("Duplikuj (Ctrl+D)"), Ix, Y, Hb, 30 * S, [this]() { Duplicate(true); }, false, true, 16); Btn(TEXT("sel.del"), TEXT("Usuń (Delete)"), Ix + Hb + 6 * S, Y, Hb, 30 * S, [this]() { Remove(); }, false, true, 16); Y += 36.f * S;
+		Btn(TEXT("sel.focus"), TEXT("Pokaż z bliska (F)"), Ix, Y, Hb, 30 * S, [this]() { FocusSel(); }, false, true, 16); Btn(TEXT("sel.reset"), TEXT("Przywróć"), Ix + Hb + 6 * S, Y, Hb, 30 * S, [this]() { ResetSel(); }, false, !I.bAdded && !I.Cur.Same(I.Base), 16);
+		return;
+	}
+	Txt(FString(I.bAdded ? TEXT("dodana przez Ciebie") : (I.Cur.Same(I.Base) ? TEXT("część oryginalnej mapy") : TEXT("zmieniona"))) + (bLamp ? TEXT("") : TEXT("; ozdoba, bez kolizji")), Ix, Y, Iw, 20.f * S, 15, I.bAdded || !I.Cur.Same(I.Base) ? OPUi::Amber : OPUi::Faint); Y += 26.f * S;
 	const float F3 = (Iw - 12.f * S) / 3.f; static const TCHAR* const Pn[3] = { TEXT("pos0"), TEXT("pos1"), TEXT("pos2") }; static const TCHAR* const Sn[3] = { TEXT("scl0"), TEXT("scl1"), TEXT("scl2") };
 	auto Head = [&](const TCHAR* T) { Txt(T, Ix, Y, Iw, 20.f * S, 14, OPUi::Muted, 0, OPUi::EFace::Bold); Y += 20.f * S; };
 	Head(TEXT("POŁOŻENIE (cm)"));

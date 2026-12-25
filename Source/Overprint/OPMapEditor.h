@@ -66,7 +66,15 @@ private:
 	TMap<FString, TWeakObjectPtr<UInstancedStaticMeshComponent>> Own; TMap<FString, TArray<int32>> Free;
 	void Redraw(int32 Id);
 	void Hide(FItem& I);
-	bool Locked(int32 Id, bool bTell);
+	// ---- covers (one at a time; whole cells, quarter turns, checked against the grid)
+	int32 CoverSel() const { return Sel.Num() == 1 && OPMapEdit::Doc()[Sel[0]].Layer == OPMapEdit::LCover ? Sel[0] : -1; }
+	void Members(int32 Unit, TArray<int32>& Out) const;
+	FString NameOf(int32 Id) const;
+	void CarryGrab(const FLook& Unit);                      // the grabbed cover (Grab[0]) to a new place, everything in it follows
+	void CoverChange(const FString& Name, TFunctionRef<void(FLook&)> Fn);
+	void RefreshCovers();                                   // grid, collision boxes, contact shadows on the floor
+	bool AxisOk(int32 A) const;
+	FString CoverWhy;                                       // why the cover cannot stand where it is being held
 	bool IsLantern(FName Piece) const;
 	bool OutAxis(FName Piece, FVector& Axis) const;   // wall pieces: local direction that leaves the wall
 	void Attached(const TArray<int32>& Of, TArray<int32>& Out) const;   // lights of lanterns, lanterns of brackets
@@ -138,6 +146,7 @@ private:
 	void TestTick();
 	void ShotTick();
 	void Aim(const FVector& From, const FVector& At);
+	bool AimAtCover();
 	bool AimAtPiece(FName Piece, int32 Nth, float Dist);
 #endif
 };

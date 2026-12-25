@@ -76,7 +76,7 @@ namespace OPMapNames
 			{ TEXT("arch_300"), TEXT("Łuk nad uliczką 3 m"), CBuilding }, { TEXT("arch_400"), TEXT("Łuk nad uliczką 4 m"), CBuilding }, { TEXT("arch_500"), TEXT("Łuk nad uliczką 5 m"), CBuilding }, { TEXT("arch_600"), TEXT("Łuk nad uliczką 6 m"), CBuilding },
 			{ TEXT("bridge_arch_300"), TEXT("Przejazd z pokojem 3 m"), CBuilding }, { TEXT("bridge_arch_400"), TEXT("Przejazd z pokojem 4 m"), CBuilding }, { TEXT("bridge_arch_500"), TEXT("Przejazd z pokojem 5 m"), CBuilding }, { TEXT("bridge_arch_600"), TEXT("Przejazd z pokojem 6 m"), CBuilding },
 			{ TEXT("column_300"), TEXT("Kolumna 3 m"), CBuilding }, { TEXT("column_400"), TEXT("Kolumna 4 m"), CBuilding }, { TEXT("tower_clock_1200"), TEXT("Wieża zegarowa"), CBuilding }, { TEXT("tower_dome_1200"), TEXT("Wieża z kopułą"), CBuilding },
-			{ TEXT("$cube"), TEXT("Bryła"), CNum }, { TEXT("$cyl"), TEXT("Walec"), CNum }, { TEXT("$cone"), TEXT("Stożek"), CNum },
+			{ TEXT("$cube"), TEXT("Bryła"), CNum }, { TEXT("$oslona"), TEXT("Osłona"), CNum }, { TEXT("$cyl"), TEXT("Walec"), CNum }, { TEXT("$cone"), TEXT("Stożek"), CNum },
 		};
 		const FRowDef* FindRow(FName N)
 		{

@@ -43,6 +43,12 @@ namespace
 	}
 	int32 EdtAll(UWorld* W) { int32 N = 0; for (TActorIterator<AActor> It(W); It; ++It) { TInlineComponentArray<UInstancedStaticMeshComponent*> Cs(*It); for (UInstancedStaticMeshComponent* C : Cs) N += C->GetInstanceCount(); } return N; }
 	bool EdtSame(const FEntry& A, const FEntry& B) { return A.Kind == B.Kind && A.Piece == B.Piece && (A.Kind == 1 || (A.Now.T.GetLocation().Equals(B.Now.T.GetLocation(), 0.03) && A.Now.T.GetRotation().Equals(B.Now.T.GetRotation(), 0.0005) && A.Now.T.GetScale3D().Equals(B.Now.T.GetScale3D(), 0.0005) && A.Now.S0 == B.Now.S0 && A.Now.Tint.Equals(B.Now.Tint, 0.001f))); }
+	uint32 EdtGrid(const AOPMap* M) { uint32 H = 0; for (int32 y = 0; y < AOPMap::GH; ++y) for (int32 x = 0; x < AOPMap::GW; ++x) H = H * 31 + (uint8)M->GetCell(x, y); return H; }
+	/** A body stands in this cell (what bullets and players feel). */
+	bool EdtSolid(UWorld* W, const AOPMap* M, int32 X, int32 Y) { FVector C = M->CellCenter(X, Y); FHitResult H; return W->LineTraceSingleByChannel(H, C + FVector(0, 0, 60), C + FVector(3, 0, 58), ECC_Visibility) || H.bStartPenetrating; }
+	/** Grid and collision say the same everywhere. */
+	int32 EdtDisagree(UWorld* W, const AOPMap* M) { int32 N = 0; for (int32 y = 0; y < AOPMap::GH; ++y) for (int32 x = 0; x < AOPMap::GW; ++x) { const char C = M->GetCell(x, y); if (C == '#' || C == 'w' || C == 'k' || M->IsRampCell(x, y)) continue; if (EdtSolid(W, M, x, y) != (C == 'c' || C == 'C' || C == 'F')) ++N; } return N; }
+	uint32 EdtHash = 0, EdtHash0 = 0;
 	/** Entries of A that have no equal in B (each used once). */
 	int32 EdtMissing(const TArray<FEntry>& A, TArray<FEntry> B) { int32 N = 0; for (const FEntry& E : A) { const int32 i = B.IndexOfByPredicate([&](const FEntry& Q) { return EdtSame(E, Q); }); if (i < 0) ++N; else B.RemoveAt(i); } return N; }
 }
@@ -63,6 +69,16 @@ bool FOPMapEditor::AimAtPiece(FName Piece, int32 Nth, float Dist)
 			if (Project(C, M) && PickAt(M) == i && Nth-- <= 0) { FakeMouse = Mouse = M; bFake = true; return true; }
 			if (Project(C, M) && PickAt(M) == i) break;
 		}
+	}
+	return false;
+}
+
+bool FOPMapEditor::AimAtCover()
+{
+	for (int32 i = 0; i < Doc().Num(); ++i)
+	{
+		if (Doc()[i].Layer != LCover || Doc()[i].Cur.bGone) continue; const FVector C = WorldBox(Doc()[i]).GetCenter();
+		for (int32 k = 0; k < 12; ++k) { const double An = 2 * PI * k / 12; Aim(C + FVector(FMath::Cos(An), FMath::Sin(An), 0.7) * 380.0, C); FVector2D M; if (Project(C, M) && PickAt(M) == i) { FakeMouse = Mouse = M; bFake = true; return true; } }
 	}
 	return false;
 }
@@ -138,8 +154,42 @@ void FOPMapEditor::TestTick()
 			Press(Mouse); Release(); const int32 Id = Sel.Num() ? Sel[0] : 0; const FTransform T = Doc()[Id].Cur.T; const int32 B = EdtDrawn(World.Get(), T);
 			Remove(); const int32 A = EdtDrawn(World.Get(), T); DoUndo(); const int32 C = EdtDrawn(World.Get(), T); DoRedo(); EdtCheck(TEXT("remove, undo, redo"), A == B - 1 && C == B && Doc()[Id].Cur.bGone, FString::Printf(TEXT("%d %d %d"), B, A, C));
 		}
+		// 5b. covers: grid, collision, refusals
 		{
-			TArray<FEntry> Now; CollectEntries(Now); const int32 N = Undo.Num(); while (Undo.Num()) DoUndo(); TArray<FEntry> Zero; CollectEntries(Zero); while (Redo.Num()) DoRedo(); CollectEntries(EdtWant);
+			AOPMap* M = Map.Get(); EdtHash0 = EdtGrid(M); int32 U0 = -1, Moved = 0;
+			EdtCheck(TEXT("covers: grid and collision agree"), EdtDisagree(World.Get(), M) == 0, FString::FromInt(EdtDisagree(World.Get(), M)));
+			if (AimAtCover()) { const int32 P = PickAt(Mouse); Press(Mouse); Release(); U0 = CoverSel(); EdtCheck(TEXT("click takes the whole cover"), U0 >= 0 && U0 == P); }
+			if (U0 < 0) { for (const FItem& I : Doc()) if (I.Layer == LCover) { U0 = I.Id; break; } EdtCheck(TEXT("cover picked with the mouse"), false); }
+			for (int32 i = 0; i < Doc().Num() && Moved < 4; i += 7)
+			{
+				if (Doc()[i].Layer != LCover || Doc()[i].Cur.bGone) continue; Sel = { i }; TArray<FIntVector> A, B; CoverCells(Doc()[i].Cur, A); const int32 Un = Undo.Num();
+				for (const FVector& D : { FVector(1, 0, 0), FVector(0, 1, 0), FVector(-1, 0, 0), FVector(0, -1, 0) }) { Nudge(D); if (Undo.Num() > Un) break; }
+				if (Undo.Num() == Un) continue; ++Moved; CoverCells(Doc()[i].Cur, B); TArray<int32> Mb; Members(i, Mb);
+				int32 Lost = 0; for (int32 m : Mb) if (Doc()[m].Layer != LLight && EdtDrawn(World.Get(), Doc()[m].Cur.T) < 1) ++Lost;
+				EdtCheck(TEXT("cover moved by a cell"), Mb.Num() > 0 && Lost == 0 && M->GetCell(B[0].X, B[0].Y) == (char)B[0].Z && EdtSolid(World.Get(), M, B[0].X, B[0].Y) && EdtDisagree(World.Get(), M) == 0, FString::Printf(TEXT("%s, %d parts, %d not drawn, cell %d,%d -> %d,%d"), *NameOf(i), Mb.Num(), Lost, A[0].X, A[0].Y, B[0].X, B[0].Y));
+				if (Moved == 2) { TurnBy(90.f); Duplicate(true); EdtCheck(TEXT("cover turned and copied"), CoverSel() >= 0 && CoverSel() != i && Doc()[CoverSel()].bAdded && EdtDisagree(World.Get(), M) == 0); }
+				if (Moved == 3) { Remove(); EdtCheck(TEXT("cover removed"), Doc()[i].Cur.bGone && M->GetCell(B[0].X, B[0].Y) != (char)B[0].Z && !EdtSolid(World.Get(), M, B[0].X, B[0].Y)); }
+			}
+			EdtCheck(TEXT("covers could be moved"), Moved == 4, FString::FromInt(Moved));
+			// a new crate from the palette, in front of the attackers' spawn, wherever it is allowed
+			bool bPut = false; for (FName P : { FName(TEXT("cv_tea")), FName(TEXT("cv_drum")), FName(TEXT("crate_d")) })
+				for (int32 k = 0; k < 400; ++k)
+				{
+					const FVector R = M->GetRandomWalkable(); Aim(R + FVector(-180, 0, 320), R); StartAdding(P); FakeMouse = Mouse = FVector2D(W * 0.5, H * 0.5); Hits.Reset(); Solid.Reset(); MoveGhost(); PlaceGhost(false);
+					if (CoverSel() >= 0) { bPut = true; TArray<FIntVector> C; CoverCells(Doc()[CoverSel()].Cur, C); EdtCheck(TEXT("new cover has collision and stands in the grid"), M->GetCell(C[0].X, C[0].Y) == (char)C[0].Z && EdtSolid(World.Get(), M, C[0].X, C[0].Y), P.ToString()); break; }
+					DropGhost();
+				}
+			// refusals: a spawn, a wall, every cell one by one until one would close a way
+			{
+				const uint32 Before = EdtGrid(M); TMap<FString, int32> Why; int32 Ok = 0; TArray<FIntVector> All; for (const FItem& I : Doc()) if (I.Layer == LCover && !I.Cur.bGone) CoverCells(I.Cur, All);
+				for (int32 y = 0; y < AOPMap::GH; ++y) for (int32 x = 0; x < AOPMap::GW; ++x) { TArray<FIntVector> T = All; T.Add(FIntVector(x, y, 'c')); FString W2; if (M->SetCovers(T, W2)) ++Ok; else Why.FindOrAdd(W2)++; }
+				FString S1, W3; for (const auto& K : Why) S1 += FString::Printf(TEXT("%s: %d; "), *K.Key, K.Value); RefreshCovers();
+				EdtCheck(TEXT("places that would close a way are refused"), Why.FindRef(TEXT("to zamknęłoby przejście")) > 0 && Why.FindRef(TEXT("tu zaczynają gracze")) > 0 && EdtGrid(M) == Before, FString::Printf(TEXT("free %d; %s"), Ok, *S1));
+			}
+			EdtHash = EdtGrid(M); EdtCheck(TEXT("grid changed, collision agrees"), EdtHash != EdtHash0 && EdtDisagree(World.Get(), M) == 0);
+		}
+		{
+			TArray<FEntry> Now; CollectEntries(Now); const int32 N = Undo.Num(); while (Undo.Num()) DoUndo(); TArray<FEntry> Zero; CollectEntries(Zero); EdtCheck(TEXT("undone: original grid"), EdtGrid(Map.Get()) == EdtHash0); while (Redo.Num()) DoRedo(); EdtCheck(TEXT("redone: same grid"), EdtGrid(Map.Get()) == EdtHash && EdtDisagree(World.Get(), Map.Get()) == 0); CollectEntries(EdtWant);
 			EdtCheck(TEXT("everything undone and redone"), Zero.Num() == 0 && Undo.Num() == N && EdtMissing(Now, EdtWant) == 0 && Now.Num() == EdtWant.Num(), FString::Printf(TEXT("%d steps, %d left, %d entries"), N, Zero.Num(), EdtWant.Num()));
 		}
 		// 6. save; then the generator "changes a little": every remembered place is 8 cm off, and one entry points to a part that is gone
@@ -156,7 +206,7 @@ void FOPMapEditor::TestTick()
 		EdtCheck(TEXT("second start: same changes in spite of moved originals"), EdtMissing(EdtWant, Got) == 0 && Got.Num() == EdtWant.Num(), FString::Printf(TEXT("want %d, got %d, missing %d"), EdtWant.Num(), Got.Num(), EdtMissing(EdtWant, Got)));
 		EdtCheck(TEXT("the lost entry is reported and kept"), Orphans().Num() == 1);
 		SaveNow(); FString Text, Err; TArray<FEntry> Fl; int32 Lay = 0; FFileHelper::LoadFileToString(Text, *FilePath()); ReadEntries(Text, Fl, Lay, Err); EdtCheck(TEXT("it stays in the file"), Fl.Num() == EdtWant.Num() + 1, FString::FromInt(Fl.Num()));
-		EdtInst = EdtAll(World.Get());
+		EdtInst = EdtAll(World.Get()); EdtCheck(TEXT("second start: same covers"), EdtGrid(Map.Get()) == EdtHash && EdtDisagree(World.Get(), Map.Get()) == 0);
 		// a normal match on this map
 		EdtPhase = 2; OPS().bMapEdits = true; EdtWait = 0; UGameplayStatics::OpenLevel(PC, FName(TEXT("/Engine/Maps/Entry")), true, TEXT("Bots=0"));
 		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float Dt) -> bool
@@ -166,13 +216,14 @@ void FOPMapEditor::TestTick()
 			if (EdtPhase == 2)
 			{
 				EdtCheck(TEXT("match: the changes are active, no editor"), Active() && !FOPMapEditor::Get(Wd) && Doc().Num() == 0);
-				int32 Bad = 0, Seen = 0; for (const FEntry& E : EdtWant) { if (E.Layer == LLight) continue; ++Seen; if (E.Kind == 1 ? EdtDrawn(Wd, E.Was.T) > 0 : EdtDrawn(Wd, E.Now.T) != 1) { ++Bad; UE_LOG(LogTemp, Display, TEXT("OPEDITTEST   not as saved: %s kind %d at %s, drawn %d"), *E.Piece.ToString(), E.Kind, *E.Now.T.GetLocation().ToCompactString(), EdtDrawn(Wd, E.Kind == 1 ? E.Was.T : E.Now.T)); } }
+				int32 Bad = 0, Seen = 0; for (const FEntry& E : EdtWant) { if (E.Layer == LLight || E.Layer == LCover) continue; ++Seen; if (E.Kind == 1 ? EdtDrawn(Wd, E.Was.T) > 0 : EdtDrawn(Wd, E.Now.T) != 1) { ++Bad; UE_LOG(LogTemp, Display, TEXT("OPEDITTEST   not as saved: %s kind %d at %s, drawn %d"), *E.Piece.ToString(), E.Kind, *E.Now.T.GetLocation().ToCompactString(), EdtDrawn(Wd, E.Kind == 1 ? E.Was.T : E.Now.T)); } }
 				EdtCheck(TEXT("match: every change is on the map"), Bad == 0, FString::Printf(TEXT("%d checked, %d wrong, %d instances"), Seen, Bad, EdtAll(Wd)));
+				EdtCheck(TEXT("match: covers stand in the grid and have collision"), EdtGrid(AOPMap::Get(Wd)) == EdtHash && EdtDisagree(Wd, AOPMap::Get(Wd)) == 0);
 				FString Err; EdtCheck(TEXT("original restored"), Forget(Err) && !HasSave(), Err);
 				EdtPhase = 3; EdtWait = 0; UGameplayStatics::OpenLevel(Wd, FName(TEXT("/Engine/Maps/Entry")), true, TEXT("Bots=0")); return true;
 			}
-			EdtCheck(TEXT("without a file nothing runs"), !Active()); int32 Back = 0; for (const FEntry& E : EdtWant) if (E.Layer != LLight && E.Kind != 2 && EdtDrawn(Wd, E.Was.T) >= 1) ++Back; int32 Need = 0; for (const FEntry& E : EdtWant) Need += E.Layer != LLight && E.Kind != 2;
-			EdtCheck(TEXT("the original parts are back"), Back == Need, FString::Printf(TEXT("%d of %d"), Back, Need));
+			EdtCheck(TEXT("without a file nothing runs"), !Active()); int32 Back = 0; for (const FEntry& E : EdtWant) if (E.Layer < LLight && E.Kind != 2 && EdtDrawn(Wd, E.Was.T) >= 1) ++Back; int32 Need = 0; for (const FEntry& E : EdtWant) Need += E.Layer < LLight && E.Kind != 2;
+			EdtCheck(TEXT("the original parts are back"), Back == Need && EdtGrid(AOPMap::Get(Wd)) == EdtHash0, FString::Printf(TEXT("%d of %d"), Back, Need));
 			UE_LOG(LogTemp, Display, TEXT("OPEDITTEST RESULT %s (%d failed)"), EdtFails ? TEXT("FAIL") : TEXT("PASS"), EdtFails); FPlatformMisc::RequestExit(false); return false;
 		}));
 	}

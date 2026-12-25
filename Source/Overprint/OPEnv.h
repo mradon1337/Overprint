@@ -40,9 +40,10 @@ public:
 	/** Re-applies the "Efekty obrazu" level (grading, bloom, cloud shadows, sun shafts) to this environment. */
 	void RefreshLook();
 	/** Map editor: bakes the light of the lanterns again (background, a few seconds). */
+	void BuildAOTexture();   // contact shadows on the floor, from the grid; the editor calls it again when a cover has moved
 	void RebakeLight() { if (EditLightBake) EditLightBake(); }
 private:
-	void BuildAOTexture();
+
 #if !UE_BUILD_SHIPPING
 	void TickPerf(float Dt);
 	void TickTour(float Dt);

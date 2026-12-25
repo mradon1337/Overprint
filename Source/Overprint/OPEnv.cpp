@@ -110,7 +110,7 @@ void AOPEnv::Prepare(AOPMap* InMap)
 void AOPEnv::BuildAOTexture()
 {
 	constexpr int32 TW = AOPMap::GW * 4, TH = AOPMap::GH * 4; // 25 cm per texel over the whole map
-	UTexture2D* T = UTexture2D::CreateTransient(TW, TH, PF_B8G8R8A8);
+	UTexture2D* T = AOTex ? AOTex.Get() : UTexture2D::CreateTransient(TW, TH, PF_B8G8R8A8);   // again in place when a cover has moved
 	if (!T) return;
 	T->SRGB = false; T->Filter = TF_Bilinear; T->AddressX = TA_Clamp; T->AddressY = TA_Clamp;
 	T->LODGroup = TEXTUREGROUP_Pixels2D;
@@ -298,6 +298,7 @@ void AOPEnv::Decorate()
 	UWorld* W = GetWorld();
 	if (!W || !Map) return;
 	const bool bSky = true; (void)bSky;
+	OPMapEdit::PassCovers(Map);
 	const bool bDressed = OPDress::Build(this, Root, Map);   // town dressing (OPDress.cpp): replaces the simple crates and site letters below
 	UStaticMesh* Meshes[5] = { OPCube(), nullptr, OPCylinder(), OPSphere(), LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone")) };
 	Meshes[1] = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/LevelPrototyping/Meshes/SM_ChamferCube.SM_ChamferCube"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -422,6 +423,7 @@ void AOPEnv::Decorate()
 	OPApplyWorld(GetWorld());
 	if (!bDressed) OPDressNature::Build(this, Root, Map);   // dressed maps get it from OPDress::Build
 	OPLanterns::Build(this, Root, Map);
+	if (OPMapEdit::FinishCovers()) BuildAOTexture();   // covers moved in the editor: from here on the map is the player's
 	if (OPMapEdit::Editing()) EditLightBake = PendingLightBake;
 	if (PendingLightBake) { PendingLightBake(); PendingLightBake = nullptr; }   // last: the bake reads the placed meshes (contact grid)
 	OPMapEdit::EndWorld();

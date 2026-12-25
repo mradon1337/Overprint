@@ -19,7 +19,7 @@ namespace OPMapEdit
 	constexpr int32 LayoutVersion = 1;
 	constexpr float MatchCm = 60.f;
 
-	enum ELayer : uint8 { LTown = 0, LGreen = 1, LLantern = 2, LLight = 3, LCount = 4 };
+	enum ELayer : uint8 { LTown = 0, LGreen = 1, LLantern = 2, LLight = 3, LCover = 4, LCount = 5 };
 
 	/** Everything about a part that can be edited. For a light: Tint = radiance, Radius in metres. */
 	struct FLook
@@ -43,14 +43,15 @@ namespace OPMapEdit
 		bool bShadow = true, bAdded = false;
 		FLook Base, Cur;       // Base = what the generator made (identity)
 		int32 Id = -1;         // index in Doc() (editor only)
-		int32 Cover = -1;      // dressing slot of the cover it belongs to
+		int32 Cover = -1;      // the cover (item of LCover) it is a piece of: it goes where the cover goes
+		bool bCov = false;     // added as a piece of an added cover
 		// editor only: where it is drawn now
 		TWeakObjectPtr<UInstancedStaticMeshComponent> Comp; int32 Inst = -1; FName DrawnS0, DrawnS1; int32 DrawnVar = 0; bool bOwnComp = false;
 	};
 	/** One line of the file. */
-	struct FEntry { uint8 Kind = 0; uint8 Layer = 0; FName Piece; FLook Was, Now; };   // Kind: 0 changed, 1 removed, 2 added
+	struct FEntry { uint8 Kind = 0; uint8 Layer = 0; bool bCov = false; FName Piece; FLook Was, Now; };   // Kind: 0 changed, 1 removed, 2 added
 
-	extern const FName NLight, NCord;   // "$lampa", "$linka"
+	extern const FName NLight, NCord, NCover;   // "$lampa", "$linka", "$oslona"
 
 	/** Called when the environment of a world is about to be built: decides whether there is anything to do and reads the file. */
 	void BeginWorld(UWorld* World, AOPMap* Map);
@@ -64,6 +65,20 @@ namespace OPMapEdit
 	void Pass(uint8 Layer, TArray<FItem>& Items);
 	/** Lights for the bake: the first call matches the file, later calls (editor) give the current state. */
 	void PassLights(TArray<FOPLampDesc>& Lamps);
+	/**
+	 * Covers (crates, stalls, planters: they have collision and stand in the grid of the bots). A cover is one item of LCover: a group of touching
+	 * cover cells, S0 = its shape ("2x1:12": 1 = 1 m, 2 = 2 m, f = 1.2 m, '-' = empty; names do not tell c from C), position = middle of its rectangle on the floor. It moves by
+	 * whole cells and quarter turns; the parts that stand in it follow and are not written to the file. The generators always see the original grid.
+	 * PassCovers() before the dressing, FinishCovers() after it (true when the grid has changed).
+	 */
+	void PassCovers(AOPMap* Map);
+	bool FinishCovers();
+	void CoverCells(const FLook& L, TArray<FIntVector>& Out);          // X, Y = cell, Z = character
+	void FitCover(const AOPMap* Map, FLook& L);                        // to whole cells and quarter turns, on the floor
+	bool ApplyCovers(AOPMap* Map, FString& Why);                       // puts all covers into the grid; false = not allowed, grid unchanged
+	FName CoverShape(FName Piece);                                     // shape of a kit piece that is a cover, none for others
+	/** Where a part goes when its cover goes from Was to Now. */
+	FTransform Carry(const FTransform& Part, const FTransform& Was, const FTransform& Now);
 	/** Editor: the part Id is drawn as instance Inst of Comp. */
 	void Bind(int32 Id, UInstancedStaticMeshComponent* Comp, int32 Inst);
 
