@@ -74,7 +74,8 @@ namespace OPDressNature
 		if (!FParse::Param(CL, TEXT("OPNoSky")))
 		{
 			FOPKitScatter Sky(Owner, Root);
-			OPKitBuildSkyline(Sky, FVector::ZeroVector, 1.f);
+			// modelled round the 112 x 100 m map: pushed out with the map, so that no house of the ring stands inside it
+			OPKitBuildSkyline(Sky, FVector::ZeroVector, FMath::Max(1.f, FMath::Max((float)AOPMap::GW / OPMapData::OldGW, (float)AOPMap::GH / OPMapData::OldGH) * 1.02f), 0.f, 1.1f);
 			Sky.Flush();
 			for (int32 c = 0; c < 3; ++c) for (UInstancedStaticMeshComponent* I : Sky.Created[c]) GSky.Add(I);
 		}
@@ -95,6 +96,9 @@ namespace OPDressNature
 			if (FCString::Strstr(Name, TEXT("PotPlant")))
 			{
 				if (Candles.ContainsByPredicate([&](const FVector& C) { return FVector::Dist2D(C, Pos) < 42.f && FMath::Abs(C.Z - Pos.Z) < 80.f; })) { ++NPotSkip; return; }
+				// a pot on the floor belongs to a wall; where layout 2 opened the wall it would stand alone in the lane
+				int32 X, Y;
+				if (Map->WorldToCell(Pos, X, Y) && Pos.Z - Map->FloorZ(X, Y) < 30.f && !OPLanterns::HasSupport(Map, Pos)) { ++NPotSkip; return; }
 				// the blades of PotPlantB turn into black smears when seen edge on (shared leaf material, mode 1): the leafy pot stands in for it
 				if (FCString::Strcmp(Name, TEXT("PotPlantB")) == 0) { Name = TEXT("PotPlantA"); Sc = FVector(0.40f, 0.40f, 0.44f); }
 			}

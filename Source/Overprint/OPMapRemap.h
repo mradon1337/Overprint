@@ -3,14 +3,15 @@
 
 /** Layout 1 (112 x 100 cells) -> layout 2. The one place that turns positions written for the old map into positions on the present one:
  *  hand-made scenes, lanterns, signs, cameras and the player's saved edits. The table comes from Scripts/map_design.py (INS_X, INS_Y).
- *  X and Y are independent and rising. The jump lies in the middle of the repeated cell, so a thing keeps its distance to the nearer wall.
+ *  X and Y are independent and rising. The jump lies just past the middle of the repeated cell, so a thing keeps its distance to the nearer wall
+ *  and a thing in the very middle (on a crate) stays with that crate.
  *  Heights are not touched: store and restore the height above the floor of the cell, because ramps became longer. */
 namespace OPMapRemap
 {
 	constexpr float Shift(float V, const OPMapData::FIns* T, int32 N)
 	{
 		float S = 0.f;
-		for (int32 i = 0; i < N; ++i) if (V >= T[i].At - 0.5f) S += T[i].N;
+		for (int32 i = 0; i < N; ++i) if (V > T[i].At - 0.499f) S += T[i].N;
 		return S;
 	}
 	/** old cell coordinate (continuous) -> new */

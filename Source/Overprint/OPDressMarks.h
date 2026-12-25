@@ -10,6 +10,8 @@ struct FOPMarksSink
 	TFunction<void(FName Piece, const FQuat& Q, const FVector& Pos, const FVector& Scale, const FLinearColor& Tint, FName Slot0, FName Slot1, int32 Cls, bool bShadow)> Put;
 	/** True when an existing wall-mounted detail of the base dressing (window, door, pilaster, niche, sign...) overlaps the world box. */
 	TFunction<bool(const FBox& World)> Overlaps;
+	/** true when a site letter stands on the wall within 2.6 m of the box: a bridge there would hide it */
+	TFunction<bool(const FBox& Box)> Letter;
 	/** second try for a direction sign that found no empty wall: true when nothing that must stay is in the box, and Clear removes the small fittings there */
 	TFunction<bool(const FBox& World)> CanClear;
 	TFunction<void(const FBox& World)> Clear;

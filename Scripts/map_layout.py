@@ -272,7 +272,7 @@ def spawns(m):
             x, y = 4.5 + c * 2.0, design.FY(43.5 + r * 4.0)
             m.spawns['T'].append((x, y, aim_spawn(m, x, y, (design.FX(20.0), design.FY(49.5)))))
     for (y, goal) in ((48.5, (102.0, 42.0)), (49.5, (102.0, 42.0)), (51.5, (106.0, 58.0)), (52.5, (106.0, 58.0))):
-        y = design.FY(y)
+        y = design.FY(y + 0.01) - 0.01   # rows on the middle of the repeated cell go to the far side
         for c in range(4):
             x = design.FX(101.5) + c * 2.0
             m.spawns['D'].append((x, y, aim_spawn(m, x, y, (design.FX(goal[0]), design.FY(goal[1])))))

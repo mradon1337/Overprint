@@ -824,7 +824,7 @@ static const FSpawnDef GSpawnD[] = {
 };
 static const FCamDef GCams[] = {
 	{ "spawnT", 9.50f, 59.00f, 0.0f, -2.0f },
-	{ "spawnD", 128.00f, 58.50f, 180.0f, -2.0f },
+	{ "spawnD", 128.00f, 56.50f, 180.0f, -2.0f },
 	{ "A_long", 38.00f, 22.50f, 0.0f, -1.0f },
 	{ "Rynek", 35.00f, 68.00f, 0.0f, -2.0f },
 	{ "Zaulek", 40.00f, 50.00f, 0.0f, -2.0f },

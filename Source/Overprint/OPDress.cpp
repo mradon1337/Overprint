@@ -481,7 +481,8 @@ namespace OPDr
 				if (N.StartsWith(TEXT("na_mon")) || N.StartsWith(TEXT("nb_sign")) || N.StartsWith(TEXT("dt_tiles")) || N.StartsWith(TEXT("shopfront")) || N.StartsWith(TEXT("planter_stone"))) Off = FVector(0.f, 0.6f, 0.f);
 				else if (N.StartsWith(TEXT("cornice_"))) Off = FVector(0.f, 0.3f, -0.3f);
 				else if (N.StartsWith(TEXT("step_edge"))) Off = FVector(0.f, 0.3f, 0.3f);
-				else if (N.StartsWith(TEXT("quoin_"))) Off = FVector(0.f, 0.f, -0.3f);
+				else if (N.StartsWith(TEXT("quoin_"))) Off = FVector(0.f, 0.f, -0.7f);
+				else if (N.StartsWith(TEXT("arch_")) || N.StartsWith(TEXT("bridge_arch"))) { P.T.SetScale3D(P.T.GetScale3D() * FVector(0.9985, 1., 1.)); ++NKit; }   // its springing ends lie in the plane of the wall coat
 				else if (N.StartsWith(TEXT("door_"))) Off = FVector(0.f, 0.3f, 0.f);
 				else if (N == TEXT("candles")) Off = FVector(0.f, 0.f, 0.6f);
 				if (!Off.IsZero()) { P.T.AddToTranslation(R.RotateVector(Off)); ++NKit; }
@@ -991,6 +992,11 @@ namespace OPDr
 					for (float v = 6.f; v > VEnd + 1.f; v -= 50.f)   // from behind the eave: nothing shows under the overhang
 					{
 						const float vc = FMath::Max(v - 25.f, VEnd);
+						// a lower house next door: the gable goes down to its top, or the roof would float over a gap
+						{
+							const FVector Q = F.P(e == 0 ? RU0 + 40.f : RU1 - 40.f, vc, 0.f); int32 Qx, Qy; const float Tn = vc < -10.f && C.Map->WorldToCell(Q, Qx, Qy) ? WallTopAt(C.Map, Qx, Qy) : -1.f;
+							if (Tn > 0.f && Tn < T - 30.f) Box(F.P(Ue, vc, (Tn - 6.f + T) * 0.5f), Psi, FVector(6.f, 50.f, T - Tn + 6.f), Plaster, Tint, CMid, false, ARoof, GNone, -1);
+						}
 						const float Hh = 3.f + 0.532f * ((vc >= VRr) ? (30.f - vc) : ((30.f - VRr) - (VRr - vc)));
 						if (Hh < 6.f) continue;
 						const float Ht = FMath::Max(Hh - 10.f, 4.f);   // the steps end inside the sloping board below
@@ -1851,6 +1857,9 @@ namespace OPDress
 			const FOPMapSlot& W = S[w]; const FString N0 = Inf(W.Info, TEXT("n0")), N1 = Inf(W.Info, TEXT("n1"));
 			const int32 A = N0.IsEmpty() ? -1 : FCString::Atoi(*N0), B = N1.IsEmpty() ? -1 : FCString::Atoi(*N1);
 			const int32 K0 = (int32)(H01(w, 7) * 4.f);
+			// a wall along a ramp comes in 1 m slots: they are one house, not a row of coloured stripes
+			if (A >= 0 && A < S.Num() && C.HouseK[A] >= 0 && W.Len <= 1.01f && S[A].Len <= 1.01f && FMath::Abs(FMath::FindDeltaAngleDegrees(W.Yaw, S[A].Yaw)) < 1.f
+				&& FMath::Abs(FVector::DotProduct(W.Loc - S[A].Loc, FRotator(0.f, W.Yaw, 0.f).Vector())) < 5.f) { C.HouseK[w] = C.HouseK[A]; continue; }
 			for (int32 t = 0; t < 4; ++t)
 			{
 				const int32 K = (K0 + t) & 3;
@@ -1914,8 +1923,19 @@ namespace OPDress
 				for (const FBox& R : Cache.Roofs) if (R.Max.X > Foot.Min.X && R.Min.X < Foot.Max.X && R.Max.Y > Foot.Min.Y && R.Min.Y < Foot.Max.Y) Z = FMath::Max(Z, R.Max.Z);
 				return Z;
 			};
-			// the gates at both ends of the map (cells 2 and 109): no wall-rhythm piece may stand in the gate opening (the check sees the same boxes)
-			for (const float Gx : { -5400.f, 5300.f }) for (const TCHAR* Pf : { TEXT("buttress"), TEXT("pilaster"), TEXT("flue_"), TEXT("skirt_stones") }) RemovePlaced(Pf, Gx, 0.f, 420.f, -1e6f, 1e6f);
+			Sk.Letter = [](const FBox& Foot)   // a site letter on the wall whose front (2.6 m) reaches into this box
+			{
+				for (const FPlaced& P : GPlaced)
+				{
+					if (!P.Piece.ToString().StartsWith(TEXT("wall_letter"))) continue;
+					FVector Mn, Mx; if (!LocalBounds(P.Piece, Mn, Mx)) continue;
+					FBox B = FBox(Mn, Mx).TransformBy(P.T); B += B.ShiftBy(P.T.GetRotation().RotateVector(FVector::YAxisVector) * 260.f);
+					if (B.Intersect(Foot)) return true;
+				}
+				return false;
+			};
+			// the gates at both ends of the map (cells 2 and 109 of layout 1): no wall-rhythm piece may stand in the gate opening (the check sees the same boxes)
+			for (const float Gx : { OPMapRemap::World(FVector(-5400.f, 0.f, 0.f)).X, OPMapRemap::World(FVector(5300.f, 0.f, 0.f)).X }) for (const TCHAR* Pf : { TEXT("buttress"), TEXT("pilaster"), TEXT("flue_"), TEXT("skirt_stones") }) RemovePlaced(Pf, Gx, OPMapRemap::World(FVector::ZeroVector).Y, 420.f, -1e6f, 1e6f);
 			OPMarks::Build(Map, Sk);
 		}
 		OPDressDetail::Scenes(C);   // hand-placed scenes (after the signs and landmarks, which keep their places)

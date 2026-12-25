@@ -22,7 +22,7 @@ mural("heron",      0, 100, 35.5, 92, 0.95)        # Podworze A
 mural("moon",       180, 81, 7.5, 92, 0.95)       # Ogrod: end wall
 mural("octopus",    0, 18, 76.35, 122, 0.9)        # Sklad: harbour store
 mural("boat",       90, 40, 10.0, 110, 1.0)       # attack base, north side
-mural("guild",      -90, 59, 41.0, 108, 0.9)         # Zjazd / Rynek
+mural("guild",      -90, 59, 41.95, 108, 0.9)         # Zjazd / Rynek
 mural("teapot",     -90, 67, 27.8, 112, 0.95)     # Magazyn: tea store
 
 # ---------------------------------------------------------------- eye level: dado in sections with quiet stretches, a few boards and tools

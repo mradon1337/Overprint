@@ -824,10 +824,12 @@ void FOPNav::Analyze(const AOPMap* Map)
 				const float Ex = Exposure(c);
 				FOPSpot Sp; Sp.Cell = c; Sp.Target = T;
 				Sp.Score = 3.f - Ex * 0.3f + (Dt[c] == 1 ? 1.f : 0.f) - FMath::Abs(d - 16) * 0.05f - DistDef[c] * 0.02f + (SiteId[c] == s ? 0.3f : 0.f);
+				if (DistDef[T] < DistAtk[T] * 0.4f) Sp.Score -= 1.5f;   // the defenders' own gate: the attack hardly ever comes that way, so it is watched last
 				Cand.Add(Sp);
 			}
 		}
 		PickSpots(Cand, 12, 3, S.DefSpots);
+		for (const FOPSpot& Sp : S.DefSpots) UE_LOG(LogTemp, Display, TEXT("OPBOT def spot %s %d,%d (%s) watches %d,%d (%s) score=%.1f"), s ? TEXT("B") : TEXT("A"), Sp.Cell % W, Sp.Cell / W, *Map->AreaName(CellPos(Sp.Cell)).ToString(), Sp.Target % W, Sp.Target / W, *Map->AreaName(CellPos(Sp.Target)).ToString(), Sp.Score);
 
 		// plant spots: inside the site, seen by few entries
 		Cand.Reset();

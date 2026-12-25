@@ -68,6 +68,11 @@ namespace
 		{
 			return FVector((Cx - AOPMap::GW * 0.5f) * 100.f, (Cy - AOPMap::GH * 0.5f) * 100.f, Map->FloorZ(FMath::FloorToInt(Cx), FMath::FloorToInt(Cy)) + Z);
 		}
+		/** The same for a point on a wall face: the east and the south face of a room fall into the wall cell, whose floor is 0. */
+		FVector WF(float Cx, float Cy, float Z, const FVector& N) const
+		{
+			const FVector P = WN(Cx, Cy, 0.f), In = WN(Cx + N.X * 0.3f, Cy + N.Y * 0.3f, Z); return FVector(P.X, P.Y, In.Z);
+		}
 		void Item(const TCHAR* Piece, const FVector& P, float Yaw = 0.f, float Scale = 1.f, FName Paper = NAME_None, bool bExtra = false, bool bShadow = false)
 		{
 			// every hanging lantern of both sides goes through here: none of them in front of a mural or a direction sign
@@ -201,6 +206,7 @@ namespace
 		}
 		void Candles(const FVector& P, float Yaw)
 		{
+			if (!OPLanterns::HasSupport(Map, P)) return;
 			Item(TEXT("candles"), P + FVector(0.f, 0.f, 0.6f), Yaw, 1.f, NAME_None, true);   // not in the plane of the kerb
 			Lamp(P + FVector(0, 0, 45.f), LOrange, 0.55f, 2.6f);
 		}
@@ -380,6 +386,21 @@ namespace
 
 namespace OPLanterns
 {
+	bool HasSupport(const AOPMap* Map, const FVector& P)
+	{
+		int32 X, Y; if (!Map->WorldToCell(P, X, Y)) return false;
+		auto Solid = [&](int32 Cx, int32 Cy) { const char C = Map->GetCell(Cx, Cy); return C == '#' || C == 'w' || C == 'c' || C == 'C' || C == 'k'; };
+		if (Solid(X, Y)) return Map->GetCell(X, Y) != '#' && P.Z - Map->FloorZ(X, Y) > 30.f;   // on a crate
+		const float Fz = Map->FloorZ(X, Y);
+		for (int32 i = 0; i < 8; ++i)
+		{
+			const FVector Q = P + FRotator(0.f, i * 45.f, 0.f).Vector() * 45.f;
+			int32 Qx, Qy; if (!Map->WorldToCell(Q, Qx, Qy)) continue;
+			if (Solid(Qx, Qy) || FMath::Abs(Map->FloorZ(Qx, Qy) - Fz) > 60.f) return true;
+		}
+		return false;
+	}
+
 	void ResetKeepClear() { GKeep.Reset(); GLayoutFor = nullptr; }
 	void KeepClear(const FVector& Face, const FVector& N, float HalfW, float Z0, float Z1) { GKeep.Add({ Face, N, HalfW, Z0, Z1 }); }
 

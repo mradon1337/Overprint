@@ -373,6 +373,11 @@ namespace OPMarksNS
 			bool bNear = false;
 			for (const FOPMapSlot& A : S) if (A.Kind == TEXT("arch") && FVector::Dist2D(A.Loc, Pos) < 420.f) bNear = true;
 			for (const FBridgeRec& B : GBridges) if (FVector::Dist2D(B.Pos, Pos) < 1500.f) bNear = true;
+			{
+				const FVector Hs(K.bCrossY ? 59.f : K.Span * 50.f + 45.f, K.bCrossY ? K.Span * 50.f + 45.f : 59.f, 400.f); const FBox Foot(Pos - Hs, Pos + Hs + FVector(0.f, 0.f, 500.f));
+				if (GS.Letter && GS.Letter(Foot)) bNear = true;
+				for (const FSignRec& G : GSigns) if (FBox(G.Centre - FVector(200.f), G.Centre + FVector(200.f)).ExpandBy(G.N.GetAbs() * 80.f).Intersect(Foot)) bNear = true;
+			}
 			if (bNear) continue;
 			const FName Pc = K.Span == 5 ? FName("bridge_arch_500") : FName("bridge_arch_600");
 			const float Psi = K.bCrossY ? 90.f : 0.f;
@@ -588,7 +593,13 @@ namespace OPMarksNS
 			const FFace F = FaceOf(*E);
 			// workshop gate: stone frame, dark leaf, iron gate
 			float Ug = 0.f;
-			for (const float Try : { 0.f, 100.f, -100.f, 200.f, -200.f, 300.f, -300.f }) if (FreeBox(RegionBox(F, Try - 250.f, Try + 250.f, 3.5f, 20.f, 0.f, 400.f))) { Ug = Try; break; }
+			for (float D = 0.f; D <= E->Len * 0.5f - 260.f; D += 25.f)
+			{
+				bool bFree = false;
+				for (const float Try : { D, -D }) if (!bFree && FreeBox(RegionBox(F, Try - 250.f, Try + 250.f, 3.5f, 20.f, 0.f, 400.f))) { Ug = Try; bFree = true; }
+				if (bFree) break;
+				if (D + 25.f > E->Len * 0.5f - 260.f) UE_LOG(LogTemp, Display, TEXT("OPMARKS no free place for the workshop gate on the %.0f cm wall"), E->Len);
+			}
 			OPWall::AddFixed(RegionBox(F, Ug - 235.f, Ug + 235.f, 0.f, 16.f, 4.f, 392.f), F.N, TEXT("workshopgate"));
 			CubeF(F, Ug, 6.f, 168.f, FVector(400.f, 8.f, 336.f), FName("StoneDark"), KWall, CMid);
 			PutQ(FName("gate_iron"), F.P(Ug, 7.f, 0.f), F.Q(), FVector(1.5f, 1.f, 1.38f), FName("Stone"), FName("Iron"), CMid, false, KWall);
@@ -754,10 +765,10 @@ namespace OPMarks
 		FString Skip; FParse::Value(FCommandLine::Get(), TEXT("OPMarksSkip="), Skip);   // dev: comma list of towers,bridges,spawn,garage,signs,market,plaza,lanes (draw-call measurement by category)
 		auto On = [&](const TCHAR* K) { return !Skip.Contains(K); };
 		if (On(TEXT("towers"))) { PlaceTower(Map, FName("tower_clock_1200"), 71.5f, 24.5f, 165.f, 880.f, 0); PlaceTower(Map, FName("tower_dome_1200"), 70.5f, 65.5f, 230.f, 800.f, 1); }
-		if (On(TEXT("bridges"))) PlaceBridges(Map);
 		if (On(TEXT("spawn"))) DressAttackSpawn(Map);
 		if (On(TEXT("garage"))) DressGarage(Map);
 		if (On(TEXT("signs"))) for (const FSignSpec& Sp : GSpecs) PlaceArrowSign(Map, Sp);
+		if (On(TEXT("bridges"))) PlaceBridges(Map);   // after the signs: a bridge must not stand in front of one
 		if (On(TEXT("market"))) DressMarket(Map);
 		if (On(TEXT("plaza"))) DressPlaza(Map);
 		if (On(TEXT("lanes"))) DressLanes(Map);

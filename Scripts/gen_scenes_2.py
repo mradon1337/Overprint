@@ -23,25 +23,28 @@ n.shutters(60.6, 120, False); n.awning(60.6, 0.8, "navy", 325.0); n.k("wa_shrine
 s.noren(64.6); s.awning(64.6, 0.9, "teal", 325.0); s.k("dt_drying", 67.6, 352.0, note="lanterns drying", cls=1); s.k("dt_notice", 67.6, 118.0, note="notice board", cls=1); s.bracket(66.0, 0, 2.3); s.bracket(69.3, 2, 2.0); s.candles(66.4)
 w, e = Wst(59.0), Est(63.0)                       # lower lane, y 32..48
 w.course(32, 48); e.course(38, 48)
-w.rhythm((34.6, 38.6, 41.8, 45.4), (4, 2, 0, 3)); e.rhythm((39.8, 43.0, 46.2), (1, 5, 0))
-w.bracket(36.4, 1, 2.2); w.bracket(43.6, 0, 2.2); e.bracket(41.4, 2, 2.2); e.bracket(44.7, 1, 2.2); w.candles(40.2); e.candles(45.0)
+w.rhythm((34.6, 38.6, 41.6), (4, 2, 0)); w.k("mu_moon", 44.7, 95.0, 0.95, 1.0, 0.95, note="mural over"); w.k("window_c", 44.7, 420.0, 1.0, 0.8, 1.0, note="bay small window over", cls=1)
+e.rhythm((39.8, 46.9), (1, 0)); e.k("mu_teapot", 43.4, 100.0, 0.95, 1.0, 0.95, note="mural over"); e.k("window_e", 43.4, 420.0, 1.2, 1.0, 1.2, note="upper round window", cls=1)
+w.bracket(36.4, 1, 2.2); w.bracket(46.7, 0, 2.2); e.bracket(41.2, 2, 2.2); e.bracket(45.5, 1, 2.2); w.candles(40.2); e.candles(45.0)
 w.banner(37.4, 470.0, True); e.banner(41.4, 470.0, False) if False else None
 for i, y in enumerate((27.4, 30.2)): string(66.05, y, 455.0, 69.95, y + 0.5, 440.0, 40.0, 120.0, 700 + i, 1, 1.4, 5.5)
 string(59.05, 33.0, 520.0, 69.95, 36.6, 500.0, 80.0, 150.0, 703, 3, 1.5, 6.5); string(59.05, 36.8, 470.0, 66.0, 32.05, 500.0, 60.0, 150.0, 704, 2, 1.4, 6.0)
-for i, y in enumerate((39.6, 41.8, 44.0, 46.2)): string(59.05, y, 430.0 + 12 * (i % 2), 62.95, y + 0.4, 440.0, 35.0, 115.0, 706 + i, 1, 1.3, 5.0)
+for i, y in enumerate((39.6, 41.8, 44.0, 46.2)): string(59.05, y, 430.0 + 12 * (i % 2), 62.95, y + 0.4, 440.0, 35.0, 115.0, 706 + i, 1, 1.9, 5.5)
 
 # =====================================================================================================================
 # PRZESMYK - "dyers' cut": cloth hung across the ramp, laundry above, a lamp at every step of the way down
 comment("PRZESMYK: cloth across the ramp")
 w, e = Wst(41.0), Est(45.0)
 w.course(70, 80); e.course(70, 80)
-w.rhythm((71.4, 74.6, 77.8), (0, 3, 1)); e.rhythm((72.2, 75.4, 78.4), (4, 2, 5))
-for u, kd in ((73.0, 0), (76.3, 1)): w.bracket(u, kd, 2.3)
+w.rhythm((71.3, 78.6), (0, 1)); w.k("mu_wave", 74.9, 100.0, 0.95, 1.0, 0.95, note="mural over"); w.k("window_c", 74.9, 400.0, 1.0, 0.8, 1.0, note="bay small window over", cls=1)
+e.rhythm((72.2, 75.4, 78.4), (4, 2, 5))
+for u, kd in ((72.6, 0), (77.2, 1)): w.bracket(u, kd, 2.3)
 for u, kd in ((70.8, 2), (73.8, 0), (77.0, 1)): e.bracket(u, kd, 2.3)
 for i, (y, z, p) in enumerate(((71.6, 470, "BannerWarm"), (74.0, 455, "FabricSand"), (76.4, 480, None), (78.6, 460, "BannerWarm"))):
     cord(41.02, y, z + 4, 44.98, y, z + 4)
     item("na_drape", 42.0, y, z, 0.0, 0.92, p); item("na_drape", 44.0, y, z, 0.0, 0.92, (None, "BannerWarm", "FabricSand", None)[i])
-    lamp(43.0, y + 1.1, z - 130, "LAmber" if i % 2 else "LOrange", 1.1, 4.6)
+    lamp(43.0, y + 1.1, z - 130, "LAmber" if i % 2 else "LOrange", 1.4, 5.0)
+for i, y in enumerate((70.9, 73.0, 77.6)): string(41.05, y, 425.0, 44.95, y + 0.2, 435.0, 30.0, 120.0, 708 + 2 * i, 1, 2.0, 6.0)
 w.candles(75.6); e.candles(79.2)
 
 # =====================================================================================================================
@@ -77,11 +80,13 @@ for u, kd in ((16.2, 1), (20.2, 2), (27.4, 0)): e.bracket(u, kd, 2.2)
 n.bracket(116.8, 0, 2.3); n.bracket(121.6, 1, 2.3); s.bracket(120.2, 2, 2.0); n.candles(119.4); s.candles(117.4); e.candles(23.8)
 for i, (y, p) in enumerate(((17.6, "PaperCream"), (21.0, "PaperAmber"), (24.4, "PaperOrange"), (27.8, "PaperAmber"))):
     cord(121.02, y, 455.0, 124.98, y, 455.0); item("na_parasol", 123.0 + (0.5 if i % 2 else -0.5), y, 451.0, i * 41.0, 1.0, p); lamp(123.0, y, 375.0, "LAmber" if i % 2 else "LCream", 1.0, 4.6)
-string(116.2, 12.05, 440.0, 121.0, 15.95, 430.0, 50.0, 140.0, 740, 2, 1.4, 6.0)
+string(116.2, 12.05, 440.0, 121.0, 15.95, 430.0, 50.0, 140.0, 740, 2, 1.8, 6.5); string(121.2, 12.05, 450.0, 124.95, 15.6, 440.0, 40.0, 130.0, 741, 2, 1.8, 6.5)
+w.mon(20.6, 430.0, 1.0); w.k("window_e", 24.4, 350.0, 1.2, 1.0, 1.2, note="upper round window", cls=1)
 
 def clear(piece, x, y, r, z0=0.0, z1=700.0, note="touches a breakable wall"):
     SCN.append('{ TEXT("R"), TEXT("%s"), %s, %s, 0.f, %s, %s, %s, 1.f, 1.f, TEXT(""), 1, TEXT("%s") },' % (piece, f(x), f(y), f(z0), f(z1), f(r), note))
 clear("shutters_half", 46.5, 25.96, 150.0)
+for p_ in ("window", "shutters", "bars", "FlowerBox"): clear(p_, 127.0, 45.5, 130.0, 0.0, 300.0, "behind a crate stack"); clear(p_, 85.5, 105.0, 110.0, 0.0, 300.0, "behind a crate stack")
 for p_ in ("window", "shutters", "bars", "door", "FlowerBox"): clear(p_, 131.0, 59.0, 330.0, 0.0, 420.0, "clear the gate")
 
 # =====================================================================================================================
@@ -167,5 +172,5 @@ head = ["// Scenes of layout 2: Schodki, Przesmyk, Warsztat, Taras and the longe
         "// Present cells (MARK_2), not the layout 1 cells of the other tables.", '{ TEXT("MARK_2"), TEXT(""), 0.f, 0.f, 0.f, 0.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 0, TEXT("") },']
 open(os.path.join(ROOT, "Source", "Overprint", "OPDressScenes_2.inc"), "w", encoding="utf-8", newline="\n").write("\n".join(["\t" + l if l.startswith('{') else l for l in head] + ["\t" + l for l in SCN]) + "\n")
 cpp = ["// Lanterns of the new places of layout 2, in present cells (WN). GENERATED by Scripts/gen_scenes_2.py - edit the script, then run it.", "void Hand2(FMaker& M)", "{"]
-open(os.path.join(ROOT, "Source", "Overprint", "OPLanterns_2.inc"), "w", encoding="utf-8", newline="\n").write("\n".join(cpp + ["\t" + l.replace("M.W(", "M.WN(") for l in LAN] + ["}"]) + "\n")
+open(os.path.join(ROOT, "Source", "Overprint", "OPLanterns_2.inc"), "w", encoding="utf-8", newline="\n").write("\n".join(cpp + ["\t" + re.sub(r"M\.(Bracket|Banner)\(M\.W\(([^()]*)\), (FVector\([^()]*\))", r"M.\1(M.WF(\2, \3), \3", l).replace("M.W(", "M.WN(") for l in LAN] + ["}"]) + "\n")
 print("scene lines %d (bays by rule %d on %.0f m of empty wall, string course %d), lantern lines %d" % (sum(1 for l in SCN if l.startswith("{")), nb, todo, nc, len(LAN)))

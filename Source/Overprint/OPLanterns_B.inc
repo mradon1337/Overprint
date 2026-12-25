@@ -85,7 +85,7 @@ void SiteB(FB& B)
 {
 	FMaker& M = B.M;
 	// ---- the landmark: a great lantern wheel over the well, tied to the four corners of the yard by lantern strings
-	const FVector Hub = B.On(82.f, 77.f, 905.f, 80.f, 71.f);
+	const FVector Hub = B.On(81.4f, 77.f, 905.f, 80.f, 71.f) + FVector(60.f, 0, 0);   // 81.4: the well lies on the cell where the remap jumps
 	M.Item(TEXT("nb_wheel"), Hub, 11.f, 1.15f);
 	M.Lamp(Hub - FVector(0, 0, 430.f), LCream, 2.6f, 9.f);
 	M.Lamp(Hub + FVector(220.f, 0, -350.f), LCream, 1.0f, 6.f);
@@ -95,7 +95,7 @@ void SiteB(FB& B)
 	B.Str(Hub, B.On(75.1f, 89.9f, 540.f, 80.f, 71.f), 70.f, 210.f, 203, 3, 1.1f, 6.f);
 	B.Str(Hub, B.On(91.9f, 89.9f, 620.f, 80.f, 71.f), 70.f, 210.f, 204, 3, 1.1f, 6.f);
 	// ---- the floating lantern basin on the well
-	const FVector Well = B.On(82.f, 77.f, 120.f, 79.f, 76.f);
+	const FVector Well = B.On(81.4f, 77.f, 120.f, 79.f, 76.f) + FVector(60.f, 0, 0);
 	M.Item(TEXT("nb_basin"), Well, 0.f, 1.f);
 	{
 		static const float L[9][2] = { {-72,-70}, {-20,-76}, {44,-68}, {78,-22}, {72,58}, {18,74}, {-40,70}, {-76,26}, {-78,-24} };

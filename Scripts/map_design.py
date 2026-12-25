@@ -30,8 +30,8 @@ def _n(v, ins, jump):
 def NX(x): return _n(x, INS_X, 0)           # cell indices and cell edges
 def NY(y): return _n(y, INS_Y, 0)
 # free positions (dressing, cameras, saved edits): the jump sits in the middle of the repeated cell, so a thing keeps its distance to the nearer wall
-def FX(x): return _n(x, INS_X, 0.5)
-def FY(y): return _n(y, INS_Y, 0.5)
+def FX(x): return _n(x, INS_X, 0.499)
+def FY(y): return _n(y, INS_Y, 0.499)
 def size(): return (NX(OLD_GW), NY(OLD_GH))
 KEY2ID = {k: i + 1 for i, (_, k) in enumerate(AREAS)}
 
