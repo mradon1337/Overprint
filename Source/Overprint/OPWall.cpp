@@ -328,6 +328,8 @@ namespace OPWall
 			{
 				if (BlocksSign(P)) return Drop(P, TEXT("covers a sign"));
 				if (Hanging(Box)) return Drop(P, TEXT("a pot in the air"));
+				if (Name.StartsWith(TEXT("WallFlowers")) && GItems.ContainsByPredicate([&](const FIt& O) { return (O.Name.StartsWith(TEXT("door_")) || O.Name.StartsWith(TEXT("shopfront")) || O.Name.StartsWith(TEXT("gate_"))) && O.Box.ExpandBy(FVector(15.f, 15.f, 10.f)).Intersect(Box); }))
+					return Drop(P, TEXT("grows on a doorstep"));
 			}
 			return true;
 		}
@@ -415,6 +417,14 @@ namespace OPWall
 			if (H > 1.f && NewTop > It.Z1) { ScaleZ = (NewTop - It.Z0) / H; It.Z1 = NewTop; It.Box.Max.Z = NewTop; }
 		}
 		FString Why = Fault(It, GItems, -1);
+		if (Why.IsEmpty() && Name.StartsWith(TEXT("FlowerBox")))      // stands on the sill of its window, never in the air in front of it
+			for (const FIt& O : GItems)
+			{
+				if (O.Kind != KWindow || O.Name.StartsWith(TEXT("window_c")) || O.Name.StartsWith(TEXT("window_e")) || !SameWall(It, O) || FMath::Abs((It.U0 + It.U1) - (O.U0 + O.U1)) >= 70.f || O.Z0 <= It.Z0 - 25.f || O.Z0 >= It.Z1 + 15.f) continue;
+				const float Foot = It.Z0 + (It.Z1 - It.Z0) * 0.408f, Dz = O.Z0 + 12.f - Foot;      // the leaves hang below the foot of the box; the sill top is 12 cm above the bottom of the window
+				It.Z0 += Dz; It.Z1 += Dz; It.Box = It.Box.ShiftBy(FVector(0.f, 0.f, Dz)); Move.Z += Dz;
+				Why = Fault(It, GItems, -1); break;
+			}
 		if (Why.IsEmpty())
 		{
 			if (K == KNoren)                    // the cloth hangs in front of the stones of the door frame
