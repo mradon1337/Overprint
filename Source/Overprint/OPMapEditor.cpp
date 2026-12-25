@@ -886,7 +886,8 @@ void FOPMapEditor::TakePicture()
 	M->EmptyOverrideMaterials(); M->SetStaticMesh(Ms);
 	const FVector Home(0, 0, 60000); const FBox B = Ms->GetBoundingBox(); FVector Ax; const bool bNatWall = OutAxis(Piece, Ax) && Ax.X > 0.5;
 	M->SetWorldLocationAndRotation(Home - B.GetCenter(), FQuat::Identity);
-	const FVector View = (bNatWall ? FVector(1.0, 0.42, 0.34) : FVector(0.42, 1.0, 0.34)).GetSafeNormal(), Side = FVector::CrossProduct(FVector::UpVector, View).GetSafeNormal();
+	const FVector Bs = B.GetSize(); const bool bLong = Bs.X > 2.5 * FMath::Max(Bs.Y, Bs.Z);   // garlands and rows from the front
+	const FVector View = (bLong ? FVector(0.1, 1.0, 0.12) : bNatWall ? FVector(1.0, 0.42, 0.34) : FVector(0.42, 1.0, 0.34)).GetSafeNormal(), Side = FVector::CrossProduct(FVector::UpVector, View).GetSafeNormal();
 	const double Dist = FMath::Max(12.0, B.GetExtent().Size()) / FMath::Sin(FMath::DegreesToRadians(13.0)) * 1.02;
 	const FVector Lp = Home + (View + Side * 0.45 + FVector(0, 0, 0.45)) * Dist;
 	Lamp->SetWorldLocation(Lp); Lamp->SetIntensity((float)(60.0 * FVector::DistSquared(Lp, Home) / 10000.0));
@@ -903,11 +904,11 @@ void FOPMapEditor::TakePicture()
 		if ((x + y) % 3 == 0) Lum.Add(Q.GetLuminance());
 	}
 	if (Lum.Num() < 8) return;
-	Lum.Sort(); const float Gain = 0.9f / FMath::Max(1e-5f, Lum[Lum.Num() * 4 / 5]);
+	Lum.Sort(); const float Gain = 0.55f / (FMath::Pow(FMath::Max(1e-5f, Lum[Lum.Num() * 4 / 5]), 0.7f) * 1.5f);   // dark materials stay a little darker
 	// square window round the part; a garland shows its middle and a lamp on a long rope its lower end
 	const double Bw = Bx.Width(), Bh = Bx.Height(); double Cx = (Bx.Min.X + Bx.Max.X) * 0.5, Cy = (Bx.Min.Y + Bx.Max.Y) * 0.5, Sz = FMath::Max(Bw, Bh);
-	if (Bw > Bh * 2.4) Sz = Bh * 2.4;
-	else if (Bh > Bw * 2.0 && B.Max.Z < 5.0) { Sz = Bw * 2.0; Cy = Bx.Max.Y - Sz * 0.5; }
+	if (Bw > Bh * 1.7) Sz = FMath::Max(Bh * 1.7, Bw * 0.2);
+	else if (Bh > Bw * 4.0 && B.Max.Z < 5.0) { Sz = Bw * 4.0; Cy = Bx.Max.Y - Sz * 0.5; }
 	Sz = FMath::Max(Sz * 1.1, 24.0);
 	const FLinearColor Back = FLinearColor::FromSRGBColor(FColor(52, 50, 92));
 	UTexture2D* T = UTexture2D::CreateTransient(Ps, Ps, PF_B8G8R8A8); if (!T) return; T->SRGB = true;

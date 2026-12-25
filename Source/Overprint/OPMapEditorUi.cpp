@@ -294,11 +294,12 @@ void FOPMapEditor::DrawPalette()
 			if (const TStrongObjectPtr<UTexture2D>* Pc = Pics.Find(P.Piece))
 			{
 				if (Pc->IsValid() && (*Pc)->GetResource()) { FCanvasTileItem It(FVector2D(Tx + 2 * S, Ty + 2 * S), (*Pc)->GetResource(), FVector2D(Tw - 4 * S, Tw - 4 * S), FLinearColor::White); It.BlendMode = SE_BLEND_Opaque; Hud->Canvas->DrawItem(It); }
+				else Txt(TEXT("bez podglądu"), Tx, Ty, Tw, Tw, 14, OPUi::Muted, 1);
 			}
 			else PicQueue.Insert(P.Piece, 0);
 			if (!CoverShape(P.Piece).IsNone()) { Hud->Rect(Tx + 4 * S, Ty + 4 * S, 54 * S, 19 * S, OPUi::HudPanel); Txt(TEXT("osłona"), Tx + 4 * S, Ty + 4 * S, 54 * S, 19 * S, 13, OPUi::AmberHi, 1); }
 			// name in up to two lines
-			FString A = P.Name, B; if (Hud->TextW(A, 14) > Tw - 6 * S) { int32 Cut = INDEX_NONE; for (int32 q = A.Len() - 1; q > 0; --q) if (A[q] == TEXT(' ') && Hud->TextW(A.Left(q), 14) <= Tw - 6 * S) { Cut = q; break; } if (Cut > 0) { B = A.Mid(Cut + 1); A.LeftInline(Cut); } }
+			FString A = P.Name, B; if (Hud->TextW(A, 14) > Tw - 6 * S) { int32 Cut = INDEX_NONE; for (int32 q = A.Len() - 3; q > 0; --q) if (A[q] == TEXT(' ') && Hud->TextW(A.Left(q), 14) <= Tw - 6 * S) { Cut = q; break; } if (Cut > 0) { B = A.Mid(Cut + 1); A.LeftInline(Cut); } }
 			Txt(A, Tx + 3 * S, Ty + Tw - 1 * S, Tw - 6 * S, B.IsEmpty() ? 38 * S : 19 * S, 14, bHov ? OPUi::AmberHi : OPUi::Text, 1); if (!B.IsEmpty()) Txt(B, Tx + 3 * S, Ty + Tw + 16 * S, Tw - 6 * S, 19 * S, 14, bHov ? OPUi::AmberHi : OPUi::Text, 1);
 			const FName Pn = P.Piece; Hits.Add({ Tx, Ty, Tw, Th, FName(*(TEXT("pal.") + Pn.ToString())), [this, Pn]() { StartAdding(Pn); } });
 		}
