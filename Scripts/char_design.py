@@ -1,10 +1,14 @@
-# char_design.py - the two faction designs of style 'Noc lampionow' (attackers: lantern-festival raiders - hood, half mask, mantle, cape, sash;
+# char_design.py - the two faction designs of style 'Noc lampionow' (attackers: lantern-festival raiders - hood, half mask, mantle, sash, tight travel pack;
 # defenders: night watch - brimmed helmet, big pauldrons, breastplate crest, tassets). Returns GMesh in mannequin mesh space.
 # Materials: 1 gear (vertex colour B picks the finish, see make_char_mat2.py), 2 faction glow panels, 3 faction glow eyes. 2 and 3 are recoloured per viewer.
 from char_body import *
 M_ARM, M_TEAM, M_GLASS = 1, 2, 3
 # finish of slot 1 (vertex colour B), bands of make_char_mat2.py
 LEATHER, PLATE, CLOTH, CLOTH2, BRASS, LAMP = 0.08, 0.30, 0.50, 0.68, 0.84, 1.0
+
+def skin(*prefixes, sd=None):
+    """weights copied from the body underneath (make_char.py: the nearest body vertices whose main bone has one of these prefixes): cloth moves with what it covers"""
+    return [("@" + ",".join(prefixes) + ("|_" + sd if sd else ""), 1.0)]
 
 def side_env(E, nm, sd): return E[nm + "_" + sd]
 
@@ -14,10 +18,10 @@ def torso_ring(m, E, z0, z1, off, th, mat, bevel=0.5, var=0.5, phis=(-180, 180),
 def boots(m, E, sd):
     sg = 1 if sd == "l" else -1
     ca = E["calf_" + sd]
-    m.cur = [("calf_" + sd, 1.0)]
+    m.cur = skin("calf", sd=sd)
     # shaft: lower calf wrap
-    env_patch(m, ca, (-180, 180), (ca.s1 - 24, ca.s1 + 1), off=0.5, th=1.2, bevel=0.8, mat=M_ARM, closed=True, var=LEATHER)
-    env_patch(m, ca, (-180, 180), (ca.s1 - 26, ca.s1 - 22), off=0.9, th=0.8, bevel=0.5, mat=M_ARM, closed=True, var=BRASS)   # cuff
+    env_patch(m, ca, (-180, 180), (ca.s1 - 24, ca.s1 + 1), off=1.5, th=1.1, bevel=0.8, mat=M_ARM, closed=True, var=LEATHER)
+    env_patch(m, ca, (-180, 180), (ca.s1 - 26, ca.s1 - 22), off=2.1, th=0.9, bevel=0.5, mat=M_ARM, closed=True, var=BRASS)   # cuff
     # foot: sole + upper
     ft = bp("foot_" + sd); ba = bp("ball_" + sd)
     m.cur = [("foot_" + sd, 1.0)]
@@ -54,13 +58,14 @@ def eyes(m, rx, ry, phi=58.0, lat0=-3.0, lat1=8.0, off=0.9):
         grid_patch(m, ellipsoid_F(HC, rx, ry, 12.8, a, b, lat0, lat1), 9.0, 2.8, off=off, th=0.7, bevel=0.6, mat=M_GLASS, var=0.2)
 
 def belt(m, E, z=100.0, var=LEATHER):
-    m.cur = [("spine_02", 1.0)]
+    m.cur = skin("pelvis", "spine")
     torso_ring(m, E, z - 3, z + 3, 2.0, 1.4, M_ARM, var=var)
     obox(m, E["torso"], 0, z, (6.5, 1.4, 5.0), r=0.6, lift=3.2, mat=M_ARM, var=BRASS)
 
 def hip_lantern(m, E, phi):
     """a small lit paper lantern hanging from the belt"""
     m.cur = [("pelvis", 1.0)]
+    obox(m, E["torso"], phi, 99.0, (1.8, 5.6, 1.6), r=0.4, lift=1.6, mat=M_ARM, var=BRASS)       # hook on the belt
     p, n, ta, ts = E["torso"].frame(phi, 98.0)
     c = add(p, mul(n, 6.2)); c = (c[0], c[1], 90.0)
     xcyl(m, c, (0, 0, 1), 3.4, 6.4, seg=12, r=1.6, mat=M_ARM, var=LAMP)
@@ -97,6 +102,21 @@ def sheet_F(E, phi0, phi1, ztop, zbot, off_top, off_bot, zfloor, wave=0.0, waves
         return (q[0], q[1], z), nh
     return f
 
+def over_leg(F, env, gap):
+    """keeps a hanging sheet at least gap(along the leg in cm) outside the leg under it"""
+    def f(u, v):
+        p, n = F(u, v)
+        d = sub(p, env.A); sv = dot(d, env.a)
+        if sv <= 0: return p, n
+        x, y = dot(d, env.e1), dot(d, env.e2); _, c = env.radius(0, sv)
+        x -= c[0]; y -= c[1]; rr = math.hypot(x, y) or 1.0
+        need = env.radius(math.degrees(math.atan2(x, y)), sv)[0] + gap(sv) * smooth(sv / 8.0)
+        if rr < need:
+            k = need / rr - 1.0
+            p = add(p, add(mul(env.e1, x * k), mul(env.e2, y * k)))
+        return p, n
+    return f
+
 # ---------------------------------------------------------------- attackers: lantern-festival raiders
 def build_attack(E):
     m = GMesh()
@@ -105,13 +125,13 @@ def build_attack(E):
     face_core(m); eyes(m, 9.8, 11.2)
     m.cur = [("head", 1.0)]
     def cowl(u, v):                                  # u: round the face opening (chin - top - chin), v: 0 = opening .. 1 = tip behind the head
-        a = math.radians(-146 + 292 * u)
-        k = 1.0 - 0.80 * v ** 2.2
+        a = math.radians((2.0 * u - 1.0) * (146.0 + 34.0 * smooth(v * 1.5)))      # open under the chin, closed at the nape
+        k = 1.0 - 0.95 * v ** 4.0                      # full until behind the skull, then closed
         swell = 1.0 + 0.16 * math.sin(math.pi * min(1.0, v * 1.3))
         rx, rz = 11.6 * k * swell, 13.2 * k * swell
         fold = 0.55 * math.sin(a * 7.0) * math.sin(math.pi * v)
-        y = 14.0 - 27.0 * v - 2.0 * max(0.0, -math.cos(a)) * (1 - v)
-        z = 169.0 - 9.0 * v ** 2.5 + (rz + fold) * math.cos(a) + 2.6 * math.cos(a) ** 8 * (1 - v) * (1 if math.cos(a) > 0 else 0)
+        y = 14.0 - 29.0 * v - 2.0 * max(0.0, -math.cos(a)) * (1 - v)
+        z = 169.0 - 4.5 * v ** 2.5 + (rz + fold) * math.cos(a) + 2.6 * math.cos(a) ** 8 * (1 - v) * (1 if math.cos(a) > 0 else 0)
         # the peak: the top of the hood rises into a point that leans back (the raider's head is a triangle far away, the watch's a flat bar)
         peak = max(0.0, math.cos(a)) ** 10 * math.sin(math.pi * min(1.0, v * 1.45)) ** 1.0
         pinch = 1.0 - 0.40 * max(0.0, math.cos(a)) ** 4                                   # sides drawn in towards the top: a pointed head without adding height
@@ -119,78 +139,57 @@ def build_attack(E):
     two_sided(m, cowl, 66.0, 36.0, CLOTH, th=0.9)
     def lip(u, v): return cowl(u, v * 0.10)
     grid_patch(m, lip, 66.0, 3.6, off=1.3, th=0.8, bevel=0.5, mat=M_TEAM, var=0.5, skirt=0)      # glowing round hood rim: a ring at distance
+    def ridge(u, v): return cowl(0.5 + (u - 0.5) * (0.075 + 0.10 * v), 0.14 + 0.80 * v)
+    grid_patch(m, ridge, 5.0, 26.0, off=1.3, th=0.7, bevel=0.4, mat=M_TEAM, var=0.5, skirt=0)     # lit seam over the crown and down the back of the hood
     grid_patch(m, ellipsoid_F((0, 5.0, 164.2), 8.8, 11.4, 9.4, -82, 82, -62, -10), 24.0, 9.0, off=0.9, th=1.2, bevel=0.9, mat=M_ARM, var=LEATHER)                   # half mask
     grid_patch(m, ellipsoid_F((0, 5.0, 164.2), 8.8, 11.4, 9.4, -82, 82, -18, -10), 24.0, 1.6, off=1.9, th=0.5, bevel=0.3, mat=M_ARM, var=BRASS)
     # ---- mantle: hood cloth spreading over the shoulders (wide, soft outline)
     m.cur = [("neck_01", 1.0)]
     env_patch(m, E["neck"], (-180, 180), (148, 160), off=1.6, th=1.4, bevel=0.6, mat=M_ARM, closed=True, var=CLOTH)
-    m.cur = [("spine_05", 1.0)]
-    env_patch(m, t, (-180, 180), (133, 149.5), off=2.1, th=1.2, bevel=0.8, mat=M_ARM, closed=True, var=LEATHER, hfun=lambda u, v: 3.6 * (1 - v) ** 1.5 * (0.6 + 0.4 * abs(math.sin(u * math.pi * 7))))
-    env_patch(m, t, (-180, 180), (133, 135.4), off=5.0, th=0.6, bevel=0.3, mat=M_ARM, closed=True, var=BRASS)
-    torso_path(m, E, lambda v: -180 + 360 * v, 135.2, 137.4, 0.1, 0, 0, M_ARM) if False else None
+    m.cur = skin("spine", "clavicle")
+    def drape(u, v): return 3.6 * (1 - v) ** 1.5 * (0.6 + 0.4 * abs(math.sin(u * math.pi * 7)))
+    env_patch(m, t, (-180, 180), (133, 149.5), off=2.1, th=1.2, bevel=0.3, mat=M_ARM, closed=True, var=LEATHER, hfun=drape)
+    env_patch(m, t, (-180, 180), (132.8, 135.0), off=3.0, th=0.7, bevel=0.3, mat=M_ARM, closed=True, var=BRASS, hfun=lambda u, v: drape(u, v * 2.2 / 16.5))   # trim: rides on the same folds
     # ---- body: wrapped tunic (two crossed layers), glowing sash from the left shoulder to the right hip, front and back
-    m.cur = [("spine_03", 1.0)]
-    def wtorso(p):
-        z = p[2]
-        if z < 104: return [("spine_01", 1.0)]
-        if z < 118: return [("spine_02", 1.0)]
-        if z < 130: return [("spine_03", 1.0)]
-        return [("spine_04", 1.0)]
-    m.curf = wtorso
+    m.cur = skin("pelvis", "spine", "clavicle")
     shell(m, E, "torso", 92, 137, 0.9, CLOTH, hfun=lambda u, v: 0.5 * math.sin(v * 17 + u * 9) * (1 - v))
     torso_path(m, E, lambda v: 46 - 70 * v, 100, 136, 34, 2.0, 0.5, M_ARM, var=CLOTH2)         # crossing flap
     torso_path(m, E, lambda v: -34 + 74 * v, 103, 145, 22, 2.7, 0.9, M_TEAM)                   # sash, front
-    torso_path(m, E, lambda v: 214 - 76 * v, 103, 145, 22, 2.7, 0.9, M_TEAM)                   # sash, back
     torso_path(m, E, lambda v: -48 + 74 * v, 103, 145, 4.0, 3.0, 0.7, M_ARM, var=LEATHER)
     torso_path(m, E, lambda v: -20 + 74 * v, 103, 145, 4.0, 3.0, 0.7, M_ARM, var=LEATHER)
-    m.curf = None
     belt(m, E, 101.0)
+    # ---- travel pack: a soft satchel tight against the back with the lit sash running over it, a blanket roll with lit ends under it (all inside the body hit box)
+    m.cur = [("spine_03", 1.0)]
+    xbox(m, (0.0, -15.6, 126.5), (25.0, 12.0, 26.0), r=4.2, seg=3, mat=M_ARM, var=CLOTH2)
+    xbox(m, (0.0, -16.0, 137.0), (26.4, 13.0, 8.4), r=3.4, seg=3, mat=M_ARM, var=LEATHER)        # lid
+    for x in (-8.6, 8.6): xbox(m, (x, -22.3, 134.0), (2.2, 0.9, 3.0), r=0.3, mat=M_ARM, var=BRASS)
+    xbox(m, (0.0, -21.9, 124.6), (8.0, 1.3, 27.0), R=rot_y(38.0), r=0.5, mat=M_TEAM, var=0.5)    # sash over the pack
+    for x in (-12.6, 12.6): xbox(m, (x, -16.0, 124.5), (1.2, 6.5, 17.0), r=0.4, mat=M_TEAM, var=0.5)   # lit side seams
+    xcyl(m, (0.0, -14.6, 107.2), (1, 0, 0), 6.2, 33.0, seg=18, r=1.6, mat=M_ARM, var=CLOTH)
+    for x in (-10.0, 10.0): xcyl(m, (x, -14.6, 107.2), (1, 0, 0), 6.8, 4.6, seg=18, r=0.3, mat=M_TEAM, var=0.5)
+    for sg in (-1, 1): xcyl(m, (sg * 16.7, -14.6, 107.2), (1, 0, 0), 4.6, 1.0, seg=18, r=0.3, mat=M_TEAM, var=0.5)
     hip_lantern(m, E, -112)
     m.cur = [("pelvis", 1.0)]
     obox(m, t, 108, 93, (8.0, 4.6, 10.0), r=1.6, lift=2.4, mat=M_ARM, var=LEATHER)               # satchel
-    obox(m, t, 108, 97.5, (8.4, 1.0, 1.8), r=0.3, lift=7.0, mat=M_ARM, var=BRASS)
+    obox(m, t, 108, 95.5, (8.4, 1.4, 1.8), r=0.3, lift=6.0, mat=M_ARM, var=BRASS)
     # ---- tunic tails over the hips (follow the thighs), glowing hem
-    def wtail(sg):
-        def f(u, v):
-            k = clamp((1.0 - v) * 1.25) * 0.75
-            return [("pelvis", 1.0 - k), ("thigh_" + ("l" if sg > 0 else "r"), k)]
-        return f
-    for sg, a, b in ((1, 8, 84), (1, 96, 168), (-1, -84, -8), (-1, 192, 264)):
-        front = -90 < a < 90                                     # the front panels reach the knees: from the front the raider is a long robe, the watch two bare legs
-        F = sheet_F(E, a - (5 if a == 8 else 0), b + (5 if b == -8 else 0), 99.0, 55.0 if front else 64.0, 2.6, 6.0 if front else 5.4, 92.0, wave=1.0, waves=1.0, hem=4.0)
-        two_sided(m, F, 26.0, 36.0, CLOTH2, weights=wtail(sg))
-        def Fh(u, v, F=F): return F(u, v * 0.09)
-        grid_patch(m, Fh, 26.0, 3.2, off=1.0, th=0.4, bevel=0.3, mat=M_TEAM, var=0.5, weights=(lambda u, v, w=wtail(sg): w(u, v * 0.09)), skirt=0, step=3.0)
-    # ---- long cloak on the back, to the knees, ragged hem; the lower part goes with the thighs so the legs do not cut through it
-    def wcape(u, v):
-        if v > 0.55:
-            k = clamp((1.0 - v) * 2.2)
-            return [("spine_05", 1.0 - k), ("spine_03", k)]
-        k = clamp((0.55 - v) / 0.45)                                  # 0 at the waist .. 1 at the hem
-        side = clamp(0.5 + (0.5 - u) * 3.0)                            # u < 0.5 is the left (+X) half
-        leg = 0.65 * k
-        return [("spine_03", max(0.0, 1.0 - k * 1.6)), ("pelvis", min(1.0, k * 1.6) - leg if k * 1.6 > leg else 0.0), ("thigh_l", leg * side), ("thigh_r", leg * (1.0 - side))]
-    base = sheet_F(E, 100, 260, 148.0, 58.0, 6.2, 11.0, 124.0, wave=2.2, waves=2.0, hem=9.0)
-    def F(u, v):
-        # the far silhouette of a raider is an A: narrow hooded shoulders, a cloak that spreads wide at the hem (sideways only, not backwards)
-        p, n = base(u, v)
-        k = clamp((1.0 - v) * 1.1) ** 1.2 * abs(2.0 * u - 1.0) ** 1.2
-        x = p[0] + math.copysign(18.0 * k, p[0])
-        return (max(-27.0, min(27.0, x)), p[1], p[2]), n
-    two_sided(m, F, 66.0, 92.0, CLOTH, weights=wcape)
-    def Fh(u, v): return F(u, v * 0.09)
-    grid_patch(m, Fh, 66.0, 6.0, off=0.9, th=0.4, bevel=0.3, mat=M_TEAM, var=0.5, weights=(lambda u, v: wcape(u, v * 0.09)), skirt=0, step=2.5)
-    for u0 in (0.0, 0.93):                                                                       # glowing edges: the two slopes of the A
-        def Fs(u, v, u0=u0):
-            p, n = F(u0 + u * 0.07, v * 0.82)
-            return add(p, mul(n, 0.2)), n
-        two_sided(m, Fs, 4.0, 74.0, 0.5, mat=M_TEAM, weights=(lambda u, v, u0=u0: wcape(u0 + u * 0.07, v * 0.82)))
+    # split in the middle at the front and the back and at the hips; they end at half of the thigh and carry the weights of the leg under them, so a raised knee takes its panel along
+    for sg, a, b in ((1, 4, 86), (1, 94, 174), (-1, -86, -4), (-1, 186, 266)):
+        front = -90 < a < 90
+        w = skin("pelvis", "thigh", sd="l" if sg > 0 else "r")
+        F = sheet_F(E, a, b, 102.5, 71.0 if front else 74.0, 1.7, 5.2, 92.0, wave=0.6, waves=1.0, hem=2.0)
+        F = over_leg(F, E["thigh_l" if sg > 0 else "thigh_r"], lambda sv: 3.6 + 0.06 * sv)
+        m.cur = w
+        two_sided(m, F, 26.0, 30.0, CLOTH2, step=2.0)
+        hem = 0.13 if front else 0.19
+        def Fh(u, v, F=F, hem=hem): return F(u, v * hem)
+        grid_patch(m, Fh, 26.0, 30.0 * hem, off=0.9, th=0.4, bevel=0.3, mat=M_TEAM, var=0.5, skirt=0, step=3.0)
     # ---- arms: loose upper sleeve, wrapped forearm, glowing bands
     for sd in ("l", "r"):
-        ua = E["uarm_" + sd]; m.cur = [("upperarm_" + sd, 1.0)]
-        limb_band(m, ua, -2, ua.s1 - 9, 0.9, mat=M_ARM, var=CLOTH2)
+        ua = E["uarm_" + sd]; m.cur = skin("upperarm", sd=sd)
+        limb_band(m, ua, -2, ua.s1 - 6.5, 0.9, mat=M_ARM, var=CLOTH2)
         limb_band(m, ua, ua.s1 - 14, ua.s1 - 9, 2.0, mat=M_TEAM)
-        fa = E["farm_" + sd]; m.cur = [("lowerarm_" + sd, 1.0)]
+        fa = E["farm_" + sd]; m.cur = skin("lowerarm", sd=sd)
         shell(m, E, "farm_" + sd, 1, fa.s1 - 1, 0.6, CLOTH, hfun=lambda u, v: 0.35 * abs(math.sin(v * 26 + u * 7)))
         limb_band(m, fa, 3, 6, 1.5, mat=M_ARM, var=LEATHER)
         limb_band(m, fa, fa.s1 - 8.6, fa.s1 - 6.4, 1.2, mat=M_TEAM)
@@ -198,13 +197,13 @@ def build_attack(E):
         fists(m, E, sd)
     # ---- legs: baggy trousers, wrapped shins with a glowing strip, soft boots
     for sd in ("l", "r"):
-        sg = 1 if sd == "l" else -1
-        th = E["thigh_" + sd]; m.cur = [("thigh_" + sd, 1.0)]
-        shell(m, E, "thigh_" + sd, 2, th.s1 - 1, 1.8, LEATHER, hfun=lambda u, v: 3.4 * math.sin(v * math.pi * 0.9) * v + 0.3 * math.sin(v * 12 + u * 11))
-        env_patch(m, th, (sg * 90 - 13, sg * 90 + 13), (14, th.s1 - 12), off=4.6, th=0.7, bevel=0.6, mat=M_TEAM, var=0.5, hfun=lambda u, v: 3.0 * math.sin(v * math.pi * 0.9) * v)
-        ca = E["calf_" + sd]; m.cur = [("calf_" + sd, 1.0)]
-        shell(m, E, "calf_" + sd, -1, ca.s1 - 8, 1.0, CLOTH2, hfun=lambda u, v: 1.4 * max(0.0, 1 - v * 3.5) + 0.3 * abs(math.sin(v * 30 + u * 6)))
-        env_patch(m, ca, (sg * 45 - 24, sg * 45 + 24), (9, ca.s1 - 15), off=2.0, th=0.9, bevel=0.8, mat=M_TEAM, var=0.5)
+        th = E["thigh_" + sd]; m.cur = skin("thigh", sd=sd)
+        shell(m, E, "thigh_" + sd, 9, th.s1 - 1, 1.3, LEATHER, hfun=lambda u, v: 3.0 * math.sin(v * math.pi * 0.9) * v * (0.55 + 0.45 * math.sin((u - 0.5) * 2 * math.pi)) + 0.3 * math.sin(v * 12 + u * 11))
+        env_patch(m, th, (90 - 21, 90 + 21), (26, th.s1 - 5), off=4.0, th=0.7, bevel=0.6, mat=M_TEAM, var=0.5, hfun=lambda u, v: 2.6 * math.sin(v * math.pi * 0.9) * v)
+        ca = E["calf_" + sd]; m.cur = skin("calf", sd=sd)
+        shell(m, E, "calf_" + sd, -1, ca.s1 - 8, 1.4, CLOTH2, hfun=lambda u, v: 1.4 * max(0.0, 1 - v * 3.5) + 0.3 * abs(math.sin(v * 30 + u * 6)))
+        env_patch(m, ca, (165 - 24, 165 + 24), (9, ca.s1 - 15), off=2.8, th=0.9, bevel=0.8, mat=M_TEAM, var=0.5)          # behind, for whoever sees him from the back
+        env_patch(m, ca, (50 - 24, 50 + 24), (9, ca.s1 - 15), off=2.8, th=0.9, bevel=0.8, mat=M_TEAM, var=0.5)
         limb_band(m, ca, 5, 8, 2.1, mat=M_ARM, var=LEATHER)
         limb_band(m, ca, ca.s1 - 13, ca.s1 - 10, 2.1, mat=M_ARM, var=LEATHER)
         boots(m, E, sd)
@@ -239,15 +238,8 @@ def build_defend(E):
     m.cur = [("spine_05", 1.0)]
     env_patch(m, t, (-180, 180), (142, 150), off=2.0, th=2.0, bevel=1.0, mat=M_ARM, closed=True, var=PLATE)
     # ---- torso: coat, breastplate and backplate with a glowing lantern crest (diamond) and side strips
-    def wtorso(p):
-        z = p[2]
-        if z < 104: return [("spine_01", 1.0)]
-        if z < 118: return [("spine_02", 1.0)]
-        if z < 130: return [("spine_03", 1.0)]
-        return [("spine_04", 1.0)]
-    m.curf = wtorso
+    m.cur = skin("pelvis", "spine", "clavicle")
     shell(m, E, "torso", 92, 143, 0.9, CLOTH2)
-    m.curf = None
     for c in (0, 180):
         m.cur = [("spine_04", 1.0)]
         env_patch(m, t, (c - 64, c + 64), (116, 144), off=2.0, th=2.4, bevel=1.6, mat=M_ARM, var=PLATE, hfun=lambda u, v: 1.2 * math.exp(-((u - 0.5) * 4) ** 2))
@@ -274,32 +266,27 @@ def build_defend(E):
     m.cur = [("pelvis", 1.0)]
     obox(m, t, -108, 93, (8.0, 4.6, 10.0), r=1.4, lift=2.4, mat=M_ARM, var=LEATHER)
     # ---- coat skirt and tassets (follow the thighs)
-    def wtail(sg):
-        def f(u, v):
-            k = clamp((1.0 - v) * 1.25) * 0.75
-            return [("pelvis", 1.0 - k), ("thigh_" + ("l" if sg > 0 else "r"), k)]
-        return f
+    def wtail(sg): return skin("pelvis", "thigh", sd="l" if sg > 0 else "r")
     for sg, a, b in ((1, 10, 82), (1, 98, 168), (-1, -82, -10), (-1, 192, 262)):
         F = sheet_F(E, a, b, 99.0, 87.0, 2.2, 3.2, 94.0)
         two_sided(m, F, 24.0, 13.0, CLOTH2, weights=wtail(sg))
         def Fp(u, v, F=F): return F(0.12 + u * 0.76, 0.22 + v * 0.66)
-        grid_patch(m, Fp, 18.0, 9.0, off=0.9, th=1.4, bevel=1.0, mat=M_ARM, var=PLATE, weights=(lambda u, v, w=wtail(sg): w(0.5, 0.22 + v * 0.66)), skirt=0.4)
+        grid_patch(m, Fp, 18.0, 9.0, off=0.9, th=1.4, bevel=1.0, mat=M_ARM, var=PLATE, weights=wtail(sg), skirt=0.4)
         def Fe(u, v, F=F): return F(u, v * 0.1)
-        grid_patch(m, Fe, 24.0, 2.4, off=1.1, th=0.4, bevel=0.3, mat=M_ARM, var=BRASS, weights=(lambda u, v, w=wtail(sg): w(u, v * 0.1)), skirt=0)
+        grid_patch(m, Fe, 24.0, 2.4, off=1.1, th=0.4, bevel=0.3, mat=M_ARM, var=BRASS, weights=wtail(sg), skirt=0)
     # ---- shoulders: two big layered pauldrons with a glowing rim bar
     for sd in ("l", "r"):
         ua = E["uarm_" + sd]; m.cur = [("upperarm_" + sd, 1.0)]
-        shell(m, E, "uarm_" + sd, -1, ua.s1 - 5, 0.8, CLOTH)
+        m.cur = skin("upperarm", sd=sd); shell(m, E, "uarm_" + sd, -1, ua.s1 - 5, 0.8, CLOTH); m.cur = [("upperarm_" + sd, 1.0)]
         env_patch(m, ua, (-135, 135), (-7, 8), off=3.2, th=3.0, bevel=2.2, mat=M_ARM, var=PLATE)
         env_patch(m, ua, (-135, 135), (8, 11.5), off=3.6, th=1.2, bevel=0.7, mat=M_TEAM, var=0.5)
         env_patch(m, ua, (-120, 120), (11.5, 17), off=2.8, th=1.6, bevel=1.0, mat=M_ARM, var=PLATE)
         env_patch(m, ua, (-105, 105), (17, 19.4), off=2.6, th=0.8, bevel=0.5, mat=M_ARM, var=BRASS)
         fa = E["farm_" + sd]; m.cur = [("lowerarm_" + sd, 1.0)]
-        shell(m, E, "farm_" + sd, 0, fa.s1 - 1, 0.6, CLOTH)
+        m.cur = skin("lowerarm", sd=sd); shell(m, E, "farm_" + sd, 0, fa.s1 - 1, 0.6, CLOTH)
         env_patch(m, fa, (-180, 180), (1, 8), off=1.2, th=1.6, bevel=1.0, mat=M_ARM, closed=True, var=PLATE)               # elbow cop
         env_patch(m, fa, (-150, 150), (9, fa.s1 - 4), off=1.3, th=1.6, bevel=1.2, mat=M_ARM, var=PLATE)                    # gauntlet
-        sg = 1 if sd == "l" else -1
-        for c in (sg * 90, 0):
+        for c in (90, 0):
             env_patch(m, fa, (c - 16, c + 16), (11, fa.s1 - 7), off=2.9, th=0.6, bevel=0.5, mat=M_TEAM, var=0.5)
         limb_band(m, fa, fa.s1 - 4, fa.s1 - 1, 2.2, mat=M_ARM, var=BRASS)
         fists(m, E, sd)
@@ -318,17 +305,16 @@ def build_defend(E):
             two_sided(m, lipf, 14.0, 5.6, 0.5, mat=M_TEAM, th=1.0)
     # ---- legs: cuisses, heavy knees, greaves with glowing strips
     for sd in ("l", "r"):
-        sg = 1 if sd == "l" else -1
         th = E["thigh_" + sd]; m.cur = [("thigh_" + sd, 1.0)]
-        shell(m, E, "thigh_" + sd, 2, th.s1 - 2, 0.9, CLOTH)
+        m.cur = skin("thigh", sd=sd); shell(m, E, "thigh_" + sd, 2, th.s1 - 2, 0.9, CLOTH)
         env_patch(m, th, (-80, 80), (th.s1 - 30, th.s1 - 6), off=1.4, th=1.8, bevel=1.2, mat=M_ARM, var=PLATE)
-        env_patch(m, th, (sg * 90 - 12, sg * 90 + 12), (20, th.s1 - 8), off=3.4, th=0.7, bevel=0.6, mat=M_TEAM, var=0.5)
+        env_patch(m, th, (90 - 12, 90 + 12), (20, th.s1 - 8), off=3.4, th=0.7, bevel=0.6, mat=M_TEAM, var=0.5)
         ca = E["calf_" + sd]; m.cur = [("calf_" + sd, 1.0)]
-        shell(m, E, "calf_" + sd, -1, ca.s1 - 8, 0.8, CLOTH)
+        m.cur = skin("calf", sd=sd); shell(m, E, "calf_" + sd, -1, ca.s1 - 8, 0.8, CLOTH); m.cur = [("calf_" + sd, 1.0)]
         env_patch(m, ca, (-90, 90), (-4, 9), off=1.8, th=3.2, bevel=2.0, mat=M_ARM, var=PLATE)                              # knee
         env_patch(m, ca, (-40, 40), (1, 4), off=4.8, th=0.7, bevel=0.5, mat=M_ARM, var=BRASS)
         env_patch(m, ca, (-150, 150), (11, ca.s1 - 10), off=1.4, th=1.8, bevel=1.4, mat=M_ARM, var=PLATE)                   # greave
-        for c in (sg * 45,):
+        for c in (45,):
             env_patch(m, ca, (c - 20, c + 20), (13, ca.s1 - 14), off=3.3, th=0.8, bevel=0.6, mat=M_TEAM, var=0.5)
         boots(m, E, sd)
     return m
