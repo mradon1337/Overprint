@@ -304,6 +304,8 @@ void UOPWeaponModel::TickComponent(float DeltaTime, ELevelTick TickType, FActorC
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "DrawDebugHelpers.h"
 #include "OPHeadModel.h"
 #include "OPTypes.h"
@@ -782,6 +784,53 @@ namespace
 			for (int32 k = 1; k < 8; ++k) Frame(FString::Printf(TEXT("death%s %d"), J ? TEXT("jump") : TEXT("run"), k), Dead, Ts[k], 60.f);
 		}
 	}
+	/** -OPStudioPoses: writes the drawn pose (one skinning matrix per bone) of every kind of motion to Saved/clip/poses.txt for Scripts/clip_test.py, which checks
+	 *  the clothing of both teams for parts going through each other. No pictures, works with -nullrhi. */
+	FString PoseText;
+	void DumpPose(const FString& Clip)
+	{
+		AOPCharacter* D = StudioDummy.Get(); USkeletalMeshComponent* M = D ? D->GetMesh() : nullptr; if (!M || !M->GetSkeletalMeshAsset()) return;
+		M->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones; M->RefreshBoneTransforms();
+		const TArray<FTransform>& CS = M->GetComponentSpaceTransforms(); const TArray<FMatrix44f>& Inv = M->GetSkeletalMeshAsset()->GetRefBasesInvMatrix();
+		const FReferenceSkeleton& RS = M->GetSkeletalMeshAsset()->GetRefSkeleton();
+		if (PoseText.IsEmpty()) { PoseText = TEXT("bones"); for (int32 b = 0; b < CS.Num(); ++b) PoseText += TEXT(" ") + RS.GetBoneName(b).ToString(); PoseText += TEXT("\n"); }
+		PoseText += TEXT("pose ") + Clip;
+		for (int32 b = 0; b < CS.Num() && b < Inv.Num(); ++b)
+		{
+			const FMatrix K = FMatrix(Inv[b]) * CS[b].ToMatrixWithScale();
+			for (int32 r = 0; r < 4; ++r) for (int32 c = 0; c < 3; ++c) PoseText += FString::Printf(TEXT(" %.5f"), K.M[r][c]);
+		}
+		PoseText += TEXT("\n");
+	}
+	void BuildPoses()
+	{
+		struct FC { const TCHAR* N; EOPWeaponId W; float Speed, Angle, Pitch; bool bCrouch, bAir, bReload; int32 Death; float Step; int32 Num; };
+		const float J = FOPAnimLib::Get().Set[1].Jog.Speed[0], Wk = FOPAnimLib::Get().Set[1].Walk.Speed[0];
+		const EOPWeaponId R = EOPWeaponId::HeavyRifle, P = EOPWeaponId::Pistol;
+		const FC Cs[] = {
+			{ TEXT("stoi"), R, 0, 0, 0, false, false, false, -1, 0.3f, 2 }, { TEXT("stoi_pistolet"), P, 0, 0, 0, false, false, false, -1, 0.3f, 2 },
+			{ TEXT("bieg_0"), R, J, 0, 0, false, false, false, -1, 0.09f, 8 }, { TEXT("bieg_45"), R, J, 45, 0, false, false, false, -1, 0.09f, 8 }, { TEXT("bieg_90"), R, J, 90, 0, false, false, false, -1, 0.09f, 8 }, { TEXT("bieg_135"), R, J, 135, 0, false, false, false, -1, 0.09f, 8 },
+			{ TEXT("bieg_180"), R, J, 180, 0, false, false, false, -1, 0.09f, 8 }, { TEXT("bieg_225"), R, J, 225, 0, false, false, false, -1, 0.09f, 8 }, { TEXT("bieg_270"), R, J, 270, 0, false, false, false, -1, 0.09f, 8 }, { TEXT("bieg_315"), R, J, 315, 0, false, false, false, -1, 0.09f, 8 },
+			{ TEXT("bieg_pistolet"), P, J, 0, 0, false, false, false, -1, 0.09f, 8 }, { TEXT("chod"), R, Wk, 0, 0, false, false, false, -1, 0.13f, 8 }, { TEXT("chod_bok"), R, Wk, 90, 0, false, false, false, -1, 0.13f, 8 },
+			{ TEXT("kuca"), R, 0, 0, 0, true, false, false, -1, 0.3f, 2 }, { TEXT("kuca_idzie"), R, Wk, 0, 0, true, false, false, -1, 0.13f, 8 }, { TEXT("kuca_gora"), R, 0, 0, 60, true, false, false, -1, 0.3f, 2 },
+			{ TEXT("skok"), R, J, 0, 0, false, true, false, -1, 0.07f, 8 }, { TEXT("gora"), R, 0, 0, 80, false, false, false, -1, 0.3f, 2 }, { TEXT("dol"), R, 0, 0, -80, false, false, false, -1, 0.3f, 2 }, { TEXT("gora_pistolet"), P, 0, 0, 80, false, false, false, -1, 0.3f, 2 },
+			{ TEXT("przeladowanie"), R, 0, 0, 0, false, false, true, -1, 0.25f, 9 }, { TEXT("przeladowanie_pistolet"), P, 0, 0, 0, false, false, true, -1, 0.2f, 9 },
+			{ TEXT("smierc_tyl"), R, 0, 0, 0, false, false, false, 0, 0.12f, 9 }, { TEXT("smierc_lewo"), R, 0, 0, 0, false, false, false, 4, 0.12f, 9 }, { TEXT("smierc_prawo"), R, 0, 0, 0, false, false, false, 5, 0.12f, 9 } };
+		for (const FC& C0 : Cs)
+		{
+			const FC C = C0;
+			auto Put = [C](AOPCharacter* L, bool bEvent)
+			{
+				L->SetActorHiddenInGame(true); AOPCharacter* D = GetDummy(L); if (!D) return;
+				D->Dbg.bOn = true; D->Dbg.W = C.W; D->Dbg.Speed = C.Speed; D->Dbg.Angle = C.Angle; D->Dbg.Pitch = C.Pitch; D->Dbg.bCrouch = C.bCrouch; D->Dbg.bAir = bEvent && C.bAir; D->Dbg.bReload = bEvent && C.bReload; D->Dbg.bDead = bEvent && C.Death >= 0; D->Dbg.Variant = FMath::Max(0, C.Death);
+				if (C.bCrouch) D->GetCharacterMovement()->Crouch(true); else D->GetCharacterMovement()->UnCrouch(true);
+			};
+			Steps.Add({ TEXT("settle"), [Put](AOPCharacter* L) { Put(L, false); }, 1.0f, false });
+			for (int32 k = 0; k < C.Num; ++k) Steps.Add({ TEXT("pose"), [Put, C, k](AOPCharacter* L) { if (k) DumpPose(C.N); Put(L, true); }, C.Step, false });
+			Steps.Add({ TEXT("pose"), [C](AOPCharacter*) { DumpPose(C.N); }, 0.02f, false });
+		}
+		Steps.Add({ TEXT("write"), [](AOPCharacter*) { const FString F = FPaths::ProjectSavedDir() / TEXT("clip/poses.txt"); FFileHelper::SaveStringToFile(PoseText, *F); UE_LOG(LogTemp, Display, TEXT("OPMODEL poses written %s"), *F); }, 0.1f, false });
+	}
 	void BuildRun()
 	{
 		struct FCase { const TCHAR* N; bool bAir, bLand; float T; };
@@ -813,6 +862,7 @@ namespace
 	{
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioRun"))) { BuildRun(); return; }
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioMotion"))) { BuildMotion(); return; }
+		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioPoses"))) { BuildPoses(); return; }
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPHeadTable"))) { BuildHeadTable(); return; }
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioCorpse"))) { BuildCorpse(); return; }
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioVis"))) { BuildVis(); return; }

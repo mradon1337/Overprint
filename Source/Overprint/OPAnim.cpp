@@ -184,6 +184,8 @@ void FOPAnimProxy::RebuildCache(const FBoneContainer& BC)
 	BUpL = Find(TEXT("upperarm_l")); BLoL = Find(TEXT("lowerarm_l")); BHandL = Find(TEXT("hand_l")); BHandR = Find(TEXT("hand_r")); BUpR = Find(TEXT("upperarm_r")); BLoR = Find(TEXT("lowerarm_r"));
 	BClav[0] = Find(TEXT("clavicle_l")); BClav[1] = Find(TEXT("clavicle_r"));
 	BNeck[0] = Find(TEXT("neck_01")); BNeck[1] = Find(TEXT("neck_02")); BNeck[2] = Find(TEXT("head"));
+	static const TCHAR* Fingers[5] = { TEXT("index"), TEXT("middle"), TEXT("ring"), TEXT("pinky"), TEXT("thumb") };
+	for (int32 s = 0; s < 2; ++s) for (int32 f = 0; f < 5; ++f) for (int32 j = 0; j < 3; ++j) BFing[s][f][j] = Find(*FString::Printf(TEXT("%s_0%d_%s"), Fingers[f], j + 1, s ? TEXT("r") : TEXT("l")));
 	const int32 Spine1 = Find(TEXT("spine_01"));
 	BSpine1 = Spine1;
 	UpperW.Reset(); UpperW.SetNumZeroed(BC.GetCompactPoseNumBones());
@@ -507,6 +509,24 @@ bool FOPAnimProxy::Evaluate(FPoseContext& Out)
 		P[Lo] = TL.GetRelativeTransform(TU);
 		P[Ha] = TH.GetRelativeTransform(TL);
 		P[Up].NormalizeRotation(); P[Lo].NormalizeRotation(); P[Ha].NormalizeRotation();
+	}
+	// ---- fingers of the hands others see: the clips were made for thicker guns and leave the fingers sticking out. Each joint is bent from its rest pose (all of them
+	// turn about their own -Z), the right hand closes on the grip with the index finger on the trigger, the left one holds the fore-end from below.
+	if (!bFP && In.Set != EOPAnimSet::Unarmed)
+	{
+		static const float Bend[2][5][3] = { { { 38, 40, 22 }, { 42, 38, 22 }, { 46, 38, 22 }, { 50, 38, 24 }, { 4, 14, 16 } }, { { 26, 34, 18 }, { 56, 52, 34 }, { 60, 52, 34 }, { 62, 52, 34 }, { 6, 22, 24 } } };
+		FCompactPose& P = Out.Pose;
+		for (int32 s = 0; s < 2; ++s)
+		{
+			const float W = s ? 1.f : SmIK;
+			if (W > 0.01f) for (int32 f = 0; f < 5; ++f) for (int32 j = 0; j < 3; ++j)
+				if (BFing[s][f][j] != INDEX_NONE)
+				{
+					const FCompactPoseBoneIndex B(BFing[s][f][j]);
+					const FQuat Want = P.GetRefPose(B).GetRotation() * FQuat(FVector(0, 0, 1), -FMath::DegreesToRadians(Bend[s][f][j]));
+					P[B].SetRotation(FQuat::Slerp(P[B].GetRotation(), Want, W).GetNormalized());
+				}
+		}
 	}
 	if (!bFP)
 	{
