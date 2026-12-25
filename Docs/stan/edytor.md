@@ -20,7 +20,9 @@ nie działa: żadnego Ticka, żadnych dodatkowych komponentów.
   `.przed_przywroceniem.json` (po „Oryginał”). Wyłącznik: Ustawienia > Obraz > „Moja wersja mapy (z edytora)”.
 - Tożsamość części = nazwa + miejsce z generatora. Wpis bierze najbliższą część tej nazwy do 60 cm. Niedopasowane wpisy zostają w pliku
   (`niedopasowane`), są w logu (`OPMAPEDIT`) i w edytorze.
-- **Zmiana mapy (`mapa150`)**: podnieść `OPMapEdit::LayoutVersion` i dopisać przeliczenie w `OPMapEdit::ConvertLayout()`. To jedyne takie miejsce.
+- **Zmiana mapy (`mapa150`)**: podnieść `OPMapEdit::LayoutVersion` do 2 i odkomentować krok w `OPMapEdit::ConvertLayout()` (używa `OPMapRemap::World`).
+  To jedyne takie miejsce. Każde położenie w pliku ma obok `podloga` (wysokość podłogi pod częścią na mapie, na której zapisano),
+  więc po przeliczeniu część zostaje na tej samej wysokości nad podłogą.
 
 ## Osłony (skrzynie, stragany, donice)
 - Osłona to grupa stykających się pól `c`/`C`/`F`. Rusza się co metr i co 90 stopni, wszystko, co w niej stoi, jedzie razem.
@@ -35,3 +37,15 @@ z zapisu hosta; własnego pliku nie używa. Gdy zapis jest za duży, klient dost
 ## Sprawdzanie
 `UnrealEditor Overprint.uproject "/Engine/Maps/Entry?Bots=0?Edit=1" -game -nullrhi -OPEditTest -OPMapFile=test_edytora` i `OPEDITTEST RESULT` w logu.
 `-OPMapFile=` jest po to, żeby test nie ruszał pliku gracza.
+
+## Klawisze (to samo pod H w edytorze)
+- Kamera: prawy przycisk trzymany = rozglądanie, W A S D = lot, E / Q = góra / dół, kółko = prędkość, Shift = trzy razy szybciej, F = zaznaczone z bliska.
+- Zaznaczanie: lewy przycisk, Shift + klik = kilka części, Esc = odznacz.
+- Zmienianie: ciągnij część po podłodze lub ścianie, ciągnij strzałkę = jedna oś, 1 / 2 / 3 = przesuń / obróć / skaluj, strzałki i PgUp / PgDn = krok siatki,
+  R i Shift+R = obrót, Ctrl+D lub Alt + ciągnij = kopia, Delete = usuń, Ctrl+Z / Ctrl+Y = cofnij / ponów.
+- Reszta: G = siatka, T = przyciąganie do powierzchni, X = osie, L = kropki świateł, Tab = paleta, Ctrl+F = szukaj, U = ukryj interfejs, Ctrl+S = zapisz.
+
+## Znane ograniczenia
+- Podglądy części w palecie oświetla tylko księżyc, więc niektóre rośliny są ciemne.
+- Światło lampionu na ścianach zmienia się dopiero po „Przelicz światło” albo zapisie.
+- Części inne niż „osłona” nie mają kolizji, także te dodane z palety.
