@@ -545,7 +545,11 @@ void AOPCharacter::OnShotVisual()
 	++FireCounter;
 	LastShotVisual = GetWorld()->GetTimeSeconds();
 	{	// half of the kick is there at once, the rest comes in the next hundredths of a second; every weapon has its own size and speed
-		const FOPWeaponStats& St = OPWeapon(Weapon ? Weapon->GetCurrent() : EOPWeaponId::None);
+		EOPWeaponId Id = Weapon ? Weapon->GetCurrent() : EOPWeaponId::None;
+#if !UE_BUILD_SHIPPING
+		if (Dbg.bOn) Id = Dbg.W;
+#endif
+		const FOPWeaponStats& St = OPWeapon(Id);
 		KickSpeed = St.HandSpeed;
 		auto Hit = [&St](OPRecoil::FSpring& S, float A) { S.X += 0.5f * A; S.V += 1.7f * A * St.HandSpeed; };
 		Hit(KickBack, St.HandBack); Hit(KickUp, St.HandUp); Hit(KickRoll, (FireCounter & 1) ? St.HandRoll : -St.HandRoll);

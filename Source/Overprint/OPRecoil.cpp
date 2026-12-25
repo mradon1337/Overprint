@@ -129,11 +129,11 @@ uint32 OPRecoil::FClock::Accept(uint32 T, double Now)
 	Claimed = T; Arrived = Now;
 	if (Gap > 1.0)
 	{
-		Lead = 0.0;   // a long pause: everything has recovered anyway
+		Lead = FMath::Clamp(Lead + Sec - Gap, -2.0 * Slack, 0.0);   // a long pause gives nothing in advance; a late packet may still be made up for
 		Used += (uint32)FMath::RoundToInt64(FMath::Min(Sec, Gap + Slack) * 1e4);
 		return Used;
 	}
-	Lead = FMath::Max(Lead + Sec - Gap, -Slack);
+	Lead = FMath::Max(Lead + Sec - Gap, -2.0 * Slack);   // shots held up by the network may catch up again
 	if (Lead > Slack)
 	{
 		Sec = FMath::Max(0.0, Sec - (Lead - Slack));
