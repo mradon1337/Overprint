@@ -27,7 +27,11 @@ struct FOPWeaponStats
 	float SpreadMove = 4.f;     // deg, at full run speed
 	float RunSpeed = 600.f;     // cm/s
 	bool bAuto = false, bScope = false, bPrimary = false;
-	TArray<FVector2D> Recoil;   // per shot (yaw, pitch) in deg, fixed pattern
+	// OPRecoil.cpp fills the rest
+	TArray<FVector2D> Recoil;   // aim offset of every shot (yaw, pitch) in deg, fixed pattern, Mag + 1 points
+	float SpreadPerShot = 0.f, SpreadShotMax = 0.f;   // deg added per pattern position, and its limit
+	float RecoilGrace = 0.15f, RecoilBack = 0.2f, RecoilBackPerDeg = 0.03f, RecoilBackMax = 0.5f;   // s: wait after a shot, then the way back
+	float HandBack = 1.f, HandUp = 1.f, HandRoll = 0.f, HandSpeed = 24.f;   // kick of the gun in the hands: cm, deg, deg, 1/s
 };
 
 OVERPRINT_API const FOPWeaponStats& OPWeapon(EOPWeaponId Id); // OPWeaponComponent.cpp
