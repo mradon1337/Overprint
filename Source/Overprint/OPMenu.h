@@ -27,6 +27,7 @@ public:
 
 #if !UE_BUILD_SHIPPING
 	bool TestRunning();
+	bool TestClick(FName Name) { FHit* H1 = Find(Name); if (!H1) return false; const FVector2D P(H1->X + H1->W * 0.5f, H1->Y + H1->H * 0.5f); MouseDown(P); MouseUp(); return true; }
 	void TestTick(AOPHUD* InHud);
 #endif
 

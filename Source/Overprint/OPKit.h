@@ -33,6 +33,7 @@ public:
 	static const FOPKitPiece* Find(FName Name);
 	static void Register(const FOPKitPiece& Piece);   // for tables of other generators or foreign meshes
 	static TArray<const FOPKitPiece*> WithTag(uint32 Tag);
+	static bool FullLodRange(const FString& Piece);
 	static UStaticMesh* LoadMesh(const FOPKitPiece& Piece);
 	static UMaterialInterface* Material(FName Slot);
 	/** World-space oriented boxes for the collision of a placed piece (centre, half extents, rotation). */

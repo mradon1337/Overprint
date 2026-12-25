@@ -26,11 +26,11 @@ void UOPCoverShot::Plan(AOPMap* Map)
 	for (const FOPKitPiece& P : FOPKit::All())
 	{
 		const FString N = P.Name.ToString();
-		if (!N.StartsWith(TEXT("cv_")) && N != TEXT("crate_d")) continue;
+		if (!N.StartsWith(TEXT("cv_")) && N != TEXT("crate_a") && N != TEXT("crate_d") && N != TEXT("crate_e") && N != TEXT("barrel_a") && N != TEXT("stall_market")) continue;
 		const FVector S = P.Size();
-		const float Far = FMath::Max3(S.X, S.Y, S.Z) > 150.f ? 340.f : 165.f;
+		const float Far = 200.f + S.X * 0.5f;   // the eye 2 m from the piece, at standing height
 		FShot A; A.Name = TEXT("cv_") + N; A.Piece = P.Name; A.At = Spot + FVector(0, 0, S.Z * 0.45f);
-		A.Eye = Spot + FVector(Far * 0.88f, Far * 0.52f, S.Z * 0.45f + (S.Z > 150.f ? 20.f : 70.f));
+		A.Eye = Spot + FVector(Far * 0.88f, Far * 0.52f, 165.f);
 		Shots.Add(A);
 	}
 	// breakables: one long wall of each colour and one box

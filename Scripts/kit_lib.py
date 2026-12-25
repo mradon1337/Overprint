@@ -351,7 +351,7 @@ def to_dynamic_mesh(m):
         unreal.GeometryScript_MeshEdits.append_buffers_to_mesh(dm, b, mid)
     return dm, mats
 
-def save_static_mesh(path, name, m, materials, lod_ratios=(1.0, 0.4, 0.15), min_tris=24):
+def save_static_mesh(path, name, m, materials, lod_ratios=(1.0, 0.4, 0.15), min_tris=24, screens=None):
     """materials: list of unreal.MaterialInterface by slot id. Recreates the asset. Returns triangle counts per LOD."""
     import unreal
     full = path + "/" + name
@@ -380,5 +380,9 @@ def save_static_mesh(path, name, m, materials, lod_ratios=(1.0, 0.4, 0.15), min_
     for i, mid in enumerate(mats0):
         sm.set_material(i, materials[mid])
     sm.set_editor_property("allow_cpu_access", True)   # OPLightContact reads the triangles at load time, also in the packaged game
+    if screens:   # fixed switch distances (share of the screen) instead of the computed ones
+        es = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem) or unreal.get_default_object(unreal.StaticMeshEditorSubsystem)   # a commandlet has no editor subsystems
+        if not es.set_lod_screen_sizes(sm, list(screens[:len(counts)])): print("Error: screen sizes not set " + name)
+        if name.endswith("chest"): print("OK: screen sizes " + str(list(es.get_lod_screen_sizes(sm))))
     unreal.EditorAssetLibrary.save_asset(full)
     return counts

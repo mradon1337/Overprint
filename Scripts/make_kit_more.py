@@ -450,9 +450,9 @@ def _paper(m, prof, seg, z, mat=1):
 def lan_round_mesh(r=23.0, h=38.0, detail=True):
     m = Mesh()
     m.box((0, 0, -5), (1.0, 1.0, 10), r=0, mat=0, faces="xXyY")
-    n = 8
+    n = 12
     prof = [(r * 0.42 + (r * 0.58) * math.sin(math.pi * i / n), h * i / n) for i in range(n + 1)]
-    _paper(m, prof, 24, -10 - h)
+    _paper(m, prof, 36, -10 - h)
     for zz, rr in ((-10 - h - 3, r * 0.44), (-12, r * 0.44)):
         c = Mesh(); c.revolve([(0, 0), (rr, 0), (rr + 0.8, 1.5), (rr, 4), (0, 4.6)], seg=24, closed=True, mat=0, crease=55); m.add(c, t=(0, 0, zz))
     if detail: _tassel(m, -13 - h, 0)
@@ -465,7 +465,7 @@ def p_lan_round(): return lan_round_mesh()
 def p_lan_tall():
     m = Mesh()
     m.box((0, 0, -5), (1.0, 1.0, 10), r=0, mat=0, faces="xXyY")
-    _paper(m, smooth_prof([(8, 0), (12.6, 4), (15, 14), (15.4, 27), (15, 40), (12.6, 50), (8, 54)]), 22, -66)
+    _paper(m, smooth_prof([(8, 0), (12.6, 4), (15, 14), (15.4, 27), (15, 40), (12.6, 50), (8, 54)]), 32, -66)
     for zz, rr, hh in ((-70, 10, 5), (-13, 11, 4), (-9, 7, 3)):
         c = Mesh(); c.revolve([(0, 0), (rr, 0), (rr, hh), (0, hh)], seg=20, closed=True, mat=0, crease=55); m.add(c, t=(0, 0, zz))
     for k in range(4):

@@ -7,14 +7,16 @@ from kit_lib import *
 class GMesh(Mesh):
     def __init__(s):
         Mesh.__init__(s); s.W = []; s.cur = [("pelvis", 1.0)]; s.curf = None
+        s.S = []; s.PT = []; s.sid = 0; s.part = ""; s.E1 = []; s.edge = (9.0, 9.0)      # per vertex: surface number (one per patch / box), garment name (clip_test.py), cm to the patch border
     def v(s, p, n, uv=(0, 0), c=(1, 1, 1, 1)):
-        i = Mesh.v(s, p, n, uv, c); s.W.append(s.curf(p) if s.curf else s.cur); return i
+        i = Mesh.v(s, p, n, uv, c); s.W.append(s.curf(p) if s.curf else s.cur); s.S.append(s.sid); s.PT.append(s.part); s.E1.append(s.edge); return i
+    def surface(s): s.sid += 1; s.edge = (9.0, 9.0)
     def add(s, o, R=IDENT, t=(0, 0, 0), sc=1.0, mat=None, mirror_x=False, matmap=None, bone_map=None):
         Mesh.add(s, o, R=R, t=t, sc=sc, mat=mat, mirror_x=mirror_x, matmap=matmap)
         ow = getattr(o, "W", None)
         if ow is None: ow = [s.cur] * len(o.P)
         if bone_map: ow = [[(bone_map(b), w) for (b, w) in ws] for ws in ow]
-        s.W.extend(ow); return s
+        s.W.extend(ow); s.surface(); n = len(o.P); s.S.extend([s.sid] * n); s.PT.extend([s.part] * n); s.E1.extend(getattr(o, "E1", None) or [(9.0, 9.0)] * n); return s
 
 def mirror_bone(b):
     if b.endswith("_l"): return b[:-2] + "_r"
@@ -112,12 +114,13 @@ def fit_env(verts, bones, names, bonelist, A, axis, s0, s1, **kw):
     return Env(sel, A, axis, s0, s1, **kw)
 
 # ------------------------------------------------------------------------------------------------ patches
-def axis_samples(L, bevel, nb, step):
+def axis_samples(L, bevel, nb, step, hem=0.0):
     """unit-interval samples, dense near both ends (circle quarter arcs), uniform in the middle"""
     b = min(bevel, L / 2.0 - 1e-3) if bevel > 0 else 0.0
     ds = [0.0]
     if b > 0.01:
         for k in range(1, nb + 1): ds.append(b * (1 - math.cos(math.radians(90.0 * k / nb))))
+    if hem and L > 6.0: ds += [ds[-1] + x for x in (0.55, 1.1, 1.7)]          # room for the rolled hem
     mid0, mid1 = (ds[-1], L - ds[-1])
     cnt = max(1, int(round((mid1 - mid0) / step)))
     for k in range(1, cnt): ds.append(mid0 + (mid1 - mid0) * k / cnt)
@@ -129,11 +132,13 @@ def axis_samples(L, bevel, nb, step):
     return [x / L for x in out], b
 
 def grid_patch(m, F, wcm, hcm, off=0.4, th=1.0, bevel=0.8, nb=3, mat=1, step=2.5, closed=False, hfun=None, wear=1.0, var=0.5,
-               ao=1.0, skirt=0.5, weights=None, bevel_u=None, bevel_v=None, flip=False, shade=1.0, aux=1.0):
-    """Shell on a parametric surface F(u,v)->(pos, n): outer face at height off + th*profile, bevelled at the borders, skirt down to the body."""
+               ao=1.0, skirt=0.5, weights=None, bevel_u=None, bevel_v=None, flip=False, shade=1.0, aux=1.0, step_v=None, hem=0.0, end=True):
+    """Shell on a parametric surface F(u,v)->(pos, n): outer face at height off + th*profile, bevelled at the borders, skirt down to the body.
+    step_v: finer rows along the part (folds); hem: height of the thick rolled border at both ends (cm); end=False: v = 1 is a pole or hidden, no seam there."""
+    m.surface()
     bu = bevel if bevel_u is None else bevel_u; bv = bevel if bevel_v is None else bevel_v
     us, bu = axis_samples(wcm, bu, nb, step) if not closed else ([i / max(2, int(round(wcm / step))) for i in range(max(2, int(round(wcm / step))) + 1)], 0.0)
-    vs, bv = axis_samples(hcm, bv, nb, step)
+    vs, bv = axis_samples(hcm, bv, nb, step_v or step, hem)
     nu, nv = len(us), len(vs)
     def prof(d, b): return 1.0 if b <= 0.01 or d >= b else math.sin(math.acos(clamp(1 - d / b)))
     G = []; Pn = []
@@ -144,6 +149,7 @@ def grid_patch(m, F, wcm, hcm, off=0.4, th=1.0, bevel=0.8, nb=3, mat=1, step=2.5
             du = min(u, 1 - u) * wcm if not closed else 99.0; dv = min(v, 1 - v) * hcm
             pr = prof(du, bu) * prof(dv, bv)
             h = off + th * pr + (hfun(u, v) if hfun else 0.0)
+            if hem: h += hem * math.exp(-((dv - bv - 0.45) / 0.55) ** 2)
             row.append((add(p, mul(n, h)), n, min(du / max(bu, 0.01) if bu > 0.01 else 9.0, dv / max(bv, 0.01) if bv > 0.01 else 9.0), (p, n)))
         G.append(row)
     ids = []
@@ -160,6 +166,7 @@ def grid_patch(m, F, wcm, hcm, off=0.4, th=1.0, bevel=0.8, nb=3, mat=1, step=2.5
             nn = norm(nn) if length(nn) > 1e-9 else n0
             if dot(nn, n0) < 0: nn = mul(nn, -1)
             wr = clamp(1.0 - e) * wear
+            m.edge = (min(us[i], 1 - us[i]) * wcm, (min(vs[j], 1 - vs[j]) if end else vs[j]) * hcm)
             if weights: m.cur = weights(us[i], vs[j]) if callable(weights) else weights
             row.append(m.v(pos, nn, (us[i] * wcm * 0.01, vs[j] * hcm * 0.01), (1.0 - wr, ao * (0.7 + 0.3 * smooth(e)) if ao else 1.0, var, aux)))
         ids.append(row)
@@ -171,6 +178,7 @@ def grid_patch(m, F, wcm, hcm, off=0.4, th=1.0, bevel=0.8, nb=3, mat=1, step=2.5
         def sk(i, j):
             pos, n0, e, base = G[i][j]
             if weights: m.cur = weights(us[i], vs[j]) if callable(weights) else weights
+            m.edge = (0.0, 0.0)
             return m.v(add(base[0], mul(base[1], -skirt)), n0, (0, 0), (1.0, 0.5, var, aux))
         edges = []
         if not closed:
@@ -224,6 +232,31 @@ def xcyl(m, centre, axis, rad, length, seg=14, r=0.2, mat=1, var=0.5, taper=1.0,
         c, s_ = math.cos(ang), math.sin(ang); x, y, z = ax
         Rm = ((c + x * x * (1 - c), x * y * (1 - c) - z * s_, x * z * (1 - c) + y * s_), (y * x * (1 - c) + z * s_, c + y * y * (1 - c), y * z * (1 - c) - x * s_), (z * x * (1 - c) - y * s_, z * y * (1 - c) + x * s_, c + z * z * (1 - c)))
     m.add(tmp, R=Rm, t=centre); return m
+
+def true_normals(F, eps=0.004):
+    """surface function with the real normal of the surface instead of a guessed one (trims then lie evenly on it)"""
+    def f(u, v):
+        p, n0 = F(u, v)
+        du = sub(F(min(u + eps, 1.0), v)[0], F(max(u - eps, 0.0), v)[0]); dv = sub(F(u, min(v + eps, 1.0))[0], F(u, max(v - eps, 0.0))[0])
+        n = cross(du, dv)
+        if length(n) < 1e-7: return p, n0
+        n = norm(n); return p, (n if dot(n, n0) > 0 else mul(n, -1))
+    return f
+
+def relaxed(F, nu=17, nv=15, rounds=6):
+    """the same sheet with its bumps ironed out: sampled on a grid, smoothed along u and v (borders along themselves), read back bilinearly"""
+    G = [[list(F(i / (nu - 1.0), j / (nv - 1.0))) for j in range(nv)] for i in range(nu)]
+    for _ in range(rounds):
+        Q = [[g[0] for g in row] for row in G]
+        for i in range(nu):
+            for j in range(nv):
+                nb = ([Q[i - 1][j], Q[i + 1][j]] if 0 < i < nu - 1 else []) + ([Q[i][j - 1], Q[i][j + 1]] if 0 < j < nv - 1 else [])
+                if nb: G[i][j][0] = lerp3(Q[i][j], tuple(sum(q[k] for q in nb) / len(nb) for k in range(3)), 0.5)
+    def f(u, v):
+        x = clamp(u) * (nu - 1); y = clamp(v) * (nv - 1); i = min(int(x), nu - 2); j = min(int(y), nv - 2); s, t = x - i, y - j
+        m = lambda k: lerp3(lerp3(G[i][j][k], G[i + 1][j][k], s), lerp3(G[i][j + 1][k], G[i + 1][j + 1][k], s), t)
+        return m(0), norm(m(1))
+    return true_normals(f, 0.02)
 
 def length_(a): return math.sqrt(dot(a, a))
 

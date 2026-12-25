@@ -13,8 +13,8 @@ class OVERPRINT_API AOPGameMode : public AGameModeBase
 public:
 	AOPGameMode();
 	/** Checks phase / buy zone / money, then gives the item. Used by the player controller RPC and by bots. */
-	bool TryBuy(AController* Buyer, EOPItem Item);
-	void OnKilled(AOPCharacter* Victim, AController* Killer, EOPWeaponId WeaponId, bool bHead);
+	virtual bool TryBuy(AController* Buyer, EOPItem Item);
+	virtual void OnKilled(AOPCharacter* Victim, AController* Killer, EOPWeaponId WeaponId, bool bHead);
 	AOPBomb* GetBomb() const { return Bomb; }
 	/** A human is leaving: called while he still has his pawn (at Logout it is already destroyed). */
 	void OnPawnLeaving(AOPCharacter* Ch);
@@ -36,9 +36,13 @@ protected:
 	static AOPPlayerState* PS(const AController* C);
 	void GetMembers(TArray<AController*>& Out) const;
 	int32 CountTeam(EOPTeam Team, bool bHumansOnly) const;
-	void FillBots(bool bTrimOnly);
+	virtual void FillBots(bool bTrimOnly);
 	void RemoveBot(AOPBotController* B);
 	AOPBotController* AddBot(EOPTeam Team);
+	/** Default "<computer>-<long id>" nicknames keep only the first part. */
+	static void TrimNick(AOPPlayerState* P);
+	/** A living pawn for the controller, standing on Floor. */
+	AOPCharacter* SpawnPawnAt(AController* C, const FVector& Floor, const FRotator& Rot);
 	void SpawnPawnFor(AController* C, EOPTeam Team, int32 Index);
 	void StartRound();
 	void EndRound(EOPTeam Winner);
@@ -59,6 +63,7 @@ protected:
 	TMap<TWeakObjectPtr<AController>, FSavedLoadout> Saved;
 	FString LoggedBotLevels;
 	bool bUseBots = true;
+	bool bRange = false;          // recoil practice (AOPRange), no rounds
 	bool bWarmupArmed = false;
 	bool bResetLoadouts = true;   // next round starts with pistols only
 	int32 LossStreak[3] = {0, 0, 0}; // index = EOPTeam
