@@ -329,6 +329,7 @@ bool AOPGameMode::TryBuy(AController* Buyer, EOPItem Item)
 
 void AOPGameMode::AssignBomb()
 {
+	IdleWho = nullptr; IdleDropper = nullptr;
 	TArray<AOPCharacter*> Atk;
 	for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It)
 	{
@@ -487,6 +488,29 @@ void AOPGameMode::TickUse(double Now)
 	}
 }
 
+void AOPGameMode::TickIdleCarrier(double Now)
+{
+	// a man still on the spot he started from is given 12 s of play, one who has been playing 25 s without touching mouse or keys
+	constexpr double FromStart = 12.0, Later = 25.0;
+	auto Still = [this](const AOPCharacter* C) { return FVector::DistSquared(C->GetActorLocation(), IdlePos) < 25.f && C->GetController() && C->GetController()->GetControlRotation().Equals(IdleRot, 0.05f); };
+	if (AOPCharacter* D = IdleDropper.Get()) if (!D->IsAlive() || !Still(D)) IdleDropper = nullptr;
+	if (IdleDropper.IsValid() || OPBotOff(16384)) return;
+	AOPCharacter* Who = nullptr; bool bBotMate = false;
+	TArray<AController*> M; GetMembers(M);
+	for (AController* C : M)
+	{
+		AOPCharacter* Ch = Cast<AOPCharacter>(C->GetPawn()); if (!Ch || !Ch->IsAlive() || Ch->GetTeam() != EOPTeam::Attack) continue;
+		const bool bMan = !Cast<AOPBotController>(C) || AOPBotController::IsIdleHuman(C);
+		if (!bMan) bBotMate = true; else if (Ch->bHasBomb) Who = Ch;
+	}
+	if (!Who) { IdleWho = nullptr; return; }
+	const bool bNew = IdleWho != Who;
+	if (bNew || !Still(Who)) { bIdleMoved = !bNew || GS()->GetTimeLeft() < 95.f; IdleWho = Who; IdlePos = Who->GetActorLocation(); IdleRot = Who->GetController() ? Who->GetController()->GetControlRotation() : FRotator::ZeroRotator; IdleSince = Now; return; }
+	if (!bBotMate || Who->bUsing || Now - IdleSince < (bIdleMoved ? Later : FromStart)) return;
+	UE_LOG(LogTemp, Display, TEXT("OPBOMB idle carrier %s for %.0f s, bomb dropped"), *GetNameSafe(Who->GetPlayerState()), Now - IdleSince);
+	DropBomb(Who); IdleDropper = Who; IdleWho = nullptr;
+}
+
 void AOPGameMode::TickPickup()
 {
 	if (!Bomb || !IsValid(Bomb) || Bomb->bPlanted) return;
@@ -496,7 +520,7 @@ void AOPGameMode::TickPickup()
 	for (AController* C : M)
 	{
 		AOPCharacter* Ch = Cast<AOPCharacter>(C->GetPawn());
-		if (!Ch || !Ch->IsAlive() || Ch->bHasBomb || Ch->GetTeam() != EOPTeam::Attack) continue;
+		if (!Ch || !Ch->IsAlive() || Ch->bHasBomb || Ch->GetTeam() != EOPTeam::Attack || Ch == IdleDropper) continue;
 		const FVector L = Ch->GetActorLocation();
 		if (FVector::Dist2D(L, B) <= 90.f && FMath::Abs((L.Z - 90.f) - B.Z) < 120.f)
 		{
@@ -728,6 +752,7 @@ void AOPGameMode::Tick(float DeltaSeconds)
 		TickUse(Now);
 		if (G->Phase == EOPRoundPhase::Live)
 		{
+			TickIdleCarrier(Now);
 			CheckRoundEnd(Now);
 			if (G->Phase == EOPRoundPhase::Live && Now >= G->PhaseEnd) EndRound(EOPTeam::Defend);
 		}

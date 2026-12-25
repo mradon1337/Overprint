@@ -53,6 +53,8 @@ protected:
 	void Explode();
 	void TickUse(double Now);
 	void TickPickup();
+	/** The bomb of a human who does nothing goes to the floor, so that a team mate can take it. */
+	void TickIdleCarrier(double Now);
 	void CancelUse();
 	void CheckRoundEnd(double Now);
 	void AddMoney(AController* C, int32 Amount);
@@ -72,6 +74,8 @@ protected:
 	TWeakObjectPtr<AOPCharacter> UseChar;
 	double UseStart = 0;
 	int32 UseSite = -1;
+	// idle carrier: where he stood and looked, since when; who had it taken away and has not moved since
+	TWeakObjectPtr<AOPCharacter> IdleWho, IdleDropper; FVector IdlePos = FVector::ZeroVector; FRotator IdleRot = FRotator::ZeroRotator; double IdleSince = 0; bool bIdleMoved = false;
 	static constexpr float PlantTime = 3.2f;
 	static constexpr float DefuseTime = 6.f;
 	UPROPERTY() TObjectPtr<AOPMap> Map;

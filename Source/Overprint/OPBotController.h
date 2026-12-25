@@ -40,6 +40,8 @@ public:
 	/** Goals dropped this round because the bot could not get to them; the brain picks another spot. */
 	int32 GetGiveUps() const { return GiveUps; }
 	int32 GetOrderTag() const { return Order.Tag; }
+	/** Why this bot is standing where it is. */
+	EOPStand StandReason(const AOPCharacter* Me) const;
 	bool HasArrived() const { return bHaveOrder && bArrived; }
 	FVector SharedPos = FVector::ZeroVector; double SharedTime = -100;
 	FVector Heard = FVector::ZeroVector; double HeardTime = -100;
@@ -109,6 +111,12 @@ protected:
 	FVector ThrowAimW = FVector::ZeroVector; int32 ThrowLane = -1, ThrowSite = 0; double NextThrowTry = 0; EOPTeam ThrowTeam = EOPTeam::None;
 	double BreachStart = 0; bool bBreachShooting = false; int32 ChargesAtBreach = 0; double ChargeUntil = 0; FVector ChargePos = FVector::ZeroVector;
 	double NextMaintAt = 0;
+	// standing watch: six seconds on one spot and why
+	/** A post whose angle cannot be seen gets the nearest point that can; a bot beside its post steps into it. */
+	void FixLook(const AOPCharacter* Me, FOPOrder& O);
+	int32 LookPost = -1, LookAsked = -1; FVector LookFixed = FVector::ZeroVector;
+	void WatchStand(AOPCharacter* Me, double Now, float Dt);
+	FVector StandRef = FVector::ZeroVector; double StandSince = 0, AirSince = 0; EOPStand StandWhy = EOPStand::MAX; bool bStandLogged = false, bAirLogged = false;
 	TSharedPtr<struct FOPDmGoal> DmGoal;   // deathmatch: where to, instead of the orders of a team
 	FRandomStream Rnd;
 };

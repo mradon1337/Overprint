@@ -335,7 +335,7 @@ void AOPMap::MonitorTick()
 				else if (Ch == '#' && (dx == 0 || dy == 0)) bObstacle = true;
 			}
 			if (bObstacle) ++SuspectStuck; else ++OpenStill;
-			UE_LOG(LogTemp, Display, TEXT("OPSTUCK %s team %d cell (%d,%d) char %c zone %d still >= 3 s at %.1f s of play; %s%s (suspects %d, open-still %d)"), *C->GetName(), (int32)C->GetTeam(), X, Y, GetCell(X, Y), GetZone(X, Y), Now - LiveStart, bObstacle ? TEXT("NEXT TO A WALL") : TEXT("in the open (holding or fighting)"), *What, SuspectStuck, OpenStill);
+			UE_LOG(LogTemp, Display, TEXT("OPSTUCK %s team %d cell (%d,%d) char %c zone %d still >= 3 s at %.1f s of play; %s%s (suspects %d, open-still %d)"), *C->GetName(), (int32)C->GetTeam(), X, Y, GetCell(X, Y), GetZone(X, Y), Now - LiveStart, bObstacle ? TEXT("next to a wall, ") : TEXT("in the open, "), *(FString(OPStandName(Cast<AOPBotController>(C->GetController())->StandReason(C))) + What), SuspectStuck, OpenStill);
 		}
 	}
 	for (int32 i = 0; i < 2; ++i) MaxInSite[i] = FMath::Max(MaxInSite[i], InSite[i]);
