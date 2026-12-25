@@ -159,3 +159,18 @@ Zostaje: wybicie ma w animacji przeskok ok. 26 cm przy 0.22 s (klip JumpStart ->
 - `python Scripts/char_preview.py <plik.png>`: obie postacie z sześciu stron bez silnika (8 s) i pole świecących elementów w cm² z każdej strony. Drugi argument: folder z inną wersją `char_design.py`.
 - Zdjęcia: `-OPMapShots -OPStudioRoles` (2, 5, 15, 35 m), `-OPModelShots -OPStudioNoFP -OPStudioClose` (bieg, kucanie, celowanie w górę i w dół z bliska).
 - Zostaje na 0.8.0: pełny pomiar przenikania dla klipów, naramienniki obrońcy przebijają świecące listwy na barkach, ciało leżącego unosi się na plecaku (tak samo było wcześniej).
+
+## Przenikanie, dłonie, materiał (25.12.2026, gałąź `postacie8`)
+- **Pomiar przenikania bez okna gry.** `python Scripts/clip_test.py [wynik.json]` liczy w kilka sekund, ile widocznych wierzchołków każdej części stroju wchodzi pod ciało lub sąsiednią część i jak głęboko (szuka do 4 cm, więc „4.0” znaczy „4 cm lub więcej”). 25 klipów, 163 pozy, wagi takie jak w grze.
+  - Dane wejściowe (tylko w `Saved/clip`, pochodzą z siatki Epica, nie commitować): `bash Scripts/pyrun.sh Scripts/clip_export.py` (ciało) i gra z `-OPModelShots -OPStudioPoses -OPStudioQuit`, działa z `-nullrhi` (pozy; powtórzyć po zmianie animacji).
+  - `--src <folder>`: inna wersja `char_design.py` + `char_lib.py`. `--render <plik.png> <drużyna> <klip:indeks:obrót>`: rysunek pozy, ciało na czerwono.
+  - `--cull` zapisuje `char_hidden_<drużyna>.json`: trójkąty niewidoczne w żadnej pozie. `make_char.py` je pomija. **Po każdej zmianie projektu stroju lub animacji: `--cull`, potem `make_char.py`.** Koszula nigdy nie jest wycinana (dziury pod narzutą).
+- Wynik, % przebitych wierzchołków, v0.7.1 -> teraz: napastnik 0,20 -> 0,16, obrońca 0,36 -> 0,13.
+- **Kolory były złe od początku:** siatka trzyma kolor wierzchołków w sRGB, a materiał czytał go bez przeliczenia, więc pancerz wyglądał jak skóra, a mosiądz jak sukno. Materiał przelicza teraz `VC` z powrotem (`pow(x, 1/2.2)`).
+- Materiał `M_Char` (`make_char_mat2.py`): szwy, ściegi, fałdy, ziarno skóry, nity, obita krawędź i linia z mosiądzu; relief zanika do ok. 20 m. Drugi kanał UV = odległość w cm od brzegu części. Od 7 do 25 m pancerz, mosiądz i jasne sukno ciemnieją, żeby z daleka przeważał kolor drużyny.
+  Gdy skrypt zgłasza `!IsRooted()`: usunąć `M_Char.uasset` i cztery `MI_Char_*.uasset`, uruchomić ponownie.
+- Palce u innych graczy (`OPAnim.cpp`, tablica `Bend`) zginane od pozy spoczynkowej; lewa dłoń przy pistolecie obejmuje prawą.
+- Śmierć na plecy: prosty kręgosłup, nogi opuszczone o 7 stopni, plecak nie podpiera ciała (zapada się w podłogę).
+- Trójkąty LOD0: napastnik 46 222 -> 52 391, obrońca 52 419 -> 49 868; LOD1/2 bez zmian (ok. 12 000 / 4 500). GPU, 10 postaci w studiu 1920x1080, 3 pary na przemian: 1,24 -> 1,25 ms.
+- Zostaje: nakolannik obrońcy gniecie się u góry przy zgiętym kolanie, brzeg narzuty odstaje i faluje na barku przy celowaniu w bok i w dół, poły nachodzą na siebie w biegu i kucaniu (do 4 cm), kołnierz obrońcy w biegu (3 % wierzchołków). Zwłoki leżące na boku nie były fotografowane.
+- Nazwy zdjęć `aimup` i `aimdown` w studiu są zamienione (`aimup` pokazuje celowanie w dół).

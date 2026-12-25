@@ -77,6 +77,7 @@ struct FOPAnimProxy : public FAnimInstanceProxy
 	// bone cache (rebuilt when the bone container changes)
 	uint16 CacheSerial = 0xFFFF; const FBoneContainer* CacheBC = nullptr;
 	TArray<float> UpperW;
+	int32 BFing[2][5][3];   // left / right, index middle ring pinky thumb, three joints
 	int32 BPelvis = INDEX_NONE, BSpine[4] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE }, BThigh[2] = { INDEX_NONE, INDEX_NONE }, BCalf[2] = { INDEX_NONE, INDEX_NONE }, BFoot[2] = { INDEX_NONE, INDEX_NONE }, BRoot = 0, BUpL = INDEX_NONE, BLoL = INDEX_NONE, BHandL = INDEX_NONE, BHandR = INDEX_NONE, BUpR = INDEX_NONE, BLoR = INDEX_NONE, BClav[2] = { INDEX_NONE, INDEX_NONE }, BNeck[3] = { INDEX_NONE, INDEX_NONE, INDEX_NONE };
 	float SmIK = 0.f;
 	TArray<FTransform> LastPose;   // third person: local bone transforms of the last pose drawn while alive (death blends from it)
