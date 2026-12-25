@@ -1,6 +1,7 @@
 // OPDress: automatic dressing of the big map from the grid and the slots (see OPDress.h, Docs/stan/ubranie.md).
 // Everything here is decoration: instanced static meshes (chunked, culled), no collision, no tick. Fixed hashes only, so every machine builds the same town.
 #include "OPDress.h"
+#include "OPMapEdit.h"
 #include "OPLanterns.h"
 #include "OPWall.h"
 #include "OPDressInternal.h"
@@ -32,7 +33,7 @@ namespace OPDr
 		FLinearColor Tint = FLinearColor::White;
 		uint8 Cls = CCore, Anchor = AFree, Group = GNone;
 		bool bShadow = true;
-		int32 Face = -1, Link = -1;
+		int32 Face = -1, Link = -1, EditId = -1;
 	};
 	struct FBKey
 	{
@@ -529,6 +530,18 @@ namespace OPDr
 	FFlushStats Flush(AActor* Owner, USceneComponent* Root)
 	{
 		FFlushStats St; TMap<FName, FIntVector> CompStat;
+		if (OPMapEdit::Active())   // the player's own changes of the map (OPMapEdit.h)
+		{
+			TArray<OPMapEdit::FItem> It; It.Reserve(GPlaced.Num());
+			for (const FPlaced& P : GPlaced) { OPMapEdit::FItem& I = It.AddDefaulted_GetRef(); I.Piece = P.Piece; I.Cls = P.Cls; I.bShadow = P.bShadow; I.Base.T = P.T; I.Base.Tint = P.Tint; I.Base.S0 = P.S0; I.Base.S1 = P.S1; }
+			OPMapEdit::Pass(OPMapEdit::LTown, It);
+			GPlaced.Reset(It.Num());
+			for (const OPMapEdit::FItem& I : It)
+			{
+				if (I.Cur.bGone || !Known(I.Piece)) continue;
+				FPlaced& P = GPlaced.AddDefaulted_GetRef(); P.Piece = I.Piece; P.Cls = I.Cls; P.bShadow = I.bShadow; P.T = I.Cur.T; P.Tint = I.Cur.Tint; P.S0 = I.Cur.S0; P.S1 = I.Cur.S1; P.EditId = I.Id;
+			}
+		}
 		TMap<FBKey, TArray<int32>> B;
 		for (int32 i = 0; i < GPlaced.Num(); ++i)
 		{
@@ -588,6 +601,7 @@ namespace OPDr
 				const FLinearColor& T = GPlaced[KV.Value[j]].Tint;
 				if (T.R == 1.f && T.G == 1.f && T.B == 1.f) { const float D[3] = { 1.f, 1.f, 1.f }; I->SetCustomData(j, MakeArrayView(D, 3), false); }
 				else { const float D[3] = { T.R, T.G, T.B }; I->SetCustomData(j, MakeArrayView(D, 3), false); }
+				if (GPlaced[KV.Value[j]].EditId >= 0) OPMapEdit::Bind(GPlaced[KV.Value[j]].EditId, I, j);
 			}
 			const bool bDet = OPDressDetail::IsDetailPiece(K.P.ToString());   // the detail layer is culled sooner (draw call budget)
 			if (K.Cls == CSmall) I->SetCullDistances(0, bDet ? 1600 : 3200);

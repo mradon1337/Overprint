@@ -70,6 +70,7 @@ void AOPGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 	// a match not started from the menu (first start of the game) uses the remembered bot level as well
 	AOPBotController::InitFlags(UGameplayStatics::HasOption(Options, TEXT("BotLevel")) ? Options : FString::Printf(TEXT("%s?BotLevel=%d"), *Options, OPS().BotLevel));
 	bUseBots = true;
+	bEditMap = UGameplayStatics::HasOption(Options, TEXT("Edit"));
 	if (UGameplayStatics::HasOption(Options, TEXT("Bots")))
 	{
 		bUseBots = UGameplayStatics::GetIntOption(Options, TEXT("Bots"), 1) != 0;
@@ -256,6 +257,7 @@ void AOPGameMode::PostLogin(APlayerController* NewPlayer)
 	P->Team = (A <= D) ? EOPTeam::Attack : EOPTeam::Defend;
 	P->Money = MoneyStart;
 	P->bAlive = false;
+	if (bEditMap) { P->Team = EOPTeam::None; return; }
 	if (AOPBotController::bStatsMode)
 	{
 		P->Team = EOPTeam::None;
@@ -710,7 +712,7 @@ void AOPGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	AOPGameState* G = GS();
-	if (!G || !HasAuthority() || bRange) return;
+	if (!G || !HasAuthority() || bEditMap || bRange) return;
 	const double Now = G->GetServerWorldTimeSeconds();
 
 	switch (G->Phase)

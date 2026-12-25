@@ -19,6 +19,8 @@ namespace OPLanterns
 {
 	void Lamps(AOPMap* Map, TArray<FOPLampDesc>& Out);
 	void Glows(AOPMap* Map, TArray<FOPLanternGlow>& Out);
+	/** Papers of one lantern model standing at T; false = not a paper lantern. */
+	bool GlowOf(FName Piece, const FTransform& T, TArray<FOPLanternGlow>& Out);
 	void Build(AActor* Owner, USceneComponent* Root, AOPMap* Map);
 	/** Murals and direction signs that nothing may hang in front of. Filled by the dressing before the light bake and before Build.
 	 *  Face = centre of the painted rectangle on the wall, N = out of the wall (axis), HalfW along the wall, Z0..Z1 world height. */

@@ -63,6 +63,7 @@ protected:
 	TMap<TWeakObjectPtr<AController>, FSavedLoadout> Saved;
 	FString LoggedBotLevels;
 	bool bUseBots = true;
+	bool bEditMap = false;        // map editor: no teams, no rounds
 	bool bRange = false;          // recoil practice (AOPRange), no rounds
 	bool bWarmupArmed = false;
 	bool bResetLoadouts = true;   // next round starts with pistols only

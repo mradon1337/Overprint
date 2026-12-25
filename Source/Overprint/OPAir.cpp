@@ -1,5 +1,6 @@
 #include "OPAir.h"
 #include "OPLanterns.h"
+#include "OPMapEdit.h"
 #include "OPMap.h"
 #include "OPSettings.h"
 #include "OPVisuals.h"
@@ -18,6 +19,20 @@ namespace OPAirImpl
 
 	struct FCard { FVector C; FVector2D Half; FLinearColor Col; float Seed; };
 
+	void Fill(UInstancedStaticMeshComponent* I, const TArray<FCard>& Cards)
+	{
+		TArray<FTransform> T; T.Reserve(Cards.Num());
+		for (const FCard& C : Cards) T.Add(FTransform(FQuat::Identity, C.C, FVector(C.Half.X / 50.f, C.Half.X / 50.f, 1.f)));
+		I->AddInstances(T, false, true, false);
+		for (int32 i = 0; i < Cards.Num(); ++i)
+		{
+			const FCard& C = Cards[i];
+			const float D[9] = { (float)C.C.X, (float)C.C.Y, (float)C.C.Z, (float)C.Half.X, (float)C.Half.Y, C.Col.R, C.Col.G, C.Col.B, C.Seed };
+			I->SetCustomData(i, MakeArrayView(D, 9), false);
+		}
+		I->MarkRenderStateDirty();
+	}
+
 	UInstancedStaticMeshComponent* MakeCards(AActor* Owner, USceneComponent* Root, const TCHAR* Mat, const TArray<FCard>& Cards)
 	{
 		UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
@@ -30,16 +45,7 @@ namespace OPAirImpl
 		I->SetGenerateOverlapEvents(false); I->SetCastShadow(false); I->SetCanEverAffectNavigation(false); I->bFillCollisionUnderneathForNavmesh = false;
 		I->NumCustomDataFloats = 9;
 		I->SetupAttachment(Root); I->RegisterComponent();
-		TArray<FTransform> T; T.Reserve(Cards.Num());
-		for (const FCard& C : Cards) T.Add(FTransform(FQuat::Identity, C.C, FVector(C.Half.X / 50.f, C.Half.X / 50.f, 1.f)));
-		I->AddInstances(T, false, true, false);
-		for (int32 i = 0; i < Cards.Num(); ++i)
-		{
-			const FCard& C = Cards[i];
-			const float D[9] = { (float)C.C.X, (float)C.C.Y, (float)C.C.Z, (float)C.Half.X, (float)C.Half.Y, C.Col.R, C.Col.G, C.Col.B, C.Seed };
-			I->SetCustomData(i, MakeArrayView(D, 9), false);
-		}
-		I->MarkRenderStateDirty();
+		Fill(I, Cards);
 		return I;
 	}
 
@@ -137,13 +143,8 @@ namespace OPAir
 		for (int32 i = 0; i < 2; ++i) if (UInstancedStaticMeshComponent* I = GCards[i].Get()) I->SetVisibility(Level > i);
 	}
 
-	void Build(AActor* Owner, USceneComponent* Root, AOPMap* Map)
+	static void Collect(AOPMap* Map, const TArray<FOPLanternGlow>& Glows, const TArray<FOPLampDesc>& Lamps, TArray<FCard>& Glow, TArray<FCard>& Haze)
 	{
-		if (!Owner || !Root || !Map) return;
-		const double T0 = FPlatformTime::Seconds();
-		TArray<FOPLanternGlow> Glows; OPLanterns::Glows(Map, Glows);
-		TArray<FOPLampDesc> Lamps; OPLanterns::Lamps(Map, Lamps);
-		TArray<FCard> Glow, Haze;
 		if (!FParse::Param(FCommandLine::Get(), TEXT("OPNoGlow")))
 		{
 			for (const FOPLanternGlow& G : Glows)
@@ -160,6 +161,29 @@ namespace OPAir
 				Haze.Add({ FVector(P.X, P.Y, FMath::Max(P.Z, Map->FloorZ(X, Y) + 420.f)), FVector2D(430.f, 170.f), FLinearColor(1.f, 0.64f, 0.24f) * 0.030f, (float)FMath::Frac(P.X * 0.0031f + P.Y * 0.0057f) });
 			}
 		}
+	}
+
+	void Refresh(AOPMap* Map)
+	{
+		TArray<FOPLanternGlow> Glows; TArray<FOPLampDesc> Lamps; if (!Map || !OPMapEdit::EditedGlows(Glows) || !OPMapEdit::EditedLamps(Lamps)) return;
+		TArray<FCard> C[2]; Collect(Map, Glows, Lamps, C[0], C[1]);
+		for (int32 i = 0; i < 2; ++i) if (UInstancedStaticMeshComponent* I = GCards[i].Get()) { I->ClearInstances(); if (C[i].Num()) Fill(I, C[i]); }
+	}
+
+	bool HasGlowAt(const FVector& P)
+	{
+		const UInstancedStaticMeshComponent* I = GCards[0].Get(); FTransform T;
+		for (int32 k = 0; I && k < I->GetInstanceCount(); ++k) if (I->GetInstanceTransform(k, T, true) && FVector::DistSquared(T.GetLocation(), P) < 25.0) return true;
+		return false;
+	}
+
+	void Build(AActor* Owner, USceneComponent* Root, AOPMap* Map)
+	{
+		if (!Owner || !Root || !Map) return;
+		const double T0 = FPlatformTime::Seconds();
+		TArray<FOPLanternGlow> Glows; OPLanterns::Glows(Map, Glows);
+		TArray<FOPLampDesc> Lamps; OPLanterns::Lamps(Map, Lamps); OPMapEdit::EditedLamps(Lamps);
+		TArray<FCard> Glow, Haze; Collect(Map, Glows, Lamps, Glow, Haze);
 		GCards[0] = MakeCards(Owner, Root, TEXT("/Game/Kit/Materials/M_Glow.M_Glow"), Glow);
 		GCards[1] = MakeCards(Owner, Root, TEXT("/Game/Kit/Materials/M_Glow.M_Glow"), Haze);
 		SetLevel(OPLookLevel());

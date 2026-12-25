@@ -1,5 +1,6 @@
 #include "OPKitNature.h"
 #include "OPVisuals.h"
+#include "OPMapEdit.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/StaticMesh.h"
@@ -73,6 +74,15 @@ FOPKitScatter::FBucket& FOPKitScatter::Find(const FKey& K)
 
 bool FOPKitScatter::Add(const TCHAR* PieceName, const FTransform& T, int32 Variant, uint8 Cls)
 {
+	if (EditLayer < 0 || !OPMapEdit::Active()) return Put(PieceName, T, Variant, Cls, -1);
+	const FOPNatPiece* P = OPKitFind(PieceName);
+	if (!P || !OPKitLoadMesh(*P)) return false;
+	Raw.Add({ FName(PieceName), T, Variant, Cls });
+	return true;
+}
+
+bool FOPKitScatter::Put(const TCHAR* PieceName, const FTransform& T, int32 Variant, uint8 Cls, int32 Id)
+{
 	const FOPNatPiece* P = OPKitFind(PieceName);
 	if (!P) return false;
 	UStaticMesh* M = OPKitLoadMesh(*P);
@@ -84,7 +94,8 @@ bool FOPKitScatter::Add(const TCHAR* PieceName, const FTransform& T, int32 Varia
 	int32 CX = 0, CY = 0;
 	if (ChunkCm > 0.f) { CX = FMath::FloorToInt(T.GetLocation().X / ChunkCm); CY = FMath::FloorToInt(T.GetLocation().Y / ChunkCm); }
 	const bool bSh = P->CastShadow != 0 && !P->Has(OPKit_Far) && Cls != 2;
-	Find({ M, Over, Over ? Slot : 0, bSh, Cull, CX, CY, Cls }).T.Add(T);
+	FBucket& Bk = Find({ M, Over, Over ? Slot : 0, bSh, Cull, CX, CY, Cls });
+	Bk.T.Add(T); if (Id >= 0) Bk.Id.Add(Id);
 	++NumInstances;
 	return true;
 }
@@ -97,6 +108,14 @@ void FOPKitScatter::AddMesh(UStaticMesh* Mesh, UMaterialInterface* Mat, const FT
 
 void FOPKitScatter::Flush()
 {
+	if (EditLayer >= 0 && OPMapEdit::Active())
+	{
+		TArray<OPMapEdit::FItem> It; It.Reserve(Raw.Num());
+		for (const FRaw& R : Raw) { OPMapEdit::FItem& I = It.AddDefaulted_GetRef(); I.Piece = R.Name; I.Cls = R.Cls; I.Base.T = R.T; I.Base.Var = R.Var; }
+		Raw.Empty();
+		OPMapEdit::Pass((uint8)EditLayer, It);
+		for (const OPMapEdit::FItem& I : It) if (!I.Cur.bGone) Put(*I.Piece.ToString(), I.Cur.T, I.Cur.Var, I.Cls, I.Id);
+	}
 	for (FBucket& B : Buckets)
 	{
 		UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(Owner);
@@ -122,6 +141,7 @@ void FOPKitScatter::Flush()
 		I->SetupAttachment(Root);
 		I->RegisterComponent();
 		I->AddInstances(B.T, false, true, false);
+		for (int32 i = 0; i < B.Id.Num(); ++i) OPMapEdit::Bind(B.Id[i], I, i);
 		Created[FMath::Min<int32>(B.Key.Cls, 2)].Add(I);
 	}
 	Buckets.Reset();
