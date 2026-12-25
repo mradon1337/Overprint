@@ -86,3 +86,14 @@ Bake: 96 promieni, 2 odbicia: 2,2 s na cichym komputerze, 7–8 s przy obciążo
   wobec wyglądu v0.7.0 +0,21 / +0,17 / +0,10 / +0,24 / +0,17 ms; wobec v0.7.1 +0,08 / +0,08 / +0,03 / +0,12 / +0,05 ms.
 - Kolejność generowania: `make_materials.py` (`OP_MAT_ONLY=make_sky`), `make_materials_nature.py`, `make_kit_materials.py`, `make_cover_materials.py`, `make_air_materials.py`, potem siatki.
 - Otwarte: chmury i dalekie miasto są też na Niskich, koszt tam niezmierzony; ruch chmur i migotanie widziane tylko na nieruchomych zdjęciach.
+
+## Grafika 2, etapy A i B (25.12.2026, gałąź `grafika2`)
+- Niebo: trzy poziome, malowane ławice chmur z jasnym brzegiem od księżyca, na poziomie obrazu 0 wyłączone. Poświata lampionów mniejsza i bardziej bursztynowa, woda granatowa ze złotymi odbiciami, bluszcz ciemniejszy.
+- Osłony: `Scripts/cover_lib.py` (osobne deski z fazą, okucia, ćwieki, wypukłe znaki, liny, cień z wokseli zapisany w wierzchołkach). Używają go `make_cover_kit.py`, `make_kit.py` (skrzynie, beczki, stragan) i `make_kit_detail.py` (`crate_e`).
+  Alfa wierzchołka poniżej 0,75 = „deska z modelu”: materiał bierze słoje z UV i nie rysuje własnych łączeń.
+- LOD osłon: stałe progi 0,11 i 0,045 ekranu (`screens` w `save_static_mesh`), `FOPKit::FullLodRange` daje im pełny zasięg. Skrzynie nie mają już dodatkowego pudła 94 cm (zasłaniało deski), własny rdzeń ma 88 cm.
+- Obrazy: `Scripts/covershot.sh <tag>` (każda osłona z 2 m), `Scripts/look5.sh <tag>`.
+- Koszt GPU, 1440p, mediany z 2 przebiegów, widoki a / b / c / targ / site B: Wysokie wobec v0.7.0 +0,26 / +0,20 / +0,15 / +0,27 / +0,25 ms, wobec v0.7.1 +0,13 / +0,11 / +0,07 / +0,16 / +0,12.
+  Poziom obrazu 0 (`-OPLook=0`, reszta ustawień jak na Wysokich): wobec v0.7.0 +0,16 / +0,16 / +0,10 / +0,14 / +0,21, wobec v0.7.1 +0,04 / +0,04 / +0,03 / +0,01 / +0,06.
+- Wywołania rysowania w 8 ujęciach: od -2,7 % do +4,7 % wobec prototypu.
+- Otwarte: cały preset Niskie niezmierzony; ruch chmur niewidziany; niszczone skrzynie z godłem (z klocków) nadal płaskie, z jasnymi kropkami na łączeniach; prawy filar na targu nadal lekko oliwkowy.
