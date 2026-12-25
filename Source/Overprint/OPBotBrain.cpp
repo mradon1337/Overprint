@@ -212,14 +212,6 @@ void FOPTeamBrain::PlanRound(UWorld* W, AOPGameState* GS, double Now)
 				const TArray<FOPSpot>& Sp = Nav.Sites[s].DefSpots;
 				// first spot whose target differs from the ones already taken, else the next free
 				int32 Pick = -1;
-				// another entrance and not shoulder to shoulder with a mate: one burst or flash must not take both
-				static const int32 Apart = []() { int32 V = 10; FParse::Value(FCommandLine::Get(), TEXT("OPDefApart="), V); return V; }();
-				for (int32 k = 0; k < Sp.Num() && Pick < 0; ++k)
-				{
-					bool bBad = Taken[s].Contains(k);
-					for (int32 t : Taken[s]) if (Sp[t].Target == Sp[k].Target || FVector::Dist2D(Nav.CellPos(Sp[t].Cell), Nav.CellPos(Sp[k].Cell)) < Apart * 100.f) bBad = true;
-					if (!bBad) Pick = k;
-				}
 				for (int32 k = 0; k < Sp.Num() && Pick < 0; ++k) { if (Taken[s].Contains(k)) continue; bool bSame = false; for (int32 t : Taken[s]) if (Sp[t].Target == Sp[k].Target) bSame = true; if (!bSame) Pick = k; }
 				for (int32 k = 0; k < Sp.Num() && Pick < 0; ++k) if (!Taken[s].Contains(k)) Pick = k;
 				if (Pick >= 0) { Taken[s].Add(Pick); Ro.SpotCell = Sp[Pick].Cell; Ro.SpotTarget = Sp[Pick].Target; }

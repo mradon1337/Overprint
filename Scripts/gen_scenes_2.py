@@ -23,7 +23,7 @@ n.shutters(60.6, 120, False); n.awning(60.6, 0.8, "navy", 325.0); n.k("wa_shrine
 s.noren(64.6); s.awning(64.6, 0.9, "teal", 325.0); s.k("dt_drying", 67.6, 352.0, note="lanterns drying", cls=1); s.k("dt_notice", 67.6, 118.0, note="notice board", cls=1); s.bracket(66.0, 0, 2.3); s.bracket(69.3, 2, 2.0); s.candles(66.4)
 w, e = Wst(59.0), Est(63.0)                       # lower lane, y 32..48
 w.course(32, 48); e.course(38, 48)
-w.rhythm((34.6, 38.6, 41.6), (4, 2, 0)); w.k("mu_moon", 44.7, 95.0, 0.95, 1.0, 0.95, note="mural over"); w.k("window_c", 44.7, 420.0, 1.0, 0.8, 1.0, note="bay small window over", cls=1)
+w.rhythm((34.6, 38.6, 41.0), (4, 2, 0)); w.k("mu_moon", 43.7, 95.0, 0.95, 1.0, 0.95, note="mural over");
 e.rhythm((39.8, 46.9), (1, 0)); e.k("mu_teapot", 43.4, 100.0, 0.95, 1.0, 0.95, note="mural over"); e.k("window_e", 43.4, 420.0, 1.2, 1.0, 1.2, note="upper round window", cls=1)
 w.bracket(36.4, 1, 2.2); w.bracket(46.7, 0, 2.2); e.bracket(41.2, 2, 2.2); e.bracket(45.5, 1, 2.2); w.candles(40.2); e.candles(45.0)
 w.banner(37.4, 470.0, True); e.banner(41.4, 470.0, False) if False else None

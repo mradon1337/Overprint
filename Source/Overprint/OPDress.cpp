@@ -994,7 +994,8 @@ namespace OPDr
 						const float vc = FMath::Max(v - 25.f, VEnd);
 						// a lower house next door: the gable goes down to its top, or the roof would float over a gap
 						{
-							const FVector Q = F.P(e == 0 ? RU0 + 40.f : RU1 - 40.f, vc, 0.f); int32 Qx, Qy; const float Tn = vc < -10.f && C.Map->WorldToCell(Q, Qx, Qy) ? WallTopAt(C.Map, Qx, Qy) : -1.f;
+							int32 Qx, Qy; float Tn = -1.f;   // the roof may reach over the corner: look a little further in when that is the open side
+							for (const float In : { 10.f, -40.f, 40.f, 100.f }) if (Tn < 0.f && vc < -10.f && C.Map->WorldToCell(F.P(e == 0 ? RU0 + In : RU1 - In, vc, 0.f), Qx, Qy)) Tn = WallTopAt(C.Map, Qx, Qy);
 							if (Tn > 0.f && Tn < T - 30.f) Box(F.P(Ue, vc, (Tn - 6.f + T) * 0.5f), Psi, FVector(6.f, 50.f, T - Tn + 6.f), Plaster, Tint, CMid, false, ARoof, GNone, -1);
 						}
 						const float Hh = 3.f + 0.532f * ((vc >= VRr) ? (30.f - vc) : ((30.f - VRr) - (VRr - vc)));

@@ -301,8 +301,8 @@ def extend(m):
             (54, 22, 'crate2'), (53, 25, 'barrel'), (70, 17, 'planter'), (61, 18, 'barrel'),
             (68, 6, 'planter'), (74, 9, 'planter'), (79, 5, 'crate'), (86, 8, 'planter'), (64, 9, 'crate'), (64, 13, 'crate'),
             # site A
-            (99, 17, 'crate2'), (99, 18, 'crate2'), (91, 25, 'planter'), (91, 26, 'planter'), (97, 25, 'crate'), (98, 25, 'crate'),
-            (105, 22, 'crate2'), (101, 29, 'crate2'), (94, 23, 'crate'), (95, 23, 'crate'), (94, 30, 'planter'), (109, 31, 'crate'), (108, 16, 'barrel'), (113, 27, 'barrels'), (89, 30, 'barrel'),
+            (99, 17, 'crate'), (99, 18, 'crate'), (91, 25, 'planter'), (91, 26, 'planter'), (97, 25, 'crate'), (98, 25, 'crate'),
+            (105, 22, 'crate'), (101, 29, 'crate'), (94, 23, 'crate'), (95, 23, 'crate'), (94, 30, 'planter'), (109, 31, 'crate'), (108, 16, 'barrel'), (113, 27, 'barrels'), (89, 30, 'barrel'),
             # Taras, yard A
             (13, 64, 'crate'), (122, 14, 'planter'), (124, 22, 'crate'), (121, 35, 'crate2'), (121, 34, 'crate2'), (121, 47, 'barrel'),
             # Schodki
@@ -318,18 +318,21 @@ def extend(m):
             (37, 102, 'crate'), (60, 104, 'barrel'), (76, 104, 'crate'), (82, 101, 'planter'), (55, 106, 'barrel'),
             (68, 107, 'crate2'), (69, 107, 'crate2'), (73, 109, 'cart'), (66, 110, 'barrel'), (81, 107, 'crate'),
             # site B, B short, yard B
-            (91, 74, 'crate'), (88, 70, 'barrel'), (96, 77, 'crate2'), (97, 97, 'crate'), (98, 97, 'crate'), (102, 95, 'barrel'), (103, 104, 'planter'), (99, 108, 'barrels'),
+            (91, 74, 'crate'), (88, 70, 'barrel'), (96, 77, 'crate'), (97, 97, 'crate'), (98, 97, 'crate'), (102, 95, 'barrel'), (103, 104, 'planter'), (99, 108, 'barrels'),
             (92, 101, 'crate'), (108, 87, 'crate'), (107, 104, 'crate'), (127, 73, 'barrel'), (125, 84, 'crate'), (122, 79, 'crate')]:
         prop(x, y, t)
     # tall stacks that cut lines across areas (checked with map_lines.py)
     for (x, y, w, h) in [(121, 41, 3, 1), (124, 45, 3, 1),        # yard A: chicane, 3 wide on both sides
                          (90, 40, 2, 1), (88, 44, 2, 1),          # A short
                          (97, 13, 1, 3), (99, 11, 1, 1), (117, 12, 1, 2), (111, 28, 2, 1),
-                         (97, 86, 1, 2), (75, 88, 2, 1), (82, 85, 2, 1), (94, 100, 1, 3), (70, 104, 1, 1),
+                         (75, 88, 2, 1), (82, 85, 2, 1), (70, 104, 1, 1),
                          (34, 24, 2, 2), (41, 87, 1, 1), (46, 68, 1, 2), (122, 81, 1, 2),
-                         (69, 63, 1, 2), (100, 84, 1, 2), (70, 85, 1, 1), (66, 23, 1, 3), (91, 51, 1, 3), (88, 54, 1, 2), (85, 104, 1, 1), (127, 67, 1, 1),
-                         (57, 20, 1, 1), (93, 15, 1, 1), (106, 14, 1, 1), (88, 19, 1, 2), (36, 22, 1, 1), (126, 49, 1, 2), (107, 90, 1, 2), (24, 27, 1, 1), (104, 89, 1, 1), (45, 89, 2, 1), (51, 65, 1, 1), (72, 101, 2, 1)]:
+                         (69, 63, 1, 2), (70, 85, 1, 1), (66, 23, 1, 3), (91, 51, 1, 3), (88, 54, 1, 2), (85, 104, 1, 1), (127, 67, 1, 1),
+                         (57, 20, 1, 1), (88, 19, 1, 2), (36, 22, 1, 1), (126, 49, 1, 2), (24, 27, 1, 1), (45, 89, 2, 1), (51, 65, 1, 1), (72, 101, 2, 1)]:
         prop(x, y, 'crate2', w, h)
+    # inside the sites: chest high, so the holders see the way in and the plant (tall ones let the attack plant 90 % of the time)
+    for (x, y, w, h) in [(93, 15, 1, 1), (106, 14, 1, 1), (97, 86, 1, 2), (94, 100, 1, 3), (100, 84, 1, 2), (107, 90, 1, 2), (104, 89, 1, 1)]:
+        prop(x, y, 'crate', w, h)
     prop(82, 67, 'tent', 1, 3)                         # stall block that closes the sniper lane of the market
     prop(117, 52, 'crate2', 1, 2)                       # garage gate: cuts the line plaza - garage
 
