@@ -3,6 +3,7 @@
 #include "Components/ActorComponent.h"
 #include "Engine/NetSerialization.h"
 #include "OPTypes.h"
+#include "OPRecoil.h"
 #include "OPWeaponComponent.generated.h"
 class AOPCharacter; class UStaticMeshComponent;
 
@@ -82,7 +83,8 @@ protected:
 	UPROPERTY(ReplicatedUsing = OnRep_Ammo) FOPAmmoNet SvAmmo;
 	UFUNCTION() void OnRep_Ammo();
 
-	UFUNCTION(Server, Reliable) void ServerFire(double Time, FVector_NetQuantize100 Origin, FRotator Aim, uint16 Counter);
+	/** View = view direction without recoil (the server adds its own copy); ShotTick = the shooter's clock in 0.1 ms, only for recoil recovery. */
+	UFUNCTION(Server, Reliable) void ServerFire(double Time, FVector_NetQuantize100 Origin, FRotator View, uint16 Counter, uint32 ShotTick);
 	UFUNCTION(Server, Reliable) void ServerReload();
 	UFUNCTION(Server, Reliable) void ServerSelectSlot(EOPSlot NewSlot);
 	UFUNCTION(Server, Reliable) void ServerSetScope(bool bOn);
@@ -117,11 +119,14 @@ private:
 	static constexpr int32 NumSlots = 5;
 	/** Earliest next shot of the weapon in each slot (survives switching) and end of the current draw. */
 	double NextFire[NumSlots] = {}, DrawUntil = 0;
-	double ReloadEnd = 0, LastShotTime = -10;
-	float RecoilPeak = 0;   // pattern position after the last shot; what is left of it follows from the time since then
+	double ReloadEnd = 0;
+	OPRecoil::FState Recoil;   // shooter's machine: kick after the last shot; what is left of it follows from the time since then
+	OPRecoil::FPull Pull;
+	FRotator PrevCtrl = FRotator::ZeroRotator;
 
 	// server validation state
-	double SvTokenTime[NumSlots] = {}, SvTokens[NumSlots] = { 2, 2, 2, 2, 2 }, SvDrawUntil = 0, SvLastShot = -10;
-	float SvRecoilPeak = 0;
+	double SvTokenTime[NumSlots] = {}, SvTokens[NumSlots] = { 2, 2, 2, 2, 2 }, SvDrawUntil = 0;
+	OPRecoil::FState SvRecoil;
+	OPRecoil::FClock SvClock;
 
 };

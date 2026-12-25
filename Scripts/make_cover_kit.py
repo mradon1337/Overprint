@@ -74,12 +74,13 @@ def p_chest():
     bx(m, (0, 0, 47), (95, 95, 76), 0, r=3.0, faces="xXyY")
     bx(m, (0, 0, 85), (92, 92, 4), 2, faces="xXyY")
     bx(m, (0, 0, 93), (100, 100, 14), 0, r=3.0)
+    for sx in (-1, 1):                                                                # one cap per lid corner, proud of the lid (two plates level with it flickered into a ragged edge)
+        for sy in (-1, 1): bx(m, (sx * 45, sy * 45, 92.6), (11, 11, 14), 1, r=1.0)
     def face(f, i):
         for sx in (-1, 1):
             for z0, z1 in ((10, 30), (62, 82)):
                 plate(f, [(sx * 47.5, z0), (sx * 33, z0), (sx * 33, z0 + 4), (sx * 43, z0 + 4), (sx * 43, z1 - 4), (sx * 33, z1 - 4), (sx * 33, z1), (sx * 47.5, z1)] if False else
                       [(sx * 47.5, z0), (sx * 34, z0), (sx * 47.5, z1 - 6 if z0 < 40 else z0)], 47.8, 1)
-            bx(f, (sx * 43, 49.2, 93), (11, 1.6, 14), 1, faces="xXYzZ")
         for x, z, w, h in ((0, 66, 54, 3.5), (0, 24, 54, 3.5), (-27, 45, 3.5, 42), (27, 45, 3.5, 42)):
             bx(f, (x, 48.2, z), (w, 1.4, h), 1, faces="xXYzZ")
         disc(f, 0, 45, 15, 47.9, 1); disc(f, 0, 45, 10, 48.1, 2); disc(f, 0, 45, 5, 48.3, 1, n=10)
@@ -549,8 +550,8 @@ def p_planter():
     m = Mesh()
     bx(m, (0, 0, 20), (96, 96, 40), 0, faces="xXyY", var=0.5)
     for sy in (-1, 1):
-        bx(m, (0, sy * 42.5, 43), (99, 13, 6), 1, r=0.8, var=0.4)
-        bx(m, (sy * 43.0, 0, 43), (13, 72.2, 6), 1, r=0.0, faces="xXzZ", var=0.6)
+        bx(m, (0, sy * 42.5, 43), (99, 13, 6), 1, r=0.0, var=0.4)      # square ends: rounded ones left an open joint at the corner
+        bx(m, (sy * 43.0, 0, 43), (13, 72.0, 6), 1, r=0.0, faces="xXzZ", var=0.6)
     bx(m, (0, 0, 30), (84, 84, 8), 2, faces="Z")
     return m
 PIECES.append(dict(name="cv_planter", group="cover", tags=["prop"], slots=["WoodDark", "CvSlat", "Soil"], coll=[(0, 0, 23, 48, 48, 23)], fn=p_planter, lods=(1.0, 1.0, 1.0), note="wooden box of a planter with a rim and soil")); COVER.append("cv_planter")

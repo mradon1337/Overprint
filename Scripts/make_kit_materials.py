@@ -203,8 +203,9 @@ else if (st == 4) {
 else if (st == 5) {
   // fabric: stripes along local X (width = Scale cm), woven threads, folds darker in AO
   float sw = 22.0 * Scale;
-  float sid = floor(LP.x / sw + sd);
-  float t = fmod(abs(sid), 2.0);
+  float su = LP.x / sw + sd, sp = frac(su * 0.5) * 2.0, sf = max(fwidth(su), 1e-4);
+  float t = saturate((sp < 1.0 ? -min(sp, 1.0 - sp) : min(sp - 1.0, 2.0 - sp)) / sf + 0.5);   // edges one pixel soft
+  t = lerp(t, 0.5, saturate(sf - 0.7));   // stripes thinner than a pixel melt together instead of sparkling
   float3 base = lerp(C1, C2, t) * Tint;
   float warp = lerp(0.5, VN(float2(LP.x / 0.35, LP.z / 0.35) + sd), saturate(1.0 - aa / 0.2));
   float weave = lerp(0.5, VN(float2(q.x / 0.9, q.y / 0.9)), saturate(1.0 - aa / 0.5));
@@ -311,7 +312,7 @@ else {
   float3 T = float3(N.y, -N.x, 0.0);
   float2 slide = float2(dot(V, T), V.z) / max(-dot(V, N), 0.25);   // parallax in cm per cm of depth
   float2 w = float2(LP.x, LP.z - 80.0);
-  float2 cid = floor(float2(dot(P, T) - LP.x, P.z - LP.z) / 40.0 + 0.5) + floor(dot(P, N) / 40.0 + 0.5) * float2(3.0, 7.0);
+  float2 cid = floor(float2(dot(P, T) - LP.x, P.z - LP.z) / 40.0 + 0.6825) + floor(dot(P, N) / 40.0 + 0.6825) * float2(3.0, 7.0);   // not + 0.5: windows stand on a 20 cm raster, and on the border every pixel picked its own room
   float r1 = H2(cid + 1.3), r2 = H2(cid + 7.7), r3 = H2(cid + 13.1);
   float lit = step(0.34, r1);
   float2 b = w + slide * 70.0;   // back wall of the room
