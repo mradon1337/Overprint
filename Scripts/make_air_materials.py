@@ -61,7 +61,7 @@ GLOW_P = """
 float2 q = (UV - 0.5) * 2.0;
 float rr = saturate(1.0 - dot(q, q));
 float r1 = sqrt(dot(q, q));
-float a = rr * rr * (0.10 + 0.055 / (r1 * r1 + 0.055));   // steep next to the paper, long thin tail: air, not a disc
+float a = rr * rr * (0.03 + 0.05 / (r1 * r1 + 0.05));   // steep next to the paper, long thin tail: air, not a disc
 float ph = d8 * 6.2831;
 bool haze = d3 > d4 * 1.5;
 if (haze) a = rr * rr * (0.62 + 0.38 * sin(q.x * 3.1 + ph + T * 0.10) * sin(q.x * 1.7 - q.y * 2.3 + ph * 2.0 - T * 0.07));   // slow drifting air
@@ -89,19 +89,19 @@ float3 V = P - Cam; float dist = length(V); V /= max(dist, 1.0);
 float2 q = P.xy; float2 g = float2(0.0, 0.0);
 // analytic slopes of a few slow waves, each direction with its own pace; far away they fade so nothing glitters
 float2 k0 = float2(0.071, 0.043), k1 = float2(-0.052, 0.094), k2 = float2(0.163, -0.121), k3 = float2(0.23, 0.31);
-g += k0 * cos(dot(q, k0) + t * 0.9) * 0.55 + k1 * cos(dot(q, k1) - t * 1.1) * 0.42;
+g += k0 * cos(dot(q, k0) + t * 0.9) * 0.60 + k1 * cos(dot(q, k1) - t * 1.1) * 0.50;
 float wob = sin(q.x * 0.031 + t * 0.3) + sin(q.y * 0.027 - t * 0.23);
-g += (k2 * cos(dot(q, k2) + t * 1.7 + wob) * 0.16 + k3 * cos(dot(q, k3) - t * 2.3 + wob * 2.0) * 0.05) * saturate(1.6 - dist / 1500.0);
+g += (k2 * cos(dot(q, k2) + t * 1.7 + wob) * 0.24 + k3 * cos(dot(q, k3) - t * 2.3 + wob * 2.0) * 0.10) * saturate(1.6 - dist / 1500.0);
 float3 n = normalize(float3(-g * 0.9, 1.0));
 float3 R = reflect(V, n); R.z = abs(R.z) + 0.02;
 float3 C = P - MP.xyz;
 float3 D = normalize(C + R * 480.0);   // parallax: the lanterns hang a few metres away, not at infinity
 float2 uv = float2(atan2(D.y, D.x) / 6.2831853 + 0.5, asin(saturate(D.z)) / 1.5707963);
 float3 mir = Texture2DSampleLevel(Mirror, MirrorSampler, uv, 0).rgb;
-float fr = 0.12 + 0.88 * pow(1.0 - saturate(dot(-V, n)), 3.0);
-float3 deep = lerp(Deep, Shallow, saturate(0.5 + 6.0 * g.x + 4.0 * g.y)) * (0.35 + 1.6 * E);
+float fr = 0.16 + 0.84 * pow(1.0 - saturate(dot(-V, n)), 3.0);
+float3 deep = lerp(Deep, Shallow, saturate(0.5 + 6.0 * g.x + 4.0 * g.y)) * (0.35 + 1.1 * dot(E, float3(0.30, 0.59, 0.11)));   // the lamp light on the water itself must not turn the navy grey
 float3 c = deep + mir * fr * 1.15;
-return c / (1.0 + 0.25 * dot(c, float3(0.30, 0.59, 0.11)));
+return c / (1.0 + 0.15 * dot(c, float3(0.30, 0.59, 0.11)));
 """
 def make_water():
     mat, full = get_mat("M_KitWater")
@@ -113,7 +113,7 @@ def make_water():
         Deep=vparam(mat, "Deep", (0.01, 0.02, 0.05, 1), 400), Shallow=vparam(mat, "Shallow", (0.02, 0.05, 0.08, 1), 500), E=E), F3, -700, 0)
     lib.connect_material_property(c, "", MP.MP_EMISSIVE_COLOR)
     done(mat, full)
-    instance("MI_Kit_Water", mat, dict(Deep=(0.10, 0.17, 0.30), Shallow=(0.15, 0.30, 0.38)))
+    instance("MI_Kit_Water", mat, dict(Deep=(0.07, 0.12, 0.27), Shallow=(0.10, 0.20, 0.36)))
 
 # ---------------------------------------------------------------- broad leaves (planter): vertex colour R = towards the tip, G = shade, B = random per leaf; UV across / along
 LEAF = """

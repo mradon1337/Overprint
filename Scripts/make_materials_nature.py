@@ -139,6 +139,7 @@ float fw = max(length(ddx(p)), length(ddy(p)));
 float aa = max(fw * 0.85, 0.0007);
 bool front = Parameters.TwoSidedSign >= 0.0;
 float seed = IR * 41.0 + VC.b * 17.0;
+float isAccOut = 0.0;
 float best = 1e3;
 float3 col = CTop;
 float shade = 1.0;
@@ -304,7 +305,7 @@ else if (mode == 5)
       float sd = max(abs(b) - hw, max(-a, a - len));
       if (sd < best)
       {
-        best = sd; bestH = h3; tipT = tt; isAcc = acc;
+        best = sd; bestH = h3; tipT = tt; isAcc = acc; isAccOut = acc;
         edgeT = saturate(-sd / max(hw, 1e-3) * 1.6);
         float vein = 1.0 - smoothstep(0.0, 0.05, abs(b));
         col = lerp(CTop, CTop2, saturate(0.2 + h1 * 0.8)) * (h2 > 0.82 ? 1.28 : 1.0);
@@ -359,7 +360,7 @@ float ao = pow(saturate(VC.a), 1.15);
 col *= lerp(0.38, 1.05, ao);
 float tw = H1(floor(VC.b * 37.0) + floor(IR * 19.0) * 3.0);
 col *= lerp(float3(0.86, 0.96, 1.12), float3(1.20, 1.06, 0.78), tw);   // every twig its own green, from blue-green to olive
-col *= float3(0.36, 0.52, 0.60);   // night: leaves sink into blue-green
+col *= mode == 5 && isAccOut > 0.5 ? float3(0.80, 0.66, 0.55) : float3(0.36, 0.52, 0.60);   // night: leaves sink into blue-green
 return float4(max(col, 0.0), m);
 """
 
@@ -916,8 +917,8 @@ def make_instances():
     mi("MI_Cypress", L, dict(Mode=4, Aspect=4.8, Ww=0.92, Nb=16, TransAmt=1.0, FarFill=0.85, SwayAmp=1.6, FlutterAmp=0.3, KeepBent=1.0),
        dict(CTop=(0.07, 0.20, 0.14), CTop2=(0.17, 0.36, 0.22), CBack=(0.12, 0.28, 0.19), CTrans=(0.25, 0.45, 0.2)))
     mi("MI_Ivy", L, dict(Mode=5, Aspect=1.0, Nb=5, Ll=1.15, Ww=0.52, Ang=95, Sp=0.18, Skew=0.55, StemW=0.012, TransAmt=1.8, FarFill=0.8, BackAmt=0.0),
-       dict(CTop=(0.14, 0.38, 0.17), CTop2=(0.26, 0.52, 0.22), CBack=(0.34, 0.54, 0.30), CStem=(0.30, 0.22, 0.14), CTrans=(0.5, 0.8, 0.2)))
-    for nm, acc in (("Orange", (0.97, 0.52, 0.20)), ("Yellow", (0.98, 0.80, 0.24)), ("White", (0.98, 0.95, 0.88))):
+       dict(CTop=(0.13, 0.30, 0.18), CTop2=(0.23, 0.40, 0.23), CBack=(0.29, 0.43, 0.29), CStem=(0.30, 0.22, 0.14), CTrans=(0.40, 0.55, 0.22)))
+    for nm, acc in (("Orange", (1.0, 0.58, 0.16)), ("Yellow", (0.98, 0.80, 0.24)), ("White", (0.98, 0.95, 0.88))):
         mi("MI_Bougain" + nm, L, dict(Mode=5, Aspect=1.0, Nb=9, Ll=1.0, Ww=0.40, Ang=85, Sp=0.22, Skew=0.7, AccAmt=0.95, StemW=0.010, TransAmt=1.6, FarFill=0.8, BackAmt=0.0),
            dict(CTop=(0.20, 0.45, 0.20), CTop2=(0.34, 0.58, 0.22), CBack=(0.36, 0.58, 0.28), CStem=(0.34, 0.24, 0.14), CAccent=acc, CTrans=(0.6, 0.8, 0.2)))
     mi("MI_Agave", L, dict(Mode=1, Aspect=0.42, Nb=1, Ww=0.27, AccAmt=1.0, TransAmt=1.0, FarFill=0.9),

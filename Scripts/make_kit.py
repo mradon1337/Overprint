@@ -7,6 +7,8 @@ import unreal
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import kit_lib; importlib.reload(kit_lib)
 from kit_lib import *
+import cover_lib; importlib.reload(cover_lib)
+from cover_lib import *
 
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
 MESH_PATH = "/Game/Kit/Meshes"; MAT_PATH = "/Game/Kit/Materials"
@@ -649,31 +651,43 @@ def arrow_mark(m, x, y, z, face_dir, mat):
     if face_dir < 0: a.xform(R=rot_z(180))
     m.add(a, t=(x, y, z))
 
+def crate_faces(m, fn):
+    """fn(face mesh, side) four times round a 100 cm crate; the face looks to +Y"""
+    for i in range(4): f = Mesh(); fn(f, i); m.add(f, R=rot_z(90 * i))
+
 def crate_cube(style):
-    """100 cm cube; everything stays inside +-50 so the collision box is exact. mats: 0 body, 1 frame, 2 iron, 3 rope/paint"""
-    m = Mesh(); ao = gao(0.55, 70)
-    m.box((0, 0, 50), (92, 92, 90), r=2.0, seg=1, mat=0, var=0.45, faces="xXyYZz", ao=ao, cuts=_nc(0, 100, (22, 50, 78)))
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            m.box((sx * 43.5, sy * 43.5, 50), (13, 13, 100), r=2.2, seg=1, mat=1, var=hash01(sx, sy, 3), faces="xXyYZz", ao=ao)
-    for sy in (-1, 1): m.box((0, sy * 44, 4), (100, 12, 8), r=1.8, mat=1, faces="XxYyZz", var=0.6)
-    m.box((0, 0, 95.5), (88, 88, 9), r=2.0, mat=1, var=0.7, faces="Zz")
+    """100 cm cube; everything stays inside +-50 so the collision box is exact. mats: 0 body, 1 frame, 2 iron, 3 rope/paint. Separate boards of uneven width and depth on a dark core."""
+    m = Mesh()
+    m.box((0, 0, 48), (88, 88, 94), r=0, mat=0, var=0.1, faces="xXyY")
+    def face(f, i):
+        z = 1.5
+        for k, w in enumerate((18.0, 20.5, 19.0, 21.0, 17.5)):                                                    # horizontal boards
+            slab(f, 0, z + w / 2, 95, w - 0.8, 42.5, 45.2 + 1.2 * hash01(k, i, 1, ord(style)), 0, k * 5 + i, ch=1.1, crown=0.05, n=3); z += w
+        for s_ in (-1, 1):
+            slab(f, s_ * 43.2, 49, 98, 12.6, 43, 49.4, 1, 20 + i + s_, ang=90, ch=1.8, ragged=0.5, n=4)              # posts
+            for z_ in (11, 30, 50, 70, 89): stud(f, s_ * 42.6, z_, 49.3, 1.15, 0.6, 2, seg=6)
+        for z_, sd_ in ((6.2, 1), (90.2, 2)): slab(f, 0, z_, 73.6, 11.4, 43, 48.6, 1, 30 + sd_ + i, ch=1.7, n=2)       # rails
+        if style == "a":
+            if i % 2 == 0:
+                for x in (-20, 20):
+                    slab(f, x, 48, 73, 6.0, 44, 47.8, 2, 2, ang=90, ch=0.6, wood=False)
+                    for z_ in (18, 38, 58, 78): stud(f, x, z_, 47.7, 1.3, 0.8, 2, seg=6)
+                relief(f, [(-2.1, 34), (2.1, 34), (2.1, 52), (9, 45.6), (11.6, 48.8), (0, 60.5), (-11.6, 48.8), (-9, 45.6), (-2.1, 52)], 46.6, 0.7, 3, bev=0.4)
+            else:
+                slab(f, 0, 48, 73.6, 9, 44, 47.8, 1, 40 + i, ch=1.5, n=2)
+        else:
+            for g_, d in ((1, 0.0), (-1, -1.3)): slab(f, 0, 48, 96, 10.4, 44, 48.3 + d, 1, 50 + g_ + i, ang=g_ * 44.5, ch=1.6, n=3)   # cross braces, one over the other
+            for q in range(4): stud(f, (-1.8, 1.8, 0, 0)[q], 48 + (0, 0, 2.6, -2.6)[q], 48.2, 1.1, 0.7, 2, seg=6)
+        if i % 2:                                                                                                  # carved lifting cleat
+            slab(f, 0, 68, 30, 7.0, 45, 49.7, 1, 60 + i, ch=2.0); slab(f, 0, 66, 18, 2.2, 45, 49.9, 2, 1, ch=0.4, wood=False) if style == "a" else None
+    crate_faces(m, face)
+    for k in range(5): timber(m, (-39.2 + k * 19.6, 0, 97.2), (18.9, 97.6 - 1.4 * hash01(k, 3), 4.6 - 0.9 * hash01(k, 8)), 0, 70 + k, r=1.1, faces="xXyYZ", n=3)   # lid
+    for sy in (-1, 1): timber(m, (0, sy * 33, 98.6), (98.8, 11, 2.8), 1, 80 + sy, r=0.9, faces="xXyYZ", n=2)
     if style == "a":
         for sx in (-1, 1):
-            for sy in (-1, 1):
-                m.box((sx * 41, sy * 41, 98.2), (17, 17, 3.2), r=0, mat=2, faces="xXyYZ", var=0.5)
-        for sy in (-1, 1):
-            for x in (-20, 20): m.box((x, sy * 46.4, 50), (6.5, 1.2, 80), r=0.4, mat=2, faces="Yy", var=0.5)
-        arrow_mark(m, 0, 46.6, 50, 1, 3); arrow_mark(m, 0, -46.6, 50, -1, 3)
-        for sx in (-1, 1): crate_handle(m, sx * 46.5, 66)
-    else:
-        for sy in (-1, 1):
-            for sg in (-1, 1):
-                br = Mesh(); br.box((0, 0, 0), (118, 1.4, 9), r=0, mat=1, faces="YyZzXx", var=0.6); br.xform(R=rot_y(sg * 38.5))
-                m.add(br, t=(0, sy * 46.6, 48))
-        for sx in (-1, 1): crate_handle(m, sx * 46.5, 64)
-        for sx in (-1, 1): m.box((sx * 24, 0, 99.2), (4, 100, 1.6), r=0.4, mat=2, faces="Zz", var=0.5) if False else None
-    return m
+            for sy in (-1, 1): m.box((sx * 43.6, sy * 43.6, 94.2), (12.4, 12.4, 11.2), r=1.4, mat=2, faces="xXyYZ", var=0.5)     # iron corner shoes
+    m.box((0, 0, 50), (2, 2, 2), r=0, mat=3, faces="Z")      # inside the body: keeps the material slot in use
+    return bake_ao(m)
 
 def crate_mesh(kind):
     if kind in ("a", "d"): return crate_cube(kind)
@@ -711,27 +725,41 @@ def p_crate_c(): return crate_mesh("c")
 @piece("crate_d", "arch", ["cover", "prop"], ["WoodDark", "Wood", "Iron", "FabricSand"], coll=[(0, 0, 50, 50, 50, 50)], note="100 cm crate with X braces and rope handles (variant of crate_a, same collision box)")
 def p_crate_d(): return crate_mesh("d")
 
-def barrel_mesh(lying=False, h=95, R_=34, hoops=(18, 36, 59, 77)):
-    m = Mesh(); ao = gao(0.55, 80)
-    prof = [(0, 0), (R_ * 0.82, 0), (R_ * 0.86, 2.5)]
-    n = 10
-    for i in range(n + 1):
-        t = i / n; z = 3 + (h - 6) * t
-        prof.append((R_ * (0.86 + 0.14 * math.sin(math.pi * t)), z))
-    prof += [(R_ * 0.86, h - 2.5), (R_ * 0.82, h), (R_ * 0.78, h - 3), (0, h - 3)]
-    m.revolve(prof, seg=20, closed=True, mat=0, crease=55, ao=ao, wear=0.9, jit=0)
-    # stave grooves: thin dark ribs on the body
-    for k in range(20):
-        a = 360.0 * k / 20
-        g = Mesh(); g.box((R_ * 0.99, 0, h / 2), (0.6, 0.9, h - 8), r=0, mat=0, var=0.1)
-        m.add(g, R=rot_z(a + 9)) if False else None
+def barrel_mesh(lying=False, h=95, R_=34, hoops=(12, 31, 64, 83)):
+    """separate staves with rounded long edges, a sunk head of boards, four iron hoops with a riveted lap"""
+    m = Mesh(); NS = 16; rad = lambda z: R_ * (0.845 + 0.155 * math.sin(math.pi * clamp(z / h)) ** 0.9)
+    zs = [0.0, 1.2, h * 0.13, h * 0.30, h * 0.5, h * 0.70, h * 0.87, h - 1.2, h]
+    for k in range(NS):
+        v_ = hash01(k, 5, int(h)); up = 0.7 * hash01(k, 6, int(h)); rows = []
+        for t, d, wr in ((0.0, -1.1, 0.0), (0.08, -0.15, 0.7), (0.5, 0.12, 0.0), (0.92, -0.15, 0.7), (1.0, -1.1, 0.0)):
+            a = 2 * math.pi * (k + t) / NS; tl = (t - 0.5) * 0.45; row = []
+            for i, z in enumerate(zs):
+                lip = -0.9 if i in (0, len(zs) - 1) else 0.0; r = rad(z) + d + lip; nz = 0.35 * (z / h * 2 - 1) + (0.7 if i >= len(zs) - 2 and lip else 0.0)
+                row.append(m.v((math.cos(a) * r, math.sin(a) * r, z - (up if i == len(zs) - 1 else 0.0)), (math.cos(a + tl), math.sin(a + tl), nz), ((t - 0.5) * 0.12, z * 0.01), (1.0 - max(wr, 0.8 if lip else 0.0) * 0.8, 0.45 if d < -1 else 1.0, v_, WOOD_A)))
+            rows.append(row)
+        for r0, r1 in zip(rows, rows[1:]):
+            for i in range(len(zs) - 1): m.quad(r0[i], r0[i + 1], r1[i + 1], r1[i], 0)
+    rt = rad(h) - 0.9; sg = 2 * NS; ring_ = lambda r, z, n, w, g: [m.v((math.cos(2 * math.pi * k / sg) * r, math.sin(2 * math.pi * k / sg) * r, z), n(math.cos(2 * math.pi * k / sg), math.sin(2 * math.pi * k / sg)), (0.02, 0.0), (w, g, 0.4, WOOD_A)) for k in range(sg)]
+    A = ring_(rt - 0.6, h - 0.35, lambda c, s_: (0, 0, 1), 0.4, 1.0); B = ring_(rt - 3.2, h - 0.35, lambda c, s_: (0, 0, 1), 0.5, 1.0); C_ = ring_(rt - 3.4, h - 3.2, lambda c, s_: (-c, -s_, 0.3), 1.0, 0.5)
+    for k in range(sg):
+        j = (k + 1) % sg; m.quad(A[k], A[j], B[j], B[k], 0); m.quad(B[k], B[j], C_[j], C_[k], 0)
+    rh = rt - 3.3; W = 2 * rh / 5                                                                                   # head: five boards cut to the round
+    for q in range(5):
+        x0, x1 = -rh + W * q + 0.25, -rh + W * (q + 1) - 0.25; lo = []; hi = []
+        for t in range(6): x = lerp(x0, x1, t / 5.0); y = math.sqrt(max(0.0, rh * rh - x * x)); lo.append((x, -y)); hi.append((x, y))
+        zt = h - 2.4 - 0.5 * hash01(q, 11, int(h)); ids = [[m.v((x, y, zt), (0, 0, 1), (x * 0.01, y * 0.01), (1.0, 1.0, hash01(q, 12), WOOD_A)) for x, y in row] for row in (lo, hi)]
+        for t in range(5): m.quad(ids[0][t], ids[0][t + 1], ids[1][t + 1], ids[1][t], 0)
+    m.revolve([(rh + 2.0, h - 3.6), (0.05, h - 3.6)], seg=sg, mat=0, wear=0.0, var=0.0)                                  # dark floor under the head boards: no light through the joints
     for z in hoops:
-        t = (z - 3) / (h - 6); rr = R_ * (0.86 + 0.14 * math.sin(math.pi * t)) + 0.1   # hugging the staves, same 20 facets as the body
-        hp = Mesh(); hp.revolve(fillet(rect(rr - 0.3, -2.6, rr + 0.5, 2.6), 0.2, 1), seg=20, closed=True, mat=1, crease=50, ao=lambda p: 0.3)   # dark iron, not the pale bare metal
-        m.add(hp, t=(0, 0, z))
-    if lying:
-        m.xform(R=rot_x(90)); m.xform(t=(0, 0, R_ + 2))
-        m.xform(R=IDENT)
+        z0, z1 = z - 2.6, z + 2.6; r0, r1 = rad(z0), rad(z1)
+        o = Mesh(); o.revolve([(r0 - 0.4, z0), (r0 + 0.55, z0 + 0.3), (r1 + 0.55, z1 - 0.3), (r1 - 0.4, z1)], seg=2 * NS, mat=1, crease=50, wear=0.45, var=0.5); m.add(o)
+        lap = Mesh(); slab(lap, 0, z, 7.0, 4.6, max(r0, r1) - 0.6, max(r0, r1) + 1.0, 1, 1, ch=0.3, wood=False)
+        for x in (-1.8, 1.8): stud(lap, x, z, max(r0, r1) + 0.9, 0.8, 0.6, 1, seg=6)
+        m.add(lap, R=rot_z(37 * z))
+    lim = R_ - 0.05
+    m.P = [(p[0] * min(1.0, (lim + 1.6) / max(math.hypot(p[0], p[1]), 1e-3)), p[1] * min(1.0, (lim + 1.6) / max(math.hypot(p[0], p[1]), 1e-3)), p[2]) for p in m.P]
+    bake_ao(m, cell=2.0, reach=8.0, low=0.5)
+    if lying: m.xform(R=rot_x(90)); m.xform(t=(0, 0, R_ + 2))
     return m
 
 @piece("barrel_a", "arch", ["cover", "prop"], ["Wood", "Iron"], coll=[(0, 0, 47, 34, 34, 47)], note="upright barrel 68x68x95, iron hoops")
@@ -888,13 +916,18 @@ def p_stall():
             h = 250 if sy < 0 else 225
             m.box((sx * 93, sy * 45, h / 2), (13, 9, h), r=1.2, seg=1, mat=1, var=hash01(sx, sy, 2), faces="xXyYZ", ao=ao, cuts=_nc(0, h, (30, 80)))
     # counter: a closed stall body as deep as the cover cell, planked on all sides
-    m.box((0, 0, 48), (184, 90, 96), r=1.5, mat=1, var=0.5, faces="XxYyZ", ao=ao, cuts=_nc(0, 96, (18, 45, 80)))
-    for i in range(6):
-        for sy, fc in ((1, "YZzxX"), (-1, "yZzxX")):
-            m.box((0, sy * 46.0, 8 + i * 14.4), (172, 2.0, 13.0), r=0.8, mat=0, var=hash01(i, 5 + sy), jit=0.2, seed=i + 3 * sy, faces=fc, ao=ao)
-    for sx, fc in ((1, "XZyY"), (-1, "xZyY")):                                          # end panels: upright boards (WoodH would run diagonally on an X face)
-        m.box((sx * 93.0, 0, 48), (2.0, 80, 88), r=0.8, mat=1, var=0.4 + 0.2 * sx, faces=fc, ao=ao, cuts=_nc(4, 92, (18, 45, 80)))
-    m.box((0, 0, 99), (200, 104, 6), r=1.8, seg=1, mat=0, var=0.7, faces="XxYyZz")
+    m.box((0, 0, 48), (180, 88, 96), r=0, mat=1, var=0.2, faces="XxYyZ")
+    def front(f, i):
+        for q in range(6): slab(f, 0, 8.4 + q * 14.6, 173.6, 14.0, 43, 46.2 + 1.0 * hash01(q, i, 5), 0, q + 9 * i, ch=1.0, n=5, crown=0.05)
+        for x in (-62, 0, 62): slab(f, x, 47, 92, 8, 44, 48.8, 1, 5, ang=90, ch=1.5, n=3)
+        for x in (-62, 0, 62):
+            for z_ in (10, 84): stud(f, x, z_, 48.7, 1.6, 0.8, 4)
+        slab(f, 0, 92, 173.6, 7, 44, 49.0, 1, 6, ch=1.6, n=4)
+    for i_ in range(2): f_ = Mesh(); front(f_, i_); m.add(f_, R=rot_z(180 * i_))
+    def side_(f, i):
+        for q in range(5): slab(f, -32 + q * 16, 48, 92, 15.4, 90, 93.0 + 0.8 * hash01(q, i, 7), 1, q + 5 * i, ang=90, ch=1.0, n=3)
+    for i_ in range(2): f_ = Mesh(); side_(f_, i_); m.add(f_, R=rot_z(90 + 180 * i_))
+    for q in range(5): timber(m, (0, -41.4 + q * 20.7, 99), (200 - 1.2 * hash01(q, 21), 20.1, 6), 0, 30 + q, r=1.6, n=5)
     # canopy: sloping sheet with a hanging valance in two colours
     can = Mesh()
     outer = [(0, 0), (30, -4), (60, -9), (90, -14), (110, -17), (111, -21), (110, -26)]
@@ -981,7 +1014,8 @@ def run(pieces=None):
         try:
             m = p["fn"]()
             if not m.T: raise RuntimeError("empty mesh")
-            counts = save_static_mesh(MESH_PATH, "SM_" + p["name"], m, [M(s) for s in p["slots"]], lod_ratios=p["lods"])
+            near_ = p["name"].startswith(("cv_", "barrel_", "stall_market")) or p["name"] in ("crate_a", "crate_d", "crate_e")   # cover the player stands next to: full model to about 11 m, middle one to 26 m
+            counts = save_static_mesh(MESH_PATH, "SM_" + p["name"], m, [M(s) for s in p["slots"]], lod_ratios=(1.0, 0.5, 0.2) if near_ else p["lods"], screens=(1.0, 0.11, 0.045) if near_ else None)
             (x0, y0, z0), (x1, y1, z1) = m.bounds()
             rows.append(dict(p, tris=counts, bmin=(x0, y0, z0), bmax=(x1, y1, z1)))
             print("OK: %s tris %s bounds %.0f,%.0f,%.0f .. %.0f,%.0f,%.0f" % (p["name"], counts, x0, y0, z0, x1, y1, z1))
@@ -1013,4 +1047,17 @@ if __name__ == "__main__" or True:
     only = os.environ.get("KIT_ONLY")
     rows = run(set(only.split(",")) if only else None)
     if not only: emit_tables(rows)
+    else:                                              # KIT_ONLY: triangle counts and bounds of the rebuilt pieces go into the existing tables
+        import glob, re
+        by = {r["name"]: r for r in rows}
+        for path in glob.glob(os.path.join(ROOT, "Source", "Overprint", "OPKitTable_*.inc")):
+            t = open(path, encoding="utf-8").read(); o = []
+            for l in t.splitlines():
+                r = by.get(l.split('"')[1]) if l.startswith("{") else None
+                if r:
+                    l = re.sub(r'(\.SM_\w+"\), )FVector\([^)]*\), FVector\([^)]*\)', lambda k: k.group(1) + "FVector(%.1f,%.1f,%.1f), FVector(%.1f,%.1f,%.1f)" % (*r["bmin"], *r["bmax"]), l, count=1)
+                    l = re.sub(r"\}, \d+, TEXT\(", "}, %d, TEXT(" % r["tris"][0], l, count=1)
+                o.append(l)
+            n_ = "\n".join(o) + "\n"
+            if n_ != t: open(path, "w", encoding="utf-8").write(n_)
     print("OK: kit pieces " + str(len(rows)))

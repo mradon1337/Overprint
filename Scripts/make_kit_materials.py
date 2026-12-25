@@ -29,6 +29,7 @@ int st = (int)(Style + 0.5);
 float wearM = saturate(1.0 - VC.r) * Wear;
 float vr = VC.b;
 float lz = (Cube > 0.5) ? (LP.z + 50.0) * SZ : LP.z;
+float bdA = 0.0, bdI = 0.0;   // 1 = modelled board (cover_lib.py, vertex alpha 0.5): grain from the UV, no drawn seams
 float ga = LP.z, gc = LP.x;   // timber: along / across the grain; the across axis follows the face, so boards never run diagonally
 if (st == 3 || st == 7) {
   float3 an = abs(cross(ddx(LP), ddy(LP))); an /= max(max(an.x, max(an.y, an.z)), 1e-9);
@@ -36,6 +37,9 @@ if (st == 3 || st == 7) {
   if (Alt < 0.5) { ga = fz ? LP.x : LP.z; gc = fz ? LP.y : (fx ? LP.y : LP.x); }
   else if (Alt < 1.5) { ga = fx ? LP.z : LP.x; gc = fx ? LP.y : (fz ? LP.y : LP.z); }
   else { ga = (!fx && !fz) ? LP.z : LP.y; gc = (!fx && !fz) ? LP.x : (fz ? LP.x : LP.z); }
+  bdA = step(VA, 0.75);
+  bdI = floor(vr * 61.0 + 0.5);
+  if (bdA > 0.5) { gc = UV.x * 100.0 + bdI * 14.0 + 7.0; ga = UV.y * 100.0 + bdI * 37.0; }
 }
 """
 
@@ -172,14 +176,15 @@ else if (st == 2) {
 else if (st == 3 || st == 7) {
   // wood: grain along the local axis chosen by Alt (0 = Z, 1 = X, 2 = Y); st 7 is painted with chipped edges
   float2 g = float2(gc, ga);
-  float pl = floor(gc / 14.0 + sd);
+  float pl = bdA > 0.5 ? bdI + floor(sd) : floor(gc / 14.0 + sd);
   float ptone = frac(sin(pl * 12.9 + sd) * 43.7);
   float grain = FB3(float2(gc * 0.9 + pl * 7.0, ga / 28.0) + sd, aa / 1.1) * 0.6 + lerp(0.5, VN(float2(gc * 3.2 + pl * 3.0, ga / 6.0)), saturate(1.0 - aa / 0.35)) * 0.4;
   float broad = FB3(float2(gc / 5.0 + pl * 3.0, ga / 60.0) + sd, aa / 5.0);
   float3 wood = lerp(C2, C2 * 0.74, ptone * 0.7) * (0.80 + 0.24 * broad + 0.16 * grain);
   float knot = smoothstep(0.82, 0.9, lerp(0.5, VN(float2(gc / 3.4 + pl * 5.0, ga / 11.0) + sd), saturate(1.0 - aa / 1.6)));
   wood *= 1.0 - 0.18 * knot;
-  float seam = 1.0 - smoothstep(0.25, 0.25 + aa * 0.7 + 0.25, min(frac(gc / 14.0), 1.0 - frac(gc / 14.0)) * 14.0);
+  float seam = 1.0 - smoothstep(0.25, 0.25 + aa * 0.7 + 0.25, min(frac(gc / 14.0), 1.0 - frac(gc / 14.0)) * 14.0) * (1.0 - bdA);
+  if (bdA > 0.5) wood *= 0.90 + 0.22 * frac(bdI * 0.618);   // every board its own tone
   if (st == 3) {
     col = wood * Tint * (1.0 - 0.36 * seam * saturate(1.0 - aa / 6.0));
     rough = 0.72; col += edgeLight * 0.4; col = lerp(col, col * C3, low * 0.4 * Wear);
@@ -384,9 +389,9 @@ else if (st == 1) {
 }
 else if (st == 2) { gq = 0.5 * NBD(q / 5.0 + sd) / 5.0; }
 else if (st == 3 || st == 7) {
-  float pl = floor(gc / 14.0 + sd);
+  float pl = bdA > 0.5 ? bdI + floor(sd) : floor(gc / 14.0 + sd);
   h = (st == 7 ? 0.08 : 0.15) * FB3(float2(gc * 0.9 + pl * 7.0, ga / 28.0) + sd, aa / 1.1)
-    - (st == 7 ? 0.0 : 0.16) * (1.0 - smoothstep(0.25, 0.25 + aa * 0.7 + 0.55, min(frac(gc / 14.0), 1.0 - frac(gc / 14.0)) * 14.0));
+    - (st == 7 ? 0.0 : 0.16 * (1.0 - bdA)) * (1.0 - smoothstep(0.25, 0.25 + aa * 0.7 + 0.55, min(frac(gc / 14.0), 1.0 - frac(gc / 14.0)) * 14.0));
 }
 else if (st == 4) { gq = 0.35 * NBD(q / 2.2 + sd) / 2.2; }
 else if (st == 8) {
@@ -535,7 +540,7 @@ def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nban
     mat_light.ensure_assets()
     E = mat_light.irradiance(mat, wpos_expr, normal_expr, -2700, 1500)
     samples = mat_light.irradiance.samples
-    k = custom(mat, (KNEE.replace("0.40, 0.0) * 1.6", "0.42, 0.0) * 0.95").replace("min(r.r, r.b)", "min(r.r, r.b * 1.07)").replace("E.g * 1.5 + 0.02", "E.g * (1.42 + 0.43 * smoothstep(0.12, 0.45, E.g)) + 0.02") if style == 8 else KNEE).replace("WARMK", "float3(1.33, 0.82, 0.58)" if style == 8 else "float3(1.23, 0.875, 0.76)").replace("COOLK", "0.05" if not timber else "0.20" if style in (3, 7, 10) else "0.58").replace("POOLLO", {8: "0.92", 0: "0.96", 1: "0.96"}.get(style, "1.0")).replace("POOLHI", {8: "1.25", 0: "1.10", 1: "1.10"}.get(style, "1.0"))\
+    k = custom(mat, (KNEE.replace("0.40, 0.0) * 1.6", "0.42, 0.0) * 0.95").replace("min(r.r, r.b)", "min(r.r, r.b * 1.07)").replace("E.g * 1.5 + 0.02", "E.g * (1.42 + 0.43 * smoothstep(0.12, 0.45, E.g)) + 0.02") if style == 8 else KNEE).replace("WARMK", "float3(1.33, 0.82, 0.58)" if style == 8 else "float3(1.27, 0.835, 0.70)").replace("COOLK", "0.05" if not timber else "0.20" if style in (3, 7, 10) else "0.58").replace("POOLLO", {8: "0.92", 0: "0.96", 1: "0.96"}.get(style, "1.0")).replace("POOLHI", {8: "1.25", 0: "1.10", 1: "1.10"}.get(style, "1.0"))\
         .replace("return r;", "r.b = min(r.b, r.g * 0.82);   // bare timber stays brown in blue light, never rose\nreturn r;" if timber and style in (3, 10) else "r.b = min(r.b, max(r.r, r.g) * 2.1 + 0.004);   // deep blue houses stay slate, not ink\nreturn r;"), ("E", "Base", "P", "N", "Muz", "T", "K"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
     lib.connect_material_expressions(E, "", k, "E"); lib.connect_material_expressions(base_rgb, "", k, "Base")
     lib.connect_material_expressions(mat_light._mpc(mat, "Look", -1200, 1900), "", k, "K")
@@ -630,7 +635,7 @@ def make_master(style):
     names = {}
     for nm, dv, y in (("Style", 0.0, 900), ("Seed", 0.0, 950), ("Wear", 1.0, 1000), ("Scale", 1.0, 1050), ("Alt", 0.0, 1100), ("EdgeAmt", 0.0, 1150), ("Emis", 0.0, 1200), ("BumpAmt", 1.0, 1250), ("Cube", 0.0, 1300), ("Detail", 1.0, 1350)):
         names[nm] = sparam(mat, nm, dv, -1400, y)
-    ins = ["P", "N", "LP", "VC", "Tint", "C1", "C2", "C3", "Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Cube", "Detail", "SZ", "VA", "NBank", "Cam", "K"]
+    ins = ["P", "N", "LP", "VC", "Tint", "C1", "C2", "C3", "Seed", "Wear", "Scale", "Alt", "EdgeAmt", "Cube", "Detail", "SZ", "VA", "NBank", "Cam", "K", "UV"]
     PRE = PRELUDE.replace("int st = (int)(Style + 0.5);", "int st = %d;" % style)   # constant style: the compiler drops every other branch
     if damp: PRE = PRE.replace("//DAMPN", "N = float3(0.0, 0.0, 1.0); bTop = true;")
     code = COLOR.replace("//DAMP", DAMP) if damp else COLOR
@@ -655,12 +660,14 @@ def make_master(style):
     import mat_light
     mat_light.ensure_assets()
     look = mat_light._mpc(mat, "Look", -1600, 1720); srcs["K"] = look
+    srcs["UV"] = lib.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -1600, 1790)
     for k in ins:
         if k == "VA": lib.connect_material_expressions(vc, "A", col, "VA")
         else: lib.connect_material_expressions(srcs[k], "", col, k)
-    bump = custom(mat, PRE + HEIGHT, ["P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank", "NBankD", "K"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 800)
+    bump = custom(mat, PRE + HEIGHT, ["P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank", "NBankD", "K", "UV", "VA"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 800)
     srcs["BumpAmt"] = names["BumpAmt"]
-    for k in ("P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank", "NBankD", "K"): lib.connect_material_expressions(srcs[k], "", bump, k)
+    for k in ("P", "N", "LP", "VC", "Seed", "Wear", "Scale", "Alt", "BumpAmt", "Cube", "SZ", "NBank", "NBankD", "K", "UV"): lib.connect_material_expressions(srcs[k], "", bump, k)
+    lib.connect_material_expressions(vc, "A", bump, "VA")
     mrgb = lib.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -100, 250)
     mrgb.set_editor_property("r", True); mrgb.set_editor_property("g", True); mrgb.set_editor_property("b", True); mrgb.set_editor_property("a", False)
     lib.connect_material_expressions(col, "", mrgb, "")

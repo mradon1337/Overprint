@@ -507,16 +507,19 @@ def p_tiles():
 # ================================================================== cover variants: same 100 x 100 x 100 volume and collision as crate_a
 @dpiece("crate_e", "detail", ["cover", "prop"], ["Wood", "Iron", "WoodDark"], coll=[(0, 0, 50, 50, 50, 50)], note="100 cm crate with iron straps and corner irons (same box as crate_a)")
 def p_crate_e():
-    m = Mesh(); ao = gao(0.6, 90)
-    m.box((0, 0, 50), (99.4, 99.4, 99.4), r=2.4, seg=1, mat=0, faces="xXyYzZ", var=0.4, ao=ao, cuts={2: [-28, 4, 34]}, jit=0.2, seed=8)
-    for k in (-1, 1):
-        m.box((k * 28, 0, 50), (6, 100, 100), r=0.6, mat=1, faces="xXyYZz", var=0.5, wear=0.5)
-        m.box((0, k * 28, 50), (100, 6, 100), r=0.6, mat=1, faces="xXyYZz", var=0.4, wear=0.5)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            for z in (6, 94): m.box((sx * 45, sy * 45, z), (10, 10, 12), r=1.0, mat=1, faces="xXyYZz", var=hash01(sx, sy, z))
-    m.box((0, 50.0, 70), (24, 0.8, 18), r=0.3, mat=2, faces="Y", var=0.5) if False else None
-    return m
+    m = Mesh(); m.box((0, 0, 48), (88, 88, 94), r=0, mat=0, var=0.1, faces="xXyY")
+    def face(f, i):
+        for k in range(5): slab(f, -38.6 + k * 19.3, 49, 95.5, 18.5, 42.5, 46.6 + 1.4 * hash01(k, i, 9), 0, k * 3 + i, ang=90, ch=1.2, ragged=0.8, n=4, crown=0.05)
+        for z_ in (22, 74):                                                                       # iron straps, nailed board by board
+            slab(f, 0, z_, 99.4, 6.4, 45, 49.3, 1, 2, ch=0.6, wood=False, n=2)
+            for k in range(5): stud(f, -38.6 + k * 19.3, z_, 49.2, 1.4, 0.7, 1, seg=7)
+        for s_ in (-1, 1):
+            for z_, d in ((0.6, 1), (97.0, -1)): relief(f, [(s_ * x, z_ + d * h) for x, h in fillet([(33, 0), (49.2, 0), (49.2, 18), (42.5, 18), (42, 9), (33, 7)], [2, 0, 0, 2, 3, 2], 3)], 48.6, 0.8, 1, bev=0.4)
+        if i % 2 == 0: ribbon(f, circ(0, 48, 7.0, 24), 2.2, 47.9, 1.5, 1, closed=True); slab(f, 0, 55.5, 9, 4, 45, 49.6, 1, 1, ch=0.8, wood=False)   # lifting ring
+    crate_faces(m, face)
+    for k in range(5): timber(m, (0, -39.2 + k * 19.6, 97.4), (98.8 - 1.2 * hash01(k, 13), 18.9, 4.6 - 0.8 * hash01(k, 8)), 2, 70 + k, r=1.1, faces="xXyYZ", n=3)
+    for x in (-28, 28): m.box((x, 0, 97.6), (6.4, 99.6, 4.8), r=0.9, mat=1, faces="xXyYZ", var=0.5)
+    return bake_ao(m)
 
 @dpiece("crate_f", "detail", ["cover", "prop"], ["WoodDark", "PaintCream", "PaintTeal", "Iron"], coll=[(0, 0, 50, 50, 50, 50)], note="100 cm crate, dark boards with stencilled shipping marks (circle / triangle / bars) on all four sides")
 def p_crate_f():

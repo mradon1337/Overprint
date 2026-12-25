@@ -6,11 +6,13 @@ import os, sys, math
 os.environ["KIT_ONLY"] = "__none__"
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 exec(compile(open(os.path.join(HERE, "make_kit.py"), encoding="utf-8").read(), "make_kit.py", "exec"), globals())
+from cover_lib import *
 COVER = []
+ROUGH = set()   # pieces without baked shade
 
 def cpiece(name, slots, coll, note=""):
     def deco(fn):
-        PIECES.append(dict(name=name, group="cover", tags=["cover", "prop"], slots=slots, coll=[coll], fn=fn, lods=(1.0, 0.55, 0.3), note=note)); COVER.append(name); return fn
+        PIECES.append(dict(name=name, group="cover", tags=["cover", "prop"], slots=slots, coll=[coll], fn=(lambda: bake_ao(fn())), lods=(1.0, 0.5, 0.2), note=note)); COVER.append(name); return fn
     return deco
 
 C1 = (0, 0, 50, 50, 50, 50)
@@ -19,6 +21,17 @@ CL = (0, 0, 100, 50, 100, 100)
 
 def bx(m, c, size, mat, r=0.0, faces="xXyYzZ", var=0.5):
     m.box(c, size, r=r, seg=1, mat=mat, faces=faces, var=var)
+
+def prism(m, pts, z0, z1, mat, var=0.4):
+    """upright solid core with a lid: pts (x, y) in order round the outline"""
+    pts = [(p[0], p[1]) for p in pts]
+    if area2(pts) < 0: pts.reverse()
+    n = len(pts)
+    for i in range(n):
+        a, b = pts[i], pts[(i + 1) % n]; l = math.hypot(b[0] - a[0], b[1] - a[1]) or 1.0; nn = ((b[1] - a[1]) / l, -(b[0] - a[0]) / l, 0)
+        q = [m.v((p[0], p[1], z), nn, (p[0] * 0.01, z * 0.01), (1.0, 0.7, var, 1.0)) for p, z in ((a, z0), (b, z0), (b, z1), (a, z1))]; m.quad(q[0], q[1], q[2], q[3], mat)
+    ids = [m.v((p[0], p[1], z1), (0, 0, 1), (p[0] * 0.01, p[1] * 0.01), (1.0, 0.8, var, 1.0)) for p in pts]
+    for a, b, c in ear_clip(pts): m.tri(ids[a], ids[b], ids[c], mat)
 
 def plate(m, pts, y, mat, var=0.5):
     """flat painted shape on a face: pts (x, z), at the given y, facing +Y."""
@@ -67,49 +80,69 @@ def squashed(o, y0, k):
     return o
 
 # ------------------------------------------------------------------ lantern maker's chest
-@cpiece("cv_chest", ["CvRed", "CvBrass", "CvWoodDark"], C1, "lantern maker's chest: red lacquer, brass corners and lock plate")
+@cpiece("cv_chest", ["CvRed", "CvBrass", "CvWoodDark"], C1, "lantern maker's chest: red lacquer panels in a frame, brass corners, lock and handles")
 def p_chest():
     m = Mesh()
-    bx(m, (0, 0, 5), (100, 100, 10), 2, r=2.0, faces="xXyYZ")
-    bx(m, (0, 0, 47), (95, 95, 76), 0, r=3.0, faces="xXyY")
-    bx(m, (0, 0, 85), (92, 92, 4), 2, faces="xXyY")
-    bx(m, (0, 0, 93), (100, 100, 14), 0, r=3.0)
-    for sx in (-1, 1):                                                                # one cap per lid corner, proud of the lid (two plates level with it flickered into a ragged edge)
-        for sy in (-1, 1): bx(m, (sx * 45, sy * 45, 92.6), (11, 11, 14), 1, r=1.0)
+    bx(m, (0, 0, 46), (90, 90, 88), 2, faces="xXyY")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            timber(m, (sx * 42, sy * 42, 5), (16, 16, 10), 2, 1, r=2.6, faces="xXyYz")                        # bun feet
+            post(m, sx * 44, sy * 44, 9, 83, 9.5, 9.5, 0, 2, r=2.4, faces="xXyY")
     def face(f, i):
-        for sx in (-1, 1):
-            for z0, z1 in ((10, 30), (62, 82)):
-                plate(f, [(sx * 47.5, z0), (sx * 33, z0), (sx * 33, z0 + 4), (sx * 43, z0 + 4), (sx * 43, z1 - 4), (sx * 33, z1 - 4), (sx * 33, z1), (sx * 47.5, z1)] if False else
-                      [(sx * 47.5, z0), (sx * 34, z0), (sx * 47.5, z1 - 6 if z0 < 40 else z0)], 47.8, 1)
-        for x, z, w, h in ((0, 66, 54, 3.5), (0, 24, 54, 3.5), (-27, 45, 3.5, 42), (27, 45, 3.5, 42)):
-            bx(f, (x, 48.2, z), (w, 1.4, h), 1, faces="xXYzZ")
-        disc(f, 0, 45, 15, 47.9, 1); disc(f, 0, 45, 10, 48.1, 2); disc(f, 0, 45, 5, 48.3, 1, n=10)
-        bx(f, (0, 50.0, 84), (14, 1.2, 15), 1, faces="xXYzZ")
+        slab(f, 0, 12.5, 82, 9, 44, 48.8, 0, 3 + i, ch=1.4, wood=False); slab(f, 0, 79, 82, 8, 44, 48.8, 0, 4 + i, ch=1.4, wood=False)
+        for s in (-1, 1): slab(f, s * 21.5, 46, 57, 36, 44, 46.4, 0, 5 + s, ang=90, ch=2.6, wood=False, crown=0.10)          # two raised panels
+        slab(f, 0, 46, 58, 7, 44, 48.2, 0, 6, ang=90, ch=1.2, wood=False)
+        for s in (-1, 1):                                                                                     # brass corner plates with a cut-out edge, nailed
+            for z, d in ((9.5, 1), (82.0, -1)):
+                relief(f, [(s * x, z + d * h) for x, h in [(48.6, 0), (31.6, 0)] + arc(31.6, 6, 5.0, -90, 90, 8)[1:] + arc(45.0, 19, 5.0, 180, 90, 5) + [(48.6, 24.0)]], 48.6, 0.9, 1, bev=0.5)
+                for x, zz in ((35, 2.8), (45.5, 3.0), (45.5, 14.0)): stud(f, s * x, z + d * zz, 49.4, 1.3, 0.8, 1)
+        if i % 2 == 0:                                                                                        # hasp and lock plate
+            relief(f, circ(0, 66, 9.5, 28), 48.2, 1.3, 1); ribbon(f, circ(0, 66, 6.6, 24), 1.3, 49.4, 0.5, 1, closed=True)
+            relief(f, arc(0, 67.2, 1.9, -50, 230, 10) + [(-2.0, 61.5), (2.0, 61.5)], 49.5, 0.25, 2, bev=0.1)
+        else:                                                                                                 # drop handles
+            for s in (-1, 1): relief(f, circ(s * 9, 60, 4.0, 16), 48.2, 0.9, 1); stud(f, s * 9, 60, 49.0, 1.9, 1.3, 1)
+            rope(f, [(-9 + 18 * t, 50.0, 59.5 - 11 * math.sin(math.pi * t) ** 0.7) for t in [k / 14.0 for k in range(15)]], 1.0, 1)
     around(m, face)
+    timber(m, (0, 0, 85.2), (96, 96, 3.0), 2, 7, r=1.0, faces="xXyY")
+    bx(m, (0, 0, 93.3), (100, 100, 13.4), 0, r=4.2)
+    for s in (-1, 1): bx(m, (s * 26, 0, 93.4), (6.5, 100.6, 13.2), 1, r=4.3)                                  # brass bands over the lid
+    for sx in (-1, 1):
+        for sy in (-1, 1): bx(m, (sx * 44.6, sy * 44.6, 93.4), (11.4, 11.4, 13.2), 1, r=4.0)
     return m
 
 # ------------------------------------------------------------------ tea chest with painted labels
-@cpiece("cv_tea", ["CvWood", "CvIron", "CvSkin", "CvTeal"], C1, "tea chest: planks, metal edges, painted labels")
+@cpiece("cv_tea", ["CvWood", "CvIron", "CvSkin", "CvTeal"], C1, "tea chest: planks, nailed metal edges, painted label boards")
 def p_tea():
     m = Mesh()
-    bx(m, (0, 0, 50), (96, 96, 99), 0, r=1.5)
-    for sx in (-1, 1):
-        for sy in (-1, 1): bx(m, (sx * 46.5, sy * 46.5, 50), (7, 7, 100), 1, r=1.0, faces="xXyYZ")
+    bx(m, (0, 0, 48), (91, 91, 94), 0, faces="xXyY", var=0.2)
     def face(f, i):
-        for z in (4, 96): bx(f, (0, 49, z), (86, 2, 8), 1, faces="XxYzZ")
-        plate(f, [(-27, 24), (27, 24), (27, 78), (-27, 78)], 48.4, 2)
-        for a, b in (((-23, 28), (23, 28)), ((-23, 74), (23, 74))): line(f, a, b, 2.4, 48.6, 3)
-        if i % 2 == 0:                                   # a lantern silhouette
-            disc(f, 0, 52, 13, 48.7, 3, rz=16)
-            for z in (69, 35): bx(f, (0, 48.6, z), (15, 0.6, 4), 3, faces="Y")
-            for z in (46, 52, 58): line(f, (-11, z), (11, z), 1.4, 48.9, 2)
-        else:                                            # three tea leaves over a wave
-            for x, a in ((-11, 40), (0, 0), (11, -40)):
+        z = 1.0
+        for k, w in enumerate((16.5, 20.0, 18.5, 21.0, 20.0)):
+            slab(f, 0, z + w / 2, 95.5, w - 0.7, 44, 47.0 + 0.9 * hash01(k, i, 2), 0, k * 7 + i, ch=1.1, n=4, crown=0.05); z += w
+        for s in (-1, 1): slab(f, s * 45.6, 50, 97, 8.4, 44, 49.6, 1, 3, ang=90, ch=0.8, wood=False)
+        slab(f, 0, 4.2, 83, 8.0, 44, 49.4, 1, 5, ch=0.8, wood=False)
+        for k in range(7):
+            stud(f, -36 + 12 * k, 4.2, 49.3, 1.2, 0.7, 1)
+            for s in (-1, 1): stud(f, s * 45.6, 8 + 14 * k, 49.5, 1.2, 0.7, 1)
+        lab = fillet([(-29, 22), (29, 22), (29, 80), (-29, 80)], 6.0, 5)                                       # label board with cut corners and a painted frame
+        relief(f, lab, 47.6, 1.0, 2, bev=0.6)
+        ribbon(f, fillet([(-25.5, 25.5), (25.5, 25.5), (25.5, 76.5), (-25.5, 76.5)], 4.5, 6), 1.7, 48.65, 0.3, 3, closed=True)
+        if i % 2 == 0:                                                                                        # a lantern
+            for k in range(5):
+                t0, t1 = -1 + 0.4 * k + 0.035, -1 + 0.4 * (k + 1) - 0.035
+                r = lambda t: 14.0 * math.sqrt(max(0.0, 1 - (t * 0.80) ** 2))
+                relief(f, [(-r(t0), 51 + 14.5 * t0)] + [(-r(t0 + (t1 - t0) * q / 3.0), 51 + 14.5 * (t0 + (t1 - t0) * q / 3.0)) for q in (1, 2)] + [(-r(t1), 51 + 14.5 * t1), (r(t1), 51 + 14.5 * t1)] + [(r(t0 + (t1 - t0) * q / 3.0), 51 + 14.5 * (t0 + (t1 - t0) * q / 3.0)) for q in (2, 1)] + [(r(t0), 51 + 14.5 * t0)], 48.65, 0.35, 3, bev=0.3)
+            for z_ in (68.4, 33.6): relief(f, fillet([(-7.5, z_ - 1.7), (7.5, z_ - 1.7), (7.5, z_ + 1.7), (-7.5, z_ + 1.7)], 1.0, 3), 48.65, 0.4, 3, bev=0.3)
+        else:                                                                                                 # three tea leaves over waves
+            for x, a in ((-11.5, 42), (0, 0), (11.5, -42)):
                 ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
-                plate(f, [(x + ca * u - sa * v, 58 + sa * u + ca * v) for u, v in ((0, -11), (5, 0), (0, 12), (-5, 0))], 48.7, 3)
-            for k in range(3):
-                ring(f, -14 + k * 14, 36, 4.5, 7.5, 48.7, 3, n=6, a0=0, a1=180)
+                for s in (-1, 1):
+                    half = [(s * 0.5, -12.0)] + [(s * (0.5 + 5.6 * math.sin(math.pi * q / 8.0) ** 0.8), -12 + 25.0 * q / 8.0) for q in range(1, 8)] + [(s * 0.5, 13.0)]
+                    relief(f, [(x + ca * u - sa * v, 59 + sa * u + ca * v - abs(x) * 0.25) for u, v in half], 48.65, 0.35, 3, bev=0.3)
+            for r_ in range(2): ribbon(f, [(-21 + 42.0 * q / 28, 37.5 - r_ * 6 + 1.8 * math.sin(q / 28.0 * 6 * math.pi + r_ * 1.5)) for q in range(29)], 1.8, 48.65, 0.3, 3)
     around(m, face)
+    for k in range(5): timber(m, (-39 + k * 19.5, 0, 97.6), (19.0, 98.6, 4.6), 0, 40 + k, r=1.0, faces="xXyYZ", n=3)
+    for s in (-1, 1): timber(m, (0, s * 45.4, 98.4), (99.6, 8.6, 3.2), 1, 3, r=0.7, faces="xXyYZ", var=0.5)
     return m
 
 # ------------------------------------------------------------------ stacked woven baskets
@@ -121,52 +154,81 @@ def rsquare(half, rad, z, n=3):
             pts.append((cx * (half - rad) + math.cos(a) * rad, cy * (half - rad) + math.sin(a) * rad, z))
     return pts
 
-@cpiece("cv_baskets", ["CvBasket", "CvWoodDark", "WoodDark"], C1, "two woven baskets with round rims")
+@cpiece("cv_baskets", ["CvBasket", "CvWoodDark", "WoodDark"], C1, "two woven baskets with bound rims")
 def p_baskets():
-    m = Mesh()
-    round_prof = [(math.cos(2 * math.pi * i / 6) * 4.6, math.sin(2 * math.pi * i / 6) * 4.6) for i in range(6)]
+    m = Mesh(); N = 44; H = 6
+    base = rsquare(47.2, 15.0, 0, 7)                                                                          # outline of a basket, walked at equal steps
+    seg = [math.hypot(base[(i + 1) % len(base)][0] - base[i][0], base[(i + 1) % len(base)][1] - base[i][1]) for i in range(len(base))]; tot = sum(seg)
+    def at(s):
+        s = s % tot
+        for i, l in enumerate(seg):
+            if s <= l:
+                a, b = base[i], base[(i + 1) % len(base)]; t = s / l; return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, (b[1] - a[1]) / l, -(b[0] - a[0]) / l)
+            s -= l
+        return base[0] + (0,)
     for k, z0 in enumerate((0, 50)):
-        bx(m, (0, 0, z0 + 22), (88, 88, 44), 2, faces="xXyYz")                      # dark core behind the weave
-        def face(f, i, z0=z0, k=k):
-            for row in range(5):
-                xs = [-40 + 80.0 * j / 5 for j in range(6)]
-                ys = [48.6 if (j + row) % 2 == 0 else 45.0 for j in range(6)]
-                za = z0 + 1.0 + row * 8.4
-                strip(f, xs, ys, za, za + 7.4, 0, var=0.35 + 0.3 * ((row + k) % 2), bulge=1.4)
-                for j in range(1, 5):                                                # the upright stakes show where a strand passes under
-                    if (j + row) % 2: plate(f, [(xs[j] - 3.0, za - 1.0), (xs[j] + 3.0, za - 1.0), (xs[j] + 3.0, za + 8.4), (xs[j] - 3.0, za + 8.4)], 47.6, 1)
-        around(m, face)
-        for sx in (-1, 1):
-            for sy in (-1, 1):
-                o = Mesh(); o.revolve([(8.0, z0 + 0.0), (10.0, z0 + 22.0), (8.0, z0 + 43.0)], seg=6, mat=0, wear=0.0, var=0.3)
-                m.add(o, t=(sx * 39.5, sy * 39.5, 0))
-        m.sweep(round_prof, rsquare(45.6, 13.0, z0 + 45.5), mat=1, closed_path=True, wear=0.0, caps=False)
-        bx(m, (0, 0, z0 + 46.6), (86, 86, 6.8), 1, faces="Zxx", var=0.5)
+        prism(m, rsquare(44.6, 13.0, 0, 5), z0 + 0.2, z0 + 49.9, 2)
+        for row in range(H):                                                                                  # flat withies going over and under the stakes
+            za = z0 + 0.8 + row * 7.0; rows = []
+            for j in range(N):
+                x, y, nx, ny = at(tot * j / N); o = 1.5 if (j + row) % 2 == 0 else -2.0; bel = 1.4 * math.sin(math.pi * (row + 0.5) / H); r_ = []
+                for dz, d, nz, g in ((0.0, -1.2, -0.8, 0.35), (1.8, 0.2, -0.3, 0.9), (4.9, 0.2, 0.3, 1.0), (6.7, -1.2, 0.8, 0.5)):
+                    r_.append(m.v((x + nx * (o + d + bel), y + ny * (o + d + bel), za + dz), (nx, ny, nz), (0, 0), (1.0, g * (1.0 if o > 0 else 0.62), 0.3 + 0.4 * ((row + k) % 2), 1.0)))
+                rows.append(r_)
+            for j in range(N):
+                a, b = rows[j], rows[(j + 1) % N]
+                for q in range(3): m.quad(a[q], a[q + 1], b[q + 1], b[q], 0)
+        for j in range(0, N, 1):                                                                              # stakes, seen where a withy passes behind
+            x, y, nx, ny = at(tot * j / N); tx, ty = -ny, nx
+            for row in range(H):
+                if (j + row) % 2 == 0: continue
+                za = z0 + row * 7.0; ids = [m.v((x + nx * dn + tx * s, y + ny * dn + ty * s, za + dz), (nx + tx * s * 0.25, ny + ty * s * 0.25, 0), (0, 0), (1.0, 0.8, 0.8, 1.0)) for s, dn, dz in ((-1.7, -0.6, -0.6), (0, 0.8, -0.6), (1.7, -0.6, -0.6), (1.7, -0.6, 8.2), (0, 0.8, 8.2), (-1.7, -0.6, 8.2))]
+                m.quad(ids[0], ids[1], ids[4], ids[5], 1); m.quad(ids[1], ids[2], ids[3], ids[4], 1)
+        ringp = [(p[0], p[1], z0 + 45.6) for p in rsquare(46.6, 14.0, 0, 6)]
+        rope(m, ringp, 3.9, 0, var=0.15, seg=8, closed=True, up=(0, 0, 1))
+        for j in range(28):                                                                                   # binding round the rim
+            x, y, nx, ny = at(tot * (j + 0.5) / 28); tx, ty = -ny, nx; c_ = (x - nx * 0.6, y - ny * 0.6, z0 + 45.6)
+            rr = [(math.cos(a) * 4.5, math.sin(a) * 4.5) for a in [math.pi * (-0.55 + 1.35 * q / 6.0) for q in range(7)]]
+            L_ = [[m.v((c_[0] + nx * a + tx * (s + b * 0.35), c_[1] + ny * a + ty * (s + b * 0.35), c_[2] + b), (nx * a, ny * a, b), (0, 0), (1.0, 1.0, 0.9, 1.0)) for a, b in rr] for s in (-1.3, 1.3)]
+            for q in range(6): m.quad(L_[0][q], L_[0][q + 1], L_[1][q + 1], L_[1][q], 1)
+        if k:
+            for q in range(4):                                                                                # lid of woven strips
+                for s in (-1, 1): timber(m, (s * (q * 11.6 + 5.6), 0, 98.8), (11.0, 84 - q * 3, 2.4), 0, q, r=0.8, faces="xXyYZ")
+    for i, c in enumerate(m.C): m.C[i] = (c[0], c[1], c[2], 1.0)
     return m
 
 # ------------------------------------------------------------------ fish crates
 def fish_shape(cx, cz, s, d):
-    pts = [(-20, 0), (-12, 7), (0, 9), (10, 6), (15, 2), (22, 9), (20, 0), (22, -9), (15, -2), (10, -6), (0, -9), (-12, -7)]
-    return [(cx + d * p[0] * s, cz + p[1] * s) for p in pts]
+    p = spline([(-21, 0), (-15, 6), (-4, 9.2), (7, 7), (14, 2.6), (22, 9.5), (19.5, 0), (22, -9.5), (14, -2.6), (7, -7), (-4, -9.2), (-15, -6)], 5, closed=True)
+    return [(cx + d * a * s, cz + b * s) for a, b in p]
 
-@cpiece("cv_fish", ["CvSlat", "CvWoodDark", "CvTeal", "CvSkin"], C1, "three fish crates with a painted fish board")
+@cpiece("cv_fish", ["CvSlat", "CvWoodDark", "CvTeal", "CvSkin"], C1, "three slatted fish crates with a painted fish board")
 def p_fish():
     m = Mesh()
-    bx(m, (0, 0, 49), (91, 91, 97), 1, faces="xXyY")
+    bx(m, (0, 0, 49), (89, 89, 97), 1, faces="xXyY")
     for k in range(3):
         z0 = k * 33.4
-        bx(m, (0, 0, z0 + 31.6), (99, 99, 3.4), 0, var=0.3 + 0.2 * k)
         def face(f, i, z0=z0, k=k):
-            for j, z in enumerate((5.5, 21.0)):
-                bx(f, (0, 47.6, z0 + z), (98, 4.0, 11), 0, faces="xXYzZ", var=hash01(k, j, i))
+            for j, z in enumerate((5.6, 16.6, 27.2)):
+                slab(f, 0, z0 + z, 97.5, 9.4 - 0.5 * hash01(k, j, i), 43, 47.3 + 1.3 * hash01(k, j, i, 4), 0, k * 9 + j * 3 + i, ang=1.4 * (hash01(i, j, k, 8) - 0.5), ch=1.0, ragged=1.2, n=3)
+                for s in (-1, 1): stud(f, s * 40.5, z0 + z + 1.5, 48.2, 0.9, 0.6, 2 if False else 1, seg=6)
         around(m, face)
     for sx in (-1, 1):
-        for sy in (-1, 1): bx(m, (sx * 46, sy * 46, 50), (8, 8, 100), 2, r=1.2, faces="xXyYZ")
+        for sy in (-1, 1): post(m, sx * 45.6, sy * 45.6, 0, 100, 8.4, 8.4, 1, 3, r=1.6, n=4)
     def sign(f, i):
-        plate(f, [(-30, 36), (30, 36), (30, 66), (-30, 66)], 50.0, 3)
-        plate(f, fish_shape(0, 51, 1.15, 1 if i == 0 else -1), 50.25, 2)
-        disc(f, (-13 if i == 0 else 13), 53, 2.2, 50.45, 3, n=8)
+        d = 1 if i == 0 else -1
+        relief(f, fillet([(-33, 34), (33, 34), (33, 68), (-33, 68)], 5.0, 5), 48.0, 1.5, 3, bev=0.8)
+        ribbon(f, fillet([(-30, 37), (30, 37), (30, 65), (-30, 65)], 3.5, 5), 1.4, 49.5, 0.25, 2, closed=True)
+        relief(f, fish_shape(-1 * d, 51.5, 1.02, d), 49.5, 0.6, 2, bev=0.7)
+        ribbon(f, arc(-16 * d, 51.5, 9.0, -48 if d > 0 else 132, 48 if d > 0 else 228, 10), 1.0, 50.05, 0.2, 3)
+        for q in range(2): ribbon(f, arc((-4 + q * 7) * d, 51.5, 5.2 - q, -65 if d > 0 else 115, 65 if d > 0 else 245, 8), 0.9, 50.05, 0.2, 3)
+        relief(f, circ(-15.5 * d, 54.2, 1.7, 12), 50.05, 0.3, 3, bev=0.2)
+        for s in (-1, 1): stud(f, s * 28, 51.5, 49.4, 1.3, 0.8, 1)
     around(m, sign, (0, 180))
+    def grip(f, i): rope(f, [(-15 + 30 * t, 48.6 + 1.0 * math.sin(math.pi * t), 88 - 13 * math.sin(math.pi * t) ** 0.8) for t in [k / 14.0 for k in range(15)]], 1.4, 3, up=(0, 1, 0)); [stud(f, s * 15, 88, 48.0, 2.4, 1.6, 1) for s in (-1, 1)]
+    around(m, grip, (90, 270))
+    bx(m, (0, 0, 97), (92, 92, 2), 1, faces="Z")
+    for q in range(6): timber(m, (-40.5 + q * 16.2, 0, 98.6), (15.0 - hash01(q, 5), 99.4 - 1.6 * hash01(q, 6), 2.8), 0, 60 + q, r=0.8, faces="xXyYZ", n=2)
     return m
 
 # ------------------------------------------------------------------ fabric bales and rolls
@@ -224,59 +286,65 @@ def p_bales():
     return m
 
 # ------------------------------------------------------------------ covered handcart
+def cart_wheel(f, x, zc, R, y, wood, iron, spokes=10, seg=36, depth=6.0):
+    """spoked wheel on a face: iron tyre, felloe with joints, turned spokes, nave with an iron cap"""
+    lathe_y(f, [(R - 1.8, 0.0), (R, 0.4), (R, depth + 0.6), (R - 0.6, depth + 1.0), (R - 1.8, depth + 1.0)], x, y, zc, seg, iron, wear=0.7)
+    for k in range(6):
+        lathe_y(f, [(R - 1.6, depth - 0.8), (R - 2.4, depth), (R - 6.8, depth), (R - 7.6, depth - 0.8), (R - 7.6, 0.0)], x, y, zc, seg // 6, wood, var=hash01(k, 3), wear=0.9, a0=k * 60 + 0.8, a1=k * 60 + 59.2)
+    for a in range(spokes):
+        t = 360.0 * a / spokes + 9; c, s = math.cos(math.radians(t)), math.sin(math.radians(t)); r0, r1 = R * 0.17, R - 6.5
+        slab(f, x + c * (r0 + r1) / 2, zc + s * (r0 + r1) / 2, r1 - r0, 4.2, y + 1.0, y + depth - 1.0, wood, a, ang=t, ch=1.2, ends=False, n=1)
+    lathe_y(f, [(R * 0.24, 0.0), (R * 0.24, depth), (R * 0.21, depth + 1.0), (R * 0.15, depth + 1.2)], x, y, zc, 18, wood, wear=0.6, var=0.8)
+    lathe_y(f, [(R * 0.155, depth), (R * 0.155, depth + 1.6), (R * 0.11, depth + 2.2), (0.1, depth + 2.4)], x, y, zc, 14, iron, wear=0.6)
+
 @cpiece("cv_cart", ["CvWood", "CvOchre", "WoodDark", "CvIron", "CvRope", "CvIndigo"], C1, "covered handcart: two spoked wheels, lashed canvas cover, folded shafts")
 def p_cart():
     m = Mesh()
-    bx(m, (0, 0, 31), (91, 83, 62), 2, faces="xXyY")                                  # dark solid core
-    bx(m, (0, 0, 56), (99, 93, 12), 0, r=1.5, var=0.4)                                # cart bed
-    bx(m, (0, 0, 77), (92, 92, 28), 1, faces="xXyY")                                  # load under the canvas
-    crown = lambda x: 100.0 - 8.0 * (abs(x) / 50.0) ** 3                              # soft rounded load, not a slab
-    nt = 16
-    for k in range(nt):                                                               # top of the tarpaulin with shallow folds
+    bx(m, (0, 0, 31), (89, 81, 62), 2, faces="xXyY")
+    for q in range(6): timber(m, (0, -40.4 + q * 16.2, 57), (98.6 - 1.4 * hash01(q, 3), 15.4, 7), 0, q, r=1.0, faces="xXyYZ", n=3)
+    bx(m, (0, 0, 77), (90, 90, 28), 1, faces="xXyY")
+    crown = lambda x: 100.0 - 8.0 * (abs(x) / 50.0) ** 3
+    nt = 20
+    for k in range(nt):
         rows = []
-        for y in (49.5, -49.5):
-            row = []
+        for q in range(5):
+            y = 49.4 - 98.8 * q / 4; row = []
             for j in (k, k + 1):
-                x = -50 + 100.0 * j / nt; z = crown(x); g = 0.90 + (0.10 if j % 3 else 0.0)
-                row.append(m.v((x, y, z), ((abs(x) / 50.0) ** 2 * (0.5 if x > 0 else -0.5), 0.0, 1.0), (x * 0.01, y * 0.01), (1.0, g, 0.5, 1.0)))
+                x = -50 + 100.0 * j / nt; sag = 0.7 * math.sin(j * 1.9 + q) * (1 if 0 < q < 4 else 0); g = 0.92 + 0.08 * math.sin(j * 1.9 + q)
+                row.append(m.v((x, y, crown(x) - 0.7 + sag * 0.9 if 0 < q < 4 else crown(x) - 1.2), ((abs(x) / 50.0) ** 2 * (0.5 if x > 0 else -0.5) - 0.12 * math.cos(j * 1.9 + q), (0.5 if q == 0 else (-0.5 if q == 4 else 0)), 1.0), (x * 0.01, y * 0.01), (1.0, g, 0.5, 1.0)))
             rows.append(row)
-        m.quad(rows[0][0], rows[0][1], rows[1][1], rows[1][0], 1)
-    def wheel(f, i):
-        zc, R = 38.0, 38.0
-        tyre = [(R - 2.6, 0.0), (R, 0.0), (R, 7.0), (R - 2.6, 7.0)]
-        felloe = [(R - 8.0, 0.5), (R - 2.6, 0.5), (R - 2.6, 5.5), (R - 8.0, 5.5)]
-        for prof, mat in ((tyre, 3), (felloe, 0)):
-            o = Mesh(); o.revolve(prof, seg=12, mat=mat, closed=True, wear=0.0, var=0.7); o.xform(R=rot_x(-90)); o.xform(t=(0, 42.6, zc)); f.add(o)
-        for a in range(8):
-            t = math.radians(a * 45 + 22.5); c, sn = math.cos(t), math.sin(t)
-            line(f, (c * 5, zc + sn * 5), (c * (R - 7), zc + sn * (R - 7)), 4.6, 46.4 + a * 0.01, 0)
-        o = Mesh(); o.revolve([(8.5, 0.0), (8.5, 6.0), (4.0, 7.6), (0.1, 7.8)], seg=8, mat=3, wear=0.0); o.xform(R=rot_x(-90)); o.xform(t=(0, 42.4, zc)); f.add(o)
-        disc(f, 0, zc, 3.2, 50.3, 0, n=8)
-    around(m, wheel, (0, 180))
-    def cloth(f, i):                                                               # waxed tarpaulin: soft shallow folds, gently sagging hem
-        n = 24
+        for a, b in zip(rows, rows[1:]): m.quad(a[0], a[1], b[1], b[0], 1)
+    around(m, lambda f, i: cart_wheel(f, 0, 38, 38, 42.6, 0, 3), (0, 180))
+    def cloth(f, i):                                                               # waxed tarpaulin: soft folds, scalloped hem
+        n = 32
         xs = [-50 + 100.0 * j / n for j in range(n + 1)]
-        ys = [48.2 + 1.5 * math.sin(j / n * 2 * math.pi * 3 + i * 1.7) * math.sin(math.pi * j / n) for j in range(n + 1)]
-        hem = [68 + 3.5 * math.sin(j / n * math.pi * 3) ** 2 - 2.0 + (8 if i % 2 == 0 else 0) for j in range(n + 1)]
-        sh = [0.93 + 0.07 * math.sin(j / n * 2 * math.pi * 3 + i * 1.7) * math.sin(math.pi * j / n) for j in range(n + 1)]
-        strip(f, xs, ys, hem, [h + 6 for h in hem], 5, sh=sh, lvl=(0.85, 0.90, 0.95))     # painted band along the hem
-        top = [crown(x) if i % 2 == 0 else 92.0 for x in xs]
-        strip(f, xs, ys, [h + 6 for h in hem], top, 1, sh=sh, lvl=(0.90, 0.96, 1.0))
-        for x in (-30, 30):                                                          # rope lashing down to the bed
-            line(f, (x, crown(x) if i % 2 == 0 else 92.0), (x + (6 if x < 0 else -6), 64), 2.6, 50.2, 4)
-            disc(f, x + (6 if x < 0 else -6), 64, 3.4, 50.3, 3, n=8)
+        fold = [math.sin(j / n * 2 * math.pi * 4 + i * 1.7) * math.sin(math.pi * j / n) for j in range(n + 1)]
+        hem = [66 + 4.0 * math.sin(j / n * math.pi * 3) ** 2 + (9 if i % 2 == 0 else 0) for j in range(n + 1)]
+        top = [crown(x) - 1.2 if i % 2 == 0 else 90.8 for x in xs]
+        lv = ((0.0, 0.9, 5, 0.80), (0.24, 1.0, 5, 0.95), (0.24, 1.0, 1, 0.95), (0.62, 0.75, 1, 1.0), (1.0, 0.0, 1, 1.0))
+        rows = []
+        for t, amp, mat, g in lv:
+            rows.append([f.v((xs[j], 48.6 + 1.5 * fold[j] * amp - 1.0 * t ** 3, hem[j] + (top[j] - hem[j]) * t), (-0.45 * math.cos(j / n * 2 * math.pi * 4 + i * 1.7) * amp, 1.0, 0.7 * t ** 3), (xs[j] * 0.01, t), (1.0, g * (0.86 + 0.14 * fold[j]), 0.5, 1.0)) for j in range(n + 1)])
+        for (a, b), mat in zip(((0, 1), (2, 3), (3, 4)), (5, 1, 1)):
+            for j in range(n): f.quad(rows[a][j], rows[a][j + 1], rows[b][j + 1], rows[b][j], mat)
+        ribbon(f, [(xs[j], hem[j] + 0.4) for j in range(n + 1)], 1.5, 49.0, 0.7, 4)
+        for x in (-30, 30):                                                          # rope lashing down to the bed, tied to a cleat
+            x1 = x + (6 if x < 0 else -6); rope(f, [(lerp(x, x1, t), 50.0 - 0.8 * abs(t - 0.5), lerp((crown(x) if i % 2 == 0 else 91.0), 60.5, t)) for t in (0, 0.25, 0.5, 0.75, 1.0)], 1.1, 4)
+            stud(f, x1, 60, 48.6, 2.9, 1.7, 3)
     around(m, cloth)
-    for x in (-30, 30): bx(m, (x, 0, crown(x) + 0.5), (2.6, 99, 0.7), 4, faces="Z")
+    for x in (-30, 30): rope(m, [(x, y, crown(x) - 0.75) for y in (-49.8, -25, 0, 25, 49.8)], 0.85, 4, up=(0, 0, 1))
     def shafts(f, i):
         for x in (-27, 27):
-            bx(f, (x, 48.0, 45), (7, 4, 68), 0, r=1.2, faces="xXYzZ", var=0.8)
-            bx(f, (x, 48.6, 70), (9, 2.8, 5), 3, faces="xXYzZ")
-        bx(f, (0, 48.0, 75), (60, 3.6, 5), 0, faces="xXYzZ", var=0.8)
+            slab(f, x, 44, 70, 7.4, 44, 49.6, 0, x + 40, ang=90, ch=1.8, ragged=0.6, n=3); slab(f, x, 70, 9.4, 5, 44, 50.2, 3, 2, ch=0.6, wood=False)
+        slab(f, 0, 75, 62, 5.4, 44, 49.9, 0, 9, ch=1.6)
+        for q in range(3): slab(f, 0, 17 + q * 16, 46, 14.6, 42, 45.4, 0, 30 + q, ch=0.9, ragged=0.8)
     around(m, shafts, (90,))
     def tail(f, i):
-        for q in range(4): bx(f, (-34.5 + q * 23, 47.2, 33), (22, 3.0, 40), 0, r=0.8, faces="xXYzZ", var=0.2 + 0.2 * q)
-        for z in (20, 46): bx(f, (0, 49.3, z), (94, 1.4, 5), 3, faces="xXYzZ")
-        for n_, r0 in enumerate((9,)): ring(f, 0, 35, r0, r0 + 4.0, 49.5 + n_ * 0.3, 4, n=12)
+        for q in range(4): slab(f, -34.5 + q * 23, 32, 44, 22, 43, 47.6 + 0.8 * hash01(q, 7), 0, 50 + q, ang=90, ch=1.0, ragged=0.9)
+        for z in (19, 46):
+            slab(f, 0, z, 95, 5, 44, 49.3, 3, 3, ch=0.7, wood=False)
+            for q in range(4): stud(f, -34.5 + q * 23, z, 49.2, 1.3, 0.8, 3)
+        for q in range(3): ribbon(f, circ(0.6 * q, 33 - q, 9.5 - q * 0.8, 26), 2.0, 49.2 + 0.25 * q, 0.8, 4, closed=True, var=0.3 + 0.2 * q)
     around(m, tail, (270,))
     return m
 
@@ -284,62 +352,66 @@ def p_cart():
 @cpiece("cv_tools", ["CvWood", "CvIron", "CvRope", "CvWoodDark", "CvSteel"], C1, "carter's tool chest: wooden lid with iron straps, saw, mallet, coiled rope")
 def p_tools():
     m = Mesh()
-    bx(m, (0, 0, 43), (91, 91, 86), 3, r=2.0, faces="xXyYz", var=0.35)
-    for q in range(5): bx(m, (-40 + q * 20, 0, 93), (19.4, 100, 14), 0, r=1.6, var=0.25 + 0.15 * q)
-    bx(m, (0, 0, 92), (98, 98, 10), 3, faces="Z")
-    for x in (-32, 32):
-        bx(m, (x, 0, 99.6), (8, 100, 0.8), 1, faces="Z")
-        for sy in (-1, 1): bx(m, (x, sy * 49.6, 93), (8, 0.8, 14), 1, faces="xXy" if sy < 0 else "xXY")
+    bx(m, (0, 0, 44), (87, 87, 86), 3, faces="xXyYz", var=0.35)
+    def body(f, i):
+        for q in range(5): slab(f, -36 + q * 18, 45, 78, 17.3, 42, 44.6 + 0.9 * hash01(q, i, 3), 3, q * 3 + i, ang=90, ch=1.0, n=4)
+        slab(f, 0, 4, 99, 8, 42, 49.0, 3, 20 + i, ch=1.2)
+    around(m, body)
     for sx in (-1, 1):
-        for sy in (-1, 1): bx(m, (sx * 45, sy * 45, 43), (9, 9, 86), 1, r=1.2, faces="xXyYz")
-    bx(m, (0, 0, 3), (97, 97, 6), 1, faces="xXyYz")
+        for sy in (-1, 1): post(m, sx * 45.2, sy * 45.2, 7, 87, 9, 9, 1, 3, r=1.2, faces="xXyY"); m.C[-1] = m.C[-1]
+    for q in range(5): timber(m, (-40 + q * 20, 0, 93), (19.3, 100 - 1.2 * hash01(q, 4), 13.4), 0, 70 + q, r=1.7, n=4, faces="xXyYzZ")
+    for x in (-32, 32):
+        bx(m, (x, 0, 93), (8, 100.6, 14), 1, r=1.4, faces="xXyYZ")
+        def st(f, i, x=x): stud(f, x, 93, 50.2, 1.5, 0.4, 1); stud(f, -x, 93, 50.2, 1.5, 0.4, 1)
+        if x > 0: around(m, st, (0, 180))
+    def rail(f): slab(f, 0, 79, 80, 5.4, 43, 47.6, 0, 11, ch=1.2)
     def saw(f, i):
-        bx(f, (0, 46.4, 78), (78, 2.0, 5), 0, faces="xXYzZ")                           # hanging rail
-        blade = [(-34, 30), (16, 50), (16, 66), (-34, 40)]
-        plate(f, blade, 48.2, 4)
-        for k in range(7):
-            x = -34 + k * 7.0; z = 30 + (x + 34) * 0.4
-            plate(f, [(x, z), (x + 3.5, z - 4.6), (x + 7.0, z + 2.8)], 48.2, 4)
-        ring(f, 24, 58, 6, 12, 49.4, 0, n=10); bx(f, (15, 48.8, 58), (6, 2.4, 20), 0, faces="xXYzZ", var=0.9)
-        bx(f, (22, 48.4, 72), (3, 3, 10), 1, faces="xXYzZ")
+        rail(f); T = 14; L_ = 60.0
+        blade = [(-35, 41)] + [p for k in range(T) for p in ((-35 + k * L_ / T, 30 + 0.40 * k * L_ / T), (-35 + (k + 0.5) * L_ / T, 26.6 + 0.40 * (k + 0.5) * L_ / T))][0:] + [(25, 54), (25, 68)]
+        relief(f, blade, 46.6, 0.8, 4, bev=0.25)
+        relief(f, fillet([(15, 48), (24, 44), (37, 50), (39, 66), (30, 73), (17, 68)], 5.0, 5), 46.9, 2.2, 0, bev=1.0, var=0.9)
+        relief(f, circ(28, 58.5, 4.6, 18, rz=7.0), 49.1, 0.25, 3, bev=0.1)
+        for p in ((19.5, 52), (20.5, 64)): stud(f, p[0], p[1], 49.0, 1.2, 0.6, 1)
+        rope(f, [(28, 48.4, 66), (27, 49.0, 73), (26, 48.8, 79)], 0.9, 2)
     def mallet(f, i):
-        bx(f, (0, 46.4, 78), (78, 2.0, 5), 0, faces="xXYzZ")
-        bx(f, (-18, 48.0, 46), (8, 3.6, 52), 0, r=1.2, faces="xXYzZ", var=0.8)
-        bx(f, (-18, 47.8, 68), (30, 4.4, 17), 0, r=1.5, faces="xXYzZ", var=0.2)
-        for x in (-30, -6): bx(f, (x, 48.2, 68), (3, 4.2, 18), 1, faces="xXYzZ")
-        line(f, (14, 74), (30, 24), 4.5, 48.0, 1); ring(f, 12, 79, 3.5, 8, 48.4, 1, n=10)    # wrench
-    def rope(f, i):
-        for n_, (r0, dx_, dz_) in enumerate(((19.0, 0.0, 0.0), (14.0, 1.5, -1.0), (9.5, -0.5, 0.5))):
-            o = Mesh(); o.revolve([(r0 + 2.6, 0.0), (r0 + 1.8, 3.0), (r0, 4.1), (r0 - 1.8, 3.0), (r0 - 2.6, 0.0)], seg=14, mat=2, wear=0.0, var=0.3 + 0.2 * n_)
-            o.C = [(c[0], 0.40 if p[2] < 1.0 else (0.75 if p[2] < 3.0 else 1.0), c[2], c[3]) for p, c in zip(o.P, o.C)]   # dark in the grooves between the strands
-            o.xform(R=rot_x(-90)); o.xform(t=(dx_, 45.6 + n_ * 0.3, 44 + dz_)); f.add(o)
-        disc(f, 0.5, 44.5, 7.0, 45.9, 3, n=12)
-        bx(f, (0, 48.6, 66), (9, 3.0, 16), 1, faces="xXYzZ")
-        line(f, (14, 30), (24, 8), 4.2, 48.0, 2)
-    around(m, saw, (0,)); around(m, mallet, (180,)); around(m, rope, (90, 270))
+        rail(f)
+        slab(f, -18, 45, 54, 7.0, 45, 49.0, 0, 3, ang=90, ch=1.9, crown=0.2)
+        slab(f, -18, 68, 32, 17, 44, 49.6, 0, 4, ch=2.2, var=0.2)
+        for x in (-30.5, -5.5): slab(f, x, 68, 18, 3.4, 44, 50.1, 1, 2, ang=90, ch=0.6, wood=False)
+        w = spline([(12, 70), (15.5, 52), (24, 30), (29, 23), (33, 27), (29.5, 34), (21, 54), (18.5, 71)], 4, closed=True)     # spanner
+        relief(f, w, 46.0, 1.8, 4, bev=0.8); ribbon(f, arc(15, 76.5, 5.6, -30, 250, 20), 4.0, 46.2, 1.8, 4)
+    def coil(f, i):
+        for n_, (r0, dx_, dz_) in enumerate(((19.5, 0, 0), (15.2, 1.0, -0.8), (10.9, -0.3, 0.4))):
+            rope(f, [(dx_ + math.cos(t) * r0, 46.4 + 0.5 * math.sin(3 * t + n_), 44 + dz_ + math.sin(t) * r0) for t in [2 * math.pi * k / 30 for k in range(30)]], 2.4, 2, var=0.25 + 0.25 * n_, closed=True)
+        rope(f, [(6, 48, 25), (13, 48.4, 21), (17, 48.2, 13), (15, 47.8, 9)], 1.9, 2)
+        slab(f, 0, 68, 20, 7, 43, 48.6, 1, 2, ang=90, ch=1.2, wood=False); stud(f, 0, 72, 48.5, 1.8, 1.0, 1)
+    around(m, saw, (0,)); around(m, mallet, (180,)); around(m, coil, (90, 270))
     return m
 
 # ------------------------------------------------------------------ rack of folded paper lanterns (2 m)
 @cpiece("cv_rack", ["CvWoodDark", "CvPaper", "CvIndigo"], C2, "rack of folded paper lanterns with a faint glow (2 m)")
 def p_rack():
     m = Mesh()
-    bx(m, (0, 0, 100), (88, 88, 196), 2, faces="xXyY")
+    bx(m, (0, 0, 100), (86, 86, 196), 2, faces="xXyY")
     for sx in (-1, 1):
-        for sy in (-1, 1): bx(m, (sx * 45.5, sy * 45.5, 100), (9, 9, 200), 0, r=1.5, faces="xXyYZ")
-    bx(m, (0, 0, 7), (100, 100, 14), 0, r=2.0, faces="xXyYZ")
-    for z in (73, 135): bx(m, (0, 0, z), (100, 100, 6), 0)
-    bx(m, (0, 0, 196), (100, 100, 8), 0, r=2.0)
+        for sy in (-1, 1): post(m, sx * 45.2, sy * 45.2, 0, 200, 9.4, 9.4, 0, 2, r=2.0, n=5)
+    timber(m, (0, 0, 7), (99.6, 99.6, 13.6), 0, 1, r=2.4, faces="xXyYZ", n=2)
+    for z in (73, 135): timber(m, (0, 0, z), (99.0, 99.0, 5.6), 0, z, r=1.4, n=2)
+    timber(m, (0, 0, 196), (100, 100, 8), 0, 5, r=2.4, n=2)
     def face(f, i):
         for row, (z0, z1) in enumerate(((14, 70), (76, 132), (138, 192))):
+            for s in (-1, 1): slab(f, s * 36.6, z1 - 4.4, 15, 3.6, 43, 47.0, 0, row, ang=-45 * s, ch=0.9)                # knee braces under the shelves
             for q, x in enumerate((-21, 21)):
-                h = 34.0 + 8.0 * ((q + row + i) % 2)
-                prof = [(9.0, 0.0), (14.5, h * 0.12), (17.0, h * 0.3), (17.8, h * 0.5), (17.0, h * 0.7), (14.5, h * 0.86), (9.0, h - 1)]
-                o = Mesh(); o.revolve(prof, seg=14, a0=0.0, a1=180.0, mat=1, crease=60, wear=0.0, var=hash01(i, row, q))
-                o.xform(t=(x, 43.5, z0 + 3)); squashed(o, 43.5, 0.36); f.add(o)
-                for zc, rc in ((z0 + 1.0, 10.5), (z0 + h + 1.5, 10.0)):                    # wooden caps, round like the lantern and closed onto it
-                    o = Mesh(); o.revolve([(0.5, -0.1), (rc, 0.0), (rc, 4.0), (0.5, 4.1)], seg=14, a0=0.0, a1=180.0, mat=0, crease=40, wear=0.0, var=0.9)
-                    o.xform(t=(x, 43.5, zc)); squashed(o, 43.5, 0.36); f.add(o)
-                line(f, (x, z0 + h + 5), (x, z1 + 3), 1.4, 46.0, 0)
+                h = 34.0 + 8.0 * ((q + row + i) % 2); prof = []; N = 6                                                    # paper bellies between the hoops: a ribbed outline
+                for k in range(N):
+                    for t in (0.06, 0.5, 0.94):
+                        u = (k + t) / N; prof.append((8.6 + 9.6 * math.sin(math.pi * (0.10 + 0.80 * u)) ** 0.8 - (0.9 if t != 0.5 else 0.0), h * u))
+                o = Mesh(); o.revolve(prof, seg=12, a0=0.0, a1=180.0, mat=1, crease=80, wear=0.0, var=hash01(i, row, q))
+                o.xform(t=(x, 43.0, z0 + 3)); squashed(o, 43.0, 0.36); f.add(o)
+                for zc, rc in ((z0 + 1.0, 10.5), (z0 + h + 1.5, 10.0)):
+                    o = Mesh(); o.revolve([(0.5, -0.1), (rc, 0.0), (rc, 4.0), (0.5, 4.1)], seg=12, a0=0.0, a1=180.0, mat=0, crease=40, wear=0.5, var=0.9)
+                    o.xform(t=(x, 43.0, zc)); squashed(o, 43.0, 0.40); f.add(o)
+                rope(f, [(x, 45.0, z0 + h + 5), (x, 45.6, z1 + 2)], 0.6, 0, seg=5)
     around(m, face)
     return m
 
@@ -347,165 +419,185 @@ def p_rack():
 @cpiece("cv_cabinet", ["CvPlum", "CvWoodDark", "CvBrass"], C2, "merchant's cabinet of small drawers (2 m)")
 def p_cabinet():
     m = Mesh()
-    bx(m, (0, 0, 5), (100, 100, 10), 1, r=2.0, faces="xXyYZ")
-    bx(m, (0, 0, 100), (95, 95, 182), 1, r=2.0, faces="xXyY")
-    bx(m, (0, 0, 189), (98, 98, 6), 0, faces="xXyYz")
-    bx(m, (0, 0, 196), (100, 100, 8), 1, r=2.0)
+    bx(m, (0, 0, 100), (89, 89, 190), 1, faces="xXyY")
+    timber(m, (0, 0, 5.5), (99.6, 99.6, 11), 1, 1, r=2.6, faces="xXyYZ")
+    timber(m, (0, 0, 188.5), (97, 97, 5), 0, 2, r=1.6, faces="xXyYz", var=0.5)
+    timber(m, (0, 0, 195.5), (100, 100, 9), 1, 3, r=3.2)
+    for sx in (-1, 1):
+        for sy in (-1, 1): post(m, sx * 45.4, sy * 45.4, 11, 186, 7.6, 7.6, 1, 2, r=1.6, faces="xXyY", n=5)
     def face(f, i):
         z = 13.0
         for row, h in enumerate((34, 30, 28, 25, 23, 21)):
-            n = 2 if row < 2 else 3
-            w = 88.0 / n
+            n = 2 if row < 2 else 3; w = 83.0 / n
+            slab(f, 0, z - 1.2, 84, 2.6, 43, 48.4, 1, row, ch=0.7, n=2)
             for q in range(n):
-                x = -44 + w * (q + 0.5)
-                bx(f, (x, 48.2, z + h / 2), (w - 3.0, 2.6, h - 3.0), 0, faces="xXYzZ", var=hash01(i, row, q))
-                bx(f, (x, 50.0, z + h / 2 + 1), (7, 1.2, 4), 2, faces="xXYzZ")
+                x = -41.5 + w * (q + 0.5); d = 0.9 * hash01(i, row, q, 3); v = hash01(i, row, q)
+                slab(f, x, z + h / 2 + 0.6, w - 2.4, h - 3.4, 43, 47.0 + d, 0, row * 5 + q, ch=0.9, wood=False, var=v, n=2)
+                slab(f, x, z + h / 2 + 0.6, w - 9.0, h - 10.0, 46, 47.9 + d, 0, row * 5 + q, ch=1.6, wood=False, var=v, n=2)
+                zz = z + h / 2 + 2.2; relief(f, fillet([(x - 6.0, zz - 2.2), (x + 6.0, zz - 2.2), (x + 6.0, zz + 2.2), (x - 6.0, zz + 2.2)], 2.0, 4), 47.8 + d, 0.6, 2, bev=0.3)
+                rope(f, [(x - 4.4 + 8.8 * t, 49.0 + d, zz + 0.4 - 4.6 * math.sin(math.pi * t) ** 0.6) for t in [k / 8.0 for k in range(9)]], 0.7, 2, seg=5)
             z += h + 2.3
     around(m, face)
     return m
 
 # ------------------------------------------------------------------ the great festival drum (100 x 200 x 200): landmark of site A
-@cpiece("cv_drum", ["CvWoodDark", "CvRed", "CvSkin", "CvBrass", "WoodDark", "CvIron"], CL, "great festival barrel drum in its cradle (landmark, 1x2 m, 2 m)")
+@cpiece("cv_drum", ["CvWoodDark", "CvRed", "CvSkin", "CvBrass", "WoodDark", "CvRope"], CL, "great festival barrel drum in its cradle (landmark, 1x2 m, 2 m)")
 def p_drum():
-    m = Mesh()
-    bx(m, (0, 0, 7), (100, 200, 14), 0, r=2.0, faces="xXyYZ")                         # plinth
-    bx(m, (0, 0, 193), (100, 200, 14), 0, r=2.0)                                      # lintel, flat top
-    for sy in (-1, 1): bx(m, (0, sy * 95, 100), (100, 10, 172), 0, faces="xXyY", var=0.7)   # end walls of the cradle
-    bx(m, (0, 0, 100), (36, 184, 174), 4, faces="xX")                                 # dark back panel behind the barrel
-    zc = 100.5
-    prof = [(71.0, -46.5), (78.0, -36.0), (83.5, -20.0), (85.5, 0.0), (83.5, 20.0), (78.0, 36.0), (71.0, 46.5)]
-    def lay(o):                                                                      # lathe axis Z -> world X
-        o.xform(R=rot_y(90)); o.xform(t=(0, 0, zc)); m.add(o)
-    for k in range(16):                                                              # staves
-        o = Mesh(); d = 0.0 if k % 2 == 0 else -1.0
-        o.revolve([(r + d, z) for r, z in prof], seg=3, a0=k * 22.5 + 0.6, a1=(k + 1) * 22.5 - 0.6, mat=1, crease=60, wear=0.0, var=0.15 if k % 2 else 0.85); lay(o)
-    o = Mesh(); o.revolve([(68.0, -44.0), (80.0, 0.0), (68.0, 44.0)], seg=48, mat=4, wear=0.0); lay(o)    # closes the grooves between staves
-    for x0 in (-27.0, 27.0):                                                         # two iron hoops
-        o = Mesh(); o.revolve([(80.5, x0 - 4), (85.6, x0 - 3), (85.6, x0 + 3), (80.5, x0 + 4)], seg=48, mat=4, wear=0.0); lay(o)
-    for sx in (-1, 1):                                                               # rims of the skins
-        o = Mesh(); o.revolve([(68.0, sx * 45.0), (74.5, sx * 45.5), (73.0, sx * 49.0), (66.0, sx * 49.2)][::sx], seg=48, mat=1, wear=0.0, var=0.5); lay(o)
+    """Barrel with its axis along X. The skins stand 49 out, the red staves swell behind them from r 73 to 86, the cradle boards lie 13 back: the round body is seen from the front.
+    Sight is closed by the centre panel, the end walls, the plinth and the lintel (no line through the collision box is open)."""
+    m = Mesh(); zc = 100.5
+    timber(m, (0, 0, 7), (100, 200, 14), 0, 1, r=3.0, faces="xXyYZ", n=4); timber(m, (0, 0, 193), (100, 200, 14), 0, 2, r=3.0, n=4)
+    bx(m, (0, 0, 100), (40, 186, 174), 4, faces="xX")
+    for sy in (-1, 1): bx(m, (0, sy * 93, 100), (92, 10, 174), 4, faces="xXyY")
+    for sx in (-1, 1):
+        for sy in (-1, 1): post(m, sx * 43, sy * 93, 13, 187, 14, 14, 0, 3, r=2.4, faces="xXyY", n=5)                     # corner posts of the cradle
+    prof = [(71.5, -46.0), (75.5, -40.0), (80.0, -30.0), (83.6, -18.0), (85.6, -6.0), (85.6, 6.0), (83.6, 18.0), (80.0, 30.0), (75.5, 40.0), (71.5, 46.0)]
+    def lay(o): o.xform(R=rot_y(90)); o.xform(t=(0, 0, zc)); m.add(o)
+    for k in range(20):                                                                                                 # staves, each with rounded long edges
+        a0, a1 = k * 18.0, (k + 1) * 18.0; o = Mesh(); rows = []
+        for t, d, wr in ((0.02, -1.5, 0.0), (0.09, -0.25, 0.7), (0.35, 0.0, 0.0), (0.65, 0.0, 0.0), (0.91, -0.25, 0.7), (0.98, -1.5, 0.0)):
+            a = math.radians(lerp(a0, a1, t)); tilt = (t - 0.5) * 0.7; row = []
+            for i, (r, z) in enumerate(prof):
+                p0, p1 = prof[max(i - 1, 0)], prof[min(i + 1, len(prof) - 1)]; nz = -(p1[0] - p0[0]) / (p1[1] - p0[1])
+                row.append(o.v((math.cos(a) * (r + d), math.sin(a) * (r + d), z), (math.cos(a + tilt), math.sin(a + tilt), nz), (0, 0), (1.0 - wr * 0.6, 0.55 if d < -1 else (0.70 + 0.30 * (1 - abs(z) / 46.0) if abs(z) < 40 else 0.72), hash01(k, 5), 1.0)))
+            rows.append(row)
+        for r0, r1 in zip(rows, rows[1:]):
+            for i in range(len(prof) - 1): o.quad(r0[i], r0[i + 1], r1[i + 1], r1[i], 1)
+        lay(o)
+    o = Mesh(); o.revolve([(r - 1.6, z) for r, z in prof], seg=40, mat=4, wear=0.0); lay(o)
+    for x0 in (-16.0, 16.0):
+        o = Mesh(); o.revolve([(83.6, x0 - 3.6), (86.2, x0 - 2.8), (86.2, x0 + 2.8), (83.6, x0 + 3.6)], seg=48, mat=3, wear=0.0); lay(o)
     def head(f, i):
-        disc(f, 0, zc, 68, 48.0, 2, n=48)
-        for k in range(12):
-            a = 2 * math.pi * k / 12
-            disc(f, math.cos(a) * 62.5, zc + math.sin(a) * 62.5, 3.4, 48.6, 3, n=6)
-        ring(f, 0, zc, 29, 32.5, 48.4, 1, n=36)
-        for k in range(3):                                                           # three swirling commas
-            a0 = 2 * math.pi * k / 3 + 0.5
-            outer = [(math.cos(a0 + t * 1.9) * 25, zc + math.sin(a0 + t * 1.9) * 25) for t in (0.0, 0.25, 0.5, 0.75, 1.0)]
-            inner = [(math.cos(a0 + t * 1.9) * (25 - 17 * (1 - t)), zc + math.sin(a0 + t * 1.9) * (25 - 17 * (1 - t))) for t in (0.75, 0.5, 0.25, 0.0)]
-            plate(f, outer + inner, 48.6, 1)
-        disc(f, 0, zc, 6, 48.9, 3, n=8)
+        # skin: stretched over the rim, a shade lighter where it is struck, two rows of domed nails
+        rows = []; S = 56
+        for r, y, ny, g in ((0.0, 47.6, 1.0, 1.0), (24.0, 47.5, 1.0, 1.0), (44.0, 47.3, 1.0, 0.97), (58.0, 47.4, 0.97, 0.88), (64.5, 48.3, 0.95, 0.95), (69.5, 48.9, 0.9, 1.0), (72.6, 48.2, 0.5, 0.92), (73.8, 46.2, 0.05, 0.80), (74.2, 41.0, 0.0, 0.72), (74.0, 38.6, -0.1, 0.45)):
+            rows.append([f.v((math.cos(2 * math.pi * k / S) * r, y - 0.3, zc + math.sin(2 * math.pi * k / S) * r), (math.cos(2 * math.pi * k / S) * math.sqrt(1 - ny * ny) * (1 if ny < 0.96 else -1), ny, math.sin(2 * math.pi * k / S) * math.sqrt(1 - ny * ny) * (1 if ny < 0.96 else -1)), (r * 0.01, k * 0.02), (1.0, g, 0.5, 1.0)) for k in range(S)])
+        for a, b in zip(rows, rows[1:]):
+            for k in range(S): f.quad(a[k], a[(k + 1) % S], b[(k + 1) % S], b[k], 2)
+        for k in range(40): t = 2 * math.pi * k / 40; stud(f, math.cos(t) * 69.6, zc + math.sin(t) * 69.6, 48.3, 2.1, 1.7, 3, seg=7)
+        for k in range(40):
+            t = 2 * math.pi * (k + 0.5) / 40; o = Mesh(); stud(o, 0, 0, 0, 2.0, 1.4, 3, seg=6)                             # second row, on the side of the skin
+            o.xform(R=rot_x(-90)); o.xform(R=rot_y(90)); o.xform(R=IDENT); c, s = math.cos(t), math.sin(t)
+            P = []
+            for p, n in zip(o.P, o.N): P.append(((c * (74.0 + p[0]) - s * p[1], 43.0 + p[2], zc + s * (74.0 + p[0]) + c * p[1]), (c * n[0] - s * n[1], n[2], s * n[0] + c * n[1])))
+            o.P = [q[0] for q in P]; o.N = [q[1] for q in P]
+            for ti, (a, b, c_) in enumerate(o.T): 
+                nn = cross(sub(o.P[b], o.P[a]), sub(o.P[c_], o.P[a]))
+                if dot(nn, add(add(o.N[a], o.N[b]), o.N[c_])) > 0: o.T[ti] = (a, c_, b)
+            f.add(o)
+        ribbon(f, circ(0, zc, 33.0, 56), 3.4, 47.15, 0.35, 1, closed=True); ribbon(f, circ(0, zc, 53.5, 64), 1.4, 47.05, 0.3, 1, closed=True)
+        swirl(f, 0, zc, 25.5, 47.15, 0.4, 1, n=18)
     around(m, head, (90, 270))
-    def chocks(f, i):                                                                # cradle board with a round opening, clear of the rim
+    def cradle(f, i):                                                                                                   # boards with a round opening, 13 behind the skins, and a carved foot under the barrel
+        R = 88.0
         for sx in (-1, 1):
             for sz in (-1, 1):
-                arc = [(sx * 78.0 * math.cos(math.radians(d)), zc + sz * 78.0 * math.sin(math.radians(d))) for d in range(90, -1, -10)]
-                plate(f, [(sx * 92, zc + sz * 86.5), (0.0, zc + sz * 86.5)] + arc + [(sx * 92, zc)], 49.4, 0, var=0.35)
-    around(m, chocks, (90, 270))
+                a_ = [(sx * R * math.sin(math.radians(d)), zc + sz * R * math.cos(math.radians(d))) for d in range(12, 91, 6)]
+                a_ = [(max(-87.5, min(87.5, p[0])), max(13.5, min(187.5, p[1]))) for p in a_]
+                plate(f, a_ + [(sx * 87.5, zc + sz * 87.0)], 36.0, 4, var=0.35)
+        foot = arc(0, zc, 80.5, 222, 318, 24) + [(64, 13), (-64, 13)]
+        relief(f, foot, 37.0, 10.5, 0, bev=1.6, var=0.3)
+        for s in (-1, 1): relief(f, [(s * 86.5, 186.5), (s * 46, 186.5), (s * 46, 181.0)] + arc(s * 46, 145.5, 34, 90, 0 if s > 0 else 180, 10)[1:] + [(s * 86.5, 145.5)], 38.0, 6.0, 0, bev=1.2, var=0.6)         # knee brackets
+        rp = [(-88 + 176 * t, 48.2, 191.5 - 9.0 * math.sin(math.pi * t) - 1.8 * math.sin(math.pi * 3 * t) ** 2) for t in [k / 36.0 for k in range(37)]]
+        for q in range(2): rope(f, [(p[0], p[1] - 0.6 + 1.3 * math.sin(k * 0.9 + q * math.pi), p[2] + 1.3 * math.cos(k * 0.9 + q * math.pi)) for k, p in enumerate(rp)], 1.7, 5, var=0.3 + 0.4 * q)            # twisted festival rope on the lintel
+        for x in (-58.7, 0.0, 58.7):
+            k = int(round((x + 88) / 176 * 36)); zt = rp[k][2] - 1; lathe_y(f, [(2.6, 0), (2.6, 1.6), (0.1, 2.4)], x, 47.0, zt, 10, 3)
+            o = Mesh(); o.revolve([(0.1, -13), (3.6, -13), (2.0, -3.5), (2.4, -2), (1.6, 0)], seg=9, mat=5, wear=0.0, crease=50); f.add(o, t=(x, 46.8, zt - 1))
+    around(m, cradle, (90, 270))
     def end(f, i):
-        for z in (30, 160):                                                          # oak battens with brass studs
-            bx(f, (0, 100.3, z + 5), (90, 1.2, 10), 0, faces="xXYzZ", var=0.25)
-            for x in (-38, -19, 0, 19, 38): disc(f, x, z + 5, 2.2, 101.1, 3, n=8)
-        disc(f, 0, zc, 27, 100.2, 3, n=20); disc(f, 0, zc, 23.5, 100.35, 2, n=20)     # small painted drum head
-        ring(f, 0, zc, 15, 17.5, 100.5, 1, n=20)
-        for k in range(3):
-            a0 = 2 * math.pi * k / 3 + 0.5
-            outer = [(math.cos(a0 + t * 1.9) * 13, zc + math.sin(a0 + t * 1.9) * 13) for t in (0.0, 0.25, 0.5, 0.75, 1.0)]
-            inner = [(math.cos(a0 + t * 1.9) * (13 - 9 * (1 - t)), zc + math.sin(a0 + t * 1.9) * (13 - 9 * (1 - t))) for t in (0.75, 0.5, 0.25, 0.0)]
-            plate(f, outer + inner, 100.65, 1)
-        for k in range(10):
-            a = 2 * math.pi * k / 10
-            disc(f, math.cos(a) * 20.5, zc + math.sin(a) * 20.5, 1.5, 100.6, 3, n=6)
+        for q in range(5): slab(f, -30 + q * 15, 100, 173, 14.4, 95, 98.4 + 0.6 * hash01(q, i), 0, q + 9 * i, ang=90, ch=1.0, n=6)
+        for z in (32, 168):
+            slab(f, 0, z, 92, 11, 96, 100.2, 0, 3, ch=1.4, n=3, var=0.25)
+            for x in (-38, -19, 0, 19, 38): stud(f, x, z, 100.1, 2.2, 0.9, 3)
+        relief(f, circ(0, zc, 29, 40), 98.0, 2.0, 3, bev=1.0); relief(f, circ(0, zc, 25, 40), 99.6, 0.9, 2, bev=0.6)
+        ribbon(f, circ(0, zc, 18.0, 36), 1.8, 100.4, 0.3, 1, closed=True); swirl(f, 0, zc, 13.5, 100.4, 0.35, 1, n=12)
+        for k in range(16): a = 2 * math.pi * k / 16; stud(f, math.cos(a) * 22, zc + math.sin(a) * 22, 100.4, 1.1, 0.6, 3, seg=6)
     around(m, end, (0, 180))
     return m
 
 # ------------------------------------------------------------------ festival float (100 x 200 x 200): second landmark of site A
-@cpiece("cv_float", ["CvTeal", "CvWoodDark", "CvRed", "CvBrass"], CL, "festival float on wheels with a red roof (landmark, 1x2 m, 2 m)")
+@cpiece("cv_float", ["CvTeal", "CvWoodDark", "CvRed", "CvBrass", "CvWood"], CL, "festival float on wheels with a red roof (landmark, 1x2 m, 2 m)")
 def p_float():
     m = Mesh()
-    bx(m, (0, 0, 18), (84, 184, 36), 1, faces="xXyY")
-    bx(m, (0, 0, 46), (99, 199, 24), 1, r=2.5)
-    bx(m, (0, 0, 100), (95, 195, 84), 0, r=2.0, faces="xXyY")
-    bx(m, (0, 0, 146), (100, 200, 8), 3, r=1.5)
-    bx(m, (0, 0, 169), (90, 190, 38), 2, faces="xXyY")
-    bx(m, (0, 0, 190), (100, 200, 8), 2, r=2.0)
-    bx(m, (0, 0, 197), (100, 200, 6), 1, r=1.5)
+    bx(m, (0, 0, 18), (82, 184, 36), 1, faces="xXyY")
+    timber(m, (0, 0, 46), (99, 199, 22), 1, 1, r=3.4, n=4)
+    bx(m, (0, 0, 100), (91, 191, 88), 0, faces="xXyY")
+    for z, h, w in ((61, 6, 98), (143, 7, 100)): bx(m, (0, 0, z), (w, w + 100, h), 3, r=2.2)
+    bx(m, (0, 0, 167), (88, 188, 42), 2, faces="xXyY")
+    bx(m, (0, 0, 189.5), (100, 200, 8), 2, r=2.8); timber(m, (0, 0, 196.8), (100, 200, 6.4), 1, 3, r=2.2, n=4)
     for sx in (-1, 1):
-        for sy in (-1, 1): bx(m, (sx * 45.5, sy * 95.5, 122), (9, 9, 136), 1, r=1.5, faces="xXyY")
+        for sy in (-1, 1): post(m, sx * 45.2, sy * 95.2, 57, 187, 9, 9, 1, 2, r=2.0, faces="xXyY", n=4)
+    def garland(f, x0, x1, y, n):                                                                                       # scalloped cloth under the eave, with tassels
+        w = (x1 - x0) / n
+        for k in range(n):
+            xa = x0 + w * k; pts = [(xa + 0.4, 186)] + [(xa + w * t, 175.5 - 7.5 * math.sin(math.pi * t)) for t in [j / 10.0 for j in range(11)]] + [(xa + w - 0.4, 186)]
+            relief(f, pts, y, 1.0, 2 if k % 2 else 0, bev=0.5, var=hash01(k, 3)); ribbon(f, [(xa + w * t, 176.0 - 7.5 * math.sin(math.pi * t)) for t in [j / 10.0 for j in range(11)]], 1.6, y + 0.7, 0.7, 3)
+        for k in range(1, n):
+            o = Mesh(); o.revolve([(0.1, -13), (2.9, -13), (1.5, -3), (2.0, -1), (0.2, 0)], seg=8, mat=3, wear=0.0, crease=50); f.add(o, t=(x0 + w * k, y + 0.6, 177))
+    def rosette(f, x, z, r, y, s):
+        relief(f, circ(x, z, r, 40), y, 1.4, 3, bev=1.0); relief(f, circ(x, z, r * 0.84, 36), y + 1.0, 0.8, 2, bev=0.5)
+        for k in range(s):                                                                                              # petals
+            a = 360.0 * k / s; ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a)); L = r * 0.72; w = r * 1.9 / s
+            relief(f, [(x + ca * u - sa * v, z + sa * u + ca * v) for u, v in [(r * 0.2 + (L - r * 0.2) * t, w * math.sin(math.pi * t ** 0.8) * 0.8) for t in [j / 6.0 for j in range(7)]] + [(r * 0.2 + (L - r * 0.2) * t, -w * math.sin(math.pi * t ** 0.8) * 0.8) for t in [j / 6.0 for j in range(5, 0, -1)]]], y + 1.7, 0.6, 3, bev=0.4, var=hash01(k))
+        stud(f, x, z, y + 1.9, r * 0.22, 1.4, 0, seg=16)
     def side(f, i):
-        y = 47.8
-        for x in (-62, 62):                                  # wheels
-            ring(f, x, 31, 23, 31, 48.6, 1, n=16)
-            disc(f, x, 31, 23, 48.0, 2, n=16)
-            for a in range(0, 180, 45):
-                c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
-                line(f, (x - c * 24, 31 - s * 24), (x + c * 24, 31 + s * 24), 4.5, 49.0 + a * 0.001, 3)
-            disc(f, x, 31, 7, 49.6, 3, n=10)
-        for x in (-32, 32): bx(f, (x, 48.6, 100), (5, 2.0, 82), 3, faces="xXY")
-        for x in (-62, 0, 62):
-            disc(f, x, 102, 22 if x == 0 else 19, y, 3); disc(f, x, 102, 17 if x == 0 else 14, y + 0.3, 2)
-            disc(f, x, 102, 8, y + 0.6, 3, n=10)
-        for k in range(12):                                  # tassels of the roof
-            x = -82.5 + k * 15
-            plate(f, [(x - 5, 186), (x + 5, 186), (x + 3, 168), (x, 160), (x - 3, 168)], 46.0, 3)
+        for x in (-62, 62): cart_wheel(f, x, 31, 31, 41.5, 4, 3, spokes=8, seg=36, depth=6.4)
+        for x in (-31, 31): slab(f, x, 102, 76, 7, 44, 48.6, 1, 5, ang=90, ch=1.4)
+        for x, w in ((-62, 50), (0, 50), (62, 50)): ribbon(f, fillet([(x - w / 2, 67), (x + w / 2, 67), (x + w / 2, 137), (x - w / 2, 137)], 7, 5), 1.6, 45.5, 0.6, 3, closed=True)
+        rosette(f, 0, 102, 21, 45.4, 12); rosette(f, -62, 102, 18, 45.4, 10); rosette(f, 62, 102, 18, 45.4, 10)
+        garland(f, -90, 90, 44.6, 9)
+        for k in range(13): stud(f, -90 + 15 * k, 143, 49.9, 1.5, 0.4, 3)
     around(m, side, (90, 270))
     def end(f, i):
-        ring(f, 0, 102, 24, 30, 97.8, 3); disc(f, 0, 102, 24, 97.7, 2)
-        plate(f, [(-9, 88), (9, 88), (14, 102), (9, 116), (-9, 116), (-14, 102)], 98.1, 3)
-        for k in range(6):
-            x = -37.5 + k * 15
-            plate(f, [(x - 5, 186), (x + 5, 186), (x + 3, 168), (x, 160), (x - 3, 168)], 95.6, 3)
+        ribbon(f, fillet([(-37, 67), (37, 67), (37, 137), (-37, 137)], 8, 6), 1.6, 95.5, 0.6, 3, closed=True)
+        rosette(f, 0, 102, 28, 95.4, 14); garland(f, -40, 40, 94.6, 4)
+        for q in range(2): slab(f, 0, 9.5 + q * 17.5, 82, 16.4, 90, 93.0, 1, q, ch=1.0)
     around(m, end, (0, 180))
     return m
 
 # ------------------------------------------------------------------ harbour cargo with the anchor (100 x 200 x 200): landmark of site B
 def anchor(f, y, mat):
-    ring(f, 0, 158, 9, 17, y, mat, n=16)
-    plate(f, [(-6, 46), (6, 46), (6, 143), (-6, 143)], y + 0.02, mat)
-    plate(f, [(-34, 120), (34, 120), (34, 131), (-34, 131)], y + 0.04, mat)
-    ring(f, 0, 90, 48, 60, y + 0.06, mat, n=18, a0=196, a1=344)
-    for s in (-1, 1):
-        plate(f, [(s * 62, 92), (s * 68, 62), (s * 40, 72)], y + 0.08, mat)
-    plate(f, [(-10, 38), (0, 26), (10, 38), (0, 48)], y + 0.1, mat)
+    ribbon(f, circ(0, 160, 12.5, 40), 7.6, y, 1.2, mat, closed=True)
+    relief(f, spline([(-5.0, 148), (-5.6, 120), (-6.8, 80), (-8.5, 46), (0, 30), (8.5, 46), (6.8, 80), (5.6, 120), (5.0, 148)], 6), y, 1.3, mat, bev=1.6)
+    relief(f, fillet([(-37, 121), (-31, 119.5), (31, 119.5), (37, 121), (37, 129), (31, 130.5), (-31, 130.5), (-37, 129)], 3.0, 4), y + 0.4, 1.3, mat, bev=1.4)
+    for s in (-1, 1): stud(f, s * 37, 125, y + 0.4, 5.6, 1.9, mat, seg=16)
+    A = arc(0, 98, 56, 200, 340, 48); ribbon(f, A, [5.5 + 8.5 * math.sin(math.pi * k / 48.0) ** 0.8 for k in range(49)], y + 0.3, 1.4, mat)
+    for s in (-1, 1): relief(f, [(s * a, b) for a, b in spline([(66, 107), (66.5, 88), (62, 72), (55, 77), (47, 79), (41, 78), (52, 92)], 5, closed=True)], y + 0.4, 1.3, mat, bev=1.3)
+    rp = [(14 * math.sin(t * 5.2) * (0.4 + t * 0.6) + 2, 150 - 104 * t) for t in [k / 44.0 for k in range(45)]]
+    rope(f, [(p[0], y + 2.4 + 1.2 * math.cos((k / 44.0) * 5.2) , p[1]) for k, p in enumerate(rp)], 1.7, 3)
 
-@cpiece("cv_anchor", ["CvTeal", "CvSkin", "CvWoodDark", "CvRope"], CL, "harbour cargo case with a painted anchor and rope net (landmark, 1x2 m, 2 m)")
+@cpiece("cv_anchor", ["CvTeal", "CvSkin", "CvWoodDark", "CvRope", "CvIron"], CL, "harbour cargo case with a painted anchor and rope net (landmark, 1x2 m, 2 m)")
 def p_anchor():
     m = Mesh()
-    bx(m, (0, 0, 100), (95, 195, 199), 0, r=2.0)
-    for z in (6, 195): bx(m, (0, 0, z), (100, 200, 11 if z < 100 else 10), 2, r=2.0)
+    bx(m, (0, 0, 100), (90, 190, 196), 0, faces="xXyY")
+    timber(m, (0, 0, 6), (100, 200, 12), 2, 1, r=2.6, n=4, faces="xXyYZ"); timber(m, (0, 0, 194.5), (100, 200, 11), 2, 2, r=2.6, n=4)
     for sx in (-1, 1):
-        for sy in (-1, 1): bx(m, (sx * 45, sy * 95, 100), (10, 10, 190), 2, r=1.5, faces="xXyY")
+        for sy in (-1, 1): post(m, sx * 44.6, sy * 94.6, 11, 190, 10.4, 10.4, 2, 2, r=2.0, faces="xXyY", n=5)
     def side(f, i):
-        anchor(f, 48.0, 1)
-        for x in (-80, 80):
-            bx(f, (x, 48.4, 100), (7, 2.0, 182), 3, faces="xXY")
+        for q in range(9): slab(f, -80 + q * 20, 100, 178, 19.3, 43, 46.0 + 0.7 * hash01(q, i, 2), 0, q + 11 * i, ang=90, ch=1.0, wood=False, n=5)              # tarred boards
+        anchor(f, 46.5, 1)
+        for x in (-79, 79):
+            slab(f, x, 100, 177, 8, 44, 48.8, 4, 1, ang=90, ch=0.9, wood=False, n=4)
+            for z in range(7): stud(f, x, 22 + z * 26, 48.7, 1.7, 1.0, 4)
+        for x in (-79, 79):
+            for z in (11, 189): relief(f, fillet([(x - 14, z - 5), (x + 14, z - 5), (x + 14, z + 5), (x - 14, z + 5)], 2.0, 3), 49.2, 0.9, 4, bev=0.4)
     around(m, side, (90, 270))
     def end(f, i):
-        for k in range(-3, 4):
-            c = k * 40.0
-            for d in (1, -1):
-                # rope net: diagonals clipped to the face
-                pts = []
-                for t in (0.0, 1.0):
-                    z = 12 + 178 * t; x = c + d * (z - 100) * 0.55
-                    pts.append((x, z))
-                (x0, z0), (x1, z1) = pts
-                lo, hi = 0.0, 1.0
-                for bound, sign in ((-40, 1), (40, -1)):
-                    v0, v1 = (x0 - bound) * sign, (x1 - bound) * sign
-                    if v0 < 0 and v1 < 0: hi = -1; break
-                    if v0 < 0: lo = max(lo, v0 / (v0 - v1))
-                    if v1 < 0: hi = min(hi, v0 / (v0 - v1))
-                if hi - lo < 0.05: continue
-                line(f, (x0 + (x1 - x0) * lo, z0 + (z1 - z0) * lo), (x0 + (x1 - x0) * hi, z0 + (z1 - z0) * hi), 3.0, 98.0 + (0.3 if d > 0 else 0.0), 3)
+        for q in range(4): slab(f, -30 + q * 20, 100, 178, 19.3, 93, 95.8 + 0.6 * hash01(q, i, 3), 0, q + 40 * i, ang=90, ch=1.0, wood=False, n=5)
+        nodes = [[(-38 + 19 * a + 0.0, 24 + 25.3 * b + 2.0 * math.sin(a * 1.9 + b)) for a in range(5)] for b in range(7)]                                      # cargo net: sagging meshes with knots
+        for b in range(7):
+            for a in range(5):
+                x, z = nodes[b][a]; stud(f, x, z, 96.4, 2.6, 2.0, 3, seg=7)
+                for (b2, a2, sg) in ((b, a + 1, 2.6), (b + 1, a, 0.0)):
+                    if b2 < 7 and a2 < 5:
+                        x2, z2 = nodes[b2][a2]; rope(f, [(lerp(x, x2, t) + (1.2 * math.sin(math.pi * t) if sg == 0 else 0), 97.4, lerp(z, z2, t) - sg * math.sin(math.pi * t)) for t in (0, 0.25, 0.5, 0.75, 1.0)], 1.2, 3, seg=5)
     around(m, end, (0, 180))
     return m
 
 # ------------------------------------------------------------------ plant of a planter box (origin on the soil; the box rim is 12 above it, 38 inside, 50 outside)
 def p_plant():
     """hosta-like rosette: broad, bowed blades with a fold along the midrib and a wavy rim; three rings and short upright leaves in the heart. Material M_KitLeaf (make_air_materials.py):
-    vertex colour R = towards the tip, G = shade, B = random per leaf; UV across / along. Stays inside the old outline (r 63, 19 high): it must never hide a head."""
+    vertex colour R = towards the tip, G = shade, B = random per leaf; UV across / along. Stays inside the old outline (r 63, 19 high): it must never hide a head. Outside the soil (35 cm) every leaf stays above the rim of the box (12 over the soil): it hangs over the board, never through it."""
     m = Mesh(); NV = 7
     def curve(path, t):                                                              # Catmull-Rom through the control points
         n = len(path) - 1; f = min(t * n, n - 1e-6); i = int(f); u = f - i
@@ -519,7 +611,8 @@ def p_plant():
             w = max(w, 1.0 if i < NV else 0.15); row = []
             for j in range(5):
                 x = (j - 2) / 2.0; fold = 0.20 * w * abs(x) ** 1.3 * (1.0 - 0.5 * t); wave = 0.9 * abs(x) ** 2 * math.sin(t * 9.0 + rnd * 20.0 + (1.7 if x > 0 else 0.0))
-                zz = min(z + fold + wave + tilt * x * w * 0.25, 18.6)
+                px, py = ca * r - sa * x * w, sa * r + ca * x * w; edge = clamp((max(abs(px), abs(py)) - 28.0) / 9.0)
+                zz = min(max(z + fold + wave + tilt * x * w * 0.25, lerp(-9.0, 14.6, edge)), 18.6)
                 row.append((ca * r - sa * x * w, sa * r + ca * x * w, zz))
             G.append(row)
         ids = []
@@ -535,8 +628,8 @@ def p_plant():
             ids.append(row)
         for i in range(NV):
             for j in range(4): m.quad(ids[i][j], ids[i][j + 1], ids[i + 1][j + 1], ids[i + 1][j], 0)
-    for ring_, (n, a0, path, wid, sh) in enumerate(((10, 0.0, ((6, 1), (22, 11), (42, 14.5), (58, 4)), 27.0, 0.80),
-                                                    (9, 0.33, ((5, 1), (16, 13), (32, 17), (46, 11)), 24.0, 0.92),
+    for ring_, (n, a0, path, wid, sh) in enumerate(((10, 0.0, ((6, 1), (20, 12), (40, 17.5), (57, 15.0)), 27.0, 0.80),
+                                                    (9, 0.33, ((5, 1), (16, 14), (31, 18), (44, 16.0)), 24.0, 0.92),
                                                     (7, 0.10, ((3, 1), (9, 13), (18, 17.5), (30, 15)), 19.0, 1.0),
                                                     (5, 0.50, ((1, 2), (4, 11), (8, 16), (13, 18)), 11.0, 1.0))):
         for i in range(n):
@@ -548,23 +641,34 @@ PIECES.append(dict(name="cv_plant", group="cover", tags=["prop"], slots=["CvLeaf
 # ------------------------------------------------------------------ box of a planter (stands on the stone base, 52 above the floor) and pallet under the barrels: real size, so the wood pattern is not squeezed
 def p_planter():
     m = Mesh()
-    bx(m, (0, 0, 20), (96, 96, 40), 0, faces="xXyY", var=0.5)
+    bx(m, (0, 0, 20), (88, 88, 40), 0, faces="xXyY", var=0.5)
+    def face(f, i):
+        for q in range(6): slab(f, -38.5 + q * 15.4, 20.0, 40.5, 14.8, 42, 46.4 + 1.1 * hash01(q, i, 3), 0, q * 3 + i, ang=90, ch=1.0, n=3)
+        for z in (7, 33):
+            slab(f, 0, z, 97, 5.2, 44, 48.8, 1, z + i, ch=1.0, n=2)
+            for q in range(4): stud(f, -30.8 + q * 20.5, z, 48.7, 1.0, 0.6, 0, seg=6)
+    around(m, face)
     for sy in (-1, 1):
-        bx(m, (0, sy * 42.5, 43), (99, 13, 6), 1, r=0.0, var=0.4)      # square ends: rounded ones left an open joint at the corner
-        bx(m, (sy * 43.0, 0, 43), (13, 72.0, 6), 1, r=0.0, faces="xXzZ", var=0.6)
+        timber(m, (0, sy * 42.6, 43), (99, 13, 6), 1, 5 + sy, r=1.3, n=3); timber(m, (sy * 43.0, 0, 43), (13, 72.4, 6), 1, 9 + sy, r=1.3, n=2)
     bx(m, (0, 0, 30), (84, 84, 8), 2, faces="Z")
-    return m
-PIECES.append(dict(name="cv_planter", group="cover", tags=["prop"], slots=["WoodDark", "CvSlat", "Soil"], coll=[(0, 0, 23, 48, 48, 23)], fn=p_planter, lods=(1.0, 1.0, 1.0), note="wooden box of a planter with a rim and soil")); COVER.append("cv_planter")
+    for s_ in (-1, 1): bx(m, (0, s_ * 41, 36), (86, 4, 11), 0, faces="yY", var=0.3); bx(m, (s_ * 41, 0, 36), (4, 86, 11), 0, faces="xX", var=0.3)   # inside of the box above the soil
+    return bake_ao(m)
+PIECES.append(dict(name="cv_planter", group="cover", tags=["prop"], slots=["WoodDark", "CvSlat", "Soil"], coll=[(0, 0, 23, 48, 48, 23)], fn=p_planter, lods=(1.0, 0.5, 0.25), note="wooden box of a planter with a rim and soil")); COVER.append("cv_planter")
 
 def p_pallet():
     m = Mesh()
-    bx(m, (0, 0, 20), (100, 100, 40), 0, faces="xXyY", var=0.5)
-    bx(m, (0, 0, 41), (104, 104, 4), 1, r=0.6, var=0.5)
-    return m
-PIECES.append(dict(name="cv_pallet", group="cover", tags=["prop"], slots=["WoodDark", "WoodH"], coll=[(0, 0, 21.5, 50, 50, 21.5)], fn=p_pallet, lods=(1.0, 1.0, 1.0), note="platform under four barrels")); COVER.append("cv_pallet")
+    bx(m, (0, 0, 20), (92, 92, 40), 0, faces="xXyY", var=0.5)
+    def face(f, i):
+        for q in range(3): slab(f, 0, 6.8 + q * 13.2, 97.5, 12.4, 43, 47.6 + 1.0 * hash01(q, i, 5), 0, q * 5 + i, ch=1.1, ragged=0.8, n=3)
+        for s in (-1, 1): slab(f, s * 44.0, 19.6, 39, 10, 44, 49.8, 1, s + 3 + i, ang=90, ch=1.3)
+    around(m, face)
+    for q in range(6): timber(m, (-43.4 + q * 17.36, 0, 41), (16.8, 103.8 - 1.4 * hash01(q, 9), 4), 1, 20 + q, r=1.0, n=3)
+    return bake_ao(m)
+PIECES.append(dict(name="cv_pallet", group="cover", tags=["prop"], slots=["WoodDark", "WoodH"], coll=[(0, 0, 21.5, 50, 50, 21.5)], fn=p_pallet, lods=(1.0, 0.5, 0.25), note="platform under four barrels")); COVER.append("cv_pallet")
 
 # ------------------------------------------------------------------ run
-def emit_cover(rows):
+def emit_cover(rows, part=False):
+    path = os.path.join(ROOT, "Source", "Overprint", "OPKitTable_cover.inc")
     L = ["// generated by Scripts/make_cover_kit.py - do not edit. Same row format as OPKitTable_arch.inc"]
     for r in rows:
         tags = "|".join("EOPKitTag::" + t.capitalize() for t in r["tags"])
@@ -572,9 +676,11 @@ def emit_cover(rows):
         coll = ", ".join("FBox(FVector(%.1f,%.1f,%.1f),FVector(%.1f,%.1f,%.1f))" % (c[0] - c[3], c[1] - c[4], c[2] - c[5], c[0] + c[3], c[1] + c[4], c[2] + c[5]) for c in r["coll"])
         L.append('{ TEXT("%s"), TEXT("/Game/Kit/Meshes/SM_%s.SM_%s"), FVector(%.1f,%.1f,%.1f), FVector(%.1f,%.1f,%.1f), (uint32)(%s), { %s }, { %s }, %d, TEXT("%s") },' % (
             r["name"], r["name"], r["name"], *r["bmin"], *r["bmax"], tags, slots, coll, r["tris"][0], r["note"].replace('"', "'")))
-    open(os.path.join(ROOT, "Source", "Overprint", "OPKitTable_cover.inc"), "w", encoding="utf-8").write("\n".join(L) + "\n")
+    if part:                                                                          # CV_ONLY: only the lines of the rebuilt pieces
+        new = {l.split('"')[1]: l for l in L[1:]}; L = [new.get(l.split('"')[1], l) if l.startswith("{") else l for l in open(path, encoding="utf-8").read().splitlines()]
+    open(path, "w", encoding="utf-8").write("\n".join(L) + "\n")
 
 only = os.environ.get("CV_ONLY")
 rows = run(set(only.split(",")) if only else set(COVER))
-if not only: emit_cover(rows)
+emit_cover(rows, bool(only))
 print("OK: cover pieces " + str(len(rows)))

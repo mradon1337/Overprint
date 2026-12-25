@@ -78,11 +78,11 @@ namespace OPAirImpl
 						const float R = FVector::Dist(FVector(L->Pos), P) / (L->RadiusM * 100.f);
 						if (R < 1.f) E += L->Color * (FMath::Square(1.f - R) * 0.09f);
 					}
-					Q = FLinearColor(0.42f, 0.38f, 0.36f) * E;
+					Q = FLinearColor(0.42f, 0.38f, 0.36f) * E * 0.35f;   // the lit walls stay in the background: navy water, golden lanterns
 					// windows: one amber opening in some 3 x 3 m bays
 					const float U = (FMath::Abs(D.X) > FMath::Abs(D.Y) ? Hit.Y : Hit.X) / 300.f, V = (Z - Floor) / 300.f;
 					const float Fu = FMath::Frac(U), Fv = FMath::Frac(V);
-					if (V > 1.f && Fu > 0.34f && Fu < 0.66f && Fv > 0.22f && Fv < 0.70f && Hash(FMath::FloorToInt(U) + 500, FMath::FloorToInt(V)) > 0.55f) Q = FLinearColor(1.0f, 0.46f, 0.11f);
+					if (V > 1.f && Fu > 0.34f && Fu < 0.66f && Fv > 0.22f && Fv < 0.70f && Hash(FMath::FloorToInt(U) + 500, FMath::FloorToInt(V)) > 0.55f) Q = FLinearColor(0.80f, 0.34f, 0.07f);
 				}
 				else if (El > 1.08f) Q = FLinearColor(0.020f, 0.017f, 0.022f);   // the little roof over the well
 				else
@@ -104,7 +104,7 @@ namespace OPAirImpl
 			const float Az = FMath::Atan2(D.Y, D.X), El = FMath::Atan2(D.Z, Flat);
 			const int32 Cx = FMath::Clamp(FMath::FloorToInt((Az + PI) / (2.f * PI) * W), 0, W - 1), Cy = FMath::FloorToInt(El / (PI * 0.5f) * H);
 			if (Flat > WallDist[Cx] && El < WallTop[Cx]) continue;   // behind a house
-			const float Ry = FMath::Max(G.Radius * 1.25f / Len / (PI * 0.5f) * H, 0.8f), Rx = FMath::Min(FMath::Max(G.Radius * 1.25f / FMath::Max(Flat, 30.f) / (2.f * PI) * W, 0.8f), W * 0.5f);
+			const float Ry = FMath::Max(G.Radius * 2.6f / Len / (PI * 0.5f) * H, 1.6f), Rx = FMath::Min(FMath::Max(G.Radius * 1.6f / FMath::Max(Flat, 30.f) / (2.f * PI) * W, 1.0f), W * 0.5f);
 			const int32 Bx = FMath::Min(FMath::CeilToInt(Rx * 3.f), W / 2 - 1), By = FMath::CeilToInt(Ry * 3.f);
 			for (int32 j = -By; j <= By; ++j) for (int32 i = -Bx; i <= Bx; ++i)
 			{
@@ -112,7 +112,7 @@ namespace OPAirImpl
 				const float R = FMath::Sqrt(FMath::Square(i / Rx) + FMath::Square(j / Ry));
 				FLinearColor& Q = Px[Y * W + ((Cx + i + W) % W)];
 				const float Core = 1.f - FMath::SmoothStep(0.75f, 1.25f, R);
-				Q = FMath::Lerp(Q, G.Color * 1.35f, Core) + G.Color * (0.07f * FMath::Square(FMath::Max(0.f, 1.f - R / 3.f)) * (1.f - Core));
+				Q = FMath::Lerp(Q, FLinearColor(1.f, 0.24f + 0.45f * G.Color.G, 0.35f * G.Color.B) * 2.6f, Core) + G.Color * (0.07f * FMath::Square(FMath::Max(0.f, 1.f - R / 3.f)) * (1.f - Core));
 			}
 			++NDrawn;
 		}
@@ -148,8 +148,8 @@ namespace OPAir
 		{
 			for (const FOPLanternGlow& G : Glows)
 			{
-				const float R = FMath::Min(60.f + G.Radius * 3.4f, 420.f);
-				Glow.Add({ G.Pos, FVector2D(R, R), FLinearColor(1.f, 0.35f + G.Color.G * 0.55f, 0.10f + G.Color.B * 0.55f) * 0.26f,   // more green than the paper: over the blue sky pure amber would turn rose
+				const float R = FMath::Min(44.f + G.Radius * 2.6f, 300.f);
+				Glow.Add({ G.Pos, FVector2D(R, R), FLinearColor(1.f, 0.30f + G.Color.G * 0.52f, 0.05f + G.Color.B * 0.45f) * 0.34f,   // more green than the paper: over the blue sky pure amber would turn rose
 					 (float)FMath::Frac(G.Pos.X * 0.0137f + G.Pos.Y * 0.0071f) });
 			}
 			for (const FOPLampDesc& L : Lamps)   // under the strings: wide, thin, wholly above the players
@@ -157,7 +157,7 @@ namespace OPAir
 				const FVector P(L.Pos); int32 X, Y;
 				if (L.RadiusM < 5.f || !Map->WorldToCell(P, X, Y) || P.Z - Map->FloorZ(X, Y) < 330.f) continue;
 				if (Haze.ContainsByPredicate([&](const FCard& C) { return FVector::Dist(C.C, P) < 420.f; })) continue;
-				Haze.Add({ FVector(P.X, P.Y, FMath::Max(P.Z, Map->FloorZ(X, Y) + 420.f)), FVector2D(430.f, 170.f), FLinearColor(1.f, 0.74f, 0.32f) * 0.040f, (float)FMath::Frac(P.X * 0.0031f + P.Y * 0.0057f) });
+				Haze.Add({ FVector(P.X, P.Y, FMath::Max(P.Z, Map->FloorZ(X, Y) + 420.f)), FVector2D(430.f, 170.f), FLinearColor(1.f, 0.64f, 0.24f) * 0.030f, (float)FMath::Frac(P.X * 0.0031f + P.Y * 0.0057f) });
 			}
 		}
 		GCards[0] = MakeCards(Owner, Root, TEXT("/Game/Kit/Materials/M_Glow.M_Glow"), Glow);

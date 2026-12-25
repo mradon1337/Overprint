@@ -468,7 +468,7 @@ SKY = r"""
 #define VN(p) lerp(lerp(H2(floor((p))), H2(floor((p)) + float2(1,0)), smoothstep(0,1,frac((p)).x)), lerp(H2(floor((p)) + float2(0,1)), H2(floor((p)) + float2(1,1)), smoothstep(0,1,frac((p)).x)), smoothstep(0,1,frac((p)).y))
 #define FBM(p) (VN(p) * 0.55 + VN((p) * 2.1 + 7.0) * 0.30 + VN((p) * 4.3 + 3.0) * 0.15)
 float3 d = normalize(-V);
-float h = d.z;
+float h = d.z; float ew = fwidth(d.z);
 // deep blue night: a faint warm haze of the town at the horizon, dark zenith
 float3 col = lerp(float3(0.085, 0.085, 0.19), float3(0.034, 0.050, 0.155), smoothstep(0.0, 0.22, h));
 col = lerp(col, float3(0.0060, 0.0110, 0.052), smoothstep(0.16, 0.80, h));
@@ -491,26 +491,45 @@ float crat = FBM(mp * 2.3 + 4.0), fine = VN(mp * 9.0 + 2.0);
 float3 moon = float3(0.78, 0.82, 0.90) * (0.62 + 0.55 * smoothstep(0.34, 0.66, crat)) * (0.92 + 0.16 * fine) * (1.0 - 0.35 * pow(saturate(length(mp)), 4.0));
 col = lerp(col, moon * 1.25, disc);
 col += (float3(0.16, 0.20, 0.36) * exp(-max(ang - R, 0.0) * 16.0) + float3(0.030, 0.044, 0.095) * exp(-max(ang - R, 0.0) * 3.0)) * (1.0 - disc);
-// thin high clouds, silver near the moon
-if (h > 0.0) {
-  // two decks. Upper: thin combed veil. Lower: painted cumulus banks, lit from the moon's side (density compared with a step towards the moon), slowly drifting
-  float2 cp = d.xy / (h + 0.25) * 1.2, mc = md.xy / (md.z + 0.25) * 1.2;
-  float veil = smoothstep(0.50, 0.80, FBM(cp * float2(0.8, 2.3) + 5.0)) * smoothstep(0.02, 0.16, h);
-  col = lerp(col, float3(0.020, 0.028, 0.080) + float3(0.16, 0.20, 0.34) * exp(-ang * 4.0), veil * 0.45 * (1.0 - 0.7 * disc));
-  float2 lp = d.xy / (h + 0.22) * 1.75 + float2(T * 0.0016, T * 0.0007);
-  lp += (float2(VN(lp * 0.9 + 11.0), VN(lp * 0.9 + 31.0)) - 0.5) * 0.9;
-  float puff = (VN(lp * 9.0 + 2.0) - 0.5) * 0.075 + (VN(lp * 19.0 + 5.0) - 0.5) * 0.035;   // billowing edge
-  float2 toM = mc - cp; toM *= 0.16 / max(length(toM), 0.16);
-  float f0 = FBM(lp * float2(1.0, 1.5)) + puff, f1 = FBM((lp + toM) * float2(1.0, 1.5));
-  float cover = smoothstep(0.53, 0.60, f0) * smoothstep(0.03, 0.14, h) * (1.0 - smoothstep(0.62, 0.95, h) * 0.6);
-  float lit = saturate(0.35 + (f0 - f1) * 4.5);
-  float glow = exp(-ang * 2.6);
-  float3 body = lerp(float3(0.016, 0.022, 0.066), float3(0.070, 0.092, 0.205), lit) + float3(0.30, 0.34, 0.50) * glow * lit * lit;
-  float thin = smoothstep(0.64, 0.53, f0);                                    // silver lining where the bank thins out
-  body += float3(0.34, 0.39, 0.56) * thin * exp(-ang * 4.5);
-  float keep = 1.0 - (1.0 - smoothstep(R * 1.5, R * 4.0, ang)) * 0.85;      // the moon stays free: only wisps cross it
-  col = lerp(col, body, cover * 0.88 * keep);
-} else col = lerp(col, float3(0.030, 0.035, 0.10), saturate(-h * 4.0));
+// two or three painted cloud banks lying flat over the roofs: level foot, scalloped top, a silver edge on the moon's side, a second row of billows inside.
+// Not on Low (LightParams.z)
+if (Prm.z > 0.5 && h > 0.02 && h < 0.80) {
+  struct FCl {
+    float h1(float n, float N, float s) { n -= N * floor(n / N); return frac(sin(n * 12.9898 + s * 78.233) * 43758.5453); }
+    float vn(float u, float N, float s) { float i = floor(u), f = u - i; f = f * f * (3.0 - 2.0 * f); return lerp(h1(i, N, s), h1(i + 1.0, N, s), f); }
+    float puff(float u, float N, float s) {   // upper hull of a row of overlapping circles, 0..1
+      float i = floor(u), b = 0.0;
+      for (int k = -1; k <= 1; k++) { float r1 = h1(i + k, N, s), r = 0.62 + 0.38 * r1; float x = (u - (i + k + 0.5 + 0.35 * (h1(i + k, N, s + 3.0) - 0.5))) / (0.55 + 0.42 * r1); b = max(b, r * sqrt(saturate(1.0 - x * x))); }
+      return b;
+    }
+  };
+  FCl cl;
+  float az = atan2(d.y, d.x) / 6.2831853 + 0.5, px = max(ew * 1.5, 1e-4);
+  float2 q2 = d.xy * d.xy; q2 *= q2; float el = h / sqrt(sqrt(sqrt(dot(q2, q2))));   // height measured on the sides of a rounded square: a level bank stays level on the screen, not bowed
+  float azm = atan2(md.y, md.x) / 6.2831853 + 0.5, toM = azm - az; toM -= round(toM);
+  const float4 BK[3] = { float4(0.170, 0.120, 10.0, 3.0), float4(0.350, 0.150, 8.0, 8.0), float4(0.640, 0.120, 6.0, 13.0) };   // foot, height (rad), islands round the sky, seed
+  for (int b = 0; b < 3; b++) {
+    float N = BK[b].z, sd = BK[b].w; float a = az + T * (0.000035 + 0.000015 * b);   // one degree in about 80 s
+    float env = smoothstep(0.44, 0.60, cl.vn(a * N, N, sd) * 0.8 + cl.vn(a * N * 3.0, N * 3.0, sd + 1.0) * 0.2);
+    if (env < 0.004) continue;
+    float hgt = BK[b].y * sqrt(env), foot = BK[b].x + 0.006 * sin(a * 50.0 + sd);
+    float big = cl.puff(a * 34.0, 34.0, sd), sml = cl.puff(a * 96.0, 96.0, sd + 5.0);
+    float top = foot + hgt * (0.12 + 0.62 * big + 0.26 * sml);
+    float mid = foot + hgt * (0.02 + 0.40 * cl.puff(a * 47.0 + 0.4, 47.0, sd + 9.0) + 0.16 * cl.puff(a * 122.0, 122.0, sd + 11.0));
+    float low = foot - 0.10 * hgt;
+    float t = saturate((el - low) / max(top - low, 1e-4));
+    float cov = (1.0 - smoothstep(-px, px, el - top)) * smoothstep(0.0, 0.34, t);
+    if (cov <= 0.0) continue;
+    float near_ = exp(-ang * 1.9);
+    float3 body = lerp(float3(0.024, 0.032, 0.090), float3(0.050, 0.068, 0.165), t) + float3(0.10, 0.12, 0.19) * near_ * t;
+    float edge = exp(-max(top - el, 0.0) / (0.0045 + 0.010 * near_)), inner = exp(-max(mid - el, 0.0) / 0.006) * step(el, mid);
+    body = lerp(body, body * 0.80, smoothstep(-px, px, mid - el));
+    body += float3(0.34, 0.40, 0.56) * (0.10 + 0.75 * near_) * (edge + 0.30 * inner);
+    float keep = smoothstep(R * 1.05, R * 1.9, ang);                        // the moon itself stays free
+    col = lerp(col, body, cov * 0.94 * keep * smoothstep(0.0, 0.25, env));
+  }
+}
+if (h <= 0.0) col = lerp(col, float3(0.030, 0.035, 0.10), saturate(-h * 4.0));
 if (!all(isfinite(col))) col = float3(0.02, 0.03, 0.09);
 return max(col, 0.0);
 """
@@ -522,10 +541,13 @@ def make_sky():
     cv = lib.create_material_expression(mat, unreal.MaterialExpressionCameraVectorWS, -800, 0)
     sd = vparam(mat, "SunDir", (-0.4, -0.3, 0.8, 0), -800, 200)
     tm = lib.create_material_expression(mat, unreal.MaterialExpressionTime, -800, 300)
-    c = custom(mat, SKY, ("V", "SunDir", "T"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -400, 0)
+    c = custom(mat, SKY, ("V", "SunDir", "T", "Prm"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -400, 0)
     lib.connect_material_expressions(cv, "", c, "V")
     lib.connect_material_expressions(sd, "", c, "SunDir"); lib.connect_material_expressions(tm, "", c, "T")
+    import mat_light
+    lib.connect_material_expressions(mat_light._mpc(mat, "LightParams", -800, 400), "", c, "Prm")
     lib.connect_material_property(c, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    lib.recompile_material(mat); print("SKY ps=%d" % lib.get_statistics(mat).num_pixel_shader_instructions)
     unreal.EditorAssetLibrary.save_asset(full)
     print("OK: " + full)
 

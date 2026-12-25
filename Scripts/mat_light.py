@@ -248,7 +248,9 @@ float3 n = normalize(N);
 float3 a0 = float3(TR.x, TG.x, TB.x), l = float3(dot(TR.yzw, n), dot(TG.yzw, n), dot(TB.yzw, n));
 float3 Eb = max(a0 - l, 0.0) * Prm.x;
 float warm = saturate((Eb.r - Eb.b) * 3.0);
-return M + Base * Tint * Eb * AMT * (0.35 + 0.65 * warm) * K.w;
+float3 o = M + Base * Tint * Eb * AMT * (0.35 + 0.65 * warm) * K.w;
+float lum = dot(o, float3(0.30, 0.59, 0.11));
+return o / (1.0 + max(lum - 0.045, 0.0) * 7.0);   // next to a lantern the leaves stay leaves, not neon
 """
 
 
