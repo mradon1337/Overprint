@@ -66,7 +66,8 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 	const UOPWeaponComponent* Wp = Own ? Own->Weapon.Get() : nullptr;
 	const FOPBuyWheel& Wh = PC->Wheel;
 	const int32 Money = PS ? PS->Money : 0;
-	auto Cash = [](int32 M) { return FString::Printf(TEXT("$%d"), M); };
+	auto Cash = [](int32 M) { return AOPRange::IsOn() ? FString(TEXT("za darmo")) : FString::Printf(TEXT("$%d"), M); };
+	auto Purse = [&]() { return AOPRange::IsOn() ? FString() : Cash(Money); };
 	auto Icon = [](EOPItem It) { return (int32)It - (int32)EOPItem::Pistol; };
 
 	// size: as large as the screen allows below the round timer, whatever the interface scale says
@@ -133,7 +134,7 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 		if (It == EOPItem::Charge) Name = TEXT("Ładunek");
 		TextBox(Name, X0, P.Y + 10.f * S, Bw, 28.f * S, 23, Nc, 1, EFace::Bold);
 		const float Ly = P.Y + 38.f * S;
-		if (!bItem) TextBox(i == 3 ? TEXT("dymny i błyskowy") : (i == 0 ? TEXT("2 bronie") : TEXT("3 bronie")), X0, Ly, Bw, 24.f * S, 17, OPUi::Muted, 1);
+		if (!bItem) TextBox(i == 3 ? (AOPRange::IsOn() ? TEXT("NIEDOSTĘPNE") : TEXT("dymny i błyskowy")) : (i == 0 ? TEXT("2 bronie") : TEXT("3 bronie")), X0, Ly, Bw, 24.f * S, 17, OPUi::Muted, 1);
 		else if (bNo) TextBox(TEXT("NIEDOSTĘPNY"), X0, Ly, Bw, 24.f * S, 17, OPUi::Muted, 1, EFace::Bold);
 		else if (bOwned) TextBox(Max > 1 ? FString::Printf(TEXT("MASZ %d/%d"), Have, Max) : FString(TEXT("MASZ")), X0, Ly, Bw, 24.f * S, 19, OPUi::Amber, 1, EFace::Bold);
 		else
@@ -157,13 +158,13 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 		const EOPItem It = CatIts[Wh.Cat >= 0 ? Hov : 0];
 		int32 Max = 1;
 		const int32 Have = FOPBuyWheel::Have(Wp, It, Max), Price = OPItemPrice(It);
-		Line(Cash(Money), -112.f, 24.f, 20, OPUi::Amber, EFace::Cond);
+		Line(Purse(), -112.f, 24.f, 20, OPUi::Amber, EFace::Cond);
 		Line(It == EOPItem::Charge ? FString(TEXT("Ładunek")) : OPItemName(It), -84.f, 28.f, 22, OPUi::Text, EFace::Bold);
 		Line(Cash(Price), -56.f, 36.f, 36, Money >= Price || Have >= Max ? OPUi::Amber : OPUi::Danger, EFace::Cond);
-		if (FOPBuyWheel::Unavailable(Wp, It)) Line(TEXT("masz ciężki pistolet"), -18.f, 22.f, 16, OPUi::Muted, EFace::Medium);
+		if (FOPBuyWheel::Unavailable(Wp, It)) Line(AOPRange::IsOn() ? TEXT("tutaj tylko broń") : TEXT("masz ciężki pistolet"), -18.f, 22.f, 16, OPUi::Muted, EFace::Medium);
 		else if (Have >= Max) Line(TEXT("już masz"), -18.f, 22.f, 16, OPUi::Amber, EFace::Bold);
 		else if (Money < Price) Line(FString::Printf(TEXT("brakuje %s"), *Cash(Price - Money)), -18.f, 22.f, 16, OPUi::Danger, EFace::Bold);
-		else Line(FString::Printf(TEXT("zostanie %s"), *Cash(Money - Price)), -18.f, 22.f, 16, OPUi::Muted, EFace::Medium);
+		else Line(AOPRange::IsOn() ? FString(TEXT("weź do ręki")) : FString::Printf(TEXT("zostanie %s"), *Cash(Money - Price)), -18.f, 22.f, 16, OPUi::Muted, EFace::Medium);
 		if (It < EOPItem::Smoke)
 		{
 			const FOPWeaponStats& St = OPWeapon((EOPWeaponId)(uint8)It);
@@ -188,7 +189,7 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 	}
 	else if (Hov >= 0)
 	{
-		Line(Cash(Money), -96.f, 24.f, 20, OPUi::Amber, EFace::Cond);
+		Line(Purse(), -96.f, 24.f, 20, OPUi::Amber, EFace::Cond);
 		Line(FOPBuyWheel::CatName(Hov), -62.f, 34.f, 28, OPUi::Text, EFace::Bold);
 		for (int32 i = 0; i < CatIts.Num(); ++i)
 			Line(FString::Printf(TEXT("%s  %s"), *OPItemName(CatIts[i]), *Cash(OPItemPrice(CatIts[i]))), -16.f + i * 26.f, 24.f, 16, Money >= OPItemPrice(CatIts[i]) ? OPUi::Muted : A(OPUi::Danger, 0.9f), EFace::Medium);
@@ -196,7 +197,7 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 	else
 	{
 		Lantern(Cx, Cy - 66.f * S, 62.f * S, OPUi::Amber, true, 0.28f);
-		Line(Wh.Cat < 0 ? FString(TEXT("Sklep")) : FString(FOPBuyWheel::CatName(Wh.Cat)), -24.f, 30.f, 24, OPUi::Text, EFace::Bold);
+		Line(Wh.Cat < 0 ? FString(AOPRange::IsOn() ? TEXT("Wybór broni") : TEXT("Sklep")) : FString(FOPBuyWheel::CatName(Wh.Cat)), -24.f, 30.f, 24, OPUi::Text, EFace::Bold);
 		Line(Cash(Money), 10.f, 56.f, 52, OPUi::Amber, EFace::Cond);
 	}
 

@@ -1,4 +1,5 @@
 #include "OPPlayerController.h"
+#include "OPRange.h"
 #include "OPView.h"
 #include "OPCharacter.h"
 #include "OPWeaponComponent.h"
@@ -191,6 +192,12 @@ void AOPPlayerController::PlayBots()
 	UGameplayStatics::OpenLevel(this, FName(TEXT("/Engine/Maps/Entry")), true, FString::Printf(TEXT("Bots=1?BotLevel=%d"), OPS().BotLevel));
 }
 
+void AOPPlayerController::PlayRange()
+{
+	SetMenuOpen(false);
+	UGameplayStatics::OpenLevel(this, FName(TEXT("/Engine/Maps/Entry")), true, FString::Printf(TEXT("Bots=0?%s=1"), AOPRange::Url));
+}
+
 void AOPPlayerController::HostGame(bool bBots)
 {
 	SetMenuOpen(false);
@@ -242,6 +249,14 @@ void AOPPlayerController::WheelPick(int32 Sector)
 	if (Wheel.Cat < 0 && FOPBuyWheel::Items(Sector).Num() > 1) { Wheel.Level(Sector); return; }
 	const int32 Cat = Wheel.Cat < 0 ? Sector : Wheel.Cat;
 	const EOPItem Item = FOPBuyWheel::Items(Cat)[Wheel.Cat < 0 ? 0 : Sector];
+	if (AOPRange* Range = AOPRange::Get(GetWorld()))
+	{
+		Wheel.Deny = Range->Pick(GetOPChar(), Item);
+		if (Wheel.Deny) { Wheel.DenyAt = GetWorld()->GetRealTimeSeconds(); OPPlaySound2D(this, EOPSound::DryFire); return; }
+		OPPlaySound2D(this, EOPSound::Buy);
+		SetBuyOpen(false);
+		return;
+	}
 	const AOPCharacter* C = GetOPChar();
 	const AOPPlayerState* PS = GetPlayerState<AOPPlayerState>();
 	if (!C || !PS) return;
@@ -482,6 +497,8 @@ bool AOPPlayerController::InputKey(const FInputKeyEventArgs& P)
 		if (K == EKeys::RightMouseButton || A == EOPAction::Scope) { if (bDown) WheelBack(); return true; }
 		if (K == EKeys::MouseScrollUp || K == EKeys::MouseScrollDown || (A >= EOPAction::Slot1 && A <= EOPAction::Slot5)) return true;
 	}
+
+	if (bDown) if (AOPRange* Range = AOPRange::Get(GetWorld())) if (Range->Key(K)) return true;
 
 	if (A == EOPAction::Fire)
 	{

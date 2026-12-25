@@ -20,12 +20,14 @@
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 
+void OPRangeTestTick(AOPPlayerController* PC);   // OPRangeTest.cpp
 void OPRecoilWallTick(AOPPlayerController* PC);   // OPRecoilDev.cpp
 
 // Unattended test: -OPShots=<seconds between screenshots> [-OPWatch] (die at round start and watch the bots)
 void AOPPlayerController::TickDevTest(float DeltaTime)
 {
 	OPRecoilWallTick(this);
+	OPRangeTestTick(this);
 	{
 		static float QuitAfter = -1.f; static double Start = 0; static bool bDone = false;
 		if (QuitAfter < 0.f) { QuitAfter = 0.f; FParse::Value(FCommandLine::Get(), TEXT("OPQuitAfter="), QuitAfter); Start = FPlatformTime::Seconds(); }

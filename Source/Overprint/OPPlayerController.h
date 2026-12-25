@@ -28,6 +28,7 @@ public:
 	FString IpText;               // typed IP field
 	bool bIpFocus = false;
 	void PlayBots();              // offline match with bots
+	void PlayRange();             // recoil practice (AOPRange)
 	void SetMenuOpen(bool bOpen);
 	void AddSensitivity(float Delta);
 	void QuitGame();

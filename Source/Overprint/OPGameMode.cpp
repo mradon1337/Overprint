@@ -1,4 +1,5 @@
 #include "OPGameMode.h"
+#include "OPRange.h"
 #include "OPLoading.h"
 #include "OPBench.h"
 #include "OPGameState.h"
@@ -73,12 +74,15 @@ void AOPGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 	{
 		bUseBots = UGameplayStatics::GetIntOption(Options, TEXT("Bots"), 1) != 0;
 	}
+	bRange = GetNetMode() == NM_Standalone && UGameplayStatics::GetIntOption(Options, AOPRange::Url, 0) != 0;
+	if (bRange) bUseBots = false;
 }
 
 void AOPGameMode::StartPlay()
 {
 	EnsureMap();
 	Super::StartPlay();
+	if (bRange) GetWorld()->SpawnActor<AOPRange>();
 	if (AOPGameState* G = GS())
 	{
 		G->Phase = EOPRoundPhase::Warmup;
@@ -696,7 +700,7 @@ void AOPGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	AOPGameState* G = GS();
-	if (!G || !HasAuthority()) return;
+	if (!G || !HasAuthority() || bRange) return;
 	const double Now = G->GetServerWorldTimeSeconds();
 
 	switch (G->Phase)

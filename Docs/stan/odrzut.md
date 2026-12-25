@@ -29,3 +29,13 @@ Pliki: `OPRecoil.h/.cpp` (tabele, stan, powrót, zegar), `OPRecoilDev.cpp` (test
 - Odczucie w ręku ocenia tylko gracz. Najłatwiej stroić tabele i `Set(...)` w `OPRecoil::Setup`.
 - Tryb ćwiczenia odrzutu w menu: nie zrobiony.
 - Snajperka: karą za spam jest tylko czas zamka (1,5 s), kop zawsze zdąży wrócić.
+
+## Ćwiczenie odrzutu (tryb z menu, 0.8.0)
+- Menu główne: „Ćwiczenie odrzutu” (`PlayRange`, adres `?Bots=0?Cwiczenie=1`, tylko gra lokalna). Kod: `OPRange.h/.cpp` (aktor `AOPRange`, ściana, wynik, panel HUD), test w `OPRangeTest.cpp`.
+- Ściana 14 x 6,8 m wysoko nad miastem, siatka co 1 m, sylwetka z wymiarami pól trafienia stojącego gracza. Gracz nie wyjdzie poza stanowisko.
+- Klawisze: B broń (za darmo, bez granatów i ładunku), T odległość 10/15/25 m, G idealny wzór po lewej, V ruch myszy po prawej z prowadzącą kropką, X od nowa, R przeładowanie.
+  Gdy gracz ma literę przypisaną do czegoś innego, działa odpowiednio F2, F3, F4, F5; ekran pokazuje właściwy klawisz.
+- Próba = jeden magazynek (do ostatniego naboju albo do przeładowania). Wynik: skupienie (największa odległość między dwoma trafieniami), % w sylwetkę i głowę.
+  Porównanie z poprzednią próbą tej samej broni i odległości, tylko gdy liczba strzałów jest taka sama. Mniej niż 3 strzały nie liczą się jako próba.
+- W zwykłej grze aktora nie ma: zostaje sprawdzenie wskaźnika przy strzale, klawiszu, kole i w klatce HUD.
+- Test: `Scripts/runwk.sh 200 2560 1440 range "/Engine/Maps/Entry?Bots=0" -NoLiveCoding -OPRangeTest`, zdjęcia w `Saved/Range`, na końcu `OPRANGETEST done fails=0`.

@@ -1,5 +1,6 @@
 #include "OPWeaponComponent.h"
 #include "OPRecoil.h"
+#include "OPRange.h"
 #include "OPBotController.h"
 #include "OPCharacter.h"
 #include "OPAnim.h"
@@ -70,6 +71,7 @@ const FOPWeaponStats& OPWeapon(EOPWeaponId Id)
 
 int32 OPItemPrice(EOPItem Item)
 {
+	if (AOPRange::IsOn()) return 0;   // recoil practice: everything is free
 	switch (Item)
 	{
 	case EOPItem::Pistol: case EOPItem::HeavyPistol: case EOPItem::SMG: case EOPItem::QuietRifle: case EOPItem::HeavyRifle: case EOPItem::Sniper:
@@ -503,6 +505,15 @@ bool UOPWeaponComponent::ServerGive(EOPItem Item)
 	return true;
 }
 
+void UOPWeaponComponent::PracticeTake(EOPWeaponId Id)
+{
+	const EOPSlot S = OPWeapon(Id).bPrimary ? EOPSlot::Primary : EOPSlot::Pistol;
+	EOPWeaponId& Have = S == EOPSlot::Primary ? Primary : Pistol;
+	if (Have != Id) { Have = Id; FillAmmo((int32)S, Id); ResetCooldown(S); if (Slot == S) ForceSlot(S); }
+	if (Slot != S) ForceSlot(S);
+	SyncAmmoNet();
+}
+
 // ---- utility
 
 void UOPWeaponComponent::UseUtilityLocal()
@@ -691,7 +702,7 @@ void UOPWeaponComponent::FireOne(double Now)
 	{
 		const bool bMine = OPIsLocalPlayerPawn(C);
 		SpawnTracer(Origin + Aim.RotateVector(FVector(40.f, 12.f, -10.f)), Hit.Point, bMine);
-		if (Hit.Kind == EOPHit::World || Hit.Kind == EOPHit::Wall) OPFx::Impact(W, Hit.Point, Hit.Normal, Hit.Surface, Cur); // body hits come from the server
+		if ((Hit.Kind == EOPHit::World || Hit.Kind == EOPHit::Wall) && !AOPRange::Get(W)) OPFx::Impact(W, Hit.Point, Hit.Normal, Hit.Surface, Cur); // body hits come from the server
 		if (bMine && Cur != EOPWeaponId::Sniper)
 		{
 			const FRotator CR = C->GetControlRotation();
@@ -812,6 +823,7 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 		UE_LOG(LogTemp, Display, TEXT("OPNET server n=%u hit=%d head=%d kind=%d victim=%s rewindMs=%.1f dist=%.0f block=%s time=%.3f now=%.3f org=%.1f,%.1f,%.1f aim=%.2f,%.2f poses=%s"), (uint32)Counter, Hit.Kind == EOPHit::Player ? 1 : 0, Hit.bHead ? 1 : 0, (int32)Hit.Kind, *GetNameSafe(Hit.Victim), RewindMs, Hit.Dist, *SvBlock, Time, Now, Start.X, Start.Y, Start.Z, Aim.Pitch, Aim.Yaw, *SvPoses);
 	}
 #endif
+	if (AOPRange* Range = AOPRange::Get(W)) Range->OnShot(Hit.Point, Hit.Kind == EOPHit::World, Id);
 #if !UE_BUILD_SHIPPING
 	extern void OPRecoilWallHit(const FVector& P);
 	if (C->IsPlayerControlled()) OPRecoilWallHit(Hit.Point);

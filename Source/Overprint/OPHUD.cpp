@@ -1,4 +1,5 @@
 #include "OPHUD.h"
+#include "OPRange.h"
 #include "OPReport.h"
 #include "CanvasItem.h"
 #include "Camera/PlayerCameraManager.h"
@@ -802,7 +803,8 @@ void AOPHUD::DrawHUD()
 #endif
 
 	// the main menu covers the game; the settings pages keep it visible so that changes of the picture can be seen
-	if (!PC->bMenu || Menu.IsSettings())
+	if (AOPRange* Range = AOPRange::Get(GetWorld())) { if (!PC->bMenu || Menu.IsSettings()) DrawRange(Range, Own); }
+	else if (!PC->bMenu || Menu.IsSettings())
 	{
 		DrawHurt(Own);
 		DrawTop(PS);
