@@ -17,6 +17,7 @@
 #include "Async/ParallelFor.h"
 #include "Async/Async.h"
 #include "HAL/PlatformTime.h"
+#include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/Crc.h"
@@ -455,6 +456,11 @@ void UOPLightSubsystem::Build(AOPMap* Map, const FOPLightParams& P, TFunction<FL
 			FMemory::Memcpy(Raw.GetData(), I.Data.GetData(), I.Data.Num() * sizeof(float));
 			FMemory::Memcpy(Raw.GetData() + I.Data.Num() * sizeof(float), I.Valid.GetData(), I.Valid.Num());
 			FFileHelper::SaveArrayToFile(Raw, *CachePath);
+			// every change of the lights in the map editor makes another file of 17 MB: the eight newest are enough
+			IFileManager& Fm = IFileManager::Get(); const FString Dir = FPaths::GetPath(CachePath); TArray<FString> Old; Fm.FindFiles(Old, *(Dir / TEXT("light_*.bin")), true, false);
+			TArray<TPair<FDateTime, FString>> By; for (const FString& F : Old) By.Add(TPair<FDateTime, FString>(Fm.GetTimeStamp(*(Dir / F)), F));
+			By.Sort([](const TPair<FDateTime, FString>& A, const TPair<FDateTime, FString>& B) { return A.Key > B.Key; });
+			for (int32 i = 8; i < By.Num(); ++i) Fm.Delete(*(Dir / By[i].Value), false, false, true);
 		}
 		I.ToHalf(FIntVector(0, 0, 0), FIntVector(I.PX - 1, I.PY - 1, OPL_K - 1));
 		for (uint8 V : I.Valid) I.ValidCount += V;

@@ -45,12 +45,12 @@ namespace
 	bool EdtSame(const FEntry& A, const FEntry& B) { return A.Kind == B.Kind && A.Piece == B.Piece && (A.Kind == 1 || (A.Now.T.GetLocation().Equals(B.Now.T.GetLocation(), 0.03) && A.Now.T.GetRotation().Equals(B.Now.T.GetRotation(), 0.0005) && A.Now.T.GetScale3D().Equals(B.Now.T.GetScale3D(), 0.0005) && A.Now.S0 == B.Now.S0 && A.Now.Tint.Equals(B.Now.Tint, 0.001f))); }
 	uint32 EdtGrid(const AOPMap* M) { uint32 H = 0; for (int32 y = 0; y < AOPMap::GH; ++y) for (int32 x = 0; x < AOPMap::GW; ++x) H = H * 31 + (uint8)M->GetCell(x, y); return H; }
 	/** A body stands in this cell (what bullets and players feel). */
-	bool EdtSolid(UWorld* W, const AOPMap* M, int32 X, int32 Y) { FVector C = M->CellCenter(X, Y); FHitResult H; return W->LineTraceSingleByChannel(H, C + FVector(0, 0, 60), C + FVector(3, 0, 58), ECC_Visibility) || H.bStartPenetrating; }
+	bool EdtSolid(UWorld* W, const AOPMap* M, int32 X, int32 Y) { const FVector C = M->CellCenter(X, Y); FHitResult H; return W->LineTraceSingleByChannel(H, C + FVector(0, 0, 260), C + FVector(0, 0, 40), ECC_Visibility); }
 	/** Grid and collision say the same everywhere. */
 	int32 EdtDisagree(UWorld* W, const AOPMap* M) { int32 N = 0; for (int32 y = 0; y < AOPMap::GH; ++y) for (int32 x = 0; x < AOPMap::GW; ++x) { const char C = M->GetCell(x, y); if (C == '#' || C == 'w' || C == 'k' || M->IsRampCell(x, y)) continue; if (EdtSolid(W, M, x, y) != (C == 'c' || C == 'C' || C == 'F')) ++N; } return N; }
 	uint32 EdtHash = 0, EdtHash0 = 0;
 	/** Entries of A that have no equal in B (each used once). */
-	int32 EdtMissing(const TArray<FEntry>& A, TArray<FEntry> B) { int32 N = 0; for (const FEntry& E : A) { const int32 i = B.IndexOfByPredicate([&](const FEntry& Q) { return EdtSame(E, Q); }); if (i < 0) ++N; else B.RemoveAt(i); } return N; }
+	int32 EdtMissing(const TArray<FEntry>& A, TArray<FEntry> B) { int32 N = 0; for (const FEntry& E : A) { const int32 i = B.IndexOfByPredicate([&](const FEntry& Q) { return EdtSame(E, Q); }); if (i < 0) { ++N; UE_LOG(LogTemp, Display, TEXT("OPEDITTEST   missing: %s layer %d kind %d at %s"), *E.Piece.ToString(), E.Layer, E.Kind, *E.Now.T.ToHumanReadableString()); } else B.RemoveAt(i); } return N; }
 }
 
 void FOPMapEditor::Aim(const FVector& From, const FVector& At) { Eye = From; Dir = (At - From).Rotation(); }
@@ -94,7 +94,7 @@ void FOPMapEditor::TestTick()
 	if (EdtPhase == 0)
 	{
 		IFileManager::Get().Delete(*FilePath(), false, false, true);
-		int32 Unbound = 0, Inst = 0; for (const FItem& I : Doc()) if (I.Layer != LLight && !I.Cur.bGone) { ++Inst; if (!I.Comp.IsValid() || I.Inst < 0) ++Unbound; }
+		int32 Unbound = 0, Inst = 0; for (const FItem& I : Doc()) if (I.Layer < LLight && !I.Cur.bGone) { ++Inst; if (!I.Comp.IsValid() || I.Inst < 0) ++Unbound; }
 		EdtCheck(TEXT("every part is tied to its instance"), Unbound == 0, FString::Printf(TEXT("%d parts, %d without"), Inst, Unbound));
 		int32 Off = 0; for (const FItem& I : Doc()) if (UInstancedStaticMeshComponent* C = I.Comp.Get()) { FTransform X; if (!C->GetInstanceTransform(I.Inst, X, true) || !X.GetLocation().Equals(I.Cur.T.GetLocation(), 0.5)) ++Off; }
 		EdtCheck(TEXT("instances stand where the document says"), Off == 0, FString::Printf(TEXT("%d wrong"), Off));
@@ -110,7 +110,7 @@ void FOPMapEditor::TestTick()
 			const double L = FVector::Dist(P0, Eye) * 0.17; int32 Done = 0;
 			for (int32 a = 0; a < 3; ++a)
 			{
-				FVector2D A, B; const FVector Ax = AxisDir(a); const FVector Pv = Doc()[Id].Cur.T.GetLocation(); if (!Project(Pv + Ax * L * 0.7, A) || !Project(Pv + Ax * (L * 0.7 + 60.0), B) || GizmoAt(A) != a) continue;
+				FVector2D A, B; const FVector Ax = AxisDir(a); const FVector Pv = Doc()[Id].Cur.T.GetLocation(); const double F = AxisFrom(a) + L * 0.5; if (!AxisOk(a) || !Project(Pv + Ax * F, A) || !Project(Pv + Ax * (F + 60.0), B) || GizmoAt(A) != a) continue;
 				Press(A); DragTo(B); Release(); const FVector D = Doc()[Id].Cur.T.GetLocation() - Pv; ++Done;
 				EdtCheck(TEXT("axis handle moves on its axis by 60 cm"), FMath::Abs(D[a] - 60.0) < 5.1 && FMath::Abs(D[(a + 1) % 3]) < 0.01 && FMath::Abs(D[(a + 2) % 3]) < 0.01, D.ToCompactString());
 			}
@@ -122,12 +122,27 @@ void FOPMapEditor::TestTick()
 			Sel = { Id }; Duplicate(true); EdtCheck(TEXT("copy"), Sel.Num() == 1 && Sel[0] != Id && EdtDrawn(World.Get(), Doc()[Sel[0]].Cur.T) == 1);
 		}
 		// 2. drag along the floor
-		if (AimAtPiece(TEXT("PotPlantA"), 1, 300.f) || AimAtPiece(TEXT("candles"), 0, 300.f))
+		if (AimAtPiece(TEXT("bench_a"), 2, 330.f) || AimAtPiece(TEXT("barrel_a"), 0, 300.f) || AimAtPiece(TEXT("candles"), 0, 300.f))
 		{
 			Press(Mouse); Release(); const int32 Id = Sel.Num() ? Sel[0] : 0; const FVector P0 = Doc()[Id].Cur.T.GetLocation(); FVector2D To; bSurface = true;
 			if (Project(P0 + (Eye - P0).GetSafeNormal2D() * 60.0, To)) { Press(Mouse); DragTo(To); Release(); }
-			const FVector D = Doc()[Id].Cur.T.GetLocation() - P0; EdtCheck(TEXT("dragging along the surface"), D.Size2D() > 15.0 && D.Size2D() < 200.0, D.ToCompactString());
+			const FVector D = Doc()[Id].Cur.T.GetLocation() - P0; EdtCheck(TEXT("dragging along the surface"), D.Size2D() > 15.0 && D.Size2D() < 200.0 && FMath::Abs(D.Z) < 5.0, Doc()[Id].Piece.ToString() + TEXT(" ") + D.ToCompactString());
 		}
+		if (AimAtPiece(TEXT("window_a"), 0, 420.f) || AimAtPiece(TEXT("window_b"), 0, 420.f))   // along the wall it hangs on
+		{
+			Press(Mouse); Release(); const int32 Id = Sel.Num() ? Sel[0] : 0; const FTransform T0 = Doc()[Id].Cur.T; const FVector Out = T0.GetRotation().GetAxisY(); FVector2D To;
+			if (Project(WorldBox(Doc()[Id]).GetCenter() + T0.GetRotation().GetAxisX() * 45.0, To)) { Press(Mouse); DragTo(To); Release(); }
+			const FVector D = Doc()[Id].Cur.T.GetLocation() - T0.GetLocation(); EdtCheck(TEXT("a window slides along its wall"), D.Size() > 15.0 && D.Size() < 120.0 && FMath::Abs(FVector::DotProduct(D, Out)) < 6.0, D.ToCompactString());
+		}
+		// 2b. what a first-time player does: click a hanging lantern, drag it, save
+		bool bLan = false; for (int32 n = 0; n < 12 && !bLan; ++n) if (AimAtPiece(TEXT("lan_round"), n, 420.f)) { TArray<int32> At; Attached({ PickAt(Mouse) }, At); bLan = At.Num() > 0; }
+		if (bLan)
+		{
+			Press(Mouse); Release(); const int32 Id = Sel.Num() ? Sel[0] : 0; const FVector P0 = Doc()[Id].Cur.T.GetLocation(); TArray<int32> At; Attached({ Id }, At); const FVector L0 = At.Num() ? Doc()[At[0]].Cur.T.GetLocation() : P0; const FVector2D M0 = Mouse;
+			Press(M0); DragTo(M0 + FVector2D(120, 40)); Release(); const FVector D = Doc()[Id].Cur.T.GetLocation() - P0; FVector2D Q0, Q1; Project(P0, Q0); Project(P0 + D, Q1);
+			EdtCheck(TEXT("a hanging lantern follows the mouse, its light too"), D.Size() > 15.0 && FVector2D::Distance(Q1 - Q0, FVector2D(120, 40)) < 25.0 && At.Num() > 0 && (Doc()[At[0]].Cur.T.GetLocation() - L0).Equals(D, 0.1), FString::Printf(TEXT("%s, %d lights, on screen %s"), *D.ToCompactString(), At.Num(), *(Q1 - Q0).ToString()));
+		}
+		else EdtCheck(TEXT("a lantern can be clicked"), false);
 		// 3. a lantern takes its light along
 		{
 			int32 Lan = -1; TArray<int32> At;
@@ -194,7 +209,7 @@ void FOPMapEditor::TestTick()
 		}
 		// 6. save; then the generator "changes a little": every remembered place is 8 cm off, and one entry points to a part that is gone
 		SaveNow(); EdtCheck(TEXT("saved"), !Dirty() && HasSave(), FilePath()); SaveNow(); EdtCheck(TEXT("copy of the previous save"), FPaths::FileExists(FPaths::GetPath(FilePath()) / FPaths::GetBaseFilename(FilePath()) + TEXT(".poprzednia.json")));
-		TArray<FEntry> Fl; int32 Lay = 0; FString Err, Text; FFileHelper::LoadFileToString(Text, *FilePath()); EdtCheck(TEXT("file reads back"), ReadEntries(Text, Fl, Lay, Err) && EdtMissing(EdtWant, Fl) == 0 && Fl.Num() == EdtWant.Num(), FString::Printf(TEXT("%d entries, layout %d %s"), Fl.Num(), Lay, *Err));
+		TArray<FEntry> Fl; int32 Lay = 0; FString Err, Text; FFileHelper::LoadFileToString(Text, *FilePath()); const bool bRead = ReadEntries(Text, Fl, Lay, Err); EdtCheck(TEXT("file reads back"), bRead && EdtMissing(EdtWant, Fl) == 0 && Fl.Num() == EdtWant.Num(), FString::Printf(TEXT("%d entries, layout %d %s"), Fl.Num(), Lay, *Err));
 		for (FEntry& E1 : Fl) if (E1.Kind != 2) E1.Was.T.AddToTranslation(FVector(6, -5, 2));
 		FEntry Lost; Lost.Kind = 0; Lost.Piece = TEXT("bench_a"); Lost.Was.T.SetLocation(FVector(0, 0, 9000)); Lost.Now = Lost.Was; Fl.Add(Lost);
 		FFileHelper::SaveStringToFile(WriteEntries(Fl, {}), *FilePath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
@@ -231,11 +246,10 @@ void FOPMapEditor::TestTick()
 
 void FOPMapEditor::ShotTick()
 {
-	if (!bShots || ++TestWait < 40) return;
-	if (OPLightBusy(World.Get())) return;
-	const int32 Every = 45; if ((TestWait - 40) % Every != 0 && (TestWait - 40) % Every != 30) return;
-	const bool bShoot = (TestWait - 40) % Every == 30; const int32 i = (TestWait - 40) / Every;
-	static const TCHAR* const Nm[] = { TEXT("01_start"), TEXT("02_zaznaczona_lawka"), TEXT("03_obrot"), TEXT("04_paleta_szukanie"), TEXT("05_dodawanie"), TEXT("06_material"), TEXT("07_lampion_i_swiatlo"), TEXT("08_klawisze"), TEXT("09_menu"), TEXT("10_po_swietle") };
+	if (!bShots || OPLightBusy(World.Get()) || ++TestWait < 40) return;
+	const int32 Every = 240, At = 200; if ((TestWait - 40) % Every != 0 && (TestWait - 40) % Every != At) return;
+	const bool bShoot = (TestWait - 40) % Every == At; const int32 i = (TestWait - 40) / Every;
+	static const TCHAR* const Nm[] = { TEXT("01_start"), TEXT("02_zaznaczona_lawka"), TEXT("03_obrot"), TEXT("04_paleta_szukanie"), TEXT("05_dodawanie"), TEXT("06_material"), TEXT("07_lampion_i_swiatlo"), TEXT("08_klawisze"), TEXT("09_menu"), TEXT("10_po_swietle"), TEXT("11_oslona"), TEXT("12_nowa_oslona") };
 	if (i >= UE_ARRAY_COUNT(Nm)) { FPlatformMisc::RequestExit(false); bShots = false; return; }
 	if (bShoot) { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/edytor_%s.png"), Nm[i]), true, false); return; }
 	bFake = true; Ask.bOn = false; ApplyCamera();
@@ -251,6 +265,8 @@ void FOPMapEditor::ShotTick()
 	case 6: Pop = 0; Cat = OPMapNames::CLight; bRefilter = true; Pick(TEXT("lan_round"), 2, 420.f); if (Sel.Num()) { TArray<int32> A; Attached(Sel, A); if (A.Num()) Select(A[0], false); } break;
 	case 7: bHelp = true; break;
 	case 8: bHelp = false; PC->SetMenuOpen(true); break;
+	case 10: Mode = EMode::Move; if (AimAtCover()) Select(PickAt(Mouse), false); break;
+	case 11: Cat = OPMapNames::CGoods; bRefilter = true; { const FVector Sp = Map->GetSpawn(EOPTeam::Attack, 0).GetLocation(); Aim(Sp + FVector(-150, 0, 260), Sp + FVector(500, 0, 60)); } StartAdding(TEXT("cv_tea")); FakeMouse = FVector2D(W * 0.5, H * 0.55); break;
 	default: PC->SetMenuOpen(false); { const FVector Sp = Map->GetSpawn(EOPTeam::Attack, 0).GetLocation(); Aim(Sp + FVector(-150, 0, 260), Sp + FVector(500, 0, 60)); StartAdding(TEXT("lan_round")); FakeMouse = Mouse = FVector2D(W * 0.5, H * 0.55); Hits.Reset(); Solid.Reset(); MoveGhost(); PlaceGhost(false); Light(); } break;
 	}
 }

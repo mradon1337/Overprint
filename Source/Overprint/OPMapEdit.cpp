@@ -55,10 +55,11 @@ namespace OPMapEdit
 			return S == TEXT("-0") ? FString(TEXT("0")) : S;
 		}
 		FString Three(double A, double B, double C, int32 Dec) { return FString::Printf(TEXT("[%s, %s, %s]"), *Num(A, Dec), *Num(B, Dec), *Num(C, Dec)); }
+		double FloorAt(const FVector& P) { int32 X, Y; const AOPMap* M = GEdit.Map.Get(); return M && M->WorldToCell(P, X, Y) ? M->FloorZ(X, Y) : 0.0; }
 		FString Place(const FTransform& T)
 		{
 			const FRotator R = T.Rotator(); const FVector L = T.GetLocation(), S = T.GetScale3D();
-			return FString::Printf(TEXT("{ \"poz\": %s, \"obrot\": %s, \"skala\": %s }"), *Three(L.X, L.Y, L.Z, 2), *Three(R.Pitch, R.Yaw, R.Roll, 4), *Three(S.X, S.Y, S.Z, 4));
+			return FString::Printf(TEXT("{ \"poz\": %s, \"podloga\": %s, \"obrot\": %s, \"skala\": %s }"), *Three(L.X, L.Y, L.Z, 2), *Num(FloorAt(L), 1), *Three(R.Pitch, R.Yaw, R.Roll, 4), *Three(S.X, S.Y, S.Z, 4));
 		}
 		bool ReadThree(const TSharedPtr<FJsonObject>& O, const TCHAR* Key, FVector& Out)
 		{
@@ -67,12 +68,12 @@ namespace OPMapEdit
 			for (int32 i = 0; i < 3; ++i) { double V = 0; if (!(*A)[i]->TryGetNumber(V) || !FMath::IsFinite(V)) return false; Out[i] = V; }
 			return true;
 		}
-		bool ReadPlace(const TSharedPtr<FJsonObject>& O, const TCHAR* Key, FTransform& T)
+		bool ReadPlace(const TSharedPtr<FJsonObject>& O, const TCHAR* Key, FLook& Out)
 		{
 			const TSharedPtr<FJsonObject>* P = nullptr; FVector L, R, S;
 			if (!O->TryGetObjectField(Key, P) || !ReadThree(*P, TEXT("poz"), L) || !ReadThree(*P, TEXT("obrot"), R) || !ReadThree(*P, TEXT("skala"), S)) return false;
 			if (L.GetAbsMax() > 1.0e6 || S.GetAbsMax() > 1000.0) return false;
-			T = FTransform(FRotator(R.X, R.Y, R.Z), L, S);
+			Out.T = FTransform(FRotator(R.X, R.Y, R.Z), L, S); double Fl = 0; (*P)->TryGetNumberField(TEXT("podloga"), Fl); Out.Floor = (float)Fl;
 			return true;
 		}
 		/** How far a part is from the place an entry remembers; < 0 = not the same part. */
@@ -97,11 +98,17 @@ namespace OPMapEdit
 	bool HasSave() { return FPaths::FileExists(FilePath()); }
 	void UseAutosaveNext() { GFromAuto = true; }
 
-	void ConvertLayout(int32 From, FLook& L)
+	void ConvertLayout(int32 From, const AOPMap* Map, FLook& L)
 	{
 		// Layout 1: 112 x 100 cells of 1 m, origin in the middle. When the map changes, add a step here, for example:
-		//   if (From < 2) { L.T.SetLocation(L.T.GetLocation() * FVector(1.5, 1.5, 1.0)); }
-		(void)From; (void)L;
+		// Layout 2 (134 x 119, branch mapa150): raise LayoutVersion to 2 and use the shared table of the map, OPMapRemap.h:
+		//   if (From < 2)
+		//   {
+		//       FVector P = OPMapRemap::World(L.T.GetLocation()); int32 X, Y;
+		//       if (Map && Map->WorldToCell(P, X, Y)) P.Z += Map->FloorZ(X, Y) - L.Floor;   // the height above the floor stays
+		//       L.T.SetLocation(P);
+		//   }
+		(void)From; (void)Map; (void)L;
 	}
 
 	bool IsNature(FName Piece) { return OPKitFind(*Piece.ToString()) != nullptr; }
@@ -110,7 +117,7 @@ namespace OPMapEdit
 		static TMap<FName, TPair<FVector, FVector>> Known;
 		if (const TPair<FVector, FVector>* K = Known.Find(Piece)) { Mn = K->Key; Mx = K->Value; return true; }
 		if (Piece == NLight) { Mn = FVector(-12.f); Mx = FVector(12.f); }
-		else if (Piece == NCord) { Mn = FVector(-50.f); Mx = FVector(50.f); }
+		else if (Piece == NCord || Piece == NCover) { Mn = FVector(-50.f); Mx = FVector(50.f); }
 		else if (!OPDr::PieceBounds(Piece, Mn, Mx))
 		{
 			const FOPNatPiece* N = OPKitFind(*Piece.ToString());
@@ -185,10 +192,10 @@ namespace OPMapEdit
 				E.Piece = FName(*Str);
 				if (O->TryGetStringField(TEXT("warstwa"), Str)) for (int32 l = 0; l < LCount; ++l) if (Str == LayerIds[l]) E.Layer = (uint8)l;
 				O->TryGetBoolField(TEXT("czesc_oslony"), E.bCov);
-				if (E.Kind != 2 && !ReadPlace(O, TEXT("bylo"), E.Was.T)) { ++Bad; continue; }
+				if (E.Kind != 2 && !ReadPlace(O, TEXT("bylo"), E.Was)) { ++Bad; continue; }
 				if (E.Kind != 1)
 				{
-					if (!ReadPlace(O, TEXT("jest"), E.Now.T)) { ++Bad; continue; }
+					if (!ReadPlace(O, TEXT("jest"), E.Now)) { ++Bad; continue; }
 					if (O->TryGetStringField(TEXT("material"), Str)) E.Now.S0 = FName(*Str.Left(64));
 					if (O->TryGetStringField(TEXT("material2"), Str)) E.Now.S1 = FName(*Str.Left(64));
 					FVector C; if (ReadThree(O, TEXT("kolor"), C)) E.Now.Tint = FLinearColor((float)FMath::Clamp(C.X, 0.0, 20.0), (float)FMath::Clamp(C.Y, 0.0, 20.0), (float)FMath::Clamp(C.Z, 0.0, 20.0));
@@ -197,7 +204,7 @@ namespace OPMapEdit
 				}
 				else E.Now.bGone = true;
 				if (E.Layer == LCover) { if (!O->TryGetStringField(TEXT("ksztalt"), Str) || Str.Len() > 80) { ++Bad; continue; } E.Was.S0 = E.Now.S0 = FName(*Str); }
-				if (Layout < LayoutVersion) { ConvertLayout(Layout, E.Was); ConvertLayout(Layout, E.Now); }
+				if (Layout < LayoutVersion) { ConvertLayout(Layout, GEdit.Map.Get(), E.Was); ConvertLayout(Layout, GEdit.Map.Get(), E.Now); }
 				Out.Add(E);
 			}
 		}
@@ -452,7 +459,7 @@ namespace OPMapEdit
 		if (GEdit.bEdit && GEdit.bLights) Src = &GEdit.Doc;
 		else
 		{
-			for (const FOPLampDesc& L : Lamps) { FItem I; I.Piece = NLight; I.Base.T.SetLocation(FVector(L.Pos)); I.Base.Tint = L.Color; I.Base.Radius = L.RadiusM; Tmp.Add(I); }
+			for (const FOPLampDesc& L : Lamps) { FItem I; I.Piece = NLight; I.Base.T.SetLocation(FVector(L.Pos)); I.Base.Tint = L.Color; I.Base.Tint.A = 1.f; I.Base.Radius = L.RadiusM; Tmp.Add(I); }
 			Pass(LLight, Tmp); GEdit.bLights = true;
 		}
 		Lamps.Reset();

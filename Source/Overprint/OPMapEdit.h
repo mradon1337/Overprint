@@ -29,6 +29,7 @@ namespace OPMapEdit
 		FName S0, S1;          // materials of slots 0 and 1 (kit names), none = the model's own
 		int32 Var = 0;         // variant of a nature piece
 		float Radius = 0.f;
+		float Floor = 0.f;     // read from the file only: floor height under it on the map it was saved on (for ConvertLayout)
 		bool bGone = false;
 		bool Same(const FLook& O) const
 		{
@@ -97,8 +98,8 @@ namespace OPMapEdit
 	bool ReadEntries(const FString& Text, TArray<FEntry>& Out, int32& Layout, FString& Error);
 	FString WriteEntries(const TArray<FEntry>& Entries, const TArray<FEntry>& Unmatched);
 	void CollectEntries(TArray<FEntry>& Out);
-	/** The only place that turns coordinates of an older layout into today's (map growing, moved origin). */
-	void ConvertLayout(int32 From, FLook& L);
+	/** The only place that turns coordinates of an older layout into today's (map growing, moved origin). L.Floor = floor under it on the old map. */
+	void ConvertLayout(int32 From, const AOPMap* Map, FLook& L);
 
 	/** Local bounds of any part (kit, nature, blocks, cord, light). */
 	bool Bounds(FName Piece, FVector& Mn, FVector& Mx);

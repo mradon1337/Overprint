@@ -59,7 +59,7 @@ void FOPMapEditor::Built()
 {
 	if (!GEditor3) return;
 	FOPMapEditor& E = *GEditor3; AOPMap* M = E.Map.Get(); if (!M) return;
-	E.bBuilt = true;
+	E.bBuilt = true; E.bFirst = !HasSave();
 	int32 N = 0, Nc = 0; for (const FItem& I : Doc()) { N += I.Cover >= 0; Nc += I.Layer == LCover; }
 	for (const FOPNatPiece& P : OPKitNaturePieces()) if (OPMapNames::CategoryOf(FName(P.Name)) >= 0) { FPal& A = E.Pal.AddDefaulted_GetRef(); A.Piece = FName(P.Name); }
 	for (const FOPKitPiece& P : FOPKit::All()) if (OPMapNames::CategoryOf(P.Name) >= 0) { FPal& A = E.Pal.AddDefaulted_GetRef(); A.Piece = P.Name; }
@@ -258,7 +258,12 @@ int32 FOPMapEditor::PickAt(const FVector2D& M)
 			const FVector P = Dc[i].Cur.T.GetLocation(); FVector2D Sp; if (FVector::DistSquared(P, Eye) > FMath::Square(2000.0) || !Project(P, Sp)) continue;
 			const double Q = FVector2D::DistSquared(Sp, M); if (Q < Bd) { Bd = Q; Best = i; }
 		}
-		if (Best >= 0) return Best;
+		if (Best >= 0)   // the dot in the middle of a lantern: the lantern is meant (its light has a button of its own)
+		{
+			int32 Lan = -1; double Lt = 1e12;
+			for (int32 i = 0; i < Dc.Num(); ++i) { double T; FVector N; if (!Dc[i].Cur.bGone && Dc[i].Cover < 0 && IsLantern(Dc[i].Piece) && RayItem(Dc[i], O, D, FMath::Min(Lt, 2500.0), T, N) && T < Lt) { Lt = T; Lan = i; } }
+			return Lan >= 0 && Lt < Wall ? Lan : Best;
+		}
 	}
 	int32 Best = -1; double Bt = FMath::Min(Wall, 30000.0);
 	for (int32 i = 0; i < Dc.Num(); ++i)
@@ -366,8 +371,16 @@ FString FOPMapEditor::NameOf(int32 Id) const
 
 bool FOPMapEditor::AxisOk(int32 A) const
 {
+	if (Mode != EMode::Turn && Drag == EDrag::None) { FVector P; if (PivotOf(P) && FMath::Abs(FVector::DotProduct(AxisDir(A), (P - Eye).GetSafeNormal())) > 0.9) return false; }   // points at the eye: a dot over the part
 	if (CoverSel() < 0) return true;
 	return Mode == EMode::Move ? A < 2 : (Mode == EMode::Turn && A == 2);
+}
+
+double FOPMapEditor::AxisFrom(int32 A) const
+{
+	FVector P; if (!PivotOf(P)) return 0; const FVector D = AxisDir(A); double M = 0;
+	for (int32 Id : Sel) { const FBox B = WorldBox(Doc()[Id]); if (!B.IsValid) continue; for (int32 k = 0; k < 8; ++k) M = FMath::Max(M, FVector::DotProduct(FVector((k & 1) ? B.Max.X : B.Min.X, (k & 2) ? B.Max.Y : B.Min.Y, (k & 4) ? B.Max.Z : B.Min.Z) - P, D)); }
+	return FMath::Min(M, FVector::Dist(P, Eye) * 0.45);
 }
 
 void FOPMapEditor::CarryGrab(const FLook& Unit)
@@ -432,7 +445,7 @@ void FOPMapEditor::Push(FStep&& St)
 	St.C.RemoveAll([](const FChange& C) { return C.Before.Same(C.After); });
 	if (!St.C.Num()) return;
 	if (Undo.Num() < SavedAt) bEverLost = true;   // the saved state lies on a branch that is gone now
-	Redo.Reset(); Undo.Add(MoveTemp(St)); bLightOld = true;
+	Redo.Reset(); Undo.Add(MoveTemp(St)); bLightOld = true; bDidMove = true;
 }
 void FOPMapEditor::Apply(const FStep& St, bool bBack)
 {
@@ -554,6 +567,18 @@ double FOPMapEditor::AxisT(const FVector& P, const FVector& A) const
 	return (FVector::DotProduct(R, A) - FVector::DotProduct(R, D) * B) / Den;
 }
 
+bool FOPMapEditor::OnPlane(const FVector2D& M, const FVector& P, const FVector& N, FVector& Out) const
+{
+	FVector O, D; Ray(M, O, D); const double Dn = FVector::DotProduct(D, N); if (FMath::Abs(Dn) < 0.03) return false;
+	const double T = FVector::DotProduct(P - O, N) / Dn; if (T < 0 || T > 20000.0) return false;
+	Out = O + D * T; return true;
+}
+bool FOPMapEditor::Floats(const FItem& I) const
+{
+	FVector Ax, Mn, Mx; if (I.Layer == LLight || I.Piece == NCord) return true;
+	return !OutAxis(I.Piece, Ax) && Bounds(I.Piece, Mn, Mx) && Mx.Z < 6.0 && Mn.Z < -20.0;
+}
+
 void FOPMapEditor::BeginGrab()
 {
 	Grab.Reset(); PivotOf(Pivot);
@@ -611,12 +636,17 @@ void FOPMapEditor::UpdateDrag()
 {
 	if (Drag == EDrag::Press)
 	{
-		if (!bPressSel || FVector2D::Distance(Mouse, PressAt) < 5.0 * S) return;
+		if (!bPressSel || FVector2D::Distance(Mouse, PressAt) < (bPressNew ? 10.0 : 5.0) * S) return;
 		if (PC->IsInputKeyDown(EKeys::LeftAlt)) Duplicate(false);
 		Drag = EDrag::Surface; BeginGrab();
 		TSet<int32> Skip; for (const FGrab& G : Grab) Skip.Add(G.Id);
 		FVector O, D; Ray(PressAt, O, D); const FRayHit R = Cast(O, D, Skip, true);
-		GrabHit = R.bHit ? R.P : Pivot; GrabN = R.bHit ? R.N : FVector::UpVector;
+		// it is held by the surface it stands on (or hangs on), not by whatever is seen behind it
+		const FItem& Lead0 = Doc()[Sel[0]]; FVector Ax; const FTransform& Lt = Lead0.Cur.T;
+		GrabN = OutAxis(Lead0.Piece, Ax) ? Lt.GetRotation().RotateVector(Ax) : FVector::UpVector;
+		FVector Base = Pivot; if (GrabN.Z > 0.9 && Lead0.Layer != LCover) Base.Z = WorldBox(Lead0).Min.Z;
+		if (R.bHit && FVector::DotProduct(R.N, GrabN) > 0.9 && FMath::Abs(FVector::DotProduct(R.P - Base, GrabN)) < 25.0) GrabHit = R.P;
+		else if (!OnPlane(PressAt, Base, GrabN, GrabHit)) GrabHit = R.bHit ? R.P : Pivot;
 	}
 	if (!Grab.Num()) return;
 	auto Each = [&](TFunctionRef<void(FItem&, const FLook&)> Fn) { for (const FGrab& G : Grab) { FItem& I = Doc()[G.Id]; Fn(I, G.Was); Redraw(G.Id); } };
@@ -642,12 +672,12 @@ void FOPMapEditor::UpdateDrag()
 	else if (Drag == EDrag::Surface)
 	{
 		FVector O, D; Ray(Mouse, O, D);
-		if (!bSurface)   // in its own plane: a wall piece along the wall, everything else at its height
+		if (!bSurface || Floats(Doc()[Sel[0]]))   // in its own plane: a wall piece along the wall, everything else at its height
 		{
 			FVector Ax, N = FVector::UpVector; if (Sel.Num() == 1 && OutAxis(Doc()[Sel[0]].Piece, Ax)) N = Grab[0].Was.T.GetRotation().RotateVector(Ax);
-			FVector O0, D0; Ray(PressAt, O0, D0); const double Dn = FVector::DotProduct(D, N), Dn0 = FVector::DotProduct(D0, N); if (FMath::Abs(Dn) < 0.03 || FMath::Abs(Dn0) < 0.03) return;
-			const double T = FVector::DotProduct(Pivot - O, N) / Dn, T0 = FVector::DotProduct(Pivot - O0, N) / Dn0; if (T < 0 || T0 < 0 || T > 20000) return;
-			FVector Mv = O + D * T - (O0 + D0 * T0); for (int32 k = 0; k < 3; ++k) Mv[k] = Snap(Mv[k]);
+			else if (Floats(Doc()[Sel[0]]) && FMath::Abs((Pivot - Eye).GetSafeNormal().Z) < 0.6) N = -Dir.Vector().GetSafeNormal2D();   // seen from the side: left, right, up and down
+			FVector P1, P0; if (!OnPlane(Mouse, Pivot, N, P1) || !OnPlane(PressAt, Pivot, N, P0)) return;
+			FVector Mv = P1 - P0; for (int32 k = 0; k < 3; ++k) Mv[k] = Snap(Mv[k]);
 			Each([&](FItem& I, const FLook& Was) { I.Cur.T.SetLocation(Was.T.GetLocation() + Mv); });
 			return;
 		}
@@ -711,7 +741,7 @@ int32 FOPMapEditor::GizmoAt(const FVector2D& M)
 	{
 		if (!AxisOk(a)) continue;
 		const FVector A = AxisDir(a);
-		if (Mode != EMode::Turn) { Seg(P + A * L * 0.18, P + A * L, a); continue; }
+		if (Mode != EMode::Turn) { const double F = AxisFrom(a); Seg(P + A * (F + L * 0.15), P + A * (F + L * 0.85), a); continue; }
 		FVector U, V; A.FindBestAxisVectors(U, V); V = FVector::CrossProduct(A, U);
 		for (int32 k = 0; k < 40; ++k) { const double T0 = 2 * PI * k / 40, T1 = 2 * PI * (k + 1) / 40; Seg(P + (U * FMath::Cos(T0) + V * FMath::Sin(T0)) * L, P + (U * FMath::Cos(T1) + V * FMath::Sin(T1)) * L, a); }
 	}
@@ -731,12 +761,12 @@ void FOPMapEditor::StartAdding(FName Piece)
 		for (int32 i = 1; i < Ghost.Num(); ++i) { Doc()[Ghost[i]].bCov = true; Doc()[Ghost[i]].Cover = Ghost[0]; }
 		return;
 	}
-	const bool bNat = IsNature(Piece); FLook L; if (Piece == NLight) { L.Tint = OPMapNames::LightColours()[0].C * 2.4f; L.Radius = 6.f; }
+	const bool bNat = IsNature(Piece); FLook L; if (Piece == NLight) { L.Tint = OPMapNames::LightColours()[0].C * 2.4f; L.Tint.A = 1.f; L.Radius = 6.f; }
 	Ghost.Add(AddItem(Piece, Piece == NLight ? LLight : (bNat ? LGreen : LTown), L));
 	if (IsLantern(Piece) && Piece != FName(TEXT("cv_rack")) && Piece != FName(TEXT("stall_market")))   // a lantern brings its light
 	{
 		const bool bBig = Piece == FName(TEXT("na_great_lantern")) || Piece == FName(TEXT("nb_wheel")), bLow = Piece == FName(TEXT("candles")) || Piece == FName(TEXT("nb_lotus")) || Piece == FName(TEXT("nb_mini"));
-		FLook G; G.Tint = OPMapNames::LightColours()[bLow ? 1 : 0].C * (bBig ? 4.f : (bLow ? 0.6f : 2.2f)); G.Radius = bBig ? 9.f : (bLow ? 2.8f : 6.f);
+		FLook G; G.Tint = OPMapNames::LightColours()[bLow ? 1 : 0].C * (bBig ? 4.f : (bLow ? 0.6f : 2.2f)); G.Tint.A = 1.f; G.Radius = bBig ? 9.f : (bLow ? 2.8f : 6.f);
 		Ghost.Add(AddItem(NLight, LLight, G));
 	}
 }
@@ -797,9 +827,9 @@ void FOPMapEditor::SaveNow()
 	DropGhost(); CancelGrab(); EndType(true);
 	FString Err;
 	if (!OPMapEdit::Save(FilePath(), true, Err)) { Say(TEXT("Nie zapisano: ") + Err, true); return; }
-	SavedAt = Undo.Num(); bEverLost = false; IFileManager::Get().Delete(*AutoPath(), false, false, true);
+	SavedAt = Undo.Num(); bEverLost = false; bFirst = false; IFileManager::Get().Delete(*AutoPath(), false, false, true);
 	if (bLightOld) { Light(); }
-	Say(TEXT("Zapisano. Zwykłe mecze będą na tej mapie (Ustawienia > Obraz > Moja wersja mapy)."));
+	Say(TEXT("Zapisano. Od teraz mecze są na Twojej mapie. Sprawdź: „Graj na tej mapie”."));
 }
 
 void FOPMapEditor::PlayNow() { SaveNow(); if (Dirty()) return; OPS().bMapEdits = true; OPSaveAll(); PC->PlayBots(); }
@@ -830,8 +860,10 @@ void FOPMapEditor::AskAutosave()
 
 void FOPMapEditor::TakePicture()
 {
-	if (!PicQueue.Num() || !FApp::CanEverRender()) return;
-	const FName Piece = PicQueue.Pop(); if (Pics.Contains(Piece)) return;
+	if (!FApp::CanEverRender()) return;
+	const double Now = World->GetRealTimeSeconds(); FName Piece;
+	if (PicQueue.Num()) { Piece = PicQueue.Pop(); if (Pics.Contains(Piece)) return; for (double D : { 0.4, 1.5, 5.0 }) Again.Add(TPair<FName, double>(Piece, Now + D)); }
+	else { const int32 i = Again.IndexOfByPredicate([&](const TPair<FName, double>& A) { return A.Value < Now; }); if (i < 0) return; Piece = Again[i].Key; Again.RemoveAtSwap(i); }
 	if (!Shot.IsValid())
 	{
 		FActorSpawnParameters P; P.ObjectFlags |= RF_Transient; AActor* A = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, P); if (!A) return;
@@ -844,14 +876,19 @@ void FOPMapEditor::TakePicture()
 		C->RegisterComponent(); Stage = TStrongObjectPtr<AActor>(A); Shot = C; Model = M;
 	}
 	UStaticMesh* Ms = Piece == NLight ? MeshOf(FName(TEXT("lan_round"))) : MeshOf(Piece); UStaticMeshComponent* M = Model.Get(); USceneCaptureComponent2D* C = Shot.Get();
-	UTextureRenderTarget2D* T = NewObject<UTextureRenderTarget2D>(GetTransientPackage()); T->RenderTargetFormat = RTF_RGBA8; T->ClearColor = FLinearColor::Black; T->InitAutoFormat(176, 176); T->UpdateResourceImmediate(true);
-	Pics.Add(Piece, TStrongObjectPtr<UTextureRenderTarget2D>(T));
+	UTextureRenderTarget2D* T = nullptr; if (const TStrongObjectPtr<UTextureRenderTarget2D>* Old = Pics.Find(Piece)) T = Old->Get();
+	if (!T)
+	{
+		T = NewObject<UTextureRenderTarget2D>(GetTransientPackage()); T->RenderTargetFormat = RTF_RGBA8; T->ClearColor = FLinearColor::Black; T->InitAutoFormat(176, 176); T->UpdateResourceImmediate(true);
+		Pics.Add(Piece, TStrongObjectPtr<UTextureRenderTarget2D>(T));
+	}
 	if (!Ms || !M || !C) return;
 	M->EmptyOverrideMaterials(); M->SetStaticMesh(Ms);
 	const FVector Home(0, 0, 7000); const FBox B = Ms->GetBoundingBox(); FVector Ax; const bool bNatWall = OutAxis(Piece, Ax) && Ax.X > 0.5;
-	M->SetWorldLocation(Home - B.GetCenter());
-	const FVector View = (bNatWall ? FVector(1.0, 0.42, 0.34) : FVector(0.42, 1.0, 0.34)).GetSafeNormal();
-	const double Dist = FMath::Max(12.0, B.GetExtent().Size()) / FMath::Sin(FMath::DegreesToRadians(13.0)) * 0.92;
+	const FQuat Tn(FRotator(0.0, bNatWall ? 0.0 : -65.0, 0.0));   // the front towards the moon
+	M->SetWorldLocationAndRotation(Home - Tn.RotateVector(B.GetCenter()), Tn);
+	const FVector View = Tn.RotateVector((bNatWall ? FVector(1.0, 0.42, 0.34) : FVector(0.42, 1.0, 0.34)).GetSafeNormal());
+	const double Dist = FMath::Max(12.0, B.GetExtent().Size()) / FMath::Sin(FMath::DegreesToRadians(13.0)) * (IsNature(Piece) ? 0.72 : 0.92);
 	C->SetWorldLocationAndRotation(Home + View * Dist, (-View).Rotation()); C->TextureTarget = T; C->CaptureScene();
 }
 
@@ -879,7 +916,7 @@ void FOPMapEditor::Tick(AOPPlayerController* InPC, float Dt)
 		auto Down = [&](EOPAction A) { return OPS().ActionDown(PC, A) ? 1.f : 0.f; };
 		const FRotationMatrix R(Dir); FVector V = R.GetUnitAxis(EAxis::X) * (Down(EOPAction::Forward) - Down(EOPAction::Back)) + R.GetUnitAxis(EAxis::Y) * (Down(EOPAction::Right) - Down(EOPAction::Left));
 		V.Z += (PC->IsInputKeyDown(EKeys::E) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::Q) ? 1.f : 0.f);
-		if (!V.IsNearlyZero()) Eye += V.GetClampedToMaxSize(1.0) * Speed * (PC->IsInputKeyDown(EKeys::LeftShift) ? 3.f : 1.f) * FMath::Min(Dt, 0.1f);
+		if (!V.IsNearlyZero()) bDidFly = true, Eye += V.GetClampedToMaxSize(1.0) * Speed * (PC->IsInputKeyDown(EKeys::LeftShift) ? 3.f : 1.f) * FMath::Min(Dt, 0.1f);
 		Eye.X = FMath::Clamp(Eye.X, -20000.0, 20000.0); Eye.Y = FMath::Clamp(Eye.Y, -20000.0, 20000.0); Eye.Z = FMath::Clamp(Eye.Z, -800.0, 12000.0);
 	}
 	ApplyCamera();
@@ -930,8 +967,9 @@ void FOPMapEditor::Click(const FVector2D& M)
 		return;
 	}
 	const int32 Id = PickAt(M);
-	Drag = EDrag::Press; PressId = Id; bPressSel = Id >= 0 && Sel.Contains(Id) && !bShift; bPressAdd = bShift;
-	if (!bPressSel) Select(Id, bShift);
+	Drag = EDrag::Press; PressId = Id; bPressSel = Id >= 0 && Sel.Contains(Id) && !bShift; bPressNew = !bPressSel;
+	if (!bPressSel) { Select(Id, bShift); bPressSel = Id >= 0 && !bShift; }   // click and drag in one go works too, with a little more play
+	bDidPick |= Sel.Num() > 0;
 }
 
 void FOPMapEditor::Key(const FKey& K, EInputEvent E)

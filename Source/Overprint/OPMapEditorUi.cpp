@@ -20,7 +20,7 @@ namespace
 {
 	const FLinearColor EdAxis[3] = { OPUi::Col(255, 96, 60), OPUi::Col(120, 224, 96), OPUi::Col(96, 160, 255) };
 	const TCHAR* const EdAxisName[3] = { TEXT("X"), TEXT("Y"), TEXT("Z") };
-	FString EdNum(double V, int32 Dec) { FString S = FString::Printf(TEXT("%.*f"), Dec, V); return S.Replace(TEXT("."), TEXT(",")); }
+	FString EdNum(double V, int32 Dec) { FString S = FString::Printf(TEXT("%.*f"), Dec, FMath::Abs(V) < 0.5 * FMath::Pow(10.0, -Dec) ? 0.0 : V); return S.Replace(TEXT("."), TEXT(",")); }
 }
 
 // ------------------------------------------------------------------------------------------------ building blocks
@@ -107,7 +107,7 @@ void FOPMapEditor::OutlineOf(OPDraw::FTris& T, const FItem& I, const FLinearColo
 	auto Ln = [&](const FVector& A, const FVector& B) { FVector2D Pa, Pb; if (ProjectLine(A, B, Pa, Pb)) OPDraw::Line(T, Pa, Pb, Th, C); };
 	if (I.Layer == LCover) { const int32 U = (int32)(&I - Doc().GetData()); for (const FItem& M : Doc()) if (M.Cover == U && !M.Cur.bGone && M.Layer != LLight) OutlineOf(T, M, C, Th); return; }
 	const FSoup* Sp = I.Layer == LLight ? nullptr : SoupOf(MeshOf(I.Piece));
-	if (Sp && Sp->T.Num() && Sp->T.Num() < 9000)
+	if (Sp && Sp->T.Num() && Sp->T.Num() < 9000 && !IsNature(I.Piece))   // leaves are cut out of large cards: their edges are not the shape one sees
 	{
 		const FVector3f Cl(I.Cur.T.InverseTransformPosition(Eye)); TArray<uint8> Fr; Fr.SetNumUninitialized(Sp->T.Num());
 		for (int32 t = 0; t < Sp->T.Num(); ++t) { const FVector3f& A = Sp->V[Sp->T[t].X]; Fr[t] = FVector3f::DotProduct(FVector3f::CrossProduct(Sp->V[Sp->T[t].Y] - A, Sp->V[Sp->T[t].Z] - A), Cl - A) > 0.f; }
@@ -160,7 +160,8 @@ void FOPMapEditor::DrawWorld()
 				for (int32 k = 0; k < 64; ++k) { auto Q = [&](int32 q) { const double An = 2 * PI * q / 64; return P + (U * FMath::Cos(An) + V * FMath::Sin(An)) * L; }; if (ProjectLine(Q(k), Q(k + 1), Pa, Pb)) OPDraw::Line(T, Pa, Pb, Th, Co); }
 				continue;
 			}
-			if (!ProjectLine(P + A * L * 0.1, P + A * L, Pa, Pb)) continue;
+			if (ProjectLine(P, P + A * (AxisFrom(a) + L * 0.15), Pa, Pb)) OPDraw::Line(T, Pa, Pb, 1.5f * S, OPUi::A(Co, 0.6f));
+			if (!ProjectLine(P + A * (AxisFrom(a) + L * 0.15), P + A * (AxisFrom(a) + L * 0.7), Pa, Pb)) continue;
 			OPDraw::Line(T, Pa, Pb, Th, Co);
 			if (Mode == EMode::Move) { const FVector2D Dn = (Pb - Pa).GetSafeNormal(), Nr(-Dn.Y, Dn.X); const FVector2D Tr[3] = { Pb + Dn * 16.0 * S, Pb + Nr * 7.0 * S, Pb - Nr * 7.0 * S }; OPDraw::Poly(T, Tr, 3, Co); }
 			else { const FVector2D Sq[4] = { Pb + FVector2D(-7, -7) * S, Pb + FVector2D(7, -7) * S, Pb + FVector2D(7, 7) * S, Pb + FVector2D(-7, 7) * S }; OPDraw::Poly(T, Sq, 4, Co); }
@@ -172,7 +173,7 @@ void FOPMapEditor::DrawWorld()
 	if (PivotOf(P) && !Ghost.Num() && Drag != EDrag::Surface && Mode != EMode::Turn && !(Mode == EMode::Size && Sel.Num() > 1))
 	{
 		const double L = FVector::Dist(P, Eye) * 0.17; FVector2D Q;
-		for (int32 a = 0; a < 3; ++a) if (AxisOk(a) && Project(P + AxisDir(a) * L * 1.2, Q)) Hud->Text(EdAxisName[a], Q.X, Q.Y - 9.f * S, 16, EdAxis[a], 1, OPUi::EFace::Bold);
+		for (int32 a = 0; a < 3; ++a) if (AxisOk(a) && Project(P + AxisDir(a) * (AxisFrom(a) + L * 0.92), Q)) Hud->Text(EdAxisName[a], Q.X, Q.Y - 9.f * S, 16, EdAxis[a], 1, OPUi::EFace::Bold);
 	}
 	// what is under the mouse
 	if (Hover >= 0 && Drag == EDrag::None && !Ghost.Num())
@@ -225,7 +226,7 @@ void FOPMapEditor::DrawTop()
 	const float Rw = 8.f * S; float Rx = W - 10.f * S;
 	auto R = [&](FName N, const TCHAR* T, float Wd, TFunction<void()> F, bool bOn = false, bool bEn = true) { Rx -= Wd * S; Btn(N, T, Rx, Y, Wd * S, Bh, MoveTemp(F), bOn, bEn); Rx -= Gp; };
 	R(TEXT("top.menu"), TEXT("Menu"), 66, [this]() { PC->SetMenuOpen(true); });
-	R(TEXT("top.reset"), TEXT("Oryginał"), 84, [this]() { AskReset(); });
+	R(TEXT("top.reset"), TEXT("Przywróć oryginał"), 142, [this]() { AskReset(); });
 	R(TEXT("top.play"), TEXT("Graj na tej mapie"), 146, [this]() { PlayNow(); });
 	R(TEXT("top.save"), Dirty() ? TEXT("Zapisz *") : TEXT("Zapisz"), 86, [this]() { SaveNow(); }, Dirty());
 	const bool bBusy = OPLightBusy(World.Get());
@@ -277,7 +278,8 @@ void FOPMapEditor::DrawPalette()
 			Hud->Rect(Tx, Ty, Tw, Th, bUsed ? OPUi::AmberDim : (bHov ? OPUi::RowAlt : OPUi::Row));
 			if (const TStrongObjectPtr<UTextureRenderTarget2D>* Pc = Pics.Find(P.Piece))
 			{
-				if (Pc->IsValid() && (*Pc)->GetResource()) { FCanvasTileItem It(FVector2D(Tx + 2 * S, Ty + 2 * S), (*Pc)->GetResource(), FVector2D(Tw - 4 * S, Tw - 4 * S), FLinearColor::White); It.BlendMode = SE_BLEND_Opaque; Hud->Canvas->DrawItem(It); }
+				if (Pc->IsValid() && (*Pc)->GetResource()) { FCanvasTileItem It(FVector2D(Tx + 2 * S, Ty + 2 * S), (*Pc)->GetResource(), FVector2D(Tw - 4 * S, Tw - 4 * S), P.Cat == OPMapNames::CLight ? FLinearColor::White : FLinearColor(3.f, 3.f, 3.f, 1.f));   // no lamp lights the picture, only the moon
+				 It.BlendMode = SE_BLEND_Opaque; Hud->Canvas->DrawItem(It); }
 			}
 			else PicQueue.Insert(P.Piece, 0);
 			if (!CoverShape(P.Piece).IsNone()) { Hud->Rect(Tx + 4 * S, Ty + 4 * S, 54 * S, 19 * S, OPUi::HudPanel); Txt(TEXT("osłona"), Tx + 4 * S, Ty + 4 * S, 54 * S, 19 * S, 13, OPUi::AmberHi, 1); }
@@ -307,8 +309,9 @@ void FOPMapEditor::DrawProps()
 	}
 	const FItem& I = Dc[Sel.Last()]; const bool bOne = Sel.Num() == 1, bLamp = I.Layer == LLight, bNat = IsNature(I.Piece);
 	const bool bCover = I.Layer == LCover;
+	int32 Own1 = -1; if (bOne && IsLantern(I.Piece)) { TArray<int32> A; Attached(Sel, A); for (int32 a : A) if (Dc[a].Layer == LLight) { Own1 = a; break; } }
 	const FOPNatPiece* Np = bNat ? OPKitFind(*I.Piece.ToString()) : nullptr; const int32 Vars = Np ? OPKitVariantCount(*Np) : 1;
-	float Ht = 0.f; if (!bOne) Ht = 150.f; else if (bCover) Ht = 246.f; else Ht = 408.f + (bLamp ? 66.f : (bNat ? (Vars > 1 ? 44.f : 0.f) : 176.f));
+	float Ht = 0.f; if (!bOne) Ht = 150.f; else if (bCover) Ht = 246.f; else Ht = 408.f + (bLamp ? 66.f : (bNat ? (Vars > 1 ? 44.f : 0.f) : 126.f + (Own1 >= 0 ? 36.f : 0.f)));
 	Panel(X, Y0, Wd, Ht * S);
 	if (!bOne)
 	{
@@ -328,7 +331,7 @@ void FOPMapEditor::DrawProps()
 		Btn(TEXT("sel.focus"), TEXT("Pokaż z bliska (F)"), Ix, Y, Hb, 30 * S, [this]() { FocusSel(); }, false, true, 16); Btn(TEXT("sel.reset"), TEXT("Przywróć"), Ix + Hb + 6 * S, Y, Hb, 30 * S, [this]() { ResetSel(); }, false, !I.bAdded && !I.Cur.Same(I.Base), 16);
 		return;
 	}
-	Txt(FString(I.bAdded ? TEXT("dodana przez Ciebie") : (I.Cur.Same(I.Base) ? TEXT("część oryginalnej mapy") : TEXT("zmieniona"))) + (bLamp ? TEXT("") : TEXT("; ozdoba, bez kolizji")), Ix, Y, Iw, 20.f * S, 15, I.bAdded || !I.Cur.Same(I.Base) ? OPUi::Amber : OPUi::Faint); Y += 26.f * S;
+	Txt(FString(I.bAdded ? TEXT("dodana przez Ciebie") : (I.Cur.Same(I.Base) ? TEXT("część oryginalnej mapy") : TEXT("zmieniona"))) + (bLamp ? TEXT("") : (Own1 >= 0 ? TEXT("; światło jedzie razem z nią") : TEXT("; ozdoba, bez kolizji"))), Ix, Y, Iw, 20.f * S, 15, I.bAdded || !I.Cur.Same(I.Base) ? OPUi::Amber : OPUi::Faint); Y += 26.f * S;
 	const float F3 = (Iw - 12.f * S) / 3.f; static const TCHAR* const Pn[3] = { TEXT("pos0"), TEXT("pos1"), TEXT("pos2") }; static const TCHAR* const Sn[3] = { TEXT("scl0"), TEXT("scl1"), TEXT("scl2") };
 	auto Head = [&](const TCHAR* T) { Txt(T, Ix, Y, Iw, 20.f * S, 14, OPUi::Muted, 0, OPUi::EFace::Bold); Y += 20.f * S; };
 	Head(TEXT("POŁOŻENIE (cm)"));
@@ -394,7 +397,8 @@ void FOPMapEditor::DrawProps()
 			}
 		}
 	}
-	else if (Vars > 1) Btn(TEXT("var"), FString::Printf(TEXT("Wariant %d z %d"), I.Cur.Var % Vars + 1, Vars), Ix, Y, Iw, 30 * S, [this, Vars]() { SetSel(TEXT("wariant"), [Vars](FItem& It) { It.Cur.Var = (It.Cur.Var + 1) % Vars; }); });
+	if (Own1 >= 0) { Btn(TEXT("own.light"), TEXT("Kolor i moc jej światła"), Ix, Y, Iw, 30 * S, [this, Own1]() { Select(Own1, false); }, false, true, 16); Y += 36.f * S; }
+	if (bNat && Vars > 1) Btn(TEXT("var"), FString::Printf(TEXT("Wariant %d z %d"), I.Cur.Var % Vars + 1, Vars), Ix, Y, Iw, 30 * S, [this, Vars]() { SetSel(TEXT("wariant"), [Vars](FItem& It) { It.Cur.Var = (It.Cur.Var + 1) % Vars; }); });
 	// the row of buttons at the bottom
 	const float By = Y0 + Ht * S - In - 66.f * S, Hw = Iw * 0.5f - 3 * S;
 	Btn(TEXT("sel.dup"), TEXT("Duplikuj (Ctrl+D)"), Ix, By, Hw, 30 * S, [this]() { Duplicate(true); }, false, true, 16); Btn(TEXT("sel.del"), TEXT("Usuń (Delete)"), Ix + Hw + 6 * S, By, Hw, 30 * S, [this]() { Remove(); }, false, true, 16);
@@ -433,6 +437,25 @@ void FOPMapEditor::DrawBottom()
 	}
 }
 
+/** For someone who sees the editor for the first time: four steps, ticked off as they are done. */
+void FOPMapEditor::DrawFirst()
+{
+	if (!bFirst || bHelp || Ask.bOn) return;
+	struct FL { const TCHAR* T; bool bDone; };
+	const FL L[4] = { { TEXT("Trzymaj prawy przycisk myszy i leć: W A S D"), bDidFly }, { TEXT("Kliknij lampion lub inną część, dostanie obrys"), bDidPick }, { TEXT("Chwyć ją lewym przyciskiem i przeciągnij"), bDidMove && Undo.Num() > 0 }, { TEXT("Kliknij „Zapisz” na górze po prawej"), false } };
+	int32 Now = 0; while (Now < 3 && L[Now].bDone) ++Now;
+	const float Pw = 430 * S, Rh = 30 * S, Ph = 4 * Rh + 56 * S, X = (W - Pw) * 0.5f, Y = 62 * S;
+	Panel(X, Y, Pw, Ph, 0.93f); Txt(TEXT("Pierwsze kroki"), X + 16 * S, Y + 10 * S, 260 * S, 30 * S, 20, OPUi::Text, 0, OPUi::EFace::Bold);
+	Btn(TEXT("first.x"), TEXT("Ukryj"), X + Pw - 82 * S, Y + 11 * S, 70 * S, 26 * S, [this]() { bFirst = false; }, false, true, 15);
+	for (int32 i = 0; i < 4; ++i)
+	{
+		const float Ly = Y + 46 * S + i * Rh; const FLinearColor C = L[i].bDone ? OPUi::Faint : (i == Now ? OPUi::AmberHi : OPUi::Muted);
+		if (i == Now) Hud->Rect(X + 8 * S, Ly, Pw - 16 * S, Rh, OPUi::RowAlt);
+		if (L[i].bDone) { OPDraw::FTris T; const FVector2D Q(X + 27 * S, Ly + 16 * S); OPDraw::Line(T, Q + FVector2D(-6, 0) * S, Q + FVector2D(-1, 5) * S, 2.5f * S, OPUi::Amber); OPDraw::Line(T, Q + FVector2D(-1, 5) * S, Q + FVector2D(8, -6) * S, 2.5f * S, OPUi::Amber); OPDraw::Draw(Hud->Canvas, T); }
+		Txt(L[i].bDone ? FString() : FString::Printf(TEXT("%d"), i + 1), X + 16 * S, Ly, 22 * S, Rh, 18, C, 1, OPUi::EFace::Bold); Txt(L[i].T, X + 46 * S, Ly, Pw - 60 * S, Rh, 18, C, 0, i == Now ? OPUi::EFace::Bold : OPUi::EFace::Medium);
+	}
+}
+
 void FOPMapEditor::DrawHelp()
 {
 	if (!bHelp) return;
@@ -441,7 +464,7 @@ void FOPMapEditor::DrawHelp()
 		{ TEXT("*ZAZNACZANIE"), TEXT("") }, { TEXT("Lewy przycisk"), TEXT("zaznacz część (jasny obrys = pod myszą)") }, { TEXT("Shift + klik"), TEXT("dodaj do zaznaczenia lub odejmij") }, { TEXT("Esc"), TEXT("odznacz, zamknij okienko, na końcu menu") }, { TEXT("L"), TEXT("pokaż lub ukryj kropki świateł") },
 		{ TEXT("*ZMIENIANIE"), TEXT("") }, { TEXT("1  2  3"), TEXT("strzałki przesuwania, pierścienie obrotu, skala") }, { TEXT("Ciągnij część"), TEXT("jedzie po podłodze lub ścianie pod myszą") }, { TEXT("Ciągnij strzałkę"), TEXT("ruch tylko wzdłuż jednej osi") }, { TEXT("Strzałki klawiatury"), TEXT("o jeden krok siatki; PgUp i PgDn w pionie") }, { TEXT("R / Shift+R"), TEXT("obrót w prawo / w lewo") }, { TEXT("Ctrl+D, Alt+ciągnij"), TEXT("kopia") }, { TEXT("Delete"), TEXT("usuń") }, { TEXT("Ctrl+Z / Ctrl+Y"), TEXT("cofnij / ponów") },
 		{ TEXT("*POZOSTAŁE"), TEXT("") }, { TEXT("G"), TEXT("siatka: wyłączona, 1, 5, 25 cm") }, { TEXT("T"), TEXT("przyciąganie do powierzchni") }, { TEXT("X"), TEXT("osie mapy albo osie części") }, { TEXT("Tab"), TEXT("paleta części") }, { TEXT("Ctrl+F"), TEXT("szukaj części") }, { TEXT("U"), TEXT("ukryj cały interfejs") }, { TEXT("Ctrl+S"), TEXT("zapisz i przelicz światło") } };
-	const int32 N = UE_ARRAY_COUNT(L), Half = 15; const float Rh = 27.f * S, Cw = 520.f * S, Pw = 2 * Cw + 40 * S, Ph = Half * Rh + 96 * S, X = (W - Pw) * 0.5f, Y = (H - Ph) * 0.5f;
+	const int32 N = UE_ARRAY_COUNT(L), Half = 17; const float Rh = 27.f * S, Cw = 520.f * S, Pw = 2 * Cw + 40 * S, Ph = Half * Rh + 96 * S, X = (W - Pw) * 0.5f, Y = (H - Ph) * 0.5f;
 	Panel(X, Y, Pw, Ph, 0.97f); Txt(TEXT("Klawisze edytora"), X + 24 * S, Y + 14 * S, 500 * S, 44 * S, 32, OPUi::Text, 0, OPUi::EFace::Cond);
 	Btn(TEXT("help.x"), TEXT("Zamknij (H)"), X + Pw - 154 * S, Y + 20 * S, 130 * S, 32 * S, [this]() { bHelp = false; });
 	int32 Row = 0, Col = 0;
@@ -472,7 +495,7 @@ void FOPMapEditor::Draw(AOPHUD* InHud)
 	if (!PC->bMenu)
 	{
 		DrawWorld();
-		if (bUi) { DrawTop(); DrawPalette(); DrawProps(); DrawPop(); DrawBottom(); }
+		if (bUi) { DrawTop(); DrawPalette(); DrawProps(); DrawPop(); DrawBottom(); DrawFirst(); }
 		DrawHelp(); DrawAsk();
 	}
 	Hud->S = OldS;

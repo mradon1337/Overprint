@@ -74,6 +74,7 @@ private:
 	void CoverChange(const FString& Name, TFunctionRef<void(FLook&)> Fn);
 	void RefreshCovers();                                   // grid, collision boxes, contact shadows on the floor
 	bool AxisOk(int32 A) const;
+	double AxisFrom(int32 A) const;                         // arrows start outside the part, so that pressing the part always means "take it"
 	FString CoverWhy;                                       // why the cover cannot stand where it is being held
 	bool IsLantern(FName Piece) const;
 	bool OutAxis(FName Piece, FVector& Axis) const;   // wall pieces: local direction that leaves the wall
@@ -90,7 +91,7 @@ private:
 	// ---- dragging
 	EMode Mode = EMode::Move; EDrag Drag = EDrag::None; int32 Axis = 0, HotAxis = -1;
 	int32 GridCm = 5, TurnStep = 15; bool bSurface = true, bLocal = false;
-	FVector2D PressAt = FVector2D::ZeroVector; bool bPressSel = false, bPressAdd = false; int32 PressId = -1;
+	FVector2D PressAt = FVector2D::ZeroVector; bool bPressSel = false, bPressNew = false; int32 PressId = -1;
 	struct FGrab { int32 Id; FLook Was; };
 	TArray<FGrab> Grab; FVector Pivot = FVector::ZeroVector, GrabHit = FVector::ZeroVector, GrabN = FVector::UpVector; double GrabT = 0;
 	void BeginGrab(); void EndGrab(const FString& Name); void CancelGrab();
@@ -98,6 +99,8 @@ private:
 	FVector AxisDir(int32 A) const;
 	bool PivotOf(FVector& P) const;
 	double AxisT(const FVector& P, const FVector& A) const;
+	bool OnPlane(const FVector2D& M, const FVector& P, const FVector& N, FVector& Out) const;   // the mouse ray meets a plane
+	bool Floats(const FItem& I) const;   // hangs or shines in the air: dragged with the mouse, not over the floor
 	int32 GizmoAt(const FVector2D& M);
 	double Snap(double V) const { return GridCm > 0 ? FMath::RoundToDouble(V / GridCm) * GridCm : V; }
 
@@ -114,11 +117,14 @@ private:
 	// ---- pictures of the palette
 	TMap<FName, TStrongObjectPtr<UTextureRenderTarget2D>> Pics; TArray<FName> PicQueue;
 	TStrongObjectPtr<AActor> Stage; TWeakObjectPtr<USceneCaptureComponent2D> Shot; TWeakObjectPtr<UStaticMeshComponent> Model;
+	TArray<TPair<FName, double>> Again;                     // a material seen for the first time is not ready in the first picture
 	void TakePicture();
 
 	// ---- interface
 	FVector2D Mouse = FVector2D(-1, -1); bool bLmb = false;
 	TArray<FHitRect> Hits; TArray<FBox2D> Solid;   // buttons; panels that catch the mouse
+	bool bFirst = false, bDidFly = false, bDidPick = false, bDidMove = false;   // the first steps card, until the first save
+	void DrawFirst();
 	bool bPalette = true, bHelp = false, bIcons = true, bUi = true; int32 Cat = -1; float Scroll = 0, ScrollMax = 0; FBox2D ScrollArea = FBox2D(ForceInit);
 	TArray<FPal> Pal; TArray<int32> Shown; bool bRefilter = true;
 	FName TypeIn; FString Typed; TFunction<void(const FString&)> TypeFn; FString Search;
