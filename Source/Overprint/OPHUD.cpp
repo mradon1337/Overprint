@@ -262,7 +262,7 @@ void AOPHUD::DrawHurtMarks(AOPCharacter* Own)
 
 void AOPHUD::DrawMoney(AOPPlayerState* PS, float Bottom)
 {
-	if (!PS) return;
+	if (!PS || OPIsDeathmatch(GetWorld())) return;
 	const FString M = Money(PS->Money);
 	const float Hh = 40.f * S, Wd = TextW(M, 32, EFace::Cond) + 32.f * S, X = OPUi::Margin * S;
 	Panel(X, Bottom - Hh, Wd, Hh, OPUi::HudChip);
@@ -353,6 +353,7 @@ void AOPHUD::DrawTop(AOPPlayerState* PS)
 {
 	AOPGameState* GS = GetWorld()->GetGameState<AOPGameState>();
 	if (!GS) return;
+	if (GS->bDeathmatch) { DmTop(GS, PS); return; }
 	const EOPTeam My = PS ? PS->Team : EOPTeam::None;
 	const EOPTeam Other = (My == EOPTeam::Defend) ? EOPTeam::Attack : EOPTeam::Defend;
 	const int32 Own = (My == EOPTeam::Defend) ? GS->ScoreDefend : GS->ScoreAttack;
@@ -461,7 +462,8 @@ void AOPHUD::DrawKillFeed(AOPPlayerState* PS)
 		const double Age = FMath::Max(0.0, Now - K.Time);
 		if (Age > 6.0) continue;
 		const float Al = Age > 5.0 ? float(6.0 - Age) : 1.f;
-		auto Tc = [&](EOPTeam T) { return A(T == MyTeam ? OPUi::Ally : OPUi::Enemy, Al); };
+		// deathmatch: everybody else is an enemy, the player himself is amber
+		auto Tc = [&](EOPTeam T, const FString& N) { return A(GS->bDeathmatch ? (N == Me ? OPUi::Amber : OPUi::Enemy) : (T == MyTeam ? OPUi::Ally : OPUi::Enemy), Al); };
 		const FString Hd = TEXT("GŁOWA");
 		const float Wk = TextW(K.Killer, 19, EFace::Bold), Ww = TextW(K.Weapon, 16), Wv = TextW(K.Victim, 19, EFace::Bold),
 			Wh = K.bHead ? TextW(Hd, 14, EFace::Bold) + 14.f * S : 0.f, G = 12.f * S;
@@ -470,9 +472,9 @@ void AOPHUD::DrawKillFeed(AOPPlayerState* PS)
 		const bool bMine = K.Killer == Me, bDeath = K.Victim == Me;
 		Panel(X, Y, Tot, Rh, A(bMine ? OPUi::Col(74, 48, 40, 0.90f) : OPUi::HudChip, Al), A(bMine ? OPUi::Amber : bDeath ? OPUi::Danger : OPUi::BrassDim, Al));
 		float Px = X + Pad;
-		TextBox(K.Killer, Px, Y, Wk + 2.f, Rh, 19, Tc(K.KillerTeam), 0, EFace::Bold); Px += Wk + G;
+		TextBox(K.Killer, Px, Y, Wk + 2.f, Rh, 19, Tc(K.KillerTeam, K.Killer), 0, EFace::Bold); Px += Wk + G;
 		TextBox(K.Weapon, Px, Y, Ww + 2.f, Rh, 16, A(OPUi::Muted, Al)); Px += Ww + G;
-		TextBox(K.Victim, Px, Y, Wv + 2.f, Rh, 19, Tc(K.VictimTeam), 0, EFace::Bold); Px += Wv + G;
+		TextBox(K.Victim, Px, Y, Wv + 2.f, Rh, 19, Tc(K.VictimTeam, K.Victim), 0, EFace::Bold); Px += Wv + G;
 		if (K.bHead)
 		{
 			Rect(Px, Y + 7.f * S, Wh, Rh - 14.f * S, A(OPUi::Amber, Al));
@@ -528,7 +530,7 @@ void AOPHUD::DrawNames(AOPPlayerState* PS)
 	for (APlayerState* P : GS->PlayerArray)
 	{
 		AOPPlayerState* O = Cast<AOPPlayerState>(P);
-		if (!O || O == PS || O->Team != PS->Team || !O->bAlive) continue;
+		if (!O || O == PS || !OPSameSide(O, PS) || !O->bAlive) continue;
 		APawn* Pw = O->GetPawn();
 		if (!Pw || Pw == PC->GetViewTarget()) continue;
 		FVector2D Sp;
@@ -562,6 +564,7 @@ void AOPHUD::DrawScoreboard(AOPPlayerState* PS)
 {
 	AOPGameState* GS = GetWorld()->GetGameState<AOPGameState>();
 	if (!GS) return;
+	if (GS->bDeathmatch) { DmScoreboard(GS, PS); return; }
 	const EOPTeam My = PS ? PS->Team : EOPTeam::Attack;
 	const EOPTeam Order[2] = { My == EOPTeam::None ? EOPTeam::Attack : My, (My == EOPTeam::Defend) ? EOPTeam::Attack : EOPTeam::Defend };
 	TArray<AOPPlayerState*> L[2];
@@ -648,6 +651,7 @@ void AOPHUD::DrawArea(const AOPCharacter* At)
 
 void AOPHUD::DrawSpectator(AOPCharacter* View, AOPCharacter* Own, AOPPlayerState* PS)
 {
+	if (DmDead(PS)) return;
 	DrawMoney(PS, H - OPUi::Margin * S);   // the money stays, like in the living state
 
 	const bool bSpec = View && View != Own;
@@ -709,7 +713,7 @@ void AOPHUD::DrawLoading(const FOPLoadInfo& I)
 	const float Lx = 110.f * S, Cw = 620.f * S, Cy = H * 0.5f;
 	Lantern(Lx + 30.f * S, Cy - 172.f * S, 76.f * S, OPUi::Amber, true, 0.30f);
 	TextBox(TEXT("OVERPRINT"), Lx, Cy - 122.f * S, Cw, 108.f * S, 108, OPUi::Text, 0, EFace::Cond);
-	TextBox(TEXT("5 na 5 · bomba"), Lx + 2.f * S, Cy - 14.f * S, Cw, 34.f * S, 22, OPUi::Amber, 0, EFace::Bold);
+	TextBox(OPIsDeathmatch(GetWorld()) ? TEXT("każdy na każdego · deathmatch") : TEXT("5 na 5 · bomba"), Lx + 2.f * S, Cy - 14.f * S, Cw, 34.f * S, 22, OPUi::Amber, 0, EFace::Bold);
 	TextBox(TEXT("Przygotowywanie grafiki"), Lx, Cy + 54.f * S, Cw, 40.f * S, OPUi::TTitle, OPUi::Text, 0, EFace::Bold);
 	const float Bw = 560.f * S, Bh = 6.f * S, Y = Cy + 112.f * S;
 	const float Pr = FMath::Clamp(I.Progress, 0.f, 1.f);
@@ -812,12 +816,14 @@ void AOPHUD::DrawHUD()
 		DrawNames(PS);
 		if (View) { DrawCrosshair(View); DrawHitMarker(View); }
 		if (bAlive) DrawHurtMarks(Own);
-		if (bAlive) { DrawStatus(Own, PS); DrawHints(Own, PS); }
+		if (bAlive) { DrawStatus(Own, PS); DrawHints(Own, PS); DmStatus(GetWorld()->GetGameState<AOPGameState>(), PS, Own); }
 		else DrawSpectator(View, Own, PS);
 		// shop and scoreboard shrink as a whole when a small screen and a large interface scale leave too little height
 		const float HudS = S;
 		if (PC->bBuyMenu && !PC->bMenu) DrawBuy(PS, Own);
-		if (PC->bScoreboard && !PC->bMenu) { S = FMath::Min(HudS, H / 880.f); DrawScoreboard(PS); S = HudS; }
+		const AOPGameState* Gs = GetWorld()->GetGameState<AOPGameState>();
+		const bool bDmEnd = Gs && Gs->bDeathmatch && Gs->Phase == EOPRoundPhase::MatchEnd;
+		if ((PC->bScoreboard || bDmEnd) && !PC->bMenu) { S = FMath::Min(HudS, H / 880.f); DrawScoreboard(PS); S = HudS; }
 	}
 
 	if (Own && Own->IsAlive())
@@ -866,6 +872,7 @@ void AOPHUD::DrawHUD()
 	DemoWheel();
 	DemoHits();
 	DemoXhSheet();
+	DmShots();
 	if (bDemoShots) { DemoRestore(Own); DemoStep(); }
 #endif
 }

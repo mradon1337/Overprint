@@ -17,6 +17,8 @@ public:
 	/** Server, right after deferred spawn and before FinishSpawning. Size in cm, a multiple of 25. */
 	void Init(const FVector& InSize, const FLinearColor& InColor);
 	const FVector& GetSize() const { return Size; }
+	/** Any block missing right now. */
+	bool IsDamaged() const { return bAnyRemoved; }
 	/** Server: remove blocks whose centre is within Radius of Point (at least the nearest block). */
 	void ServerBreak(const FVector& Point, float Radius);
 	void ServerReset();

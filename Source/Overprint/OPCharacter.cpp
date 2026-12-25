@@ -9,6 +9,7 @@
 #include "OPWeaponComponent.h"
 #include "OPLagCompComponent.h"
 #include "OPGameState.h"
+#include "OPDeathmatch.h"
 #include "OPGameMode.h"
 #include "OPBomb.h"
 #include "OPMap.h"
@@ -197,6 +198,7 @@ void AOPCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(AOPCharacter, Health);
 	DOREPLIFETIME(AOPCharacter, bHasBomb);
 	DOREPLIFETIME(AOPCharacter, bUsing);
+	DOREPLIFETIME(AOPCharacter, bProtected);
 	DOREPLIFETIME(AOPCharacter, DeathVariant);
 }
 
@@ -258,13 +260,12 @@ void AOPCharacter::ServerDamage(float Amount, AController* From, EOPWeaponId Wea
 #endif
 	if (const AOPGameState* GS = GetWorld()->GetGameState<AOPGameState>())
 		if (GS->Phase == EOPRoundPhase::MatchEnd) return;
+	if (bProtected && From) return;
 	const bool bSelf = From && From->GetPawn() == this;
 	if (From && !bSelf) FOPBotStats::OnHit(From, Amount);
 	if (From && !bSelf)
 	{
-		const AOPPlayerState* FromPS = From->GetPlayerState<AOPPlayerState>();
-		const EOPTeam MyTeam = GetTeam();
-		if (FromPS && MyTeam != EOPTeam::None && FromPS->Team == MyTeam) return;
+		if (OPSameSide(From->PlayerState, GetPlayerState())) return;
 	}
 	Health = FMath::Max(0, Health - FMath::CeilToInt(Amount));
 	if (From && !bSelf && WeaponId != EOPWeaponId::None && From->GetPawn() && IsPlayerControlled()) ClientHurtFrom(FRotator::CompressAxisToByte((From->GetPawn()->GetActorLocation() - GetActorLocation()).Rotation().Yaw));
@@ -666,12 +667,13 @@ void AOPCharacter::UpdateFirstPerson(float DT)
 void AOPCharacter::UpdateTeamCollision()
 {
 	const EOPTeam My = GetTeam();
-	if (My == CachedMyTeam) return;
-	CachedMyTeam = My;
+	const bool bDm = OPIsDeathmatch(GetWorld());   // nobody walks through anybody there
+	if (My == CachedMyTeam && bDm == bCachedDm) return;
+	CachedMyTeam = My; bCachedDm = bDm;
 	UCapsuleComponent* Cap = GetCapsuleComponent();
 	Cap->SetCollisionObjectType(My == EOPTeam::Attack ? OP_PAWN_ATTACK : (My == EOPTeam::Defend ? OP_PAWN_DEFEND : ECC_Pawn));
-	Cap->SetCollisionResponseToChannel(OP_PAWN_ATTACK, My == EOPTeam::Attack ? ECR_Ignore : ECR_Block);
-	Cap->SetCollisionResponseToChannel(OP_PAWN_DEFEND, My == EOPTeam::Defend ? ECR_Ignore : ECR_Block);
+	Cap->SetCollisionResponseToChannel(OP_PAWN_ATTACK, My == EOPTeam::Attack && !bDm ? ECR_Ignore : ECR_Block);
+	Cap->SetCollisionResponseToChannel(OP_PAWN_DEFEND, My == EOPTeam::Defend && !bDm ? ECR_Ignore : ECR_Block);
 }
 
 // Team glow strength (the colours are OPNight::EnemyLin / AllyLin). Gains stay under the bloom threshold, so nothing bleeds round cover.
@@ -679,6 +681,7 @@ namespace
 {
 	constexpr float EnemyGlow = 1.55f, AllyGlow = 0.95f;
 	constexpr float EnemyRim = 0.70f, AllyRim = 0.38f;
+	enum : uint8 { LookAlly, LookEnemy, LookOwn, LookProtected, LookBody };
 	constexpr float OwnArmsGlow = 0.13f, OwnArmsRim = 0.10f;
 }
 
@@ -686,19 +689,23 @@ void AOPCharacter::RefreshColors()
 {
 	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	const AOPPlayerState* LocalPS = PC ? PC->GetPlayerState<AOPPlayerState>() : nullptr;
-	const EOPTeam View = LocalPS ? LocalPS->Team : EOPTeam::None;
 	EOPTeam My = GetTeam();
-	bool bEnemy = View != EOPTeam::None && My != EOPTeam::None && View != My;
+	const bool bDm = OPIsDeathmatch(GetWorld());
+	if (bDm && My == EOPTeam::None && !IsAlive() && bColorInit && LastLook == LookBody) return;   // a body whose player is already back: stays as it is
+	bool bEnemy = OPIsEnemy(LocalPS, GetPlayerState());
 #if !UE_BUILD_SHIPPING
 	if (Dbg.bOn) { bEnemy = Dbg.bEnemy; My = Dbg.bDefend ? EOPTeam::Defend : EOPTeam::Attack; }
 #endif
 	ApplyTeamMeshes(My);
-	const bool bDirty = !bColorInit || bEnemy != bLastEnemy;
+	uint8 Look = bEnemy ? LookEnemy : LookAlly;
+	if (bDm) Look = !IsAlive() ? LookBody : (LocalPS && LocalPS == GetPlayerState() ? LookOwn : (bProtected ? LookProtected : LookEnemy));
+	const bool bDirty = !bColorInit || Look != LastLook;
 	if (bDirty)
 	{
-		bColorInit = true; bLastEnemy = bEnemy;
+		bColorInit = true; LastLook = Look;
+		if (bDm) bEnemy = Look != LookOwn;
 		// the enemy / ally glow is the viewer's: panels on chest, head and limbs plus a rim around the whole body
-		const FLinearColor Team = bEnemy ? OPNight::EnemyLin : OPNight::AllyLin;
+		const FLinearColor Team = Look == LookOwn ? OPDm::OwnGlow : (Look == LookProtected ? OPDm::ProtectGlow : (bEnemy ? OPNight::EnemyLin : OPNight::AllyLin));
 		auto Apply = [&](const TArray<TObjectPtr<UMaterialInstanceDynamic>>& Arr, float Glow, float Rim, float Key)
 		{
 			for (UMaterialInstanceDynamic* Mat : Arr)
@@ -710,7 +717,9 @@ void AOPCharacter::RefreshColors()
 				Mat->SetScalarParameterValue(TEXT("Key"), Key);
 			}
 		};
-		Apply(BodyMats, bEnemy ? EnemyGlow : AllyGlow, bEnemy ? EnemyRim : AllyRim, 0.f);
+		if (Look == LookBody) Apply(BodyMats, 0.25f, 0.12f, 0.f);                  // no target any more
+		else if (Look == LookProtected) Apply(BodyMats, EnemyGlow, 1.6f, 0.f);
+		else Apply(BodyMats, bEnemy ? EnemyGlow : AllyGlow, bEnemy ? EnemyRim : AllyRim, 0.f);
 		Apply(ArmsMats, OwnArmsGlow, OwnArmsRim, 1.f);
 	}
 	// a team mate (no collision between mates) closer than 60 cm to the camera must not show the inside of its mesh
