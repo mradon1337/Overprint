@@ -15,6 +15,8 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
+static int32 GDmGoals = 0, GDmNoWay = 0;   // for the report: goals the bots took, and those no way led to
+
 void AOPDeathmatchMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
 	Super::InitGame(MapName, Options, ErrorMessage);
@@ -262,7 +264,7 @@ void AOPDeathmatchMode::StartDm(double Now)
 	for (TActorIterator<AOPCharacter> It(W); It; ++It) It->Destroy();
 	if (Map) Map->ResetBreakables();
 	BrokenAt.Reset(); Recent.Reset();
-	Stat = FStat();
+	Stat = FStat(); GDmGoals = GDmNoWay = 0;
 	StartedAt = Now;
 	G->Phase = EOPRoundPhase::Live;
 	G->Round++;
@@ -388,8 +390,8 @@ void AOPDeathmatchMode::Report(double MatchLen)
 	auto Pc = [&](float F) { return Stat.Dists.Num() ? Stat.Dists[FMath::Clamp((int32)(F * Stat.Dists.Num()), 0, Stat.Dists.Num() - 1)] / 100.f : 0.f; };
 	UE_LOG(LogTemp, Display, TEXT("OPDM spawns=%d nearest enemy avg=%.1f m min=%.1f p5=%.1f median=%.1f | seen by an enemy=%d (in his view=%d) closer than %.0f m=%d fallback=%d | pick avg=%.2f ms max=%.2f ms"),
 		Stat.Spawns, Stat.DistSum / N / 100.0, Stat.DistMin / 100.0, Pc(0.05f), Pc(0.5f), Stat.Seen, Stat.SeenInView, OPDm::SpawnNear / 100.f, Stat.Close, Stat.Fallback, Stat.PickMs / N, Stat.PickMax);
-	UE_LOG(LogTemp, Display, TEXT("OPDM deaths=%d after less than 2 s=%d, 3 s=%d, 4 s=%d, 6 s=%d | average life %.1f s | bots standing still %.0f%% of the time"),
-		Stat.Deaths, Stat.Early[0], Stat.Early[1], Stat.Early[2], Stat.Early[3], Stat.LifeSum / D, Stat.AliveSum > 0 ? 100.0 * Stat.StillSum / Stat.AliveSum : 0.0);
+	UE_LOG(LogTemp, Display, TEXT("OPDM deaths=%d after less than 2 s=%d, 3 s=%d, 4 s=%d, 6 s=%d | average life %.1f s | bots standing still %.0f%% of the time | goals %d, no way to %d"),
+		Stat.Deaths, Stat.Early[0], Stat.Early[1], Stat.Early[2], Stat.Early[3], Stat.LifeSum / D, Stat.AliveSum > 0 ? 100.0 * Stat.StillSum / Stat.AliveSum : 0.0, GDmGoals, GDmNoWay);
 	auto Areas = [](TMap<FName, int32>& A) { A.ValueSort([](int32 X, int32 Y) { return X > Y; }); FString S; for (const auto& KV : A) S += FString::Printf(TEXT(" %s=%d"), *KV.Key.ToString(), KV.Value); return S; };
 	UE_LOG(LogTemp, Display, TEXT("OPDM kill areas:%s"), *Areas(Stat.KillArea));
 	UE_LOG(LogTemp, Display, TEXT("OPDM spawn areas:%s"), *Areas(Stat.SpawnArea));
@@ -404,7 +406,7 @@ FOPOrder AOPDeathmatchMode::BotOrder(AOPBotController* Bot, AOPCharacter* Me, FO
 	const FVector Loc = Me->GetActorLocation();
 	const int32 Mine = Nav.Snap(Nav.CellOf(Loc));
 	if (!Nav.bValid || Mine < 0) return O;
-	auto Set = [&](int32 Cell, double For, bool bHunt) { Goal.Cell = Cell; Goal.Until = Now + For; Goal.bHunt = bHunt; ++Goal.Serial; };
+	auto Set = [&](int32 Cell, double For, bool bHunt) { Goal.Cell = Cell; Goal.Until = Now + For; Goal.bHunt = bHunt; ++Goal.Serial; ++GDmGoals; };
 
 	// the man he just lost sight of, else a noise: go and look, once per report
 	FVector Lead; double LeadT = -100;
@@ -420,6 +422,7 @@ FOPOrder AOPDeathmatchMode::BotOrder(AOPBotController* Bot, AOPCharacter* Me, FO
 	// arrived without being there: no way leads to it
 	if (Goal.Cell < 0 || bThere || Bot->HasArrived() || Now >= Goal.Until || !Nav.IsWalk(Goal.Cell))
 	{
+		if (Goal.Cell >= 0 && !bThere && Bot->HasArrived()) ++GDmNoWay;
 		// somewhere else on the map: far enough to cross other people's ways, not where he has just been
 		if (Goal.Cell >= 0) { Goal.Past.Add(Goal.Cell); if (Goal.Past.Num() > 4) Goal.Past.RemoveAt(0); }
 		const AOPMap* Map = AOPMap::Get(Bot->GetWorld());
