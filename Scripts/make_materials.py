@@ -493,11 +493,23 @@ col = lerp(col, moon * 1.25, disc);
 col += (float3(0.16, 0.20, 0.36) * exp(-max(ang - R, 0.0) * 16.0) + float3(0.030, 0.044, 0.095) * exp(-max(ang - R, 0.0) * 3.0)) * (1.0 - disc);
 // thin high clouds, silver near the moon
 if (h > 0.0) {
-  float2 cp = d.xy / (h + 0.25) * 1.2;
-  float f = FBM(cp * float2(0.8, 2.3) + 5.0);
-  float c = smoothstep(0.52, 0.76, f) * smoothstep(0.02, 0.16, h);
-  float3 cc = float3(0.020, 0.028, 0.080) + float3(0.20, 0.25, 0.42) * exp(-ang * 4.0);
-  col = lerp(col, cc, c * 0.65 * (1.0 - 0.6 * disc));
+  // two decks. Upper: thin combed veil. Lower: painted cumulus banks, lit from the moon's side (density compared with a step towards the moon), slowly drifting
+  float2 cp = d.xy / (h + 0.25) * 1.2, mc = md.xy / (md.z + 0.25) * 1.2;
+  float veil = smoothstep(0.50, 0.80, FBM(cp * float2(0.8, 2.3) + 5.0)) * smoothstep(0.02, 0.16, h);
+  col = lerp(col, float3(0.020, 0.028, 0.080) + float3(0.16, 0.20, 0.34) * exp(-ang * 4.0), veil * 0.45 * (1.0 - 0.7 * disc));
+  float2 lp = d.xy / (h + 0.22) * 1.75 + float2(T * 0.0016, T * 0.0007);
+  lp += (float2(VN(lp * 0.9 + 11.0), VN(lp * 0.9 + 31.0)) - 0.5) * 0.9;
+  float puff = (VN(lp * 9.0 + 2.0) - 0.5) * 0.075 + (VN(lp * 19.0 + 5.0) - 0.5) * 0.035;   // billowing edge
+  float2 toM = mc - cp; toM *= 0.16 / max(length(toM), 0.16);
+  float f0 = FBM(lp * float2(1.0, 1.5)) + puff, f1 = FBM((lp + toM) * float2(1.0, 1.5));
+  float cover = smoothstep(0.53, 0.60, f0) * smoothstep(0.03, 0.14, h) * (1.0 - smoothstep(0.62, 0.95, h) * 0.6);
+  float lit = saturate(0.35 + (f0 - f1) * 4.5);
+  float glow = exp(-ang * 2.6);
+  float3 body = lerp(float3(0.016, 0.022, 0.066), float3(0.070, 0.092, 0.205), lit) + float3(0.30, 0.34, 0.50) * glow * lit * lit;
+  float thin = smoothstep(0.64, 0.53, f0);                                    // silver lining where the bank thins out
+  body += float3(0.34, 0.39, 0.56) * thin * exp(-ang * 4.5);
+  float keep = 1.0 - (1.0 - smoothstep(R * 1.5, R * 4.0, ang)) * 0.85;      // the moon stays free: only wisps cross it
+  col = lerp(col, body, cover * 0.88 * keep);
 } else col = lerp(col, float3(0.030, 0.035, 0.10), saturate(-h * 4.0));
 if (!all(isfinite(col))) col = float3(0.02, 0.03, 0.09);
 return max(col, 0.0);
@@ -509,9 +521,10 @@ def make_sky():
     mat.set_editor_property("two_sided", True)
     cv = lib.create_material_expression(mat, unreal.MaterialExpressionCameraVectorWS, -800, 0)
     sd = vparam(mat, "SunDir", (-0.4, -0.3, 0.8, 0), -800, 200)
-    c = custom(mat, SKY, ("V", "SunDir"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -400, 0)
+    tm = lib.create_material_expression(mat, unreal.MaterialExpressionTime, -800, 300)
+    c = custom(mat, SKY, ("V", "SunDir", "T"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -400, 0)
     lib.connect_material_expressions(cv, "", c, "V")
-    lib.connect_material_expressions(sd, "", c, "SunDir")
+    lib.connect_material_expressions(sd, "", c, "SunDir"); lib.connect_material_expressions(tm, "", c, "T")
     lib.connect_material_property(c, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     unreal.EditorAssetLibrary.save_asset(full)
     print("OK: " + full)
@@ -554,7 +567,10 @@ def check(name):
     lib.recompile_material(m)
     print("ERREXPR " + name + " " + str(lib.get_material_error_expressions(m)))
 
+import os
+ONLY = [w for w in os.environ.get('OP_MAT_ONLY', '').split(',') if w]   # e.g. OP_MAT_ONLY=make_sky
 for fn in (make_flat, make_paint_styles, make_sky, make_cloud):
+    if ONLY and fn.__name__ not in ONLY: continue
     try:
         fn()
     except Exception as e:

@@ -675,7 +675,13 @@ def make_master(style):
         lib.connect_material_expressions(mrgb, "", cc, "C"); lib.connect_material_expressions(ao, "", cc, "A"); base = cc
     lib.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
     em = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 600)
-    lib.connect_material_expressions(mrgb, "", em, "A"); lib.connect_material_expressions(names["Emis"], "", em, "B")
+    lib.connect_material_expressions(mrgb, "", em, "A"); emis = names["Emis"]
+    if style == 12:   # burning paper light: a slow breath of a few percent, bare flames (Emis > 3) flicker; every lantern on its own
+        emis = custom(mat, "float a = T * (E > 3.0 ? 9.0 : 2.3) + R * 37.0; return E * (1.0 + (E > 3.0 ? 0.16 : 0.045) * (sin(a) * 0.6 + sin(a * 2.37 + R * 11.0) * 0.4));", ["E", "T", "R"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -300, 650)
+        lib.connect_material_expressions(names["Emis"], "", emis, "E")
+        lib.connect_material_expressions(lib.create_material_expression(mat, unreal.MaterialExpressionTime, -500, 700), "", emis, "T")
+        lib.connect_material_expressions(lib.create_material_expression(mat, unreal.MaterialExpressionPerInstanceRandom, -500, 740), "", emis, "R")
+    lib.connect_material_expressions(emis, "", em, "B")
     tot = lib.create_material_expression(mat, unreal.MaterialExpressionAdd, -500, 600)
     lib.connect_material_expressions(amb, "", tot, "A"); lib.connect_material_expressions(em, "", tot, "B")
     lib.connect_material_property(tot, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -718,7 +724,7 @@ SLOTS = {
     "Sack":       (5, (0.62, 0.52, 0.44), (0.56, 0.47, 0.40), (0.5, 0.5, 0.5), 19.0, 0, 1.0, 0.18),
     "Lemon":      (2, (0.96, 0.74, 0.20), (0.90, 0.52, 0.12), (0.6, 0.4, 0.2), 22.0, 0, 0.3, 1),
     "Soil":       (1, (0.24, 0.19, 0.18), (0.20, 0.15, 0.15), (0.16, 0.16, 0.16), 23.0, 0, 0.3, 1),
-    "Water":      (7, (0.24, 0.36, 0.58), (0.38, 0.54, 0.80), (0.4, 0.4, 0.4), 24.0, 0, 1.0, 1),
+    # "Water" has its own material: Scripts/make_air_materials.py
     "WallBrick":  (9, (0.58, 0.40, 0.40), (0.46, 0.32, 0.38), (0.62, 0.60, 0.68), 28.0, 0, 1.0, 1),
     "WallPlank":  (10, (0.54, 0.38, 0.30), (0.42, 0.30, 0.26), (0.18, 0.16, 0.18), 29.0, 0, 1.0, 1),
     "EnamelCream": (11, (0.74, 0.70, 0.74), (0.9, 0.9, 0.9), (0.42, 0.38, 0.46), 30.0, 0, 1.0, 1),

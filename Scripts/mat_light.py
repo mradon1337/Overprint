@@ -242,6 +242,26 @@ def mood_color(mat, base_expr, normal_expr, wpos_expr, sat=0.8, x=-1400, y=1500)
     return m
 
 
+# light through a thin leaf: the same volume read from behind (SH L1 with the sign turned), tinted yellow-green; costs no extra texture sample
+_THROUGH = """
+float3 n = normalize(N);
+float3 a0 = float3(TR.x, TG.x, TB.x), l = float3(dot(TR.yzw, n), dot(TG.yzw, n), dot(TB.yzw, n));
+float3 Eb = max(a0 - l, 0.0) * Prm.x;
+float warm = saturate((Eb.r - Eb.b) * 3.0);
+return M + Base * Tint * Eb * AMT * (0.35 + 0.65 * warm) * K.w;
+"""
+
+
+def leaf_color(mat, base_expr, normal_expr, wpos_expr, tint_expr, sat=0.9, amount=1.0, x=-1400, y=1500):
+    m = mood_color(mat, base_expr, normal_expr, wpos_expr, sat, x, y)
+    s = irradiance.samples
+    c = _custom(mat, _THROUGH.replace("AMT", "%.2f" % amount), ("M", "Base", "N", "Tint", "TR", "TG", "TB", "Prm", "K"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, x + 1700, y)
+    for nm, ex, o in (("M", m, ""), ("Base", base_expr, ""), ("N", normal_expr, ""), ("Tint", tint_expr, ""), ("TR", s[0], "RGBA"), ("TG", s[1], "RGBA"), ("TB", s[2], "RGBA"),
+                      ("Prm", _mpc(mat, "LightParams", x + 1500, y + 300), ""), ("K", _mpc(mat, "Look", x + 1500, y + 360), "")):
+        _lib.connect_material_expressions(ex, o, c, nm)
+    return c
+
+
 def lit_color(mat, base_expr, normal_expr, wpos_expr, base_out="", x=-1400, y=1500, wpos_out="", normal_out=""):
     """Base * E as one expression (add it to the emissive output; the engine adds the sun itself)."""
     e = irradiance(mat, wpos_expr, normal_expr, x, y, wpos_out, normal_out)

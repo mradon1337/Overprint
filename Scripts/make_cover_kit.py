@@ -333,10 +333,10 @@ def p_rack():
             for q, x in enumerate((-21, 21)):
                 h = 34.0 + 8.0 * ((q + row + i) % 2)
                 prof = [(9.0, 0.0), (14.5, h * 0.12), (17.0, h * 0.3), (17.8, h * 0.5), (17.0, h * 0.7), (14.5, h * 0.86), (9.0, h - 1)]
-                o = Mesh(); o.revolve(prof, seg=7, a0=0.0, a1=180.0, mat=1, crease=60, wear=0.0, var=hash01(i, row, q))
+                o = Mesh(); o.revolve(prof, seg=14, a0=0.0, a1=180.0, mat=1, crease=60, wear=0.0, var=hash01(i, row, q))
                 o.xform(t=(x, 43.5, z0 + 3)); squashed(o, 43.5, 0.36); f.add(o)
                 for zc, rc in ((z0 + 1.0, 10.5), (z0 + h + 1.5, 10.0)):                    # wooden caps, round like the lantern and closed onto it
-                    o = Mesh(); o.revolve([(0.5, -0.1), (rc, 0.0), (rc, 4.0), (0.5, 4.1)], seg=7, a0=0.0, a1=180.0, mat=0, crease=40, wear=0.0, var=0.9)
+                    o = Mesh(); o.revolve([(0.5, -0.1), (rc, 0.0), (rc, 4.0), (0.5, 4.1)], seg=14, a0=0.0, a1=180.0, mat=0, crease=40, wear=0.0, var=0.9)
                     o.xform(t=(x, 43.5, zc)); squashed(o, 43.5, 0.36); f.add(o)
                 line(f, (x, z0 + h + 5), (x, z1 + 3), 1.4, 46.0, 0)
     around(m, face)
@@ -503,26 +503,44 @@ def p_anchor():
 
 # ------------------------------------------------------------------ plant of a planter box (origin on the soil; the box rim is 12 above it, 38 inside, 50 outside)
 def p_plant():
-    m = Mesh()
-    def leaf(a, path, wid, g):
-        ca, sa = math.cos(a), math.sin(a)
-        rows = []
-        for (r, z), w in zip(path, (0.25, 1.0, 0.85, 0.08)):
-            hw = wid * w * 0.5
-            rows.append([(ca * r - sa * hw, sa * r + ca * hw, z + 1.6 * w), (ca * r, sa * r, z), (ca * r + sa * hw, sa * r - ca * hw, z + 1.6 * w)])
-        for up in (1.0, -1.0):                                                       # both sides of the blade
-            ids = [[m.v((p[0], p[1], p[2] - (0.0 if up > 0 else 0.3)), (ca * 0.3 * up, sa * 0.3 * up, up), (j * 0.1, k * 0.1),
-                        (1.0, g * (0.6 if k == 0 else 1.0) * (0.8 if j == 1 else 1.0) * (1.0 if up > 0 else 0.7), 0.5, 1.0))
-                    for j, p in enumerate(row)] for k, row in enumerate(rows)]
-            for k in range(3):
-                for j in range(2): m.quad(ids[k][j], ids[k][j + 1], ids[k + 1][j + 1], ids[k + 1][j], 0)
-    for n, a0, path, wid in ((11, 0.0, ((5, 0), (24, 13), (45, 16), (58, 5)), 17.0),     # outer: over the rim and a little down outside
-                             (9, 0.3, ((4, 0), (15, 13), (29, 17), (40, 15)), 16.0),
-                             (6, 0.1, ((2, 0), (7, 11), (13, 17), (21, 18)), 13.0)):
+    """hosta-like rosette: broad, bowed blades with a fold along the midrib and a wavy rim; three rings and short upright leaves in the heart. Material M_KitLeaf (make_air_materials.py):
+    vertex colour R = towards the tip, G = shade, B = random per leaf; UV across / along. Stays inside the old outline (r 63, 19 high): it must never hide a head."""
+    m = Mesh(); NV = 7
+    def curve(path, t):                                                              # Catmull-Rom through the control points
+        n = len(path) - 1; f = min(t * n, n - 1e-6); i = int(f); u = f - i
+        p = [path[max(i - 1, 0)], path[i], path[i + 1], path[min(i + 2, n)]]
+        return [0.5 * (2 * p[1][k] + (p[2][k] - p[0][k]) * u + (2 * p[0][k] - 5 * p[1][k] + 4 * p[2][k] - p[3][k]) * u * u + (3 * p[1][k] - p[0][k] - 3 * p[2][k] + p[3][k]) * u ** 3) for k in (0, 1)]
+    def leaf(a, path, wid, shade, rnd, tilt):
+        ca, sa = math.cos(a), math.sin(a); G = []
+        for i in range(NV + 1):
+            t = i / NV; r, z = curve(path, t)
+            w = wid * 0.5 * max(math.sin(math.pi * min(1.0, 0.06 + 0.94 * t) ** 0.72), 0.0) ** 0.75 if i < NV else 0.15
+            w = max(w, 1.0 if i < NV else 0.15); row = []
+            for j in range(5):
+                x = (j - 2) / 2.0; fold = 0.20 * w * abs(x) ** 1.3 * (1.0 - 0.5 * t); wave = 0.9 * abs(x) ** 2 * math.sin(t * 9.0 + rnd * 20.0 + (1.7 if x > 0 else 0.0))
+                zz = min(z + fold + wave + tilt * x * w * 0.25, 18.6)
+                row.append((ca * r - sa * x * w, sa * r + ca * x * w, zz))
+            G.append(row)
+        ids = []
+        for i in range(NV + 1):
+            row = []
+            for j in range(5):
+                du = sub(G[i][min(j + 1, 4)], G[i][max(j - 1, 0)]); dv = sub(G[min(i + 1, NV)][j], G[max(i - 1, 0)][j]); nn = cross(dv, du)
+                if length(nn) < 1e-6: nn = (0, 0, 1)
+                nn = norm(nn)
+                if nn[2] < 0: nn = mul(nn, -1)
+                t = i / NV
+                row.append(m.v(G[i][j], norm(add(nn, (ca * 0.15, sa * 0.15, 0.1))), (j / 4.0, t), (t, shade * (0.55 + 0.45 * min(1.0, t * 1.8)), rnd, 1.0)))
+            ids.append(row)
+        for i in range(NV):
+            for j in range(4): m.quad(ids[i][j], ids[i][j + 1], ids[i + 1][j + 1], ids[i + 1][j], 0)
+    for ring_, (n, a0, path, wid, sh) in enumerate(((10, 0.0, ((6, 1), (22, 11), (42, 14.5), (58, 4)), 27.0, 0.80),
+                                                    (9, 0.33, ((5, 1), (16, 13), (32, 17), (46, 11)), 24.0, 0.92),
+                                                    (7, 0.10, ((3, 1), (9, 13), (18, 17.5), (30, 15)), 19.0, 1.0),
+                                                    (5, 0.50, ((1, 2), (4, 11), (8, 16), (13, 18)), 11.0, 1.0))):
         for i in range(n):
-            a = 2 * math.pi * i / n + a0
-            k = 1.0 + 0.09 * math.sin(i * 2.7 + a0 * 9)
-            leaf(a, [(r * k, z * (2.0 - k)) for r, z in path], wid, 0.72 + 0.28 * ((i * 5) % 7) / 6.0)
+            h = hash01(i, ring_, 7); k = 0.94 + 0.12 * h
+            leaf(2 * math.pi * (i + 0.35 * (hash01(i, ring_, 3) - 0.5)) / n + a0, [(r * k, z * (1.04 - 0.16 * hash01(i, ring_, 5))) for r, z in path], wid * (0.85 + 0.3 * hash01(i, ring_, 9)), sh, h, hash01(i, ring_, 11) - 0.5)
     return m
 PIECES.append(dict(name="cv_plant", group="cover", tags=["prop"], slots=["CvLeaf"], coll=[(0, 0, 12, 30, 30, 12)], fn=p_plant, lods=(1.0, 0.6, 0.35), note="broad-leaved plant of a planter box")); COVER.append("cv_plant")
 

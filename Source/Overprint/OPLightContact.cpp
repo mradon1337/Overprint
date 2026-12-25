@@ -46,7 +46,7 @@ void FOPContact::Gather(UWorld* World, float MinZ, float MaxZ, float HalfX, floa
 	NX = FMath::CeilToInt(HalfX * 2.f / Vox) & ~1; NY = FMath::CeilToInt(HalfY * 2.f / Vox) & ~1;
 	NZ = FMath::Clamp(FMath::CeilToInt((MaxZ - Origin.Z) / Vox), 16, 72) & ~1;
 	TMap<UStaticMesh*, int32> Ids; int32 NoCpu = 0, NumInst = 0;
-	static const TCHAR* const Skip[] = { TEXT("Leaf"), TEXT("Far"), TEXT("Mote"), TEXT("Bird"), TEXT("Sky"), TEXT("Flash"), TEXT("Fx"), TEXT("Paper"), TEXT("Lamp"), TEXT("Flame") };
+	static const TCHAR* const Skip[] = { TEXT("Leaf"), TEXT("Far"), TEXT("Mote"), TEXT("Bird"), TEXT("Sky"), TEXT("Flash"), TEXT("Fx"), TEXT("Paper"), TEXT("Lamp"), TEXT("Flame"), TEXT("Glow") };
 	for (TActorIterator<AActor> It(World); It; ++It)
 	{
 		if (It->IsA<APawn>() || It->IsA<AOPBreakable>()) continue;

@@ -369,6 +369,28 @@ namespace OPLanterns
 		Out = Layout(Map).Lamps;
 	}
 
+	void Glows(AOPMap* Map, TArray<FOPLanternGlow>& Out)
+	{
+		const FLinearColor Am(1.f, 0.50f, 0.15f), Or(1.f, 0.38f, 0.09f), Cr(1.f, 0.70f, 0.38f);
+		struct FKind { const TCHAR* Piece; float Drop, Radius; const FLinearColor* Col; };
+		const FKind Kinds[] = { { TEXT("lan_round"), 29.f, 23.f, &Am }, { TEXT("lan_tall"), 39.f, 21.f, &Or }, { TEXT("lan_box"), 37.f, 19.f, &Cr }, { TEXT("nb_box"), 38.f, 20.f, &Cr },
+			{ TEXT("nb_mini"), 42.f, 11.f, &Cr }, { TEXT("na_great_lantern"), 143.f, 105.f, &Am }, { TEXT("nb_fish"), 130.f, 62.f, &Or } };
+		for (const FItem& I : Layout(Map).Items)
+		{
+			for (const FKind& K : Kinds)
+				if (I.Piece == FName(K.Piece)) { Out.Add({ I.Loc - FVector(0, 0, K.Drop * I.Scale), K.Radius * I.Scale, *K.Col }); break; }
+			if (I.Piece == FName(TEXT("nb_wheel")))   // sixteen lanterns on the ring and the big one in the middle
+			{
+				Out.Add({ I.Loc - FVector(0, 0, 330.f * I.Scale), 50.f * I.Scale, Cr });
+				for (int32 k = 0; k < 16; ++k)
+				{
+					const float A = 2.f * PI * k / 16.f + FMath::DegreesToRadians(I.Yaw);
+					Out.Add({ I.Loc + FVector(FMath::Cos(A) * 210.f, FMath::Sin(A) * 210.f, (k & 1) ? -338.f : -323.f) * I.Scale, 17.f * I.Scale, Cr });
+				}
+			}
+		}
+	}
+
 	void Build(AActor* Owner, USceneComponent* Root, AOPMap* Map)
 	{
 		if (!Owner || !Map) return;
