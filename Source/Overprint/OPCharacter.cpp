@@ -544,7 +544,16 @@ void AOPCharacter::OnShotVisual()
 	if (GetNetMode() == NM_DedicatedServer) return;
 	++FireCounter;
 	LastShotVisual = GetWorld()->GetTimeSeconds();
-	KickVel -= 55.f;
+	{	// half of the kick is there at once, the rest comes in the next hundredths of a second; every weapon has its own size and speed
+		EOPWeaponId Id = Weapon ? Weapon->GetCurrent() : EOPWeaponId::None;
+#if !UE_BUILD_SHIPPING
+		if (Dbg.bOn) Id = Dbg.W;
+#endif
+		const FOPWeaponStats& St = OPWeapon(Id);
+		KickSpeed = St.HandSpeed;
+		auto Hit = [&St](OPRecoil::FSpring& S, float A) { S.X += 0.5f * A; S.V += 1.7f * A * St.HandSpeed; };
+		Hit(KickBack, St.HandBack); Hit(KickUp, St.HandUp); Hit(KickRoll, (FireCounter & 1) ? St.HandRoll : -St.HandRoll);
+	}
 	if (TPModel) TPModel->FlashMuzzle();
 	if (FPModel) FPModel->FlashMuzzle();
 	OPFx::MuzzleGlow(GetWorld(), GetMuzzleWorld(), IsLocallyControlled() && IsPlayerControlled());
@@ -600,8 +609,7 @@ void AOPCharacter::UpdateFirstPerson(float DT)
 	Sway = FMath::Vector2DInterpTo(Sway + D * 0.05f, FVector2D::ZeroVector, DT, 16.f);   // small fast-settling sway; arms hang on the camera which takes the control rotation in the same frame
 	// kick spring (visual only)
 	const float SpringDT = FMath::Min(DT, 1.f / 30.f);   // a long frame must not blow the springs up (the arms flew off for a frame)
-	KickVel += (-Kick * 420.f - KickVel * 22.f) * SpringDT;
-	Kick += KickVel * SpringDT;
+	KickBack.Step(KickSpeed, DT); KickUp.Step(KickSpeed, DT); KickRoll.Step(KickSpeed, DT);
 	// jump / land dip
 	const UCharacterMovementComponent* M = GetCharacterMovement();
 	const float VZ = VisVel.Z;
@@ -628,7 +636,7 @@ void AOPCharacter::UpdateFirstPerson(float DT)
 	const bool bSmallItem = Held == EOPModel::Smoke || Held == EOPModel::Flash || Held == EOPModel::Charge;   // tiny: at the rifle grip they would sit below the screen
 	const FVector Target = GFPOff() + (bPistol ? FVector(-6.f, -4.f, 8.f) : bSmallItem ? FVector(-2.f, -3.f, 12.f) : FVector::ZeroVector);
 	// weapon frame -> camera frame: weapon +Y (muzzle) = camera forward, plus a slight turn toward the centre
-	const FQuat Wanted = FRotator(GFPRot().X - Sway.Y * 0.3f, -90.f + GFPRot().Y + Sway.X * 0.5f, GFPRot().Z).Quaternion();
+	const FQuat Wanted = FRotator(KickUp.X, 0.f, KickRoll.X).Quaternion() * FRotator(GFPRot().X - Sway.Y * 0.3f, -90.f + GFPRot().Y + Sway.X * 0.5f, GFPRot().Z).Quaternion();
 	const FQuat Rm = Wanted;
 	const float FPS = GFPScale();
 	const FVector Hand = (bAnchor ? AnchorHand : FVector(0, 30, 130)) * FPS;
@@ -650,7 +658,7 @@ void AOPCharacter::UpdateFirstPerson(float DT)
 	const FQuat Qrel = FRotator(-12.f * DrawW, 0.f, 10.f * DrawW).Quaternion();
 	const FVector RelPos = FVector(7.f, -4.f, bPistol ? 3.f : 6.f) * RelW + FVector(-1.f, 0.f, 1.6f) * (bRel ? OPReload::Click(Ru) : 0.f);
 	const FQuat Wanted2 = Qrel * Wanted;
-	const FVector Aim = Qrel.RotateVector(Target + FVector(0, 0, -12.f * DrawW)) + RelPos + FVector(Kick, FMath::Sin(BobTime) * 0.7f * Amp + Sway.X * -0.4f, FMath::Abs(FMath::Sin(BobTime)) * -0.9f * Amp + Breath + DipZ - Sway.Y * 0.4f);
+	const FVector Aim = Qrel.RotateVector(Target + FVector(0, 0, -12.f * DrawW)) + RelPos + FVector(-KickBack.X, FMath::Sin(BobTime) * 0.7f * Amp + Sway.X * -0.4f, FMath::Abs(FMath::Sin(BobTime)) * -0.9f * Amp + Breath + DipZ - Sway.Y * 0.4f);
 	const FQuat Rf = Wanted2;
 	FPArms->SetRelativeLocationAndRotation(Aim - Rf.RotateVector(Hand), Rf.Rotator());
 }

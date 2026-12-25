@@ -1,4 +1,5 @@
 #include "OPWeaponComponent.h"
+#include "OPRecoil.h"
 #include "OPBotController.h"
 #include "OPCharacter.h"
 #include "OPAnim.h"
@@ -34,17 +35,6 @@ static bool OPNoSpread() { return false; }
 
 // ---------------------------------------------------------------- weapon table
 
-static void MakeRecoil(FOPWeaponStats& W, float Climb, float Sway, int32 ClimbShots = 9)
-{
-	W.Recoil.Reset();
-	for (int32 i = 0; i <= 30; ++i)
-	{
-		const float P = Climb * FMath::Min(i, ClimbShots) + 0.03f * Climb * FMath::Max(0, i - ClimbShots);
-		const float Y = i > 3 ? Sway * FMath::Sin((i - 3) * 0.75f) * FMath::Min(1.f, (i - 3) / 6.f) : 0.f;
-		W.Recoil.Add(FVector2D(Y, P));
-	}
-}
-
 static TArray<FOPWeaponStats> BuildTable()
 {
 	TArray<FOPWeaponStats> T;
@@ -55,19 +45,19 @@ static TArray<FOPWeaponStats> BuildTable()
 		W.Name = TEXT("-"); W.RPM = 60.f; W.Mag = 0; W.Reserve = 0; W.Recoil.Add(FVector2D::ZeroVector);
 	}
 	auto Set = [&](EOPWeaponId Id, const TCHAR* Name, int32 Price, float Body, float Head, float RPM, int32 Mag, int32 Res, float Reload,
-		float Stand, float Move, float Run, bool bAuto, bool bScope, bool bPrimary, float Climb, float Sway)
+		float Stand, float Move, float Run, bool bAuto, bool bScope, bool bPrimary)
 	{
 		FOPWeaponStats& W = T[(int32)Id];
 		W.Name = Name; W.Price = Price; W.BodyDamage = Body; W.HeadDamage = Head; W.RPM = RPM; W.Mag = Mag; W.Reserve = Res;
 		W.ReloadTime = Reload; W.SpreadStand = Stand; W.SpreadMove = Move; W.RunSpeed = Run; W.bAuto = bAuto; W.bScope = bScope; W.bPrimary = bPrimary;
-		MakeRecoil(W, Climb, Sway);
+		OPRecoil::Setup(Id, W);
 	};
-	Set(EOPWeaponId::Pistol,      TEXT("Pistolet"),            0,    28,  98,  400, 12, 36, 2.2f, 0.15f, 5.0f, 600.f, false, false, false, 0.55f, 0.25f);
-	Set(EOPWeaponId::HeavyPistol, TEXT("Ci\u0119\u017Cki pistolet"), 600, 45, 135, 200, 7, 28, 2.5f, 0.10f, 6.0f, 600.f, false, false, false, 1.60f, 0.35f);
-	Set(EOPWeaponId::SMG,         TEXT("Pistolet maszynowy"), 1400, 22,  66,  900, 30, 120, 2.2f, 0.40f, 3.5f, 600.f, true,  false, true,  0.32f, 0.30f);
-	Set(EOPWeaponId::QuietRifle,  TEXT("Karabin cichy"),      2700, 30, 105,  660, 30, 90, 2.4f, 0.10f, 6.0f, 560.f, true,  false, true,  0.50f, 0.45f);
-	Set(EOPWeaponId::HeavyRifle,  TEXT("Karabin ci\u0119\u017Cki"), 2700, 36, 144, 600, 30, 90, 2.5f, 0.10f, 7.0f, 560.f, true,  false, true,  0.85f, 0.80f);
-	Set(EOPWeaponId::Sniper,      TEXT("Snajperka"),          4500, 115, 115,   40, 5, 20, 3.2f, 0.05f, 12.0f, 500.f, false, true,  true,  3.00f, 0.20f);
+	Set(EOPWeaponId::Pistol,      TEXT("Pistolet"),            0,    28,  98,  400, 12, 36, 2.2f, 0.15f, 5.0f, 600.f, false, false, false);
+	Set(EOPWeaponId::HeavyPistol, TEXT("Ci\u0119\u017Cki pistolet"), 600, 45, 135, 200, 7, 28, 2.5f, 0.10f, 6.0f, 600.f, false, false, false);
+	Set(EOPWeaponId::SMG,         TEXT("Pistolet maszynowy"), 1400, 22,  66,  900, 30, 120, 2.2f, 0.34f, 3.5f, 600.f, true,  false, true);
+	Set(EOPWeaponId::QuietRifle,  TEXT("Karabin cichy"),      2700, 30, 105,  660, 30, 90, 2.4f, 0.08f, 6.0f, 560.f, true,  false, true);
+	Set(EOPWeaponId::HeavyRifle,  TEXT("Karabin ci\u0119\u017Cki"), 2700, 36, 144, 600, 30, 90, 2.5f, 0.09f, 7.0f, 560.f, true,  false, true);
+	Set(EOPWeaponId::Sniper,      TEXT("Snajperka"),          4500, 115, 115,   40, 5, 20, 3.2f, 0.05f, 12.0f, 500.f, false, true,  true);
 	return T;
 }
 
@@ -106,44 +96,6 @@ FString OPItemName(EOPItem Item)
 
 // ---------------------------------------------------------------- helpers
 
-static FVector2D RecoilAt(const FOPWeaponStats& W, float Idx)
-{
-	const int32 N = W.Recoil.Num();
-	if (N == 0 || OPNoSpread()) return FVector2D::ZeroVector;
-	Idx = FMath::Clamp(Idx, 0.f, (float)(N - 1));
-	const int32 I = FMath::FloorToInt(Idx);
-	const int32 J = FMath::Min(I + 1, N - 1);
-	return FMath::Lerp(W.Recoil[I], W.Recoil[J], Idx - I);
-}
-
-// ---- recoil recovery: one function of the time since the last shot, used by the shooter and the server
-
-static constexpr float OPRecoilClimbShots = 9.f;   // the pattern climbs for this many shots (MakeRecoil)
-
-/** Part of the last kick still left, 1..0. Starts 0.05-0.25 s after the shot (never inside an automatic burst) and eases out
- *  in 0.2-0.55 s depending on how far the view has to come back. */
-static float OPRecoilKeep(const FOPWeaponStats& W, float Peak, double Since)
-{
-	const double Interval = 60.0 / FMath::Max(1.f, W.RPM);
-	const double Grace = FMath::Min(Interval * 1.3 + 0.05, 0.25);
-	if (Since <= Grace) return 1.f;
-	const double Length = FMath::Clamp(0.2 + 0.04 * RecoilAt(W, Peak).Y, 0.2, 0.55);
-	return 1.f - FMath::SmoothStep(0.f, 1.f, (float)FMath::Min(1.0, (Since - Grace) / Length));
-}
-
-/** Pattern position of the next shot (next kick and spread). Above the climb the pattern is nearly flat, so it recovers from the top of the climb. */
-static float OPRecoilIndex(const FOPWeaponStats& W, float Peak, double Since)
-{
-	const float Keep = OPRecoilKeep(W, Peak, Since);
-	return Keep >= 1.f ? Peak : FMath::Min(Peak, OPRecoilClimbShots) * Keep;
-}
-
-/** View and aim offset: scales the whole last kick, so the view comes back without a step. */
-static FVector2D OPRecoilView(const FOPWeaponStats& W, float Peak, double Since)
-{
-	return RecoilAt(W, Peak) * OPRecoilKeep(W, Peak, Since);
-}
-
 // ---------------------------------------------------------------- one shot, the same code on the shooter's machine and on the server
 
 static constexpr float OPShotRange = 10000.f;
@@ -152,6 +104,12 @@ static constexpr float OPShotRange = 10000.f;
 static FRotator OPQuantAim(const FRotator& R)
 {
 	return FRotator(FRotator::DecompressAxisFromShort(FRotator::CompressAxisToShort(R.Pitch)), FRotator::DecompressAxisFromShort(FRotator::CompressAxisToShort(R.Yaw)), 0.f);
+}
+
+/** Where the gun points: view rotation as it travels in the RPC plus the recoil offset. Both sides add their own copy of the same offset. */
+static FRotator OPGunAim(const FRotator& QuantView, const FVector2D& Off)
+{
+	return OPNoSpread() ? QuantView : OPQuantAim(FRotator(QuantView.Pitch + Off.Y, QuantView.Yaw + Off.X, 0.f));
 }
 
 /** Bullet direction inside the spread cone. The seed uses only values both sides know: shot counter, replicated player id, round. */
@@ -304,21 +262,19 @@ float UOPWeaponComponent::ComputeSpread(EOPWeaponId Id, bool bScopeState, float 
 	}
 	float S = FMath::Lerp(W.SpreadStand, W.SpreadMove, FMath::Clamp(Mf, 0.f, 1.f));
 	if (bCrouch) S *= 0.7f;
-	if (!W.bScope) S += FMath::Min(RecoilIndex, 10.f) * 0.05f;
-	else if (!bScopeState) S = FMath::Max(S, 5.f);
+	S += FMath::Min(RecoilIndex * W.SpreadPerShot, W.SpreadShotMax);
+	if (W.bScope && !bScopeState) S = FMath::Max(S, 5.f);
 	return S;
 }
 
 FVector2D UOPWeaponComponent::GetRecoilOffset() const
 {
-	const EOPWeaponId C = GetCurrent();
-	return (C == EOPWeaponId::None || !GetWorld()) ? FVector2D::ZeroVector : OPRecoilView(OPWeapon(C), RecoilPeak, GetWorld()->GetTimeSeconds() - LastShotTime);
+	return (OPNoSpread() || !GetWorld()) ? FVector2D::ZeroVector : Recoil.Punch * Recoil.KeepAt(OPRecoil::Tick(GetWorld()->GetTimeSeconds()));
 }
 
 float UOPWeaponComponent::GetRecoilIndex() const
 {
-	const EOPWeaponId C = GetCurrent();
-	return (C == EOPWeaponId::None || !GetWorld()) ? 0.f : OPRecoilIndex(OPWeapon(C), RecoilPeak, GetWorld()->GetTimeSeconds() - LastShotTime);
+	return GetWorld() ? Recoil.Index * Recoil.KeepAt(OPRecoil::Tick(GetWorld()->GetTimeSeconds())) : 0.f;
 }
 
 float UOPWeaponComponent::GetSpread() const
@@ -367,7 +323,7 @@ void UOPWeaponComponent::ApplySlot(EOPSlot S)
 	Slot = S;
 	bReloading = false;
 	bScoped = false;
-	RecoilPeak = 0;
+	Recoil.Switch();
 	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
 	const double Draw = (S == EOPSlot::Primary) ? 0.4 : 0.25;
 	// the next shot waits for both the draw and the cooldown this weapon still has from its last shot
@@ -376,7 +332,7 @@ void UOPWeaponComponent::ApplySlot(EOPSlot S)
 	if (GetOwner() && GetOwner()->HasAuthority())
 	{
 		SvDrawUntil = Now + Draw;
-		SvRecoilPeak = 0;
+		SvRecoil.Switch();
 	}
 }
 
@@ -653,8 +609,17 @@ void UOPWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	const FOPWeaponStats& St = OPWeapon(Cur == EOPWeaponId::None ? EOPWeaponId::Pistol : Cur);
 	const double Interval = 60.0 / FMath::Max(1.f, St.RPM);
 
-	const FVector2D Off = bAlive ? GetRecoilOffset() : FVector2D::ZeroVector;
-	C->SetViewPunch(Off);
+	// a player keeps what he pulled back himself: while the kick goes away the same part of it is added to his view direction, so a controlled
+	// burst does not sink below the target. The mouse itself is never touched. Bots aim by the offset every frame and do not need it.
+	if (APlayerController* PC = Cast<APlayerController>(C->GetController()); PC && !OPNoSpread())
+	{
+		const FRotator Ctrl = PC->GetControlRotation();
+		const FVector2D Mouse(FMath::FindDeltaAngleDegrees(PrevCtrl.Yaw, Ctrl.Yaw), FMath::FindDeltaAngleDegrees(PrevCtrl.Pitch, Ctrl.Pitch));
+		const FVector2D Add = Pull.Step(Mouse, Recoil.Punch, Recoil.KeepAt(OPRecoil::Tick(Now)));
+		if (bAlive && !Add.IsZero()) PC->SetControlRotation(FRotator(Ctrl.Pitch + Add.Y, Ctrl.Yaw + Add.X, Ctrl.Roll));
+		PrevCtrl = PC->GetControlRotation();
+	}
+	C->SetViewPunch(bAlive ? GetRecoilOffset() : FVector2D::ZeroVector);
 
 	const bool bClicked = bClick;   // a press and release inside one frame still fires once
 	bClick = false;
@@ -701,14 +666,15 @@ void UOPWeaponComponent::FireOne(double Now)
 	UWorld* W = GetWorld();
 	const EOPWeaponId Cur = GetCurrent();
 	if (!C || !W || Cur == EOPWeaponId::None) return;
-	const FOPWeaponStats& St = OPWeapon(Cur);
 	const int32 Idx = SlotIdx();
 
 	++ShotCounter;
-	const FRotator Ctrl = C->GetControlRotation();
-	const FVector2D Off = OPRecoilView(St, RecoilPeak, Now - LastShotTime);
-	const float Index = OPRecoilIndex(St, RecoilPeak, Now - LastShotTime);
-	const FRotator Aim = OPQuantAim(FRotator(Ctrl.Pitch + Off.Y, Ctrl.Yaw + Off.X, 0.f));
+	const FRotator View = OPQuantAim(C->GetControlRotation());
+	const uint32 ShotTick = OPRecoil::Tick(Now);
+	FVector2D Off; float Index;
+	Pull.Shot();
+	Recoil.Shoot(Cur, ShotTick, Off, Index);
+	const FRotator Aim = OPGunAim(View, Off);
 	// players shoot from the camera as drawn (it eases over a crouch), bots from the eye
 	FVector Origin = C->IsPlayerControlled() ? C->GetViewEye() : C->GetEye();
 	Origin = FVector(FMath::RoundToDouble(Origin.X * 100.0), FMath::RoundToDouble(Origin.Y * 100.0), FMath::RoundToDouble(Origin.Z * 100.0)) / 100.0;
@@ -733,9 +699,7 @@ void UOPWeaponComponent::FireOne(double Now)
 		}
 	}
 
-	RecoilPeak = FMath::Min(Index + 1.f, (float)FMath::Max(0, St.Recoil.Num() - 1));
-	LastShotTime = Now;
-	C->SetViewPunch(RecoilAt(St, RecoilPeak));   // the kick shows this frame, not on the next tick
+	if (!OPNoSpread()) C->SetViewPunch(Recoil.Punch);   // the kick shows this frame, not on the next tick
 
 	// predicted shot sound; others hear it in MulticastTracer
 	if (OPIsLocalPlayerPawn(C)) OPPlaySound2D(this, OPShotSound(Cur));
@@ -748,7 +712,7 @@ void UOPWeaponComponent::FireOne(double Now)
 		const FString WorldName = Hit.Kind == EOPHit::World ? FString::Printf(TEXT("%s@%.0f,%.0f,%.0f"), *GetNameSafe(Hit.World.GetComponent()), Hit.Point.X, Hit.Point.Y, Hit.Point.Z)
 			: (Hit.Kind == EOPHit::Wall ? GetNameSafe(Hit.Wall) : FString(TEXT("-")));
 		const FString VPose = bBody ? FString::Printf(TEXT("%.0f,%.0f,%.0f,y%.0f,h%.0f,p%.0f,s%.0f"), Hit.Pose.Location.X, Hit.Pose.Location.Y, Hit.Pose.Location.Z, Hit.Pose.Yaw, Hit.Pose.HalfHeight, Hit.Pose.Pitch, Hit.Pose.Speed) : FString();
-		UE_LOG(LogTemp, Display, TEXT("OPNET cspd n=%u spd=%.1f crouch=%d spread=%.2f dir=%.2f,%.2f"), (uint32)ShotCounter, C->GetVelocity().Size2D(), C->bIsCrouched ? 1 : 0, Spread, Dir.Rotation().Pitch, Dir.Rotation().Yaw);
+		UE_LOG(LogTemp, Display, TEXT("OPNET cspd n=%u spd=%.1f crouch=%d spread=%.2f dir=%.2f,%.2f ri=%.5f off=%.5f,%.5f"), (uint32)ShotCounter, C->GetVelocity().Size2D(), C->bIsCrouched ? 1 : 0, Spread, Dir.Rotation().Pitch, Dir.Rotation().Yaw, Index, Off.X, Off.Y);
 		UE_LOG(LogTemp, Display, TEXT("OPNET shot n=%u clientHit=%d head=%d victim=%s dist=%.0f block=%s renderT=%.3f offset=%.3f gsServerT=%.3f now=%.3f org=%.1f,%.1f,%.1f aim=%.2f,%.2f vpose=%s"), (uint32)ShotCounter, bBody ? 1 : 0, Hit.bHead ? 1 : 0, *GetNameSafe(Hit.Victim), Hit.Dist,
 			*WorldName, RenderT, UOPLagCompComponent::DebugOffset(W), W->GetGameState() ? W->GetGameState()->GetServerWorldTimeSeconds() : 0.0, Now, Origin.X, Origin.Y, Origin.Z, Aim.Pitch, Aim.Yaw, *VPose);
 	}
@@ -756,12 +720,12 @@ void UOPWeaponComponent::FireOne(double Now)
 	// the move that stopped or turned us may still wait for its send slot: send it first, or the server works out the spread from the
 	// speed we had before it (measured after a counter-strafe: median 21 cm/s, up to 57)
 	if (!C->HasAuthority()) C->GetCharacterMovement()->FlushServerMoves();
-	ServerFire(RenderT, FVector_NetQuantize100(Origin), Aim, ShotCounter);
+	ServerFire(RenderT, FVector_NetQuantize100(Origin), View, ShotCounter, ShotTick);
 }
 
 // ---- server: shot processing
 
-void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuantize100 Origin, FRotator Aim, uint16 Counter)
+void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuantize100 Origin, FRotator View, uint16 Counter, uint32 ShotTick)
 {
 	AOPCharacter* C = GetChar();
 	UWorld* W = GetWorld();
@@ -778,6 +742,9 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 
 	const AOPGameState* GS = W->GetGameState<AOPGameState>();
 	const EOPWeaponId Id = GetCurrent();
+	// the kick of every shot the shooter fired counts, also of one refused below: his machine has already shown it
+	FVector2D SvOff = FVector2D::ZeroVector; float SvIndex = 0.f;
+	if (Id != EOPWeaponId::None) SvRecoil.Shoot(Id, SvClock.Accept(ShotTick, Now), SvOff, SvIndex);
 	if (C->bUsing && GS && GS->UsePlayer && GS->UsePlayer == C->GetPlayerState()) { OPREJECT("using"); SyncAmmoNet(); return; }
 	// the client fires in the tick its reload ends, so that shot can arrive just before this machine's own reload finishes
 	if (bReloading && ReloadEnd - Now < 0.1) FinishReload();
@@ -802,20 +769,16 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 
 	AmmoMag[Idx] -= 1;
 
-	// server-side recoil index for spread
-	const float SvIndex = OPRecoilIndex(St, SvRecoilPeak, Now - SvLastShot);
 	AOPBotController::NotifyShot(C, Id, C->GetEye());
 	FOPBotStats::OnShot(C);
 	const float Spread = ComputeSpread(Id, bScoped, SvIndex);
-	SvRecoilPeak = FMath::Min(SvIndex + 1.f, 30.f);
-	SvLastShot = Now;
 	SyncAmmoNet();
 
 	// validate input
 	FVector Start = Origin;
 	const FVector Eye = C->GetEye();
 	if (Start.ContainsNaN() || FVector::DistSquared(Start, Eye) > 120.0 * 120.0) Start = Eye;
-	if (Aim.ContainsNaN()) Aim = C->GetControlRotation();
+	const FRotator Aim = OPGunAim(OPQuantAim(View.ContainsNaN() ? C->GetControlRotation() : View), SvOff);
 	if (!FMath::IsFinite(Time)) Time = Now;
 	Time = FMath::Clamp(Time, Now - UOPLagCompComponent::MaxRewind, Now);
 
@@ -845,9 +808,13 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 		}
 		const FString SvBlock = Hit.Kind == EOPHit::World ? FString::Printf(TEXT("%s@%.0f,%.0f,%.0f"), *GetNameSafe(Hit.World.GetComponent()), Hit.Point.X, Hit.Point.Y, Hit.Point.Z)
 			: (Hit.Kind == EOPHit::Wall ? GetNameSafe(Hit.Wall) : FString(TEXT("-")));
-		UE_LOG(LogTemp, Display, TEXT("OPNET sspd n=%u spd=%.1f crouch=%d spread=%.2f dir=%.2f,%.2f"), (uint32)Counter, C->GetVelocity().Size2D(), C->bIsCrouched ? 1 : 0, Spread, Dir.Rotation().Pitch, Dir.Rotation().Yaw);
+		UE_LOG(LogTemp, Display, TEXT("OPNET sspd n=%u spd=%.1f crouch=%d spread=%.2f dir=%.2f,%.2f ri=%.5f off=%.5f,%.5f"), (uint32)Counter, C->GetVelocity().Size2D(), C->bIsCrouched ? 1 : 0, Spread, Dir.Rotation().Pitch, Dir.Rotation().Yaw, SvIndex, SvOff.X, SvOff.Y);
 		UE_LOG(LogTemp, Display, TEXT("OPNET server n=%u hit=%d head=%d kind=%d victim=%s rewindMs=%.1f dist=%.0f block=%s time=%.3f now=%.3f org=%.1f,%.1f,%.1f aim=%.2f,%.2f poses=%s"), (uint32)Counter, Hit.Kind == EOPHit::Player ? 1 : 0, Hit.bHead ? 1 : 0, (int32)Hit.Kind, *GetNameSafe(Hit.Victim), RewindMs, Hit.Dist, *SvBlock, Time, Now, Start.X, Start.Y, Start.Z, Aim.Pitch, Aim.Yaw, *SvPoses);
 	}
+#endif
+#if !UE_BUILD_SHIPPING
+	extern void OPRecoilWallHit(const FVector& P);
+	if (C->IsPlayerControlled()) OPRecoilWallHit(Hit.Point);
 #endif
 	if (Hit.Kind == EOPHit::Player)
 	{

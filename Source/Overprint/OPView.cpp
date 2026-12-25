@@ -554,11 +554,11 @@ namespace
 		const FVector Dirs[8] = { FVector(1, 0, 0), FVector(-1, 0, 0), FVector(0, 1, 0), FVector(0, -1, 0), FVector(0.7071f, 0.7071f, 0), FVector(-0.7071f, 0.7071f, 0), FVector(0.7071f, -0.7071f, 0), FVector(-0.7071f, -0.7071f, 0) };
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioRoles")))
 		{
-			// -OPStudioRoles (with -OPMapShots): both teams side by side in the map's own night light at 5 / 15 / 35 m, front, side and back, at the game's field of view.
+			// -OPStudioRoles (with -OPMapShots): both teams side by side in the map's own night light at 2 / 5 / 15 / 35 m, front, side and back, at the game's field of view.
 			// The lane only has to be in sight from the eye (the floor may step up or down; each pair stands on the floor where it is).
 			auto FloorZ = [W](const FVector& At) { FHitResult F; return W->LineTraceSingleByChannel(F, At + FVector(0, 0, 220.f), At - FVector(0, 0, 500.f), ECC_Visibility) ? F.ImpactPoint.Z : -1e6f; };
-			struct FLane { FVector P, Dir; float Z[3]; };
-			const int32 Ds[3] = { 5, 15, 35 };
+			struct FLane { FVector P, Dir; float Z[4]; };
+			const int32 Ds[4] = { 2, 5, 15, 35 };
 			TArray<FLane> Lanes;
 			for (int32 y = 2; y < AOPMap::GH - 2 && Lanes.Num() == 0; ++y) for (int32 x = 2; x < AOPMap::GW - 2 && Lanes.Num() == 0; ++x)
 			{
@@ -570,7 +570,7 @@ namespace
 					FLane L; L.P = FVector(P.X, P.Y, Z0); L.Dir = Dv;
 					const FVector Sd(-Dv.Y, Dv.X, 0.f), Eye(P.X, P.Y, Z0 + 162.f);
 					bool bFree = true;
-					for (int32 k = 0; k < 3 && bFree; ++k)
+					for (int32 k = 0; k < 4 && bFree; ++k)
 					{
 						const FVector Mid = P + Dv * (Ds[k] * 100.f);
 						L.Z[k] = FloorZ(Mid);
@@ -586,8 +586,8 @@ namespace
 			}
 			if (Lanes.Num() == 0) { UE_LOG(LogTemp, Display, TEXT("OPMODEL map: no lane for roles")); return; }
 			const FLane Sc = Lanes[0];
-			UE_LOG(LogTemp, Display, TEXT("OPMODEL map lane (%.0f,%.0f) dir (%.2f,%.2f) floor %.0f %.0f %.0f %.0f"), Sc.P.X, Sc.P.Y, Sc.Dir.X, Sc.Dir.Y, Sc.P.Z, Sc.Z[0], Sc.Z[1], Sc.Z[2]);
-			for (int32 K = 0; K < 3; ++K)
+			UE_LOG(LogTemp, Display, TEXT("OPMODEL map lane (%.0f,%.0f) dir (%.2f,%.2f) floor %.0f %.0f %.0f %.0f %.0f"), Sc.P.X, Sc.P.Y, Sc.Dir.X, Sc.Dir.Y, Sc.P.Z, Sc.Z[0], Sc.Z[1], Sc.Z[2], Sc.Z[3]);
+			for (int32 K = 0; K < 4; ++K)
 				for (int32 View = 0; View < 3; ++View)
 					for (int32 Sw = 0; Sw < 2; ++Sw)
 					{
@@ -874,9 +874,11 @@ namespace
 
 			return;
 		}
-		struct FPose { const TCHAR* N; bool bCrouch, bDead; float Speed, ViewDeg; int32 Var; };
+		struct FPose { const TCHAR* N; bool bCrouch, bDead; float Speed, ViewDeg; int32 Var; float Pitch = 0.f; };
 		const FPose Poses[] = { { TEXT("front"), false, false, 0, 0, 0 }, { TEXT("side"), false, false, 0, 90, 0 }, { TEXT("back"), false, false, 0, 180, 0 },
-			{ TEXT("crouch"), true, false, 0, 35, 0 }, { TEXT("run"), false, false, 600, 55, 0 }, { TEXT("dead"), false, true, 0, 50, 0 } };
+			{ TEXT("crouch"), true, false, 0, 35, 0 }, { TEXT("run"), false, false, 600, 55, 0 }, { TEXT("dead"), false, true, 0, 50, 0 },
+			{ TEXT("runback"), false, false, 600, 150, 0 }, { TEXT("crouchback"), true, false, 0, 145, 0 }, { TEXT("aimup"), false, false, 0, 40, 0, 60.f }, { TEXT("aimupback"), false, false, 0, 140, 0, 60.f }, { TEXT("aimdown"), false, false, 0, 40, 0, -60.f } };
+		static const bool bClose = FParse::Param(FCommandLine::Get(), TEXT("OPStudioClose"));   // fills the picture with the body
 		// every weapon in the hands (left hand placement, OPLHAND with -OPMeasure)
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPStudioHands")))
 		{
@@ -906,11 +908,11 @@ namespace
 					{
 						UWorld* Wo = L->GetWorld(); ApplyNight(Wo); HideHud(Wo, true); NoLamps();
 						L->SetActorHiddenInGame(true); AOPCharacter* D = GetDummy(L); if (!D) return;
-						D->Dbg.bOn = true; D->Dbg.W = EOPWeaponId::HeavyRifle; D->Dbg.bDefend = Fac == 1; D->Dbg.bEnemy = En == 1; D->Dbg.bCrouch = Pc.bCrouch; D->Dbg.bDead = Pc.bDead; D->Dbg.Speed = Pc.Speed; D->Dbg.Variant = Pc.Var;
+						D->Dbg.bOn = true; D->Dbg.W = EOPWeaponId::HeavyRifle; D->Dbg.bDefend = Fac == 1; D->Dbg.bEnemy = En == 1; D->Dbg.bCrouch = Pc.bCrouch; D->Dbg.bDead = Pc.bDead; D->Dbg.Speed = Pc.Speed; D->Dbg.Variant = Pc.Var; D->Dbg.Pitch = Pc.Pitch;
 						if (Pc.bCrouch) D->GetCharacterMovement()->Crouch(true); else D->GetCharacterMovement()->UnCrouch(true);
 						if (Night()) { Lamp(Wo, DummyPos + FVector(-150.f, 190.f, 100.f), 14.f, 500.f); }
 						if (Pc.bDead) CamAt(Wo, DummyPos + FRotator(0, DummyYaw + Pc.ViewDeg, 0).Vector() * 330.f + FVector(0, 0, 90.f), DummyPos + FVector(0, 0, -80.f), 58.f);
-						else Cam(L, Pc.ViewDeg, 540.f, 125.f, 40.f);
+						else Cam(L, Pc.ViewDeg, bClose ? 330.f : 540.f, 125.f, 40.f);
 					}, Pc.bDead ? 2.4f : 1.4f });
 					Steps.Add({ TEXT("pause"), [](AOPCharacter*) {}, 0.4f, false });   // the screenshot is taken after the next Do
 				}
