@@ -46,6 +46,7 @@ z zapisu hosta; własnego pliku nie używa. Gdy zapis jest za duży, klient dost
 - Reszta: G = siatka, T = przyciąganie do powierzchni, X = osie, L = kropki świateł, Tab = paleta, Ctrl+F = szukaj, U = ukryj interfejs, Ctrl+S = zapisz.
 
 ## Znane ograniczenia
-- Podglądy części w palecie oświetla tylko księżyc, więc niektóre rośliny są ciemne.
+- Podglądy w palecie mają własną białą lampę i własną ekspozycję (`TakePicture`). „Krążące ptaki” nie mają podglądu.
+- Poświata `OPAir` idzie za lampionem (`OPLanterns::GlowOf`, `OPAir::Refresh`); jej kolor zależy od modelu lampionu, nie od zmienionego materiału.
 - Światło lampionu na ścianach zmienia się dopiero po „Przelicz światło” albo zapisie.
 - Części inne niż „osłona” nie mają kolizji, także te dodane z palety.

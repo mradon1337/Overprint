@@ -111,13 +111,17 @@ void FOPMapEditor::OutlineOf(OPDraw::FTris& T, const FItem& I, const FLinearColo
 	{
 		const FVector3f Cl(I.Cur.T.InverseTransformPosition(Eye)); TArray<uint8> Fr; Fr.SetNumUninitialized(Sp->T.Num());
 		for (int32 t = 0; t < Sp->T.Num(); ++t) { const FVector3f& A = Sp->V[Sp->T[t].X]; Fr[t] = FVector3f::DotProduct(FVector3f::CrossProduct(Sp->V[Sp->T[t].Y] - A, Sp->V[Sp->T[t].Z] - A), Cl - A) > 0.f; }
-		for (const FSoup::FEdge& E : Sp->E) if (E.T1 < 0 || Fr[E.T0] != Fr[E.T1]) Ln(I.Cur.T.TransformPosition(FVector(Sp->V[E.A])), I.Cur.T.TransformPosition(FVector(Sp->V[E.B])));
-		return;
-	}
-	if (Sp && Sp->V.Num() && IsNature(I.Piece))   // one line round the whole plant
+		TArray<const FSoup::FEdge*> Ed; for (const FSoup::FEdge& E : Sp->E) if (E.T1 < 0 || Fr[E.T0] != Fr[E.T1]) Ed.Add(&E);
+		if (Ed.Num() < 700) { for (const FSoup::FEdge* E : Ed) Ln(I.Cur.T.TransformPosition(FVector(Sp->V[E->A])), I.Cur.T.TransformPosition(FVector(Sp->V[E->B]))); return; }
+	}   // a finely carved part would drown in its own lines: one line round it
+	if (Sp && Sp->T.Num())   // one line round the whole part
 	{
-		TArray<FVector2D> Q; const int32 St = 1 + Sp->V.Num() / 6000; FVector2D A;
-		for (int32 k = 0; k < Sp->V.Num(); k += St) if (Project(I.Cur.T.TransformPosition(FVector(Sp->V[k])), A)) Q.Add(A);
+		TArray<FVector2D> Q; const int32 St = 1 + Sp->T.Num() / 6000; const float In = IsNature(I.Piece) ? 0.35f : 1.f; FVector2D A;   // leaves fill only the middle of their cards
+		for (int32 k = 0; k < Sp->T.Num(); k += St)
+		{
+			const FIntVector& Tr = Sp->T[k]; const FVector3f Md = (Sp->V[Tr.X] + Sp->V[Tr.Y] + Sp->V[Tr.Z]) / 3.f;
+			for (int32 c = 0; c < 3; ++c) if (Project(I.Cur.T.TransformPosition(FVector(FMath::Lerp(Md, Sp->V[Tr[c]], In))), A)) Q.Add(A);
+		}
 		Q.Sort([](const FVector2D& L, const FVector2D& R) { return L.X < R.X || (L.X == R.X && L.Y < R.Y); });
 		TArray<FVector2D> Hl; if (Q.Num() < 3) return;
 		for (int32 Ps = 0; Ps < 2; ++Ps)

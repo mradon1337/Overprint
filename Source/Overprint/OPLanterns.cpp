@@ -14,9 +14,9 @@
 
 namespace
 {
-	struct FItem { FName Piece; FVector Loc; float Yaw; float Scale; FName Paper; bool bShadow; bool bExtra; };   // bExtra: skipped on the lowest effects setting
+	struct FLanItem { FName Piece; FVector Loc; float Yaw; float Scale; FName Paper; bool bShadow; bool bExtra; };   // bExtra: skipped on the lowest effects setting
 	struct FCord { FVector A, B; };
-	struct FLayout { TArray<FItem> Items; TArray<FCord> Cords; TArray<FOPLampDesc> Lamps; };
+	struct FLayout { TArray<FLanItem> Items; TArray<FCord> Cords; TArray<FOPLampDesc> Lamps; };
 
 	const FName PAmber(TEXT("PaperAmber")), POrange(TEXT("PaperOrange")), PCream(TEXT("PaperCream"));
 	const FLinearColor LAmber(1.00f, 0.68f, 0.26f), LOrange(1.00f, 0.58f, 0.18f), LCream(1.00f, 0.78f, 0.45f);
@@ -339,7 +339,7 @@ namespace
 			else if (H % 3 == 1) M.Item(TEXT("crate_seal"), At, (H & 8) ? 90.f : 0.f);
 		}
 		// cloths and seals belong to plain crates only; the other cover models have their own decoration
-		L.Items.RemoveAll([&](const FItem& I) { return (I.Piece == FName(TEXT("crate_cloth")) || I.Piece == FName(TEXT("crate_seal"))) && !OPCover::IsPlainCrate(Map, I.Loc); });
+		L.Items.RemoveAll([&](const FLanItem& I) { return (I.Piece == FName(TEXT("crate_cloth")) || I.Piece == FName(TEXT("crate_seal"))) && !OPCover::IsPlainCrate(Map, I.Loc); });
 		// every market stall carries its own lanterns (modelled in the piece): light under the canopy
 		for (const FOPMapSlot& S : Map->GetSlots())
 			if (S.Kind == TEXT("prop") && S.Tag == TEXT("stall"))
@@ -387,7 +387,7 @@ namespace OPLanterns
 	void Glows(AOPMap* Map, TArray<FOPLanternGlow>& Out)
 	{
 		if (OPMapEdit::EditedGlows(Out)) return;   // lanterns moved, removed or added by the player
-		for (const FItem& I : Layout(Map).Items) GlowOf(I.Piece, FTransform(FRotator(0.f, I.Yaw, 0.f), I.Loc, FVector(I.Scale)), Out);
+		for (const FLanItem& I : Layout(Map).Items) GlowOf(I.Piece, FTransform(FRotator(0.f, I.Yaw, 0.f), I.Loc, FVector(I.Scale)), Out);
 	}
 
 	void Build(AActor* Owner, USceneComponent* Root, AOPMap* Map)
@@ -398,7 +398,7 @@ namespace OPLanterns
 		FOPKitPlacer P(Owner, Root, false), PShadow(Owner, Root, true);
 		P.EditLayer = PShadow.EditLayer = OPMapEdit::LLantern;
 		P.ChunkCm = PShadow.ChunkCm = 1000.f;   // groups behind walls are skipped as a whole, so small groups are cheaper than one per type for the whole map
-		for (const FItem& I : L.Items)
+		for (const FLanItem& I : L.Items)
 		{
 			if (I.bExtra && !bExtras) continue;
 			if (FParse::Param(FCommandLine::Get(), TEXT("OPWallDump"))) UE_LOG(LogTemp, Display, TEXT("OPWALLALL %s item n-1 %.0f %.0f %.0f %.0f %.0f %.0f"), *I.Piece.ToString(), I.Loc.X - 30.f, I.Loc.Y - 30.f, I.Loc.Z - 30.f, I.Loc.X + 30.f, I.Loc.Y + 30.f, I.Loc.Z + 30.f);
