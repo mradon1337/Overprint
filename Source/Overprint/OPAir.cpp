@@ -149,7 +149,7 @@ namespace OPAir
 			for (const FOPLanternGlow& G : Glows)
 			{
 				const float R = FMath::Min(60.f + G.Radius * 3.4f, 420.f);
-				Glow.Add({ G.Pos, FVector2D(R, R), FLinearColor(1.f, 0.42f + G.Color.G * 0.55f, 0.10f + G.Color.B * 0.55f) * 0.26f,   // more green than the paper: over the blue sky pure amber would turn rose
+				Glow.Add({ G.Pos, FVector2D(R, R), FLinearColor(1.f, 0.35f + G.Color.G * 0.55f, 0.10f + G.Color.B * 0.55f) * 0.26f,   // more green than the paper: over the blue sky pure amber would turn rose
 					 (float)FMath::Frac(G.Pos.X * 0.0137f + G.Pos.Y * 0.0071f) });
 			}
 			for (const FOPLampDesc& L : Lamps)   // under the strings: wide, thin, wholly above the players

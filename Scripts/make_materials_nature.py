@@ -415,7 +415,7 @@ def make_leaf(fn_amb):
     lib.connect_material_property(sub, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     # ambient (shared function) into emissive
     vn = lib.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -700, 600)
-    amb = mat_light.leaf_color(mat, base, vn, wp, N.vp("CTrans", (0.45, 0.6, 0.12, 1)), 0.84, 0.75, x=-3000, y=1500)
+    amb = mat_light.leaf_color(mat, base, vn, wp, N.vp("CTrans", (0.45, 0.6, 0.12, 1)), 0.72, 0.40, x=-3000, y=1500)
     ambg = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 650)
     link(amb, "", ambg, "A"); link(N.sp("AmbGain", 1.7), "", ambg, "B")
     lib.connect_material_property(ambg, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
