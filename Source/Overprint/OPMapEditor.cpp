@@ -1,5 +1,6 @@
 // Map editor: camera, picking, moving, adding, undo, saving. The screen is in OPMapEditorUi.cpp, the data in OPMapEdit.cpp.
 #include "OPMapEditor.h"
+#include "OPAir.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/Texture2D.h"
 #include "OPMapNames.h"
@@ -310,6 +311,7 @@ void FOPMapEditor::Hide(FItem& I)
 void FOPMapEditor::Redraw(int32 Id)
 {
 	FItem& I = Doc()[Id];
+	if (I.Layer == LLight || I.Layer == LLantern || IsLantern(I.Piece)) bGlowDirty = true;
 	if (I.Layer == LLight || I.Layer == LCover) return;
 	UInstancedStaticMeshComponent* C = I.Comp.Get();
 	const bool bNat = IsNature(I.Piece);
@@ -338,7 +340,7 @@ void FOPMapEditor::Redraw(int32 Id)
 		else if (UStaticMesh* M = MeshOf(I.Piece))
 		{
 			C = NewObject<UInstancedStaticMeshComponent>(Owner);
-			C->SetStaticMesh(M); C->SetLODDistanceScale(0.5f);
+			C->SetStaticMesh(M); C->SetLODDistanceScale(FOPKit::FullLodRange(I.Piece.ToString()) ? 1.f : 0.5f);
 			if (I.Piece == NCord) C->SetMaterial(0, OPFlat(Owner, FLinearColor(0.10f, 0.08f, 0.12f, 0.f)));
 			if (!I.Cur.S0.IsNone()) if (UMaterialInterface* Mt = FOPKit::Material(I.Cur.S0)) C->SetMaterial(0, Mt);
 			if (!I.Cur.S1.IsNone()) if (UMaterialInterface* Mt = FOPKit::Material(I.Cur.S1)) C->SetMaterial(1, Mt);
@@ -759,7 +761,6 @@ void FOPMapEditor::StartAdding(FName Piece)
 	if (const FName Sh = CoverShape(Piece); !Sh.IsNone())   // a crate is a cover: collision, grid of the bots
 	{
 		FLook U; U.S0 = Sh; Ghost.Add(AddItem(NCover, LCover, U)); Ghost.Add(AddItem(Piece, LTown, FLook()));
-		if (Piece.ToString().StartsWith(TEXT("crate_"))) { FLook C; C.S0 = TEXT("WoodDark"); C.T = FTransform(FQuat::Identity, FVector(0, 0, 50), FVector(0.94, 0.94, 0.96)); Ghost.Add(AddItem(FName(TEXT("$cube")), LTown, C)); }   // the slats must not look see-through
 		for (int32 i = 1; i < Ghost.Num(); ++i) { Doc()[Ghost[i]].bCov = true; Doc()[Ghost[i]].Cover = Ghost[0]; }
 		return;
 	}
@@ -960,6 +961,7 @@ void FOPMapEditor::Tick(AOPPlayerController* InPC, float Dt)
 	else if (Drag != EDrag::None) UpdateDrag();
 	else if (bFree && !bLook && !OverUi()) { HotAxis = GizmoAt(Mouse); Hover = HotAxis >= 0 ? -1 : PickAt(Mouse); }
 	else { Hover = -1; HotAxis = -1; }
+	if (bGlowDirty) { bGlowDirty = false; OPAir::Refresh(Map.Get()); }
 	TakePicture();
 	const double Now = World->GetRealTimeSeconds();
 	if (AutoAt <= 0) AutoAt = Now + 45.0;

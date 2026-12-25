@@ -1,6 +1,9 @@
 // Map editor, development builds only: -OPEditTest (the whole way without graphics, writes OPEDITTEST lines) and -OPEditShots (pictures of the editor).
 // Start: <project> "/Engine/Maps/Entry?Bots=0?Edit=1" -game -OPEditTest -OPMapFile=test_edytora -nullrhi
 #include "OPMapEditor.h"
+#include "OPAir.h"
+#include "OPLanterns.h"
+#include "OPMapEditor.h"
 #if !UE_BUILD_SHIPPING
 #include "OPMapNames.h"
 #include "OPHUD.h"
@@ -141,6 +144,8 @@ void FOPMapEditor::TestTick()
 			Press(Mouse); Release(); const int32 Id = Sel.Num() ? Sel[0] : 0; const FVector P0 = Doc()[Id].Cur.T.GetLocation(); TArray<int32> At; Attached({ Id }, At); const FVector L0 = At.Num() ? Doc()[At[0]].Cur.T.GetLocation() : P0; const FVector2D M0 = Mouse;
 			Press(M0); DragTo(M0 + FVector2D(120, 40)); Release(); const FVector D = Doc()[Id].Cur.T.GetLocation() - P0; FVector2D Q0, Q1; Project(P0, Q0); Project(P0 + D, Q1);
 			EdtCheck(TEXT("a hanging lantern follows the mouse, its light too"), D.Size() > 15.0 && FVector2D::Distance(Q1 - Q0, FVector2D(120, 40)) < 25.0 && At.Num() > 0 && (Doc()[At[0]].Cur.T.GetLocation() - L0).Equals(D, 0.1), FString::Printf(TEXT("%s, %d lights, on screen %s"), *D.ToCompactString(), At.Num(), *(Q1 - Q0).ToString()));
+			TArray<FOPLanternGlow> G; OPLanterns::GlowOf(Doc()[Id].Piece, Doc()[Id].Cur.T, G); const bool bOld = OPAir::HasGlowAt(G.Num() ? G[0].Pos - D : P0); OPAir::Refresh(Map.Get()); bGlowDirty = false;
+			EdtCheck(TEXT("its glow goes along"), G.Num() == 1 && bOld && OPAir::HasGlowAt(G[0].Pos) && !OPAir::HasGlowAt(G[0].Pos - D));
 		}
 		else EdtCheck(TEXT("a lantern can be clicked"), false);
 		// 3. a lantern takes its light along
@@ -233,6 +238,8 @@ void FOPMapEditor::TestTick()
 				EdtCheck(TEXT("match: the changes are active, no editor"), Active() && !FOPMapEditor::Get(Wd) && Doc().Num() == 0);
 				int32 Bad = 0, Seen = 0; for (const FEntry& E : EdtWant) { if (E.Layer == LLight || E.Layer == LCover) continue; ++Seen; if (E.Kind == 1 ? EdtDrawn(Wd, E.Was.T) > 0 : EdtDrawn(Wd, E.Now.T) != 1) { ++Bad; UE_LOG(LogTemp, Display, TEXT("OPEDITTEST   not as saved: %s kind %d at %s, drawn %d"), *E.Piece.ToString(), E.Kind, *E.Now.T.GetLocation().ToCompactString(), EdtDrawn(Wd, E.Kind == 1 ? E.Was.T : E.Now.T)); } }
 				EdtCheck(TEXT("match: every change is on the map"), Bad == 0, FString::Printf(TEXT("%d checked, %d wrong, %d instances"), Seen, Bad, EdtAll(Wd)));
+				int32 Gl = 0, GlBad = 0; for (const FEntry& E : EdtWant) { TArray<FOPLanternGlow> G; if (E.Kind == 1 || E.Now.bGone || (E.Layer != LLantern && !(E.Layer == LTown && E.Kind == 2)) || !OPLanterns::GlowOf(E.Piece, E.Now.T, G)) continue; ++Gl; GlBad += !OPAir::HasGlowAt(G[0].Pos); }
+				EdtCheck(TEXT("match: moved and added lanterns glow in their new place"), Gl > 0 && GlBad == 0, FString::Printf(TEXT("%d lanterns, %d wrong"), Gl, GlBad));
 				EdtCheck(TEXT("match: covers stand in the grid and have collision"), EdtGrid(AOPMap::Get(Wd)) == EdtHash && EdtDisagree(Wd, AOPMap::Get(Wd)) == 0);
 				FString Err; EdtCheck(TEXT("original restored"), Forget(Err) && !HasSave(), Err);
 				EdtPhase = 3; EdtWait = 0; UGameplayStatics::OpenLevel(Wd, FName(TEXT("/Engine/Maps/Entry")), true, TEXT("Bots=0")); return true;

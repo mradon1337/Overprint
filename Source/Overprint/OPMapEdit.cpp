@@ -33,6 +33,7 @@ namespace OPMapEdit
 			TArray<FItem> Doc; TArray<FEntry> Orphans;
 			TWeakObjectPtr<AOPMap> Map;
 			int32 Notice = 0;
+			TArray<FOPLanternGlow> Glows; TArray<FOPLampDesc> Lamps;   // as built, for OPAir
 		};
 		FEditState GEdit;
 		bool GFromAuto = false;
@@ -408,6 +409,9 @@ namespace OPMapEdit
 		return bOk;
 	}
 
+	/** The lanterns of the festival layout and those the player added have a glow; the few of the dressing never had one. */
+	static bool Glowing(const FItem& I) { return !I.Cur.bGone && (I.Layer == LLantern || (I.Layer == LTown && I.bAdded)); }
+
 	void Pass(uint8 Layer, TArray<FItem>& Items)
 	{
 		if (!GEdit.bOn) return;
@@ -449,7 +453,23 @@ namespace OPMapEdit
 			}
 			Items.Add(I);
 		}
+		for (const FItem& I : Items) if (Glowing(I)) OPLanterns::GlowOf(I.Piece, I.Cur.T, GEdit.Glows);
 		if (GEdit.bEdit) for (FItem& I : Items) { I.Id = GEdit.Doc.Num(); GEdit.Doc.Add(I); }
+	}
+
+	bool EditedGlows(TArray<FOPLanternGlow>& Out)
+	{
+		if (!GEdit.bOn) return false;
+		if (GEdit.bEdit) { Out.Reset(); for (const FItem& I : GEdit.Doc) if (Glowing(I)) OPLanterns::GlowOf(I.Piece, I.Cur.T, Out); }
+		else Out = GEdit.Glows;
+		return true;
+	}
+
+	bool EditedLamps(TArray<FOPLampDesc>& Out)
+	{
+		if (!GEdit.bOn || !GEdit.bLights) return false;
+		if (GEdit.bEdit) PassLights(Out); else Out = GEdit.Lamps;
+		return true;
 	}
 
 	void PassLights(TArray<FOPLampDesc>& Lamps)
@@ -465,6 +485,7 @@ namespace OPMapEdit
 		Lamps.Reset();
 		for (const FItem& I : *Src)
 			if (I.Layer == LLight && !I.Cur.bGone) { FOPLampDesc D; D.Pos = FVector3f(I.Cur.T.GetLocation()); D.Color = I.Cur.Tint; D.Color.A = 1.f; D.RadiusM = FMath::Max(0.5f, I.Cur.Radius); Lamps.Add(D); }
+		GEdit.Lamps = Lamps;
 	}
 
 	void Bind(int32 Id, UInstancedStaticMeshComponent* Comp, int32 Inst)

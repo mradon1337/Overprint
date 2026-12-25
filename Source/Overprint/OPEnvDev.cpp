@@ -66,10 +66,10 @@ namespace
 /** -OPPerfAB: one process, material layers switched on the fly (MPC_OPLight "Look"), three fixed views, so clock changes and other load hit all variants alike. */
 static void OPPerfAB(UWorld* W, AOPMap* Map, AActor*& Cam)
 {
-	static const float Views[3][5] = { { 75.5f, 20.5f, 165.f, 0.f, -1.f }, { 53.5f, 15.5f, 165.f, 63.f, -2.f }, { 86.9f, 13.5f, 155.f, -102.f, -20.f } };
-	static const TCHAR* const Names[5] = { TEXT("off"), TEXT("contact"), TEXT("highlights"), TEXT("detail"), TEXT("all") };
-	static const FLinearColor Looks[5] = { {0,0,0,1}, {1,0,0,1}, {0,1,0,1}, {0,0,1,1}, {1,1,1,1} };
-	static TArray<float> S[3][5]; static double T0 = 0; static int32 Last = -1; static bool bDone = false;
+	static const float Views[5][5] = { { 75.5f, 20.5f, 165.f, 0.f, -1.f }, { 53.5f, 15.5f, 165.f, 63.f, -2.f }, { 86.9f, 13.5f, 155.f, -102.f, -20.f }, { 26.5f, 26.5f, 165.f, -75.f, 0.f }, { 85.5f, 82.5f, 165.f, 215.f, -4.f } };   // a, b, c, na_targ_n, v_siteB_def
+	static const TCHAR* const Names[2] = { TEXT("off"), TEXT("all") };
+	static const FLinearColor Looks[2] = { {0,0,0,1}, {1,1,1,1} };
+	static TArray<float> S[5][2]; static double T0 = 0; static int32 Last = -1; static bool bDone = false;
 	APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;
 	if (!PC || !Map || bDone || W->GetTimeSeconds() < 4.f) return;
 	if (!Cam) { FActorSpawnParameters SP; SP.ObjectFlags |= RF_Transient; ACameraActor* C = W->SpawnActor<ACameraActor>(FVector::ZeroVector, FRotator::ZeroRotator, SP); C->GetCameraComponent()->SetFieldOfView(100.f); C->GetCameraComponent()->bConstrainAspectRatio = false; Cam = C; }
@@ -81,14 +81,14 @@ static void OPPerfAB(UWorld* W, AOPMap* Map, AActor*& Cam)
 	if (Now - T0 < 25.0 && (bCompiling || bBaking) && Now - Start < 120.0) { T0 = Now; return; }   // only the warm-up waits for them
 	const double T = Now - T0 - 25.0;   // warm up
 	const int32 Slot = T < 0 ? 0 : (int32)(T / 1.2);
-	const int32 Rounds = 6, V = (Slot / 5) % 3, K = Slot % 5;
-	if (Slot >= Rounds * 15)
+	const int32 Rounds = 6, V = (Slot / 2) % 5, K = Slot % 2;
+	if (Slot >= Rounds * 10)
 	{
 		bDone = true;
-		for (int32 v = 0; v < 3; ++v) for (int32 k = 0; k < 5; ++k)
+		for (int32 v = 0; v < 5; ++v) for (int32 k = 0; k < 2; ++k)
 		{
 			S[v][k].Sort(); const int32 N = S[v][k].Num(); if (!N) continue;
-			UE_LOG(LogTemp, Display, TEXT("OPPERFAB view %c %s n %d gpu min %.3f p10 %.3f med %.3f"), TEXT("abc")[v], Names[k], N, S[v][k][0], S[v][k][N / 10], S[v][k][N / 2]);
+			UE_LOG(LogTemp, Display, TEXT("OPPERFAB view %c %s n %d gpu min %.3f p10 %.3f med %.3f"), TEXT("abctB")[v], Names[k], N, S[v][k][0], S[v][k][N / 10], S[v][k][N / 2]);
 		}
 		FPlatformMisc::RequestExit(false);
 		return;

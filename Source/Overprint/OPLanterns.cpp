@@ -370,6 +370,26 @@ namespace OPLanterns
 		Out = Layout(Map).Lamps;
 	}
 
+	bool GlowOf(FName Piece, const FTransform& T, TArray<FOPLanternGlow>& Out)
+	{
+		static const FLinearColor Am(1.f, 0.50f, 0.15f), Or(1.f, 0.38f, 0.09f), Cr(1.f, 0.70f, 0.38f);
+		struct FKind { FName Piece; float Drop, Radius; const FLinearColor* Col; };
+		static const FKind Kinds[] = { { TEXT("lan_round"), 29.f, 23.f, &Am }, { TEXT("lan_tall"), 39.f, 21.f, &Or }, { TEXT("lan_box"), 37.f, 19.f, &Cr }, { TEXT("nb_box"), 38.f, 20.f, &Cr },
+			{ TEXT("nb_mini"), 42.f, 11.f, &Cr }, { TEXT("na_great_lantern"), 143.f, 105.f, &Am }, { TEXT("nb_fish"), 130.f, 62.f, &Or } };
+		const float Sc = (float)T.GetScale3D().GetAbsMax();
+		for (const FKind& K : Kinds) if (Piece == K.Piece) { Out.Add({ T.TransformPosition(FVector(0, 0, -K.Drop)), K.Radius * Sc, *K.Col }); return true; }
+		static const FName Wheel(TEXT("nb_wheel")); if (Piece != Wheel) return false;
+		Out.Add({ T.TransformPosition(FVector(0, 0, -330.0)), 50.f * Sc, Cr });   // sixteen lanterns on the ring and the big one in the middle
+		for (int32 k = 0; k < 16; ++k) { const float A = 2.f * PI * k / 16.f; Out.Add({ T.TransformPosition(FVector(FMath::Cos(A) * 210.f, FMath::Sin(A) * 210.f, (k & 1) ? -338.f : -323.f)), 17.f * Sc, Cr }); }
+		return true;
+	}
+
+	void Glows(AOPMap* Map, TArray<FOPLanternGlow>& Out)
+	{
+		if (OPMapEdit::EditedGlows(Out)) return;   // lanterns moved, removed or added by the player
+		for (const FItem& I : Layout(Map).Items) GlowOf(I.Piece, FTransform(FRotator(0.f, I.Yaw, 0.f), I.Loc, FVector(I.Scale)), Out);
+	}
+
 	void Build(AActor* Owner, USceneComponent* Root, AOPMap* Map)
 	{
 		if (!Owner || !Map) return;

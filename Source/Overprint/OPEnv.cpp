@@ -10,6 +10,7 @@
 #include "OPDress.h"
 #include "OPDressNature.h"
 #include "OPLanterns.h"
+#include "OPAir.h"
 #include "OPGrenade.h"
 #include "OPFx.h"
 #include "EngineUtils.h"
@@ -281,6 +282,7 @@ void AOPEnv::BuildLighting()
 void AOPEnv::RefreshLook()
 {
 	const int32 Lv = OPLookLevel();
+	OPAir::SetLevel(Lv);
 	if (PPVol) OPApplyLook(PPVol->Settings);
 	// "Efekty obrazu" low: no mirrored lantern light on the wet paving (LightParams.z, read by the paving material)
 	if (UMaterialParameterCollection* C = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Light/MPC_OPLight.MPC_OPLight"), nullptr, LOAD_NoWarn | LOAD_Quiet))
@@ -427,6 +429,7 @@ void AOPEnv::Decorate()
 	OPLanterns::Build(this, Root, Map);
 	if (OPMapEdit::FinishCovers()) BuildAOTexture();   // covers moved in the editor: from here on the map is the player's
 	if (OPMapEdit::Editing()) EditLightBake = PendingLightBake;
+	OPAir::Build(this, Root, Map);
 	if (PendingLightBake) { PendingLightBake(); PendingLightBake = nullptr; }   // last: the bake reads the placed meshes (contact grid)
 	OPMapEdit::EndWorld();
 #if !UE_BUILD_SHIPPING

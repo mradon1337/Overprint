@@ -75,3 +75,25 @@ Bake: 96 promieni, 2 odbicia: 2,2 s na cichym komputerze, 7–8 s przy obciążo
 - Skyline poza wolumenem używa półkuli; wolumen sięga 4 m nad podłogę kolumny (wyższe fragmenty ścian dostają warstwę 7).
 - Widoczność postaci 5/15/35 m w każdej strefie: nie sprawdzono systematycznie (tylko zrzuty -OPWatch).
 - Klienci liczą wolumen sami (deterministycznie, ten sam hash); klient dołączający w trakcie rundy dostaje zmiany z `OnBreakableChanged`.
+
+## Grafika 2, prototyp (25.12.2026, gałąź `grafika2`)
+- `OPAir.h/.cpp`: poświaty lampionów (533 karty) i mgiełka u wylotów ulic (95 kart, nie niżej niż 4,2 m nad podłogą), materiał `M_Glow`.
+  Poziom obrazu 0: brak, 1: poświaty, 2: poświaty i mgiełka. Wyłącznik do porównań: `-OPNoGlow`. Budowa przy starcie: 16 ms.
+- Woda (`M_KitWater`): lustro 512x128 malowane przy starcie z pozycji lampionów, księżyca i domów. Nie odbija graczy.
+- Liście: światło lampionów przechodzi przez liść (`leaf_color` w `mat_light.py`), nowa roślina w donicy (`cv_plant`).
+- Niebo: dwie warstwy płynących chmur ze srebrnym brzegiem; dalekie miasto z mgłą i światłem u stóp domów. Lampiony okrąglejsze, płomienie migoczą.
+- Koszt GPU, 1440p, Wysokie, edytor `-game`, mediany z 2 przebiegów na przemian (`Scripts/lookperf3.sh 2`), widoki a / b / c / targ / site B:
+  wobec wyglądu v0.7.0 +0,21 / +0,17 / +0,10 / +0,24 / +0,17 ms; wobec v0.7.1 +0,08 / +0,08 / +0,03 / +0,12 / +0,05 ms.
+- Kolejność generowania: `make_materials.py` (`OP_MAT_ONLY=make_sky`), `make_materials_nature.py`, `make_kit_materials.py`, `make_cover_materials.py`, `make_air_materials.py`, potem siatki.
+- Otwarte: chmury i dalekie miasto są też na Niskich, koszt tam niezmierzony; ruch chmur i migotanie widziane tylko na nieruchomych zdjęciach.
+
+## Grafika 2, etapy A i B (25.12.2026, gałąź `grafika2`)
+- Niebo: trzy poziome, malowane ławice chmur z jasnym brzegiem od księżyca, na poziomie obrazu 0 wyłączone. Poświata lampionów mniejsza i bardziej bursztynowa, woda granatowa ze złotymi odbiciami, bluszcz ciemniejszy.
+- Osłony: `Scripts/cover_lib.py` (osobne deski z fazą, okucia, ćwieki, wypukłe znaki, liny, cień z wokseli zapisany w wierzchołkach). Używają go `make_cover_kit.py`, `make_kit.py` (skrzynie, beczki, stragan) i `make_kit_detail.py` (`crate_e`).
+  Alfa wierzchołka poniżej 0,75 = „deska z modelu”: materiał bierze słoje z UV i nie rysuje własnych łączeń.
+- LOD osłon: stałe progi 0,11 i 0,045 ekranu (`screens` w `save_static_mesh`), `FOPKit::FullLodRange` daje im pełny zasięg. Skrzynie nie mają już dodatkowego pudła 94 cm (zasłaniało deski), własny rdzeń ma 88 cm.
+- Obrazy: `Scripts/covershot.sh <tag>` (każda osłona z 2 m), `Scripts/look5.sh <tag>`.
+- Koszt GPU, 1440p, mediany z 2 przebiegów, widoki a / b / c / targ / site B: Wysokie wobec v0.7.0 +0,26 / +0,20 / +0,15 / +0,27 / +0,25 ms, wobec v0.7.1 +0,13 / +0,11 / +0,07 / +0,16 / +0,12.
+  Poziom obrazu 0 (`-OPLook=0`, reszta ustawień jak na Wysokich): wobec v0.7.0 +0,16 / +0,16 / +0,10 / +0,14 / +0,21, wobec v0.7.1 +0,04 / +0,04 / +0,03 / +0,01 / +0,06.
+- Wywołania rysowania w 8 ujęciach: od -2,7 % do +4,7 % wobec prototypu.
+- Otwarte: cały preset Niskie niezmierzony; ruch chmur niewidziany; niszczone skrzynie z godłem (z klocków) nadal płaskie, z jasnymi kropkami na łączeniach; prawy filar na targu nadal lekko oliwkowy.

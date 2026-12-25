@@ -1,6 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
-class AOPMap; class UWorld; class UInstancedStaticMeshComponent; struct FOPLampDesc;
+class AOPMap; class UWorld; class UInstancedStaticMeshComponent; struct FOPLampDesc; struct FOPLanternGlow;
 
 /**
  * The player's own changes to the look of the map (see Docs/stan/edytor.md): data, file, matching. The editor itself is FOPMapEditor.
@@ -66,6 +66,9 @@ namespace OPMapEdit
 	void Pass(uint8 Layer, TArray<FItem>& Items);
 	/** Lights for the bake: the first call matches the file, later calls (editor) give the current state. */
 	void PassLights(TArray<FOPLampDesc>& Lamps);
+	/** For the glow cards (OPAir): paper lanterns and lights as they are now. False = nothing is edited, take the generator's. */
+	bool EditedGlows(TArray<FOPLanternGlow>& Out);
+	bool EditedLamps(TArray<FOPLampDesc>& Out);
 	/**
 	 * Covers (crates, stalls, planters: they have collision and stand in the grid of the bots). A cover is one item of LCover: a group of touching
 	 * cover cells, S0 = its shape ("2x1:12": 1 = 1 m, 2 = 2 m, f = 1.2 m, '-' = empty; names do not tell c from C), position = middle of its rectangle on the floor. It moves by

@@ -105,7 +105,7 @@ private:
 	double Snap(double V) const { return GridCm > 0 ? FMath::RoundToDouble(V / GridCm) * GridCm : V; }
 
 	// ---- adding
-	TArray<int32> Ghost; float GhostYaw = 0.f, GhostHang = 285.f; bool bGhostShown = false;
+	TArray<int32> Ghost; float GhostYaw = 0.f, GhostHang = 285.f; bool bGhostShown = false, bGlowDirty = false;
 	void StartAdding(FName Piece);
 	void MoveGhost(); void PlaceGhost(bool bAgain); void DropGhost();
 	void PutOn(FItem& I, const FVector& P, const FVector& N, float Yaw, bool bKeepYaw);

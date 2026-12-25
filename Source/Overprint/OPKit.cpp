@@ -43,6 +43,10 @@ TArray<const FOPKitPiece*> FOPKit::WithTag(uint32 Tag)
 {
 	TArray<const FOPKitPiece*> R; for (const FOPKitPiece& P : Table()) if (P.Has(Tag)) R.Add(&P); return R;
 }
+bool FOPKit::FullLodRange(const FString& N)   // cover seen from next to it: the mesh carries its own switch distances (Scripts/make_kit.py)
+{
+	return N.StartsWith(TEXT("cv_")) || N.StartsWith(TEXT("barrel_")) || N == TEXT("stall_market") || N == TEXT("crate_a") || N == TEXT("crate_d") || N == TEXT("crate_e");
+}
 UStaticMesh* FOPKit::LoadMesh(const FOPKitPiece& P)
 {
 	return P.Path ? LoadObject<UStaticMesh>(nullptr, P.Path, nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
@@ -100,7 +104,7 @@ void FOPKitPlacer::Flush()
 		if (!Mesh) { UE_LOG(LogTemp, Warning, TEXT("OPKIT mesh missing for %s"), *PName); continue; }
 		UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(Owner);
 		I->SetStaticMesh(Mesh);
-		I->SetLODDistanceScale(0.5f);   // simpler models from half the distance: no visible difference on buildings (plants keep theirs), 0.15 ms GPU in the market
+		I->SetLODDistanceScale(FOPKit::FullLodRange(PName) ? 1.f : 0.5f);   // simpler models from half the distance: no visible difference on buildings (plants keep theirs), 0.15 ms GPU in the market
 		if (!SName.IsEmpty() && SName != TEXT("None")) I->SetMaterial(1, FOPKit::Material(FName(*SName)));
 		if (Part.Num() > 3) I->SetMaterial(0, FOPKit::Material(FName(*Part[3])));
 		I->SetMobility(EComponentMobility::Static);
