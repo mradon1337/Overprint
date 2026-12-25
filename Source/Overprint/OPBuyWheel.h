@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "OPTypes.h"
 #include "OPWeaponComponent.h"
+#include "OPRange.h"
 
 /** The buy wheel: state and rules of choosing (drawing is in OPHUDBuy.cpp, keys in the player controller). Buying itself stays ServerBuy. */
 struct FOPBuyWheel
@@ -15,6 +16,7 @@ struct FOPBuyWheel
 	double OpenedAt = 0;                    // real seconds, for the short opening
 	const TCHAR* Deny = nullptr;            // why the last pick was refused, shown for a moment
 	double DenyAt = -10;
+	bool bDm = false;                       // deathmatch: weapons only, all free
 
 	static TArray<EOPItem, TInlineAllocator<3>> Items(int32 C)
 	{
@@ -33,7 +35,7 @@ struct FOPBuyWheel
 		return N[FMath::Clamp(C, 0, NumCats - 1)];
 	}
 
-	int32 Count() const { return Cat < 0 ? NumCats : Items(Cat).Num(); }
+	int32 Count() const { return Cat < 0 ? (bDm ? 3 : NumCats) : Items(Cat).Num(); }
 	/** Centre of sector i, degrees clockwise from the top. Two sectors sit left and right. */
 	static float Angle(int32 i, int32 N) { return (N == 2 ? 270.f : 0.f) + i * 360.f / N; }
 	int32 Hover() const
@@ -63,5 +65,5 @@ struct FOPBuyWheel
 		}
 	}
 	/** The free pistol cannot be bought back over the heavy one (the server refuses, the rules stay). */
-	static bool Unavailable(const UOPWeaponComponent* W, EOPItem It) { return W && It == EOPItem::Pistol && W->Pistol != EOPWeaponId::Pistol; }
+	static bool Unavailable(const UOPWeaponComponent* W, EOPItem It) { if (AOPRange::IsOn()) return It >= EOPItem::Smoke; return W && It == EOPItem::Pistol && W->Pistol != EOPWeaponId::Pistol; }
 };

@@ -1,5 +1,7 @@
 // Map editor: camera, picking, moving, adding, undo, saving. The screen is in OPMapEditorUi.cpp, the data in OPMapEdit.cpp.
 #include "OPMapEditor.h"
+#include "Components/PointLightComponent.h"
+#include "Engine/Texture2D.h"
 #include "OPMapNames.h"
 #include "OPMap.h"
 #include "OPEnv.h"
@@ -864,32 +866,65 @@ void FOPMapEditor::TakePicture()
 	const double Now = World->GetRealTimeSeconds(); FName Piece;
 	if (PicQueue.Num()) { Piece = PicQueue.Pop(); if (Pics.Contains(Piece)) return; for (double D : { 0.4, 1.5, 5.0 }) Again.Add(TPair<FName, double>(Piece, Now + D)); }
 	else { const int32 i = Again.IndexOfByPredicate([&](const TPair<FName, double>& A) { return A.Value < Now; }); if (i < 0) return; Piece = Again[i].Key; Again.RemoveAtSwap(i); }
+	const int32 Rs = 640, Ps = 176;   // rendered size, size kept
 	if (!Shot.IsValid())
 	{
 		FActorSpawnParameters P; P.ObjectFlags |= RF_Transient; AActor* A = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, P); if (!A) return;
 		USceneComponent* R = NewObject<USceneComponent>(A); A->SetRootComponent(R); R->RegisterComponent();
-		UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(A); M->SetMobility(EComponentMobility::Movable); M->SetCollisionEnabled(ECollisionEnabled::NoCollision); M->SetCastShadow(false); M->SetupAttachment(R); M->RegisterComponent();
-		USceneCaptureComponent2D* C = NewObject<USceneCaptureComponent2D>(A); C->SetupAttachment(R); C->bCaptureEveryFrame = false; C->bCaptureOnMovement = false; C->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
-		C->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList; C->ShowOnlyComponents.Add(M); C->FOVAngle = 26.f;
+		UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(A); M->SetMobility(EComponentMobility::Movable); M->SetCollisionEnabled(ECollisionEnabled::NoCollision); M->SetCastShadow(false); M->SetForcedLodModel(1); M->SetupAttachment(R); M->RegisterComponent();
+		// white lamp beside the camera, far above the map: it reaches nothing but the part in the picture
+		UPointLightComponent* L = NewObject<UPointLightComponent>(A); L->SetMobility(EComponentMobility::Movable); L->SetCastShadows(false); L->SetIntensityUnits(ELightUnits::Candelas); L->SetLightColor(FLinearColor(1.f, 0.97f, 0.92f)); L->SetAttenuationRadius(20000.f); L->SetupAttachment(R); L->RegisterComponent();
+		UTextureRenderTarget2D* T = NewObject<UTextureRenderTarget2D>(A); T->RenderTargetFormat = RTF_RGBA16f; T->ClearColor = FLinearColor(0.f, 0.f, 0.f, 1.f); T->InitAutoFormat(Rs, Rs); T->UpdateResourceImmediate(true);
+		USceneCaptureComponent2D* C = NewObject<USceneCaptureComponent2D>(A); C->SetupAttachment(R); C->bCaptureEveryFrame = false; C->bCaptureOnMovement = false; C->CaptureSource = ESceneCaptureSource::SCS_SceneColorHDR;   // alpha = empty
+		C->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList; C->ShowOnlyComponents.Add(M); C->FOVAngle = 26.f; C->TextureTarget = T;
 		C->ShowFlags.SetFog(false); C->ShowFlags.SetAtmosphere(false); C->ShowFlags.SetMotionBlur(false); C->ShowFlags.SetBloom(false);
-		C->PostProcessSettings.bOverride_AutoExposureBias = true; C->PostProcessSettings.AutoExposureBias = 2.2f; C->PostProcessBlendWeight = 1.f;
-		C->RegisterComponent(); Stage = TStrongObjectPtr<AActor>(A); Shot = C; Model = M;
+		C->RegisterComponent(); Stage = TStrongObjectPtr<AActor>(A); Shot = C; Model = M; Lamp = L;
 	}
 	UStaticMesh* Ms = Piece == NLight ? MeshOf(FName(TEXT("lan_round"))) : MeshOf(Piece); UStaticMeshComponent* M = Model.Get(); USceneCaptureComponent2D* C = Shot.Get();
-	UTextureRenderTarget2D* T = nullptr; if (const TStrongObjectPtr<UTextureRenderTarget2D>* Old = Pics.Find(Piece)) T = Old->Get();
-	if (!T)
-	{
-		T = NewObject<UTextureRenderTarget2D>(GetTransientPackage()); T->RenderTargetFormat = RTF_RGBA8; T->ClearColor = FLinearColor::Black; T->InitAutoFormat(176, 176); T->UpdateResourceImmediate(true);
-		Pics.Add(Piece, TStrongObjectPtr<UTextureRenderTarget2D>(T));
-	}
-	if (!Ms || !M || !C) return;
+	if (!Pics.Contains(Piece)) Pics.Add(Piece, TStrongObjectPtr<UTexture2D>());
+	if (!Ms || !M || !C || !Lamp.IsValid()) return;
 	M->EmptyOverrideMaterials(); M->SetStaticMesh(Ms);
-	const FVector Home(0, 0, 7000); const FBox B = Ms->GetBoundingBox(); FVector Ax; const bool bNatWall = OutAxis(Piece, Ax) && Ax.X > 0.5;
-	const FQuat Tn(FRotator(0.0, bNatWall ? 0.0 : -65.0, 0.0));   // the front towards the moon
-	M->SetWorldLocationAndRotation(Home - Tn.RotateVector(B.GetCenter()), Tn);
-	const FVector View = Tn.RotateVector((bNatWall ? FVector(1.0, 0.42, 0.34) : FVector(0.42, 1.0, 0.34)).GetSafeNormal());
-	const double Dist = FMath::Max(12.0, B.GetExtent().Size()) / FMath::Sin(FMath::DegreesToRadians(13.0)) * (IsNature(Piece) ? 0.72 : 0.92);
-	C->SetWorldLocationAndRotation(Home + View * Dist, (-View).Rotation()); C->TextureTarget = T; C->CaptureScene();
+	const FVector Home(0, 0, 60000); const FBox B = Ms->GetBoundingBox(); FVector Ax; const bool bNatWall = OutAxis(Piece, Ax) && Ax.X > 0.5;
+	M->SetWorldLocationAndRotation(Home - B.GetCenter(), FQuat::Identity);
+	const FVector View = (bNatWall ? FVector(1.0, 0.42, 0.34) : FVector(0.42, 1.0, 0.34)).GetSafeNormal(), Side = FVector::CrossProduct(FVector::UpVector, View).GetSafeNormal();
+	const double Dist = FMath::Max(12.0, B.GetExtent().Size()) / FMath::Sin(FMath::DegreesToRadians(13.0)) * 1.02;
+	const FVector Lp = Home + (View + Side * 0.45 + FVector(0, 0, 0.45)) * Dist;
+	Lamp->SetWorldLocation(Lp); Lamp->SetIntensity((float)(60.0 * FVector::DistSquared(Lp, Home) / 10000.0));
+	C->SetWorldLocationAndRotation(Home + View * Dist, (-View).Rotation()); C->CaptureScene();
+
+	TArray<FLinearColor> Px; FTextureRenderTargetResource* Rr = C->TextureTarget->GameThread_GetRenderTargetResource();
+	if (!Rr || !Rr->ReadLinearColorPixels(Px, FReadSurfaceDataFlags(RCM_MinMax)) || Px.Num() != Rs * Rs) return;
+	// where the part is and how bright it came out
+	FIntRect Bx(Rs, Rs, 0, 0); TArray<float> Lum;
+	for (int32 y = 0; y < Rs; ++y) for (int32 x = 0; x < Rs; ++x)
+	{
+		FLinearColor& Q = Px[y * Rs + x]; Q.A = FMath::Clamp(1.f - Q.A, 0.f, 1.f); if (!(Q.A > 0.3f)) continue;
+		Bx.Min.X = FMath::Min(Bx.Min.X, x); Bx.Min.Y = FMath::Min(Bx.Min.Y, y); Bx.Max.X = FMath::Max(Bx.Max.X, x + 1); Bx.Max.Y = FMath::Max(Bx.Max.Y, y + 1);
+		if ((x + y) % 3 == 0) Lum.Add(Q.GetLuminance());
+	}
+	if (Lum.Num() < 8) return;
+	Lum.Sort(); const float Gain = 0.9f / FMath::Max(1e-5f, Lum[Lum.Num() * 4 / 5]);
+	// square window round the part; a garland shows its middle and a lamp on a long rope its lower end
+	const double Bw = Bx.Width(), Bh = Bx.Height(); double Cx = (Bx.Min.X + Bx.Max.X) * 0.5, Cy = (Bx.Min.Y + Bx.Max.Y) * 0.5, Sz = FMath::Max(Bw, Bh);
+	if (Bw > Bh * 2.4) Sz = Bh * 2.4;
+	else if (Bh > Bw * 2.0 && B.Max.Z < 5.0) { Sz = Bw * 2.0; Cy = Bx.Max.Y - Sz * 0.5; }
+	Sz = FMath::Max(Sz * 1.1, 24.0);
+	const FLinearColor Back = FLinearColor::FromSRGBColor(FColor(52, 50, 92));
+	UTexture2D* T = UTexture2D::CreateTransient(Ps, Ps, PF_B8G8R8A8); if (!T) return; T->SRGB = true;
+	FColor* Out = (FColor*)T->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
+	for (int32 y = 0; y < Ps; ++y) for (int32 x = 0; x < Ps; ++x)
+	{
+		FLinearColor Su(0.f, 0.f, 0.f, 0.f);
+		for (int32 k = 0; k < 16; ++k)
+		{
+			const int32 Sx = FMath::FloorToInt(Cx + ((x + ((k & 3) + 0.5) / 4.0) / Ps - 0.5) * Sz), Sy = FMath::FloorToInt(Cy + ((y + ((k >> 2) + 0.5) / 4.0) / Ps - 0.5) * Sz);
+			FLinearColor Q = Back; if (Sx >= 0 && Sy >= 0 && Sx < Rs && Sy < Rs) { const FLinearColor& I = Px[Sy * Rs + Sx]; auto Tone = [&](float V) { return 1.f - FMath::Exp(-FMath::Max(0.f, V) * Gain); }; Q = FMath::Lerp(Back, FLinearColor(Tone(I.R), Tone(I.G), Tone(I.B)), I.A); }
+			Su += Q;
+		}
+		Su /= 16.f; Su.A = 1.f; Out[y * Ps + x] = Su.ToFColor(true);
+	}
+	T->GetPlatformData()->Mips[0].BulkData.Unlock(); T->UpdateResource();
+	Pics.Add(Piece, TStrongObjectPtr<UTexture2D>(T));
 }
 
 // ------------------------------------------------------------------------------------------------ frame and input

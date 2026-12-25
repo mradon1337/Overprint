@@ -249,7 +249,7 @@ void FOPMapEditor::ShotTick()
 	if (!bShots || OPLightBusy(World.Get()) || ++TestWait < 40) return;
 	const int32 Every = 240, At = 200; if ((TestWait - 40) % Every != 0 && (TestWait - 40) % Every != At) return;
 	const bool bShoot = (TestWait - 40) % Every == At; const int32 i = (TestWait - 40) / Every;
-	static const TCHAR* const Nm[] = { TEXT("01_start"), TEXT("02_zaznaczona_lawka"), TEXT("03_obrot"), TEXT("04_paleta_szukanie"), TEXT("05_dodawanie"), TEXT("06_material"), TEXT("07_lampion_i_swiatlo"), TEXT("08_klawisze"), TEXT("09_menu"), TEXT("10_po_swietle"), TEXT("11_oslona"), TEXT("12_nowa_oslona") };
+	static const TCHAR* const Nm[] = { TEXT("01_start"), TEXT("02_zaznaczona_lawka"), TEXT("03_obrot"), TEXT("04_paleta_szukanie"), TEXT("05_dodawanie"), TEXT("06_material"), TEXT("07_lampion_i_swiatlo"), TEXT("08_klawisze"), TEXT("09_menu"), TEXT("10_po_swietle"), TEXT("11_oslona"), TEXT("12_nowa_oslona"), TEXT("13_swieto"), TEXT("14_swiatla"), TEXT("15_sciany"), TEXT("16_rosliny_cyprys"), TEXT("17_ulica") };
 	if (i >= UE_ARRAY_COUNT(Nm)) { FPlatformMisc::RequestExit(false); bShots = false; return; }
 	if (bShoot) { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/edytor_%s.png"), Nm[i]), true, false); return; }
 	bFake = true; Ask.bOn = false; ApplyCamera();
@@ -267,6 +267,11 @@ void FOPMapEditor::ShotTick()
 	case 8: bHelp = false; PC->SetMenuOpen(true); break;
 	case 10: Mode = EMode::Move; if (AimAtCover()) Select(PickAt(Mouse), false); break;
 	case 11: Cat = OPMapNames::CGoods; bRefilter = true; { const FVector Sp = Map->GetSpawn(EOPTeam::Attack, 0).GetLocation(); Aim(Sp + FVector(-150, 0, 260), Sp + FVector(500, 0, 60)); } StartAdding(TEXT("cv_tea")); FakeMouse = FVector2D(W * 0.5, H * 0.55); break;
+	case 12: DropGhost(); Cat = OPMapNames::CFest; bRefilter = true; break;
+	case 13: Cat = OPMapNames::CLight; bRefilter = true; break;
+	case 14: Cat = OPMapNames::CWall; bRefilter = true; break;
+	case 15: Cat = OPMapNames::CGreen; bRefilter = true; { const FVector Sp = Map->GetSpawn(EOPTeam::Attack, 0).GetLocation(); Aim(Sp + FVector(0, 0, 240), Sp + FVector(700, 60, 140)); for (const FPal& P : Pal) if (P.Name == TEXT("Cyprys")) { StartAdding(P.Piece); break; } } break;
+	case 16: DropGhost(); Cat = OPMapNames::CStreet; bRefilter = true; break;
 	default: PC->SetMenuOpen(false); { const FVector Sp = Map->GetSpawn(EOPTeam::Attack, 0).GetLocation(); Aim(Sp + FVector(-150, 0, 260), Sp + FVector(500, 0, 60)); StartAdding(TEXT("lan_round")); FakeMouse = Mouse = FVector2D(W * 0.5, H * 0.55); Hits.Reset(); Solid.Reset(); MoveGhost(); PlaceGhost(false); Light(); } break;
 	}
 }

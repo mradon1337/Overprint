@@ -114,6 +114,21 @@ void FOPMapEditor::OutlineOf(OPDraw::FTris& T, const FItem& I, const FLinearColo
 		for (const FSoup::FEdge& E : Sp->E) if (E.T1 < 0 || Fr[E.T0] != Fr[E.T1]) Ln(I.Cur.T.TransformPosition(FVector(Sp->V[E.A])), I.Cur.T.TransformPosition(FVector(Sp->V[E.B])));
 		return;
 	}
+	if (Sp && Sp->V.Num() && IsNature(I.Piece))   // one line round the whole plant
+	{
+		TArray<FVector2D> Q; const int32 St = 1 + Sp->V.Num() / 6000; FVector2D A;
+		for (int32 k = 0; k < Sp->V.Num(); k += St) if (Project(I.Cur.T.TransformPosition(FVector(Sp->V[k])), A)) Q.Add(A);
+		Q.Sort([](const FVector2D& L, const FVector2D& R) { return L.X < R.X || (L.X == R.X && L.Y < R.Y); });
+		TArray<FVector2D> Hl; if (Q.Num() < 3) return;
+		for (int32 Ps = 0; Ps < 2; ++Ps)
+		{
+			const int32 F = Hl.Num();
+			for (int32 k = 0; k < Q.Num(); ++k) { const FVector2D& N = Q[Ps ? Q.Num() - 1 - k : k]; while (Hl.Num() >= F + 2 && FVector2D::CrossProduct(Hl.Last() - Hl.Last(1), N - Hl.Last(1)) <= 0) Hl.Pop(); Hl.Add(N); }
+			Hl.Pop();
+		}
+		for (int32 k = 0; k < Hl.Num(); ++k) OPDraw::Line(T, Hl[k], Hl[(k + 1) % Hl.Num()], Th, C);
+		return;
+	}
 	FVector Mn, Mx; if (!Bounds(I.Piece, Mn, Mx)) return;
 	FVector P[8]; for (int32 k = 0; k < 8; ++k) P[k] = I.Cur.T.TransformPosition(FVector((k & 1) ? Mx.X : Mn.X, (k & 2) ? Mx.Y : Mn.Y, (k & 4) ? Mx.Z : Mn.Z));
 	for (int32 k = 0; k < 8; ++k) for (int32 b = 1; b < 8; b <<= 1) if (!(k & b)) Ln(P[k], P[k | b]);
@@ -276,10 +291,9 @@ void FOPMapEditor::DrawPalette()
 			const int32 i = r * 3 + c; if (i >= Shown.Num()) break;
 			const FPal& P = Pal[Shown[i]]; const float Tx = Sx + c * (Tw + 5.f * S); const bool bHov = Over(Tx, Ty, Tw, Th), bUsed = Ghost.Num() && Doc()[Ghost[0]].Piece == P.Piece;
 			Hud->Rect(Tx, Ty, Tw, Th, bUsed ? OPUi::AmberDim : (bHov ? OPUi::RowAlt : OPUi::Row));
-			if (const TStrongObjectPtr<UTextureRenderTarget2D>* Pc = Pics.Find(P.Piece))
+			if (const TStrongObjectPtr<UTexture2D>* Pc = Pics.Find(P.Piece))
 			{
-				if (Pc->IsValid() && (*Pc)->GetResource()) { FCanvasTileItem It(FVector2D(Tx + 2 * S, Ty + 2 * S), (*Pc)->GetResource(), FVector2D(Tw - 4 * S, Tw - 4 * S), P.Cat == OPMapNames::CLight ? FLinearColor::White : FLinearColor(3.f, 3.f, 3.f, 1.f));   // no lamp lights the picture, only the moon
-				 It.BlendMode = SE_BLEND_Opaque; Hud->Canvas->DrawItem(It); }
+				if (Pc->IsValid() && (*Pc)->GetResource()) { FCanvasTileItem It(FVector2D(Tx + 2 * S, Ty + 2 * S), (*Pc)->GetResource(), FVector2D(Tw - 4 * S, Tw - 4 * S), FLinearColor::White); It.BlendMode = SE_BLEND_Opaque; Hud->Canvas->DrawItem(It); }
 			}
 			else PicQueue.Insert(P.Piece, 0);
 			if (!CoverShape(P.Piece).IsNone()) { Hud->Rect(Tx + 4 * S, Ty + 4 * S, 54 * S, 19 * S, OPUi::HudPanel); Txt(TEXT("osłona"), Tx + 4 * S, Ty + 4 * S, 54 * S, 19 * S, 13, OPUi::AmberHi, 1); }
