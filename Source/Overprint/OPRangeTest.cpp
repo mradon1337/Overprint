@@ -8,6 +8,9 @@
 #include "OPHUD.h"
 #include "OPLoading.h"
 #include "OPPlayerController.h"
+#include "OPDeathmatch.h"
+#include "OPSettings.h"
+#include "Kismet/GameplayStatics.h"
 #include "OPWeaponComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/Engine.h"
@@ -23,7 +26,7 @@
 
 namespace
 {
-	int32 RtStep = 0, RtFails = 0, RtWeapon = 1, RtOut = 0; double RtNext = 0, RtT0 = 0, RtSum = 0; int32 RtFrames = 0; bool RtPull = false;
+	int32 RtStep = 0, RtFails = 0, RtWeapon = 1, RtOut = 0; double RtNext = 0, RtT0 = 0, RtSum = 0; int32 RtFrames = 0; bool RtPull = false; int32 RtMode = 0;
 	bool RtOn() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OPRangeTest")); return b; }
 	void RtSend(const FKey& Key, bool bDown)
 	{
@@ -42,6 +45,15 @@ namespace
 /** The parts outside the range: the way in through the menu and the way back. */
 void OPRangeTestTick(AOPPlayerController* PC)
 {
+	static const bool bMenuShot = FParse::Param(FCommandLine::Get(), TEXT("OPMenuShot"));   // -OPMenuShot: only a picture of the main menu, then quit
+	if (bMenuShot && !OPLoading::IsActive(PC->GetWorld()))
+	{
+		static int32 N = 0; ++N;
+		if (N == 100) PC->SetMenuOpen(true);
+		if (N == 160) { int32 X = 0, Y = 0; PC->GetViewportSize(X, Y); RtShot(*FString::Printf(TEXT("menu_%dx%d"), X, Y)); }
+		if (N == 260) PC->ConsoleCommand(TEXT("quit"));
+		return;
+	}
 	if (!RtOn() || AOPRange::Get(PC->GetWorld()) || OPLoading::IsActive(PC->GetWorld())) return;
 	const double Now = FPlatformTime::Seconds();
 	AOPHUD* Hud = Cast<AOPHUD>(PC->GetHUD());
@@ -49,15 +61,25 @@ void OPRangeTestTick(AOPPlayerController* PC)
 	RtNext = Now + 1.0;
 	if (RtStep == 0) { PC->SetMenuOpen(true); ++RtStep; }
 	else if (RtStep == 1) { RtShot(TEXT("menu")); ++RtStep; }
-	else if (RtStep == 2) { RtCheck(Hud->Menu.TestClick(TEXT("main.range")), TEXT("button in the main menu")); ++RtStep; RtNext = Now + 3.0; }
+	else if (RtStep == 2) { RtMode = OPS().GameType; OPS().GameType = 1; RtCheck(Hud->Menu.TestClick(TEXT("main.range")), TEXT("button in the main menu")); ++RtStep; RtNext = Now + 3.0; }
 	else if (RtStep >= 100)
 	{
+		// 100 deathmatch, (101 the range again), 102 bomb, 103 hosting with the range in the address, 104 deathmatch with the range in the address
+		static int32 Tries = 0;
+		const AOPGameState* G = PC->GetWorld()->GetGameState<AOPGameState>();
 		int32 N = 0; for (TActorIterator<AOPCharacter> It(PC->GetWorld()); It; ++It) ++N;
-		if (N < 10 && RtStep++ < 130) return;   // the bots come with the first round
-		RtCheck(!AOPRange::IsOn() && OPItemPrice(EOPItem::HeavyRifle) == 2700, TEXT("a normal match afterwards: no range, normal prices"));
-		RtCheck(N == 10, TEXT("a normal match afterwards: ten characters"));
-		UE_LOG(LogTemp, Display, TEXT("OPRANGETEST done fails=%d"), RtFails);
-		PC->ConsoleCommand(TEXT("quit")); RtNext = Now + 100.0;
+		const bool bBots = RtStep == 100 || RtStep == 102;
+		if (!G || (bBots && N < 10 && ++Tries < 40)) return;   // the bots come with the first round
+		Tries = 0;
+		RtCheck(!AOPRange::IsOn() && OPItemPrice(EOPItem::HeavyRifle) == 2700, *FString::Printf(TEXT("step %d: no range, normal prices"), RtStep));
+		if (bBots) RtCheck(N == 10, *FString::Printf(TEXT("step %d: ten characters"), RtStep));
+		RtCheck(G->bDeathmatch == (RtStep == 100 || RtStep == 104), *FString::Printf(TEXT("step %d: the right mode"), RtStep));
+		RtNext = Now + 3.0;
+		const FName Map(TEXT("/Engine/Maps/Entry"));
+		if (RtStep == 100) { RtStep = 101; PC->PlayRange(); }
+		else if (RtStep == 102) { RtStep = 103; UGameplayStatics::OpenLevel(PC, Map, true, TEXT("listen?Bots=0?Cwiczenie=1")); }
+		else if (RtStep == 103) { RtCheck(PC->GetNetMode() == NM_ListenServer, TEXT("step 103: really hosting")); RtStep = 104; UGameplayStatics::OpenLevel(PC, Map, true, FString::Printf(TEXT("Bots=0?Cwiczenie=1?game=%s"), OPDm::ModeUrl)); }
+		else { OPS().GameType = RtMode; UE_LOG(LogTemp, Display, TEXT("OPRANGETEST done fails=%d"), RtFails); PC->ConsoleCommand(TEXT("quit")); RtNext = Now + 100.0; }
 	}
 }
 
@@ -70,6 +92,15 @@ void AOPRange::TickTest(AOPPlayerController* PC, AOPCharacter* Me)
 	const FRotator OnHead = (GetActorLocation() + FVector(GetDistance() * 100.0, 0.0, 160.0) - Me->GetEye()).Rotation();
 	const FVector2D Off = W->GetRecoilOffset();
 	if (RtPull) PC->SetControlRotation(OnHead + FRotator(-Off.Y, -Off.X, 0.0));
+	if (RtStep == 101)   // came here out of a deathmatch
+	{
+		static double T0 = Now;
+		if (Now - T0 < 1.5) return;
+		int32 N = 0; for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It) ++N;
+		RtCheck(N == 1 && bPlaced && W->GetCurrent() == EOPWeaponId::HeavyRifle && !GetWorld()->GetGameState<AOPGameState>()->bDeathmatch, TEXT("back in the range after a deathmatch"));
+		OPS().GameType = 0; RtStep = 102; RtNext = FPlatformTime::Seconds() + 2.0; PC->PlayBots();
+		return;
+	}
 	static bool bBegun = false;   // from here on the clock is the one of this world
 	if (!bBegun) { bBegun = true; RtStep = 3; RtNext = Now + 1.5; }
 	if (Now < RtNext) return;
@@ -81,6 +112,7 @@ void AOPRange::TickTest(AOPPlayerController* PC, AOPCharacter* Me)
 	{
 		int32 N = 0; for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It) ++N;
 		RtCheck(N == 1, TEXT("alone, no bots"));
+		RtCheck(OPS().GameType == 1 && !GetWorld()->GetGameState<AOPGameState>()->bDeathmatch, TEXT("deathmatch chosen in the menu does not change the range"));
 		RtCheck(Shown == EOPWeaponId::HeavyRifle && GetDistance() == 10, TEXT("starts with the heavy rifle at 10 m"));
 		RtCheck(FMath::Abs(Me->GetActorLocation().Z - GetActorLocation().Z - 90.0) < 5.0, TEXT("stands on the floor"));
 		RtShot(TEXT("start")); Wait(0.5); break;

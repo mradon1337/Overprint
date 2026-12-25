@@ -2,6 +2,7 @@
 #include "OPCharacter.h"
 #include "OPGameState.h"
 #include "OPHUD.h"
+#include "OPKit.h"
 #include "OPLoading.h"
 #include "OPPlayerController.h"
 #include "OPRecoil.h"
@@ -19,7 +20,26 @@ namespace
 	TWeakObjectPtr<AOPRange> GRange;
 	const FVector RangeBase(0.0, 0.0, 9000.0);        // the shooter's feet
 	constexpr double HeadZ = 160.0;                   // middle of the head of a standing man above his floor
-	constexpr double WallHalf = 700.0, WallTop = 680.0;
+	constexpr double WallHalf = 600.0, WallTop = 680.0;
+
+	/** A paper lantern of the map (its paper glows, the bloom does the rest), hung at P. Not through FOPKitPlacer: those are static and this wall moves. */
+	void RangeLantern(AActor* A, USceneComponent* Parent, const FVector& P, double Scale, const TCHAR* Piece, const TCHAR* Paper)
+	{
+		const FOPKitPiece* K = FOPKit::Find(FName(Piece));
+		UStaticMesh* Mesh = K ? FOPKit::LoadMesh(*K) : nullptr;
+		if (!Mesh) return;
+		UInstancedStaticMeshComponent* S = NewObject<UInstancedStaticMeshComponent>(A);
+		S->SetupAttachment(Parent);
+		S->SetStaticMesh(Mesh);
+		S->SetMaterial(1, FOPKit::Material(FName(Paper)));
+		S->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		S->SetCastShadow(false);
+		S->NumCustomDataFloats = 3;
+		S->RegisterComponent();
+		S->AddInstance(FTransform(FRotator::ZeroRotator, P, FVector(Scale)));
+		const float White[3] = { 1.f, 1.f, 1.f };
+		S->SetCustomData(0, MakeArrayView(White, 3), true);
+	}
 
 	UStaticMeshComponent* RangeBlock(AActor* A, USceneComponent* Parent, const FVector& P, const FVector& Size, UMaterialInterface* M, bool bSolid, UStaticMesh* Mesh = nullptr)
 	{
@@ -90,7 +110,7 @@ void AOPRange::BeginPlay()
 	for (const double Y : { -225.0, 225.0 })
 	{
 		RangeBlock(this, RootComponent, FVector(62.0, Y, 45.0), FVector(8.0, 8.0, 90.0), Wood, false);
-		RangeBlock(this, RootComponent, FVector(62.0, Y, 101.0), FVector(20.0, 20.0, 24.0), Lamp, false, OPSphere());
+		RangeLantern(this, RootComponent, FVector(62.0, Y, 137.0), 0.6, TEXT("lan_box"), TEXT("PaperCream"));
 	}
 
 	// ---- the wall: everything hangs on one component that moves with the distance
@@ -101,14 +121,12 @@ void AOPRange::BeginPlay()
 	for (const double Y : { -WallHalf - 12.0, WallHalf + 12.0 })
 	{
 		RangeBlock(this, Wall, FVector(10.0, Y, WallTop * 0.5 + 10.0), FVector(60.0, 24.0, WallTop + 20.0), Wood, false);
-		RangeBlock(this, Wall, FVector(-46.0, Y, WallTop - 60.0), FVector(46.0, 46.0, 54.0), Lamp, false, OPSphere());
-		for (const double Z : { -27.0, 27.0 }) RangeBlock(this, Wall, FVector(-46.0, Y, WallTop - 60.0 + Z), FVector(26.0, 26.0, 7.0), Wood, false);
-		RangeBlock(this, Wall, FVector(-46.0, Y, WallTop - 16.0), FVector(3.0, 3.0, 30.0), Wood, false);
+		RangeLantern(this, Wall, FVector(-46.0, Y, WallTop + 2.0), 1.15, TEXT("lan_round"), TEXT("PaperAmber"));
 		RangeBlock(this, Wall, FVector(-32.0, Y, WallTop + 4.0), FVector(40.0, 8.0, 8.0), Wood, false);
 	}
 	RangeBlock(this, Wall, FVector(10.0, 0.0, WallTop + 10.0), FVector(64.0, 2.0 * WallHalf + 48.0, 22.0), Wood, false);
 	UInstancedStaticMeshComponent* Grid = RangeDots(this, Wall, FLinearColor(0.38f, 0.40f, 0.52f), OPCube());
-	for (int32 i = -6; i <= 6; ++i) Grid->AddInstance(FTransform(FQuat::Identity, FVector(-0.2, i * 100.0, WallTop * 0.5), FVector(0.004, 0.012, WallTop / 100.0)));
+	for (int32 i = -5; i <= 5; ++i) Grid->AddInstance(FTransform(FQuat::Identity, FVector(-0.2, i * 100.0, WallTop * 0.5), FVector(0.004, 0.012, WallTop / 100.0)));
 	for (int32 i = 1; i <= 6; ++i) Grid->AddInstance(FTransform(FQuat::Identity, FVector(-0.2, 0.0, i * 100.0), FVector(0.004, 2.0 * WallHalf / 100.0, 0.012)));
 	// the man: exactly the hit boxes of a standing player seen from the front, with a thin brass edge
 	UMaterialInterface* Dark = OPFlat(this, FLinearColor(0.11f, 0.11f, 0.19f));
@@ -153,7 +171,7 @@ FVector AOPRange::IdealPoint(int32 i) const
 void AOPRange::Link(UInstancedStaticMeshComponent* To, const FVector& A, const FVector& B) const
 {
 	const FVector D = B - A;
-	const double Th = (0.9 + 0.045 * GetDistance()) / 100.0;
+	const double Th = (0.3 + 0.1 * GetDistance()) / 100.0;
 	To->AddInstance(FTransform(FRotationMatrix::MakeFromXY(D.GetSafeNormal(), FVector::ForwardVector).ToQuat(), (A + B) * 0.5 + FVector(0.7, 0.0, 0.0), FVector(D.Size() / 100.0, 0.004, Th)));
 }
 
@@ -161,7 +179,7 @@ void AOPRange::DrawPattern()
 {
 	IdealDots->ClearInstances(); HandDots->ClearInstances(); IdealLines->ClearInstances(); HandLines->ClearInstances();
 	const FOPWeaponStats& W = OPWeapon(Shown);
-	const double R = 3.4 + 0.18 * GetDistance();
+	const double R = 0.5 * GetDistance() + 0.3;
 	if (Shown == EOPWeaponId::None) return;
 	for (int32 i = 0; i < W.Mag; ++i)
 	{
@@ -202,7 +220,7 @@ void AOPRange::OnShot(const FVector& P, bool bHit, EOPWeaponId Id)
 		const bool bH = FMath::Abs(L.Y) <= 14.0 && FMath::Abs(L.Z - HeadZ) <= 15.0, bB = bH || (FMath::Abs(L.Y) <= 27.0 && L.Z <= 154.0);
 		Hits.Add(FVector2D(L.Y, L.Z - HeadZ));
 		InBody += bB ? 1 : 0; InHead += bH ? 1 : 0;
-		const double R = (4.2 + 0.22 * GetDistance()) / 100.0;
+		const double R = (2.0 + 0.44 * GetDistance()) / 100.0;
 		(bB ? HitsIn : HitsOut)->AddInstance(FTransform(FQuat::Identity, FVector(-2.5 - 0.02 * Shots, L.Y, L.Z), FVector(0.01, R, R)));
 	}
 	const AOPCharacter* C = Cast<AOPCharacter>(GetWorld()->GetFirstPlayerController()->GetPawn());
@@ -334,18 +352,19 @@ void AOPHUD::DrawRange(AOPRange* R, AOPCharacter* Own)
 		for (int32 i = 0; i < At.Num() && At.Num() == St.Mag; ++i)
 		{
 			if (i > 0 && (i + 1) % 5 != 0) continue;
+			const double Out = R->GetDistance() >= 25 ? 25.0 : 20.0;   // far away the dots are close together: bigger numbers, further out
 			FVector2D P = At[i]; double Best = -1.0;
 			for (int32 d = 0; d < 12; ++d)
 			{
-				const FVector2D Q = At[i] + FVector2D(20.0, 0.0).GetRotated(d * 30.0) * S;
+				const FVector2D Q = At[i] + FVector2D(Out, 0.0).GetRotated(d * 30.0) * S;
 				double Room = 1e9;
 				for (const FVector2D& O : At) Room = FMath::Min(Room, FVector2D::Distance(Q, O));
 				for (const FVector2D& O : Used) Room = FMath::Min(Room, FVector2D::Distance(Q, O) * 0.7);
 				if (Room > Best) { Best = Room; P = Q; }
 			}
-			if (Best < 11.0 * S) continue;
+			if (Best < 0.55 * Out * S) continue;
 			Used.Add(P);
-			TextBox(FString::Printf(TEXT("%d"), i + 1), P.X - 20.f * S, P.Y - 10.f * S, 40.f * S, 20.f * S, 15, OPUi::Text, 1, EFace::Bold);
+			TextBox(FString::Printf(TEXT("%d"), i + 1), P.X - 20.f * S, P.Y - 12.f * S, 40.f * S, 24.f * S, R->GetDistance() >= 25 ? 20 : 16, OPUi::Text, 1, EFace::Bold);
 		}
 	}
 

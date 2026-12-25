@@ -16,6 +16,7 @@ struct FOPBuyWheel
 	double OpenedAt = 0;                    // real seconds, for the short opening
 	const TCHAR* Deny = nullptr;            // why the last pick was refused, shown for a moment
 	double DenyAt = -10;
+	bool bDm = false;                       // deathmatch: weapons only, all free
 
 	static TArray<EOPItem, TInlineAllocator<3>> Items(int32 C)
 	{
@@ -34,7 +35,7 @@ struct FOPBuyWheel
 		return N[FMath::Clamp(C, 0, NumCats - 1)];
 	}
 
-	int32 Count() const { return Cat < 0 ? NumCats : Items(Cat).Num(); }
+	int32 Count() const { return Cat < 0 ? (bDm ? 3 : NumCats) : Items(Cat).Num(); }
 	/** Centre of sector i, degrees clockwise from the top. Two sectors sit left and right. */
 	static float Angle(int32 i, int32 N) { return (N == 2 ? 270.f : 0.f) + i * 360.f / N; }
 	int32 Hover() const

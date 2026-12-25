@@ -181,11 +181,10 @@ static FOPShotHit OPTraceShot(AOPCharacter* C, const FVector& Start, const FVect
 			const int32 Ax = (FMath::Abs(Lc.X) > FMath::Abs(Lc.Y) && FMath::Abs(Lc.X) > FMath::Abs(Lc.Z)) ? 0 : (FMath::Abs(Lc.Y) > FMath::Abs(Lc.Z) ? 1 : 2);
 			R.Normal = FVector::ZeroVector; R.Normal[Ax] = Lc[Ax] >= 0.f ? 1.f : -1.f;
 		}
-	const EOPTeam MyTeam = C->GetTeam();
 	for (TActorIterator<AOPCharacter> It(W); It; ++It)
 	{
 		AOPCharacter* V = *It;
-		if (V == C || !V->IsAlive() || (MyTeam != EOPTeam::None && V->GetTeam() == MyTeam)) continue;
+		if (V == C || !V->IsAlive() || OPSameSide(C->GetPlayerState(), V->GetPlayerState())) continue;
 		FOPHitPose Pose;
 		if (!PoseOf(V, Pose) || !Pose.bAlive) continue;
 		float T; bool bH;
@@ -780,6 +779,7 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 
 	AmmoMag[Idx] -= 1;
 
+	C->bProtected = false;   // whoever shoots can be shot
 	AOPBotController::NotifyShot(C, Id, C->GetEye());
 	FOPBotStats::OnShot(C);
 	const float Spread = ComputeSpread(Id, bScoped, SvIndex);
@@ -811,7 +811,7 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 		{
 			AOPCharacter* V2 = *It2; FOPHitPose P2;
 			if (V2 == C) continue;
-			if (!V2->IsAlive() || !V2->LagComp || (MyTeam != EOPTeam::None && V2->GetTeam() == MyTeam) || !V2->LagComp->GetPoseAt(Time, P2))
+			if (!V2->IsAlive() || !V2->LagComp || OPSameSide(C->GetPlayerState(), V2->GetPlayerState()) || !V2->LagComp->GetPoseAt(Time, P2))
 			{ SvPoses += FString::Printf(TEXT(" %s=SKIP(alive%d,team%d/%d,hp%d@%.0f,%.0f,%.0f)"), *V2->GetName(), V2->IsAlive() ? 1 : 0, (int32)V2->GetTeam(), (int32)MyTeam, V2->Health, V2->GetActorLocation().X, V2->GetActorLocation().Y, V2->GetActorLocation().Z); continue; }
 			const FOPHitShapes Sh2 = FOPHitShapes::MakeFromPose(P2);
 			const FVector HC = P2.Location + FRotator(0.f, P2.Yaw, 0.f).RotateVector(Sh2.HeadCenter);
@@ -830,9 +830,10 @@ void UOPWeaponComponent::ServerFire_Implementation(double Time, FVector_NetQuant
 #endif
 	if (Hit.Kind == EOPHit::Player)
 	{
+		const bool bSafe = Hit.Victim->bProtected;
 		const float Dmg = Hit.bHead ? St.HeadDamage : St.BodyDamage;
 		Hit.Victim->ServerDamage(Dmg, C->GetController(), Id, Hit.bHead);
-		ClientHitConfirm(!Hit.Victim->IsAlive() ? (Hit.bHead ? 3 : 2) : (Hit.bHead ? 1 : 0));
+		if (!bSafe) ClientHitConfirm(!Hit.Victim->IsAlive() ? (Hit.bHead ? 3 : 2) : (Hit.bHead ? 1 : 0));
 	}
 	else if (Hit.Kind == EOPHit::Wall)
 	{

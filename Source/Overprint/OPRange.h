@@ -74,7 +74,7 @@ private:
 	FVector OnWall(double Right, double Up, double Out) const;
 	FVector2D Cm(const FVector2D& Deg) const;
 	FVector HandPoint(float Idx) const;
-	double Side() const { return 90.0 + 7.5 * GetDistance(); }
+	double Side() const { return 70.0 + 10.8 * GetDistance(); }
 	void SetDistance(int32 Idx);
 	void Link(UInstancedStaticMeshComponent* To, const FVector& A, const FVector& B) const;
 	void DrawPattern();

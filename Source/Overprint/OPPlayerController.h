@@ -21,6 +21,10 @@ public:
 	void WheelBack();             // one level up, from the categories closes
 	UFUNCTION(Server, Reliable) void ServerBuy(EOPItem Item);
 	UFUNCTION(Client, Reliable) void ClientBuyOk();   // sound
+	/** The loading screen of this player is gone (the deathmatch waits with his first respawn). */
+	UFUNCTION(Server, Reliable) void ServerWorldReady();
+	bool bWorldReady = false, bWorldReadySent = false;
+	bool CanOpenBuy() const;
 	void HostGame(bool bBots);    // open Entry?listen
 	void JoinGame(const FString& Ip);
 
@@ -68,6 +72,7 @@ protected:
 	void TickSounds();            // round jingles from the replicated phase
 	EOPRoundPhase SndPhase = EOPRoundPhase::Warmup;
 	bool bSndInit = false;
+	double DmCollectedAt = 0;
 	double CollectAt = 0;         // garbage collection asked for in the buy time (see TickSounds)
 	float DeadTime = 0.f;
 	TWeakObjectPtr<AOPCharacter> SpecTarget;
