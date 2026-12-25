@@ -3,6 +3,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "OPTypes.h"
+#include "OPRecoil.h"
 #include "OPView.h"
 #include "OPCharacter.generated.h"
 struct FOPAnimInput; class UOPWeaponModel; class USkeletalMeshComponent; class UOPWeaponComponent; class UOPLagCompComponent; class UOPMovementComponent; class UCameraComponent; class USceneComponent; class UStaticMeshComponent; class UMaterialInstanceDynamic; class USkeletalMesh;
@@ -127,5 +128,6 @@ protected:
 	FVector2D PrevLook = FVector2D::ZeroVector, Sway = FVector2D::ZeroVector;
 	float ReloadU = -1.f; bool bCanted = false; FTransform GripSocketRel = FTransform::Identity; bool bGripInit = false; FTransform GripSocketL = FTransform::Identity; bool bLGripInit = false;
 	FVector AnchorHand = FVector::ZeroVector; FQuat AnchorRot = FQuat::Identity; bool bAnchor = false; double LastShotVisual = -10, LastEquipVisual = -10;
-	float Kick = 0.f, KickVel = 0.f, DipZ = 0.f, DipVel = 0.f, PrevVZ = 0.f;
+	OPRecoil::FSpring KickBack, KickUp, KickRoll; float KickSpeed = 24.f;   // the gun in the hands after a shot (cm, deg, deg)
+	float DipZ = 0.f, DipVel = 0.f, PrevVZ = 0.f;
 };
