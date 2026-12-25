@@ -139,6 +139,7 @@ float fw = max(length(ddx(p)), length(ddy(p)));
 float aa = max(fw * 0.85, 0.0007);
 bool front = Parameters.TwoSidedSign >= 0.0;
 float seed = IR * 41.0 + VC.b * 17.0;
+float isAccOut = 0.0;
 float best = 1e3;
 float3 col = CTop;
 float shade = 1.0;
@@ -304,7 +305,7 @@ else if (mode == 5)
       float sd = max(abs(b) - hw, max(-a, a - len));
       if (sd < best)
       {
-        best = sd; bestH = h3; tipT = tt; isAcc = acc;
+        best = sd; bestH = h3; tipT = tt; isAcc = acc; isAccOut = acc;
         edgeT = saturate(-sd / max(hw, 1e-3) * 1.6);
         float vein = 1.0 - smoothstep(0.0, 0.05, abs(b));
         col = lerp(CTop, CTop2, saturate(0.2 + h1 * 0.8)) * (h2 > 0.82 ? 1.28 : 1.0);
@@ -357,7 +358,9 @@ if (mode != 2) col = lerp(dot(col, float3(0.3, 0.59, 0.11)).xxx, col, 0.88);    
 col *= lerp(float3(0.92, 0.98, 1.06), float3(1.07, 1.02, 0.90), saturate(shade * 1.1 - 0.4));   // cool in the dark parts, warm in the light ones
 float ao = pow(saturate(VC.a), 1.15);
 col *= lerp(0.38, 1.05, ao);
-col *= float3(0.30, 0.48, 0.64);   // night: leaves sink into blue-green
+float tw = H1(floor(VC.b * 37.0) + floor(IR * 19.0) * 3.0);
+col *= lerp(float3(0.86, 0.96, 1.12), float3(1.20, 1.06, 0.78), tw);   // every twig its own green, from blue-green to olive
+col *= mode == 5 && isAccOut > 0.5 ? float3(0.80, 0.66, 0.55) : float3(0.36, 0.52, 0.60);   // night: leaves sink into blue-green
 return float4(max(col, 0.0), m);
 """
 
@@ -413,7 +416,7 @@ def make_leaf(fn_amb):
     lib.connect_material_property(sub, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     # ambient (shared function) into emissive
     vn = lib.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -700, 600)
-    amb = mat_light.mood_color(mat, base, vn, wp, 0.80, x=-3000, y=1500)
+    amb = mat_light.leaf_color(mat, base, vn, wp, N.vp("CTrans", (0.45, 0.6, 0.12, 1)), 0.72, 0.40, x=-3000, y=1500)
     ambg = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 650)
     link(amb, "", ambg, "A"); link(N.sp("AmbGain", 1.7), "", ambg, "B")
     lib.connect_material_property(ambg, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -697,7 +700,18 @@ col = lerp(col, HazeCol, h * HazeAmt);
 { // night: the town is a quiet dark silhouette with a few amber windows
   float3 n_ = col * float3(0.050, 0.060, 0.17) + float3(0.004, 0.006, 0.022);
   float farK = saturate((dist - 6000.0) / 36000.0);
-  col = lerp(n_, float3(0.035, 0.040, 0.13), farK * 0.85);
+  // moon from +X: roofs and moonward walls get a silver edge, so every row of houses stands off the one behind it
+  float3 moonL = float3(0.858, 0.121, 0.500);
+  float nm = saturate(dot(Nn, moonL));
+  float roofF = st == 0 ? 1.0 - step(0.5, VC.r) : 0.35;
+  n_ += float3(0.060, 0.076, 0.150) * nm * nm * lerp(0.35, 1.0, roofF);
+  col = lerp(n_, float3(0.035, 0.040, 0.13), farK * 0.72);
+  // streets between the rows: lamp glow at the feet of the houses near by, blue mist further up the hill
+  float foot = st == 0 ? exp(-max(UV.y, 0.0) * 0.30) * step(0.5, VC.r) : (st == 2 ? 0.55 : 0.0);
+  float patch_ = VN(WP.xy * 0.00035 + 3.0);
+  float3 lampG = float3(0.105, 0.048, 0.014) * smoothstep(0.35, 0.75, patch_) * (1.0 - farK * 0.7);
+  col += foot * lampG;
+  col = lerp(col, float3(0.052, 0.062, 0.158), foot * 0.75 * smoothstep(7000.0, 17000.0, dist) * (0.55 + 0.45 * VN(WP.xy * 0.00018 + Time * 0.004)));
   float3 amber = lerp(float3(0.74, 0.34, 0.07), float3(0.78, 0.50, 0.18), litHue) * lerp(1.0, 0.45, farK);
   col = lerp(col, amber, saturate(lit));
 }
@@ -903,8 +917,8 @@ def make_instances():
     mi("MI_Cypress", L, dict(Mode=4, Aspect=4.8, Ww=0.92, Nb=16, TransAmt=1.0, FarFill=0.85, SwayAmp=1.6, FlutterAmp=0.3, KeepBent=1.0),
        dict(CTop=(0.07, 0.20, 0.14), CTop2=(0.17, 0.36, 0.22), CBack=(0.12, 0.28, 0.19), CTrans=(0.25, 0.45, 0.2)))
     mi("MI_Ivy", L, dict(Mode=5, Aspect=1.0, Nb=5, Ll=1.15, Ww=0.52, Ang=95, Sp=0.18, Skew=0.55, StemW=0.012, TransAmt=1.8, FarFill=0.8, BackAmt=0.0),
-       dict(CTop=(0.14, 0.38, 0.17), CTop2=(0.26, 0.52, 0.22), CBack=(0.34, 0.54, 0.30), CStem=(0.30, 0.22, 0.14), CTrans=(0.5, 0.8, 0.2)))
-    for nm, acc in (("Orange", (0.97, 0.52, 0.20)), ("Yellow", (0.98, 0.80, 0.24)), ("White", (0.98, 0.95, 0.88))):
+       dict(CTop=(0.13, 0.30, 0.18), CTop2=(0.23, 0.40, 0.23), CBack=(0.29, 0.43, 0.29), CStem=(0.30, 0.22, 0.14), CTrans=(0.40, 0.55, 0.22)))
+    for nm, acc in (("Orange", (1.0, 0.58, 0.16)), ("Yellow", (0.98, 0.80, 0.24)), ("White", (0.98, 0.95, 0.88))):
         mi("MI_Bougain" + nm, L, dict(Mode=5, Aspect=1.0, Nb=9, Ll=1.0, Ww=0.40, Ang=85, Sp=0.22, Skew=0.7, AccAmt=0.95, StemW=0.010, TransAmt=1.6, FarFill=0.8, BackAmt=0.0),
            dict(CTop=(0.20, 0.45, 0.20), CTop2=(0.34, 0.58, 0.22), CBack=(0.36, 0.58, 0.28), CStem=(0.34, 0.24, 0.14), CAccent=acc, CTrans=(0.6, 0.8, 0.2)))
     mi("MI_Agave", L, dict(Mode=1, Aspect=0.42, Nb=1, Ww=0.27, AccAmt=1.0, TransAmt=1.0, FarFill=0.9),
