@@ -27,7 +27,6 @@ Pliki: `OPRecoil.h/.cpp` (tabele, stan, powrót, zegar), `OPRecoilDev.cpp` (test
 
 ## Otwarte
 - Odczucie w ręku ocenia tylko gracz. Najłatwiej stroić tabele i `Set(...)` w `OPRecoil::Setup`.
-- Tryb ćwiczenia odrzutu w menu: nie zrobiony.
 - Snajperka: karą za spam jest tylko czas zamka (1,5 s), kop zawsze zdąży wrócić.
 
 ## Ćwiczenie odrzutu (tryb z menu, 0.8.0)
