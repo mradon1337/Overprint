@@ -499,7 +499,7 @@ if (Prm.z > 0.5 && h > 0.02 && h < 0.80) {
     float vn(float u, float N, float s) { float i = floor(u), f = u - i; f = f * f * (3.0 - 2.0 * f); return lerp(h1(i, N, s), h1(i + 1.0, N, s), f); }
     float puff(float u, float N, float s) {   // upper hull of a row of overlapping circles, 0..1
       float i = floor(u), b = 0.0;
-      for (int k = -1; k <= 1; k++) { float r1 = h1(i + k, N, s), r = 0.62 + 0.38 * r1; float x = (u - (i + k + 0.5 + 0.35 * (h1(i + k, N, s + 3.0) - 0.5))) / (0.55 + 0.42 * r1); b = max(b, r * sqrt(saturate(1.0 - x * x))); }
+      for (int k = -1; k <= 1; k++) { float r1 = h1(i + k, N, s), r = 0.42 + 0.58 * r1; float x = (u - (i + k + 0.5 + 0.35 * (h1(i + k, N, s + 3.0) - 0.5))) / (0.46 + 0.50 * h1(i + k, N, s + 11.0) * r1 + 0.10); b = max(b, r * sqrt(saturate(1.0 - x * x))); }
       return b;
     }
   };
@@ -509,22 +509,25 @@ if (Prm.z > 0.5 && h > 0.02 && h < 0.80) {
   float azm = atan2(md.y, md.x) / 6.2831853 + 0.5, toM = azm - az; toM -= round(toM);
   const float4 BK[3] = { float4(0.170, 0.120, 10.0, 3.0), float4(0.350, 0.150, 8.0, 8.0), float4(0.640, 0.120, 6.0, 13.0) };   // foot, height (rad), islands round the sky, seed
   for (int b = 0; b < 3; b++) {
-    float N = BK[b].z, sd = BK[b].w; float a = az + T * (0.000035 + 0.000015 * b);   // one degree in about 80 s
+    float N = BK[b].z, sd = BK[b].w; float a = az + T * (0.000035 + 0.000015 * b); a += 0.010 * (cl.vn(a * 23.0, 23.0, sd + 2.0) - 0.5) + 0.004 * (cl.vn(a * 61.0, 61.0, sd + 4.0) - 0.5);   // one degree in about 80 s
     float env = smoothstep(0.44, 0.60, cl.vn(a * N, N, sd) * 0.8 + cl.vn(a * N * 3.0, N * 3.0, sd + 1.0) * 0.2);
     if (env < 0.004) continue;
     float hgt = BK[b].y * sqrt(env), foot = BK[b].x + 0.006 * sin(a * 50.0 + sd);
     float big = cl.puff(a * 34.0, 34.0, sd), sml = cl.puff(a * 96.0, 96.0, sd + 5.0);
     float top = foot + hgt * (0.12 + 0.62 * big + 0.26 * sml);
+    float slope = (cl.puff((a + 0.004) * 34.0, 34.0, sd) - big) * (toM > 0.0 ? -1.0 : 1.0);   // which way this part of the billow looks: towards the moon it is crisp and silver, away from it it melts into the night
+    float litS = smoothstep(-0.10, 0.10, slope + 0.05 * exp(-ang * 1.9)); float soft = lerp(0.11 * hgt, px, litS);
+    float wisp = cl.vn(a * 260.0, 260.0, sd + 21.0) * 0.6 + cl.vn(a * 610.0, 610.0, sd + 23.0) * 0.4; top += hgt * 0.07 * (wisp - 0.5) * (1.0 - litS);
     float mid = foot + hgt * (0.02 + 0.40 * cl.puff(a * 47.0 + 0.4, 47.0, sd + 9.0) + 0.16 * cl.puff(a * 122.0, 122.0, sd + 11.0));
     float low = foot - 0.10 * hgt;
     float t = saturate((el - low) / max(top - low, 1e-4));
-    float cov = (1.0 - smoothstep(-px, px, el - top)) * smoothstep(0.0, 0.34, t);
+    float cov = (1.0 - smoothstep(-2.0 * soft, px, el - top)) * smoothstep(0.0, 0.34, t);
     if (cov <= 0.0) continue;
     float near_ = exp(-ang * 1.9);
     float3 body = lerp(float3(0.024, 0.032, 0.090), float3(0.050, 0.068, 0.165), t) + float3(0.10, 0.12, 0.19) * near_ * t;
     float edge = exp(-max(top - el, 0.0) / (0.0045 + 0.010 * near_)), inner = exp(-max(mid - el, 0.0) / 0.006) * step(el, mid);
     body = lerp(body, body * 0.80, smoothstep(-px, px, mid - el));
-    body += float3(0.34, 0.40, 0.56) * (0.10 + 0.75 * near_) * (edge + 0.30 * inner);
+    body += float3(0.34, 0.40, 0.56) * (0.06 + 0.75 * near_) * (edge * lerp(0.25, 1.0, litS) + 0.30 * inner * litS);
     float keep = smoothstep(R * 1.05, R * 1.9, ang);                        // the moon itself stays free
     col = lerp(col, body, cov * 0.94 * keep * smoothstep(0.0, 0.25, env));
   }
