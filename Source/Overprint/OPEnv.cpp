@@ -42,6 +42,8 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/Engine.h"
 
+namespace OPSurfCheck { bool Wanted(); void Tick(UWorld* World); }   // OPSurfCheck.cpp
+
 AOPEnv::AOPEnv()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -101,7 +103,7 @@ void AOPEnv::Prepare(AOPMap* InMap)
 	if (FParse::Param(FCommandLine::Get(), TEXT("OPKitShow"))) OPKitShowStart(GetWorld());
 #endif
 #if !UE_BUILD_SHIPPING
-	if (FParse::Param(FCommandLine::Get(), TEXT("OPTour")) || FParse::Param(FCommandLine::Get(), TEXT("OPPerf"))) SetActorTickEnabled(true);
+	if (OPSurfCheck::Wanted() || FParse::Param(FCommandLine::Get(), TEXT("OPTour")) || FParse::Param(FCommandLine::Get(), TEXT("OPPerf"))) SetActorTickEnabled(true);
 #endif
 }
 
@@ -450,6 +452,7 @@ void AOPEnv::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 #if !UE_BUILD_SHIPPING
 	if (FParse::Param(FCommandLine::Get(), TEXT("OPPerf"))) TickPerf(DeltaSeconds);
+	OPSurfCheck::Tick(GetWorld());
 	if (FParse::Param(FCommandLine::Get(), TEXT("OPTour"))) TickTour(DeltaSeconds);
 	if (Map && FParse::Param(FCommandLine::Get(), TEXT("OPBreakTest")) && GetWorld() && GetWorld()->GetTimeSeconds() > 12.f && !bBreakTested)
 	{

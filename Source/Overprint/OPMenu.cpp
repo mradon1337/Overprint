@@ -505,7 +505,8 @@ void FOPMenu::DrawMain()
 	static const TCHAR* Says[3] = { TEXT("Reagują wolno i często pudłują. Na rozgrzewkę i naukę mapy."),
 		TEXT("Przeciętny przeciwnik: reaguje w ćwierć sekundy, używa granatów."),
 		TEXT("Szybkie reakcje, częste strzały w głowę i zgrana drużyna.") };
-	Txt(Says[FMath::Clamp(Lv, 0, 2)], X + 2.f * S, y, Cwd, 26.f * S, 18, OPUi::Text, 0, OPUi::EFace::Regular);
+	static const TCHAR* DmSays[3] = { Says[0], TEXT("Przeciętny przeciwnik: reaguje w ćwierć sekundy."), TEXT("Szybkie reakcje i częste strzały w głowę.") };   // no grenades, no team
+	Txt((OPS().GameType == 1 ? DmSays : Says)[FMath::Clamp(Lv, 0, 2)], X + 2.f * S, y, Cwd, 26.f * S, 18, OPUi::Text, 0, OPUi::EFace::Regular);
 	y += 44.f * S;
 
 	Button(TEXT("main.bots"), TEXT("Graj z botami"), X, y, Cwd, Bh, [this](float) { PC->PlayBots(); }, true); y += Bh + Gp;

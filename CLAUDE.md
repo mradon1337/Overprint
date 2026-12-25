@@ -3,10 +3,12 @@
 Rozmawiaj po polsku. Użytkownik (Mateusz) dużo grał w CS:GO, CS2 i Valoranta, na co dzień pisze w C#/.NET.
 Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw grywalność, potem ozdoby.
 
-## Stan na 23.12.2026
+## Stan na 25.12.2026
 - **Zacznij od `Docs/stan/PLAN.md`**: gałęzie, co działa, kolejność następnych kroków, na co czekamy.
 - Gra działa: mecz 5 na 5 z botami, runda z bombą, ekonomia, bronie, dźwięki, niszczenie, gra sieciowa (sprawdzona na jednym komputerze do 100 ms).
 - v0.7.0 (23.12.2026): styl Noc lampionów, własne osłony i malowidła, sylwetki drużyn, głowa zgodna z polem trafienia, sklep jako koło, mądrzejsze boty.
+- v0.7.1 (25.12.2026): nowy wygląd całej mapy, osobny wzór odrzutu dla każdej broni, nagrane kroki, postacie bez peleryn, poprawki mapy, równiejsze boty, automatyczny poziom grafiki, F8.
+- W pracy v0.8.0: deathmatch, edytor detali mapy, mapa większa o 50%, przenikanie ubrań, drugi etap grafiki.
 - Specyfikacja (starsza niż decyzje poniżej): https://claude.ai/artifact/KiDDJSHTupr5XCPzxe5P77
 - Gdy specyfikacja mówi coś innego niż ten plik, obowiązuje ten plik.
 
@@ -49,6 +51,8 @@ Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw gry
 - Prośby z 24.12.2026 (wieczór, po graniu w v0.7.0): usunąć peleryny postaci; popracować nad odrzutem i jego wzorami w każdej broni; naprawić błędy tekstur mapy i przenikanie ubrań postaci;
   dodać tryb deathmatch i edytor mapy do ręcznego ustawiania detali; mapa większa o ok. 50% (użytkownik niepewny; przyjęte: 50% powierzchni, czyli ok. 22% na bok, czasy dojścia rosną o tyle samo);
   być bardzo ambitnym w grafice i wyglądzie gry.
+- Większa mapa (0.8.0): układ 134 x 119 m zatwierdzony przez użytkownika 24.12.2026 (o 50% więcej miejsca do chodzenia; nowe: Schodki, Przesmyk, Warsztat, Taras).
+  Czasy docelowe od tej wersji: atak do site'u 17–20 s (drogi okrężne do 21 s), obrona do bliższego 6–9 s, rotacja 16–20 s. Zastępują wartości z 22.12.2026.
 - Niszczenie mapy w stylu Teardowna, „w pewnym sensie” (21.12.2026). Ma nie być odczuwalne w FPS-ach.
   Potwierdzone: tylko wybrane elementy, nie cała mapa, oraz kupowany ładunek wyburzeniowy
   (ok. 600, przyklejany do ściany i odpalany). Bez granatu wybuchowego.

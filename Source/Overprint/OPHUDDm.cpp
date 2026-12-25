@@ -83,7 +83,7 @@ void AOPHUD::DmScoreboard(AOPGameState* GS, AOPPlayerState* PS)
 		const FLinearColor C = bMe ? OPUi::AmberHi : (O->bAlive || bEnd ? OPUi::Text : OPUi::Faint);
 		Rect(Ix, Y, Iw, Hr, bMe ? OPUi::AmberDim : ((i & 1) ? OPUi::Row : OPUi::RowAlt));
 		TextBox(FString::Printf(TEXT("%d."), i + 1), Ix, Y, 44.f * S, Hr, 24, i == 0 ? OPUi::Amber : OPUi::Muted, 2, EFace::Cond);
-		Lantern(Ix + 66.f * S, Y + Hr * 0.5f, 26.f * S, bMe ? OPUi::Amber : OPUi::Enemy, O->bAlive, 0.f);
+		Lantern(Ix + 66.f * S, Y + Hr * 0.5f, 26.f * S, bMe ? OPUi::Amber : OPUi::Enemy, O->bAlive || bEnd, 0.f);
 		TextBox(O->GetPlayerName(), Ix + 90.f * S, Y, Iw * 0.36f, Hr, OPUi::TBody, C, 0, EFace::Bold);
 		auto Num = [&](int32 V, float Right, const FLinearColor& Nc) { TextBox(FString::Printf(TEXT("%d"), V), Ix, Y, Right, Hr, 26, Nc, 2, EFace::Cond); };
 		Num(O->Kills, ColK, C); Num(O->Deaths, ColD, C);
@@ -140,7 +140,7 @@ void AOPHUD::DmShots()
 	static const bool bOn = FParse::Param(FCommandLine::Get(), TEXT("OPDmShots"));
 	AOPGameState* GS = GetWorld()->GetGameState<AOPGameState>();
 	if (!bOn || !PC || !GS || !GS->bDeathmatch || OPLoading::IsActive(GetWorld())) return;
-	static double T0 = -1; static int32 Step = 0; static bool bDead = false, bProt = false, bEnd = false; static double EndAt = 0;
+	static double T0 = -1e9; static int32 Step = 0; static bool bDead = false, bProt = false, bEnd = false; static double EndAt = 0;
 	auto Shot = [&](const TCHAR* N) { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/dm_%s.png"), N), true, false); UE_LOG(LogTemp, Display, TEXT("OPDMSHOT %s"), N); };
 	if (GS->Phase == EOPRoundPhase::MatchEnd && !bEnd && GS->GetTimeLeft() < 7.f) { bEnd = true; EndAt = HudTime; Shot(TEXT("end")); return; }
 	if (bEnd)
@@ -151,7 +151,7 @@ void AOPHUD::DmShots()
 		return;
 	}
 	if (GS->Phase != EOPRoundPhase::Live) return;
-	if (T0 < 0) T0 = HudTime;
+	if (T0 < -1e8) T0 = HudTime;
 	const double T = HudTime - T0;
 	AOPCharacter* Own = Cast<AOPCharacter>(PC->GetPawn());
 	const bool bAlive = Own && Own->IsAlive();
@@ -180,7 +180,7 @@ void AOPHUD::DmShots()
 			if (AOPPlayerState* P = It->GetPlayerState<AOPPlayerState>()) if (N == 0) P->SpawnedAt = GS->GetServerWorldTimeSeconds() + 5.0;
 			++N;
 		}
-		Own->bProtected = true; bProt = true; T0 = HudTime - 100.0;
+		Own->bProtected = true; bProt = true; if (AOPPlayerState* P = Own->GetPlayerState<AOPPlayerState>()) P->SpawnedAt = GS->GetServerWorldTimeSeconds(); T0 = HudTime - 100.0;
 		PC->SetControlRotation(FRotator(0.f, PC->GetControlRotation().Yaw, 0.f));
 	}
 	else if (bProt && Step == 10 && T > 100.4) { Step = 11; Shot(TEXT("protected")); }

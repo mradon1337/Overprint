@@ -150,3 +150,12 @@ Zostaje: wybicie ma w animacji przeskok ok. 26 cm przy 0.22 s (klip JumpStart ->
 - Drill (PktLag 60, p95 cm, ogolem / bieg / zmiana predkosci / powietrze / zmiana kucania): nowy kod trzy biegi 4,0/2,6/8,4/3,4/13,1; 1,7/5,4/9,5/2,6/17,1; 2,1/0,7/6,2/1,3/8,9; kontrolny ze stara animacja 2,1/1,1/6,8/2,8/7,0; dawny "bieg B" 1,3/2,2/6,7/1,7/9,2.
 - Slabo: kucanie w chodzie podczas zmiany ma p95 14-23 cm w trzech biegach (kontrolny 2,7; mala proba, ok. 30); widok obserwatora z oczu postaci pokazuje od srodka/tylu jej kaptur (cialo obserwowanego nie jest ukrywane); slizg stop nie byl mierzony.
 - Obrazy: `D:/Overprint/Saved/Podglad/postacie5/zestaw.png`, `kierunki.png`.
+
+## Bez peleryn (24.12.2026, gałąź `postacie7`)
+- Napastnik nie ma już peleryny. Na plecach: ciasny plecak, świecąca szarfa po skosie, zwinięty koc ze świecącymi końcami. Kaptur domknięty z tyłu (wcześniej czaszka przebijała materiał i była dziura), świecący szew przez czubek.
+- Tunika kończy się w połowie uda (było do kolan), rozcięcia z przodu, z tyłu i na biodrach. Obrońca nie miał peleryny.
+- **Wagi kości z ciała:** `char_design.skin("thigh", sd="l")` w generatorze; `make_char.py` (`copy_skin`) bierze wagi najbliższych wierzchołków ciała. Tak robione są koszula, rękawy, spodnie, nogawki, pas, poły i cholewy. Sztywne zostają pancerz, plecaki, kaptur i hełm.
+- Świecące paski na prawej nodze i prawym przedramieniu były po wewnętrznej stronie (kąt +90 to zawsze strona zewnętrzna kończyny). Poprawione u obu drużyn.
+- `python Scripts/char_preview.py <plik.png>`: obie postacie z sześciu stron bez silnika (8 s) i pole świecących elementów w cm² z każdej strony. Drugi argument: folder z inną wersją `char_design.py`.
+- Zdjęcia: `-OPMapShots -OPStudioRoles` (2, 5, 15, 35 m), `-OPModelShots -OPStudioNoFP -OPStudioClose` (bieg, kucanie, celowanie w górę i w dół z bliska).
+- Zostaje na 0.8.0: pełny pomiar przenikania dla klipów, naramienniki obrońcy przebijają świecące listwy na barkach, ciało leżącego unosi się na plecaku (tak samo było wcześniej).
