@@ -137,6 +137,8 @@ void FOPMapEditor::TestTick()
 			if (Project(WorldBox(Doc()[Id]).GetCenter() + T0.GetRotation().GetAxisX() * 45.0, To)) { Press(Mouse); DragTo(To); Release(); }
 			const FVector D = Doc()[Id].Cur.T.GetLocation() - T0.GetLocation(); EdtCheck(TEXT("a window slides along its wall"), D.Size() > 15.0 && D.Size() < 120.0 && FMath::Abs(FVector::DotProduct(D, Out)) < 6.0, D.ToCompactString() + TEXT(" ") + Doc()[Id].Piece.ToString() + TEXT(" at ") + T0.GetLocation().ToCompactString());
 		}
+		// the same drag on a few more windows, only logged and taken back: tells a broken rule from one awkward spot
+		for (int32 n = 1; n <= 4; ++n) if (AimAtPiece(TEXT("window_a"), n, 420.f)) { Press(Mouse); Release(); if (!Sel.Num()) continue; const int32 Id = Sel[0]; const FTransform T0 = Doc()[Id].Cur.T; FVector2D To; const int32 Steps = Undo.Num(); if (Project(WorldBox(Doc()[Id]).GetCenter() + T0.GetRotation().GetAxisX() * 45.0, To)) { Press(Mouse); DragTo(To); Release(); } UE_LOG(LogTemp, Display, TEXT("OPEDITTEST window %d %s moved %s from %s"), n, *Doc()[Id].Piece.ToString(), *(Doc()[Id].Cur.T.GetLocation() - T0.GetLocation()).ToCompactString(), *T0.GetLocation().ToCompactString()); while (Undo.Num() > Steps) DoUndo(); }
 		// 2b. what a first-time player does: click a hanging lantern, drag it, save
 		bool bLan = false; for (int32 n = 0; n < 12 && !bLan; ++n) if (AimAtPiece(TEXT("lan_round"), n, 420.f)) { TArray<int32> At; Attached({ PickAt(Mouse) }, At); bLan = At.Num() > 0; }
 		if (bLan)
