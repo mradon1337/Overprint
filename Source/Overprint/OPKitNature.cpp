@@ -29,7 +29,8 @@ const TArray<FOPNatPiece>& OPKitNaturePieces()
 
 const FOPNatPiece* OPKitFind(const TCHAR* Name)
 {
-	for (const FOPNatPiece& P : OPKitNaturePieces()) if (FCString::Strcmp(P.Name, Name) == 0) return &P;
+	// not case-sensitive: the name may come from an FName, and a packaged game does not keep its case ("Poster_B" came back as "poster_b")
+	for (const FOPNatPiece& P : OPKitNaturePieces()) if (FCString::Stricmp(P.Name, Name) == 0) return &P;
 	return nullptr;
 }
 
