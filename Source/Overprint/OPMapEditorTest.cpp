@@ -97,8 +97,8 @@ void FOPMapEditor::TestTick()
 	if (EdtPhase == 0)
 	{
 		IFileManager::Get().Delete(*FilePath(), false, false, true);
-		int32 Unbound = 0, Inst = 0; for (const FItem& I : Doc()) if (I.Layer < LLight && !I.Cur.bGone) { ++Inst; if (!I.Comp.IsValid() || I.Inst < 0) ++Unbound; }
-		EdtCheck(TEXT("every part is tied to its instance"), Unbound == 0, FString::Printf(TEXT("%d parts, %d without"), Inst, Unbound));
+		int32 Unbound = 0, Inst = 0; FString Who; for (const FItem& I : Doc()) if (I.Layer < LLight && !I.Cur.bGone) { ++Inst; if (!I.Comp.IsValid() || I.Inst < 0) { if (++Unbound <= 12) Who += FString::Printf(TEXT(" %s(layer %d %s/%s var %d at %s)"), *I.Piece.ToString(), (int32)I.Layer, *I.Cur.S0.ToString(), *I.Cur.S1.ToString(), I.Cur.Var, *I.Cur.T.GetLocation().ToCompactString()); } }
+		EdtCheck(TEXT("every part is tied to its instance"), Unbound == 0, FString::Printf(TEXT("%d parts, %d without%s"), Inst, Unbound, *Who));
 		int32 Off = 0; for (const FItem& I : Doc()) if (UInstancedStaticMeshComponent* C = I.Comp.Get()) { FTransform X; if (!C->GetInstanceTransform(I.Inst, X, true) || !X.GetLocation().Equals(I.Cur.T.GetLocation(), 0.5)) ++Off; }
 		EdtCheck(TEXT("instances stand where the document says"), Off == 0, FString::Printf(TEXT("%d wrong"), Off));
 		TArray<FEntry> E; CollectEntries(E); EdtCheck(TEXT("untouched map has no entries"), E.Num() == 0, FString::FromInt(E.Num()));
@@ -135,7 +135,7 @@ void FOPMapEditor::TestTick()
 		{
 			Press(Mouse); Release(); const int32 Id = Sel.Num() ? Sel[0] : 0; const FTransform T0 = Doc()[Id].Cur.T; const FVector Out = T0.GetRotation().GetAxisY(); FVector2D To;
 			if (Project(WorldBox(Doc()[Id]).GetCenter() + T0.GetRotation().GetAxisX() * 45.0, To)) { Press(Mouse); DragTo(To); Release(); }
-			const FVector D = Doc()[Id].Cur.T.GetLocation() - T0.GetLocation(); EdtCheck(TEXT("a window slides along its wall"), D.Size() > 15.0 && D.Size() < 120.0 && FMath::Abs(FVector::DotProduct(D, Out)) < 6.0, D.ToCompactString());
+			const FVector D = Doc()[Id].Cur.T.GetLocation() - T0.GetLocation(); EdtCheck(TEXT("a window slides along its wall"), D.Size() > 15.0 && D.Size() < 120.0 && FMath::Abs(FVector::DotProduct(D, Out)) < 6.0, D.ToCompactString() + TEXT(" ") + Doc()[Id].Piece.ToString() + TEXT(" at ") + T0.GetLocation().ToCompactString());
 		}
 		// 2b. what a first-time player does: click a hanging lantern, drag it, save
 		bool bLan = false; for (int32 n = 0; n < 12 && !bLan; ++n) if (AimAtPiece(TEXT("lan_round"), n, 420.f)) { TArray<int32> At; Attached({ PickAt(Mouse) }, At); bLan = At.Num() > 0; }
