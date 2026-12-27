@@ -44,6 +44,8 @@ Zrobione po v0.5.0: sklep jako koło (`OPBuyWheel.h`, `OPHUDBuy.cpp`, ikony `Scr
    Sieci i płynności przed wydaniem nie sprawdzano (prośba użytkownika, „potem”): powtórzyć test sieci deathmatchu (korekty ok. 55 cm na zajętym komputerze, `dm.md`) i pomiar FPS wobec v0.7.1.
    **v0.9.0:** mapa większa o 50% (`mapa150`), grafika 2 etap C (`grafika2`), boty na czas (`boty9`), błędy detali na większej mapie
    (rozmazane deski w Kantorze i przy szewcu, płaskie dzbany i świeczki w niszach, szyld obok wysięgnika, chorągiew i pilaster na plamie cegieł, prześwit w kratce, wspólne płaszczyzny; narzędzie do błędów tekstur), przeliczenie zapisu edytora (`LayoutVersion`).
+   Edytor: przeciągane okno czasem przeskakuje na inną powierzchnię, także przed spakowaniem (2 z 16 w edytorze, `-OPEditTest` w paczce to wykazuje; dlatego test w paczce ma 1 FAIL).
+   Pułapka: spakowana gra nie zachowuje wielkości liter w `FName`, nazwy z `ToString()` porównywać bez względu na wielkość (było: `OPKitFind`, znikały plakaty i pranie).
 1. Uwagi po graniu w v0.7.0 (czułość wskaźnika w kole: `FOPBuyWheel::Reach` i `Dead`).
 2. Głowa a pole trafienia (v0.7.0, paczka, PktLag 60, p95): równy bieg 1–2 cm, skok 2 cm, zmiana kucania 3–5 cm. Zostają pojedyncze spóźnione migawki, gdy przesunięte jest całe ciało. Bieg z bliska nieoceniony przez gracza.
 3. Postacie: z przodu na 35 m drużyny nadal odróżnia głównie kolor.
