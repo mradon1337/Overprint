@@ -153,6 +153,6 @@ private:
 	void ShotTick();
 	void Aim(const FVector& From, const FVector& At);
 	bool AimAtCover();
-	bool AimAtPiece(FName Piece, int32 Nth, float Dist);
+	bool AimAtPiece(FName Piece, int32 Nth, float Dist, bool bFront = false);
 #endif
 };
