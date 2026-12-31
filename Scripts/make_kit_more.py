@@ -561,9 +561,13 @@ def p_crate_cloth():
 @piece("crate_seal", "arch", ["life"], ["PaintCream", "EnamelGold"], note="paper festival seal pasted on the +Y and -Y faces of a 100 cm crate, with a short garland")
 def p_crate_seal():
     m = Mesh()
-    for sy in (-1, 1):
-        q = Mesh(); q.box((0, 0, 0), (30, 0.5, 30), r=0, mat=0, faces="Yy"); q.xform(R=rot_y(45)); m.add(q, t=(0, sy * 50.4, 56))
-        d = Mesh(); d.revolve([(0, 0), (11, 0), (11, 0.5), (0, 0.5)], seg=14, closed=True, mat=1, crease=40, wear=0.0); d.xform(R=rot_x(-90 * sy)); m.add(d, t=(0, sy * 50.9, 56))
+    import cover_lib as cl
+    for i in range(2):                                              # a nailed board with a bevel and a raised sun: it lies on the braces like a real plate, not like paper across a gap
+        f = Mesh(); cl.relief(f, [(0, 34.8), (21.2, 56), (0, 77.2), (-21.2, 56)], 47.6, 2.4, 0, bev=1.2)
+        cl.ribbon(f, [(0, 38.4), (17.6, 56), (0, 73.6), (-17.6, 56)], 1.1, 49.95, 0.35, 1, closed=True)
+        cl.relief(f, cl.circ(0, 56, 9.6, 36), 49.9, 0.8, 1, bev=0.6)
+        for x, z in ((0, 36.9), (0, 75.1), (19.1, 56), (-19.1, 56)): cl.stud(f, x, z, 49.9, 0.9, 0.6, 1, seg=6)
+        m.add(f, R=rot_z(180 * i))
     return m
 
 @piece("sky_lantern", "arch", ["life"], ["WoodDark", "PaperAmber"], note="flying sky lantern, far away only")

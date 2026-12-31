@@ -97,3 +97,18 @@ Bake: 96 promieni, 2 odbicia: 2,2 s na cichym komputerze, 7–8 s przy obciążo
   Poziom obrazu 0 (`-OPLook=0`, reszta ustawień jak na Wysokich): wobec v0.7.0 +0,16 / +0,16 / +0,10 / +0,14 / +0,21, wobec v0.7.1 +0,04 / +0,04 / +0,03 / +0,01 / +0,06.
 - Wywołania rysowania w 8 ujęciach: od -2,7 % do +4,7 % wobec prototypu.
 - Otwarte: cały preset Niskie niezmierzony; ruch chmur niewidziany; niszczone skrzynie z godłem (z klocków) nadal płaskie, z jasnymi kropkami na łączeniach; prawy filar na targu nadal lekko oliwkowy.
+
+## Grafika 2, etap C (25.12.2026, gałąź `grafika2`)
+- Zniszczalne ściany i skrzynie: `Scripts/make_break_kit.py` (`SM_bk_k`, `SM_bk_w2`…`w12`), materiały `M_BreakShell` i `M_BreakShellCut` w `make_cover_materials.py`.
+  Kolizja, trafienia i sieć działają jak dotąd na klockach (`Mesh`). `Shell` to sam wygląd: cała ściana = model z desek, klocki niewidoczne;
+  po pierwszym trafieniu ten sam model wycina usunięte klocki (tekstura `Occ`, jeden teksel na klocek), a klocki pokazują surowe drewno 3 cm pod deskami.
+  Brak siatki dla danej długości = klocki z rysowanym wzorem. Porównania: `-OPBoxBreak` (wzór rysowany), `-OPOldBreak` (jeszcze starszy).
+- `make_kit.py`: kamienna rama okna 11 cm przed szybą (było 6), okiennice 6,6 cm z ramą i osadzonymi lamelami, kamienie łuków po 4 odcinki, gzyms z kapinosem i cieniem w wierzchołkach, okap z dachówek 2,4 cm.
+  Nazwy i wymiary zewnętrzne bez zmian. Te same funkcje zasilają `bridge_arch_*` i `shutters_half_a`; `window_e` i `window_f` poprawione osobno.
+- `Bounce` (materiały osłon i drewna): światło odbite od bruku na bokach odwróconych od lampionów. Postacie go nie używają.
+- Malowane drewno ma słabszy odblask lampionów pod ostrym kątem (lamele robiły się białe).
+- Koszt niszczenia w najgorszym przypadku (`-OPFxBench -OPFxOnly=destroy_nofight`, bez przecinka: przecinek ucina parametr), 5 rund, wobec gry bez niszczenia: wątek gry +0,16 ms mediana, +0,3 ms p99, GPU bez różnicy.
+- `-OPBreakTest` (`OPBreakTest.cpp`, tylko wersje deweloperskie; start na `"/Engine/Maps/Entry?Bots=0"`): ściana i skrzynia rozbijane strzałami (`ServerFire`) i ładunkiem (`AOPCharge`),
+  po każdym kroku porównanie klocków z kolizją gracza, testem strzału i materiałem powłoki, na końcu nowa runda. Wynik `OPBREAKTEST RESULT`, zdjęcia `Saved/Shots/bt_*`.
+- Koszt GPU etapu C wobec v0.8.0 (1440p, Wysokie, jedna runda, mediany, widoki a / b / c / targ / site B): +0,01 / +0,01 / -0,02 / +0,05 / +0,05 ms.
+- Otwarte: `-OPEditTest` ma 1 FAIL (przeciągane okno, wada znana z v0.8.0, to samo okno co w paczce); lamele okiennic w pełnym świetle księżyca jaśniejsze od ramy; nierówne krawędzie tynku niezrobione.

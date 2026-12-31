@@ -41,16 +41,18 @@ def circle(r, n=10): return [(math.cos(2 * math.pi * i / n) * r, math.sin(2 * ma
 def rect(a0, b0, a1, b1): return [(a0, b0), (a1, b0), (a1, b1), (a0, b1)]
 
 # ================================================================= ARCHITECTURE: trims
-CORNICE = [(0, 0), (6, 0), (6, 3), (8, 5.5), (11, 8), (15, 10), (19, 11), (22, 11), (22, 20), (21, 22), (23, 24), (23, 27), (21, 29), (12, 33), (0, 36)]
+# from below: fillet, cove, bead, deep soffit with a drip, flat fascia, step, ogee to the top
+CORNICE = [(0, 0), (5, 0), (5, 2.6), (3.6, 3.4), (4.4, 6.2), (7.5, 9.2), (11.5, 10.6), (13.5, 12.4), (19.6, 12.4), (19.6, 11.2), (21.2, 11.2), (21.2, 20.2), (19.2, 20.8), (19.6, 22.6), (22.2, 24.6), (23, 25.4), (23, 28.4), (20.4, 29.0), (19.0, 31.4), (9, 34.2), (0, 36)]
 
 def cornice_mesh(L, kind):
     m = Mesh()
-    m.extrude(fillet(CORNICE, [0, 0.8, 0.8, 2, 3, 3, 2, 0.8, 0.8, 1.2, 0.8, 0.8, 1.2, 1.5, 0], seg=2), -L / 2, L / 2, mat=0, crease=40, wear=0.9)
+    m.extrude(fillet(CORNICE, [0, 0.8, 0.6, 0.5, 2.5, 3, 1.5, 0.8, 0.4, 0.4, 0.8, 0.9, 0.5, 1.5, 1.2, 0.8, 0.9, 0.6, 1.5, 1.5, 0], seg=2), -L / 2, L / 2, mat=0, crease=40, wear=0.9,
+              ao=lambda p: 0.52 if p[2] < 12.6 and p[2] > 3.2 and p[1] < 19 else (0.66 if 20.6 < p[2] < 23.0 and p[1] < 20.5 else (0.8 if p[2] < 3.2 else 1.0)))   # baked shade under the ledges
     if kind == "dentil":
         n = int(round(L / 6.25))
         for i in range(n):
             x = -L / 2 + (i + 0.5) * L / n
-            m.box((x, 15.6, 7.0), (3.8, 7.6, 8.0), r=0.6, seg=1, mat=1, var=hash01(i, 3), faces="YzxXZ")
+            m.box((x, 14.4, 7.6), (3.9, 9.6, 8.4), r=0.7, seg=1, mat=1, var=hash01(i, 3), faces="YzxXZ", ao=lambda p: lerp(0.62, 1.0, clamp((p[1] - 10.0) / 7.0)))
     if kind == "bracket":
         n = max(1, int(L / 50))
         for i in range(n):
@@ -191,11 +193,11 @@ def arch_mesh(W, spring, rise, depth, T=34, n=11, jamb_mat=0):
         a2 -= sg * gap * 0.5; b2 += sg * gap * 0.5
         prof = fillet(rect(Ri - 0.5, -d_ / 2, Ri + t_, d_ / 2), [1.4, 1.4, 1.4, 1.4], 1)
         fr = []
-        for ang in (a2, b2):
+        for ang in [lerp(a2, b2, k / 4.0) for k in range(5)]:                       # four facets a stone: the ring reads as a curve
             fr.append(((0, 0, zc), (math.cos(ang), 0, math.sin(ang)), (0, 1, 0)))
         m.loft(prof, fr, mat=0, var=hash01(n, i, 5), wear=1.0, jit=0.5, seed=i + 100 * n)
     # solid dark backing behind the voussoir joints (recessed 5 cm from both faces): no sky/light shines through the mortar slits, joints stay dark
-    nb = 16
+    nb = n * 4
     bfr = []
     for k in range(nb + 1):
         ang = math.radians(th0 + (th1 - th0) * k / nb)
@@ -214,7 +216,7 @@ def arch_mesh(W, spring, rise, depth, T=34, n=11, jamb_mat=0):
     # plaster fill above the ring up to the wall top (the arch module is a complete lintel), x in +-(W/2+T)
     Xj = W / 2 + T; Ro = Ri + T
     pts = []
-    N_ = 22
+    N_ = 72
     for k in range(N_ + 1):
         x = -Xj + 2 * Xj * k / N_
         zz = zc + math.sqrt(max(0.0, Ro * Ro - x * x)) if abs(x) < Ro else spring
@@ -237,7 +239,9 @@ arch_piece("arch_600", 600, 235, 105)
 
 # ================================================================= windows, shutters, doors
 def window_mesh(W, H, kind):
-    m = Mesh(); ao = None
+    m = Mesh(); RV = 11.0                      # the stone surround stands 11 cm out and the glass lies back at the wall: a reveal of 10 cm (it was 3)
+    gy, fy = 1.4, 4.0                          # glass and sash
+    ao = lambda p: lerp(0.42, 1.0, S(clamp((p[1] - 0.5) / 9.5)))
     sill_w = W + 30
     m.box((0, 9, 3.5), (sill_w, 18, 7), r=1.5, seg=1, mat=0, faces="YZzxXy", var=0.5)
     m.box((0, 6, -3), (sill_w - 18, 11, 6), r=1.0, mat=0, faces="YzxX", var=0.45)
@@ -249,34 +253,35 @@ def window_mesh(W, H, kind):
             sh = min(34 if i % 2 == 0 else 24, zt - z)
             if zt - (z + sh) < 12: sh = zt - z
             wd = jw + (3 if i % 2 == 0 else 0)
-            m.box((sx * (W / 2 + wd / 2 + 1.5), 3.2, z + sh / 2), (wd - 0.8, 6.2, sh - 0.8), r=1.3, seg=1, mat=0, var=hash01(W, i, sx), jit=0.4, seed=i + sx * 9, faces="YZxXz"); z += sh; i += 1
+            m.box((sx * (W / 2 + wd / 2 + 1.5), RV / 2 + 0.2 * (i % 2), z + sh / 2), (wd - 0.8, RV, sh - 0.8), r=1.5, seg=1, mat=0, var=hash01(W, i, sx), jit=0.4, seed=i + sx * 9, faces="YZxXz", ao=ao); z += sh; i += 1
     if kind == "arch":
         a = Mesh(); Ri = W / 2 + 1.5
         n = 7
         for i in range(n):
             t0 = math.radians(180 - 180 * i / n - 0.8); t1 = math.radians(180 - 180 * (i + 1) / n + 0.8)
-            tt = jw + (4 if i == n // 2 else (2 if i % 2 else 0))
-            prof = fillet(rect(Ri, 0, Ri + tt, 6.4 + (2 if i == n // 2 else 0)), 1.0, 1)
-            a.loft(prof, [((0, 0, 0), (math.cos(t0), 0, math.sin(t0)), (0, 1, 0)), ((0, 0, 0), (math.cos(t1), 0, math.sin(t1)), (0, 1, 0))], mat=0, var=hash01(i, 3), jit=0.4, seed=i)
+            tt = jw + (2.8 if i == n // 2 else (2 if i % 2 else 0))
+            prof = fillet(rect(Ri, 0, Ri + tt, RV + (2 if i == n // 2 else 0)), 1.2, 1)
+            a.loft(prof, [((0, 0, 0), (math.cos(t), 0, math.sin(t)), (0, 1, 0)) for t in [lerp(t0, t1, k / 4.0) for k in range(5)]], mat=0, ao=ao, var=hash01(i, 3), jit=0.4, seed=i)
         m.add(a, t=(0, 0, z0 + H - W / 2))
     else:
-        m.box((0, 3.6, z0 + H + 7), (W + 2 * (jw + 4), 7.2, 14), r=1.4, mat=0, faces="YZxXz", var=0.3)
-        m.box((0, 4.6, z0 + H + 16), (W * 0.18, 9.2, 10), r=1.4, mat=0, faces="YZxX", var=0.8)
+        m.box((0, RV / 2 + 0.4, z0 + H + 7), (W + 2 * (jw + 4), RV + 0.8, 14), r=1.6, mat=0, faces="YZxXz", var=0.3)
+        m.box((0, RV / 2 + 1.6, z0 + H + 16), (W * 0.18, RV + 3.2, 10), r=1.6, mat=0, faces="YZxX", var=0.8)
     # wooden frame + glass
     fw = 5.0; zt = z0 + H
     inner_top = zt - (W / 2 if kind == "arch" else 0)
-    m.box((0, 2.0, z0 + (H - (W / 2 if kind == "arch" else 0)) / 2 + 0), (W - 0.4, 1.4, H - (W / 2 if kind == "arch" else 0)), r=0, mat=2, faces="Y")
+    m.box((0, gy, z0 + (H - (W / 2 if kind == "arch" else 0)) / 2 + 0), (W - 0.4, 1.4, H - (W / 2 if kind == "arch" else 0)), r=0, mat=2, faces="Y")
     if kind == "arch":
-        g = Mesh(); g.revolve([(0, 0), (W / 2 - 0.2, 0), (W / 2 - 0.2, 1.4), (0, 1.4)], seg=14, a0=0, a1=180, closed=True, mat=2)
-        g.xform(rot(90, 0, 0)); m.add(g, t=(0, 2.0, inner_top))
-    bars = [((0, 4.2, z0 + 2.4), (W, 5.2, 4.8)), ((-W / 2 + fw / 2, 4.2, z0 + H / 2 - (W / 4 if kind == 'arch' else 0)), (fw, 5.2, H - (W / 2 if kind == 'arch' else 0))), ((W / 2 - fw / 2, 4.2, z0 + H / 2 - (W / 4 if kind == 'arch' else 0)), (fw, 5.2, H - (W / 2 if kind == 'arch' else 0)))]
-    for c, sz in bars: m.box(c, sz, r=0.9, mat=1, faces="YZzxX", var=0.5)
-    if kind != "arch": m.box((0, 4.2, zt - 2.4), (W, 5.2, 4.8), r=0.9, mat=1, faces="YzxX")
+        g = Mesh(); g.revolve([(0, 0), (W / 2 - 0.2, 0), (W / 2 - 0.2, 1.4), (0, 1.4)], seg=28, a0=0, a1=180, closed=True, mat=2)
+        g.xform(rot(90, 0, 0)); m.add(g, t=(0, gy + 0.7, inner_top))
+        fr_ = Mesh(); fr_.loft(fillet(rect(W / 2 - fw, fy - 2.6, W / 2 + 0.6, fy + 2.6), 0.9, 1), [((0, 0, 0), (math.cos(t), 0, math.sin(t)), (0, 1, 0)) for t in [math.pi * (1 - k / 28.0) for k in range(29)]], mat=1, var=0.5, ao=ao); m.add(fr_, t=(0, 0, inner_top))   # bent sash
+    bars = [((0, fy, z0 + 2.4), (W, 5.2, 4.8)), ((-W / 2 + fw / 2, fy, z0 + H / 2 - (W / 4 if kind == 'arch' else 0)), (fw, 5.2, H - (W / 2 if kind == 'arch' else 0))), ((W / 2 - fw / 2, fy, z0 + H / 2 - (W / 4 if kind == 'arch' else 0)), (fw, 5.2, H - (W / 2 if kind == 'arch' else 0)))]
+    for c, sz in bars: m.box(c, sz, r=0.9, mat=1, faces="YZzxX", var=0.5, ao=ao)
+    if kind != "arch": m.box((0, fy, zt - 2.4), (W, 5.2, 4.8), r=0.9, mat=1, faces="YzxX", ao=ao)
     mh = (H - (W / 2 if kind == "arch" else 0)) if kind != "double" else H
-    m.box((0, 4.6, z0 + mh * 0.56), (W - 6, 4.4, 3.2), r=0.7, mat=1, faces="YZzxX", var=0.55)  # transom bar
-    m.box((0, 4.6, z0 + mh * 0.5), (3.2, 4.4, mh - 6), r=0.7, mat=1, faces="YxX", var=0.5)      # mullion
+    m.box((0, fy + 0.4, z0 + mh * 0.56), (W - 6, 4.4, 3.2), r=0.7, mat=1, faces="YZzxX", var=0.55, ao=ao)  # transom bar
+    m.box((0, fy + 0.4, z0 + mh * 0.5), (3.2, 4.4, mh - 6), r=0.7, mat=1, faces="YxX", var=0.5, ao=ao)      # mullion
     if kind == "double":
-        for sx in (-1, 1): m.box((sx * W / 4, 4.6, z0 + mh * 0.5), (3.2, 4.4, mh - 6), r=0.7, mat=1, faces="YxX")
+        for sx in (-1, 1): m.box((sx * W / 4, fy + 0.4, z0 + mh * 0.5), (3.2, 4.4, mh - 6), r=0.7, mat=1, faces="YxX", ao=ao)
     if kind == "bars":
         for k in range(-3, 4): m.box((k * (W - 10) / 6, 7.5, z0 + H / 2), (1.8, 2.4, H - 4), r=0.5, seg=1, mat=3, faces="YxXZz", var=0.5)
         for zz in (0.25, 0.75): m.box((0, 7.5, z0 + H * zz), (W - 4, 2.4, 2.4), r=0.5, mat=3, faces="YZzxX")
@@ -291,19 +296,19 @@ win_piece("window_c", 60, 60, "bars", "small barred window 60x60")
 win_piece("window_d", 130, 140, "double", "double window 130x140")
 
 def shutter_leaf(w, h, louver=True, open_=False):
-    m = Mesh(); t = 3.0
-    m.box((0, t / 2, h / 2), (w, t, h), r=0.9, mat=0, faces="YZzxXy", var=0.4)       # frame block (painted) shows as the body
-    fw = 6.0
-    # rails and stiles stand proud, louvers between
-    m.box((-w / 2 + fw / 2, t + 0.8, h / 2), (fw, 1.8, h), r=0.7, mat=0, faces="YZxX", var=0.5)
-    m.box((w / 2 - fw / 2, t + 0.8, h / 2), (fw, 1.8, h), r=0.7, mat=0, faces="YZxX", var=0.5)
-    for zz in (fw / 2, h / 2, h - fw / 2): m.box((0, t + 0.8, zz), (w - 2 * fw + 0.4, 1.8, fw if zz != h / 2 else fw * 0.7), r=0.7, mat=0, faces="YZzxX", var=0.55)
+    """leaf 6.6 cm thick: thin back, stiles and rails of full depth, slanted slats set 4 cm into the frame"""
+    m = Mesh(); T_ = 6.6; fw = 6.5
+    m.box((0, 0.4, h / 2), (w, 0.8, h), r=0, mat=0, faces="YZzxX", var=0.15, ao=lambda p: 0.30)
+    for s_ in (-1, 1): m.box((s_ * (w / 2 - fw / 2), T_ / 2, h / 2), (fw, T_, h), r=1.0, mat=0, faces="YZzxX", var=0.45 + 0.1 * s_, cuts={2: [-h * 0.3, 0, h * 0.3]})
+    for k, zz in enumerate((fw * 0.62, h * 0.5, h - fw * 0.62)): m.box((0, T_ / 2 - 0.15, zz), (w - 2 * fw + 0.8, T_ - 0.3, fw * (1.24 if k != 1 else 0.95)), r=0.9, mat=0, faces="YZz", var=0.6 - 0.1 * k)
     if louver:
-        n = int((h - 2 * fw) / 6.0); z = fw + 2
-        for i in range(n):
-            lz = fw + 2 + i * (h - 2 * fw - 4) / n
-            sl = Mesh(); sl.extrude(fillet([(0, 0), (3.6, 1.6), (3.6, 2.5), (0, 0.9)], 0.3, 1), -(w - 2 * fw) / 2, (w - 2 * fw) / 2, mat=0, wear=0.6)
-            m.add(sl, t=(0, t, lz))
+        lo = (fw * 1.24 + 0.4, h * 0.5 + fw * 0.475 + 0.4); hi = (h * 0.5 - fw * 0.475, h - fw * 1.24)
+        for a, b in zip(lo, hi):
+            n = max(1, int(round((b - a) / 6.6))); st = (b - a) / n
+            for i in range(n):
+                sl = Mesh(); y0, y1 = 0.7, T_ - 0.9
+                sl.extrude(fillet([(y0, st * 1.05), (y1, 0.1), (y1 + 0.3, 1.0), (y1 * 0.62, st * 0.62 + 1.0), (y0, st * 1.05 + 1.2)], [0, 0.4, 0.5, 2.5, 0], 2), -(w - 2 * fw) / 2 - 0.2, (w - 2 * fw) / 2 + 0.2, mat=0, wear=0.8, var=0.35 + 0.4 * hash01(i, int(a)), ao=lambda p: lerp(0.40, 1.0, clamp((p[1] - 0.7) / 4.6)))
+                m.add(sl, t=(0, 0, a + i * st))
     return m
 
 def shutters(W, H, open_):
@@ -509,6 +514,15 @@ def tile_mesh(L=40.0, W=15.5, idx=0, mat=0):
     t.loft(prof, fr, mat=mat, crease=45, wear=0.8, var=hash01(idx, 11))
     return t
 
+def eave_tile(L, W, idx, mat):
+    """barrel tile of the lowest row, seen from the street: 2.4 cm thick with a rounded front lip"""
+    t = Mesh(); R_ = W / 2; n = 12; th = 2.4; out = []; inn = []
+    for k in range(n + 1):
+        a = math.pi * (1 - k / float(n)); c, s_ = math.cos(a), math.sin(a); out.append((R_ * c, R_ * s_)); inn.append(((R_ - th) * c, max(0.0, (R_ - th) * s_)))
+    prof = out + inn[::-1]
+    t.loft(prof, [((0, y, 0), (k, 0, 0), (0, 0, 1)) for k, y in ((1.0, 0.0), (0.985, 0.0 + L * 0.35), (0.95, L * 0.92), (0.925, L))], mat=mat, crease=50, wear=0.9, var=hash01(idx, 11))
+    return t
+
 def roof_plane(Wd, Ls, pitch, seed):
     """Tiles lying on a plane sloping up in +Y... local: X along the eaves, the slope climbs from y=0,z=0; rows overlap."""
     m = Mesh(); P = math.radians(pitch)
@@ -557,12 +571,12 @@ def p_ridge():
 def p_eave():
     m = Mesh()
     m.extrude(fillet([(0, 0), (8, 0), (8, 12), (6, 14), (0, 14)], [0, 0.8, 0.8, 0.8, 0], 1), -50, 50, mat=0, wear=0.7)
-    for i in range(6):
+    for i in range(6):                                                                      # rafter tails with a curved cut
         x = -50 + 8.33 + i * 16.7
-        m.box((x, 14, 6), (6, 28, 6), r=0.9, mat=2, faces="YZzxX", var=hash01(i, 8), jit=0.3, seed=i)
+        m.extrude(fillet([(0, 3), (13, 3), (18, 5.2), (22, 4.6), (28, 6.2), (28, 9), (0, 9)], [0, 1.5, 2.5, 2.5, 0.8, 0.8, 0], 3), x - 3, x + 3, mat=2, wear=0.9, var=hash01(i, 8), crease=50)
     row = Mesh()
     for c in range(6):
-        tl = tile_mesh(36.0, 15.2, c, 1); row.add(tl, t=(-50 + 8.33 + c * 16.7, 0, 0))
+        row.add(eave_tile(36.0, 15.2, c, 1), t=(-50 + 8.33 + c * 16.7, 0, 0))
     row.xform(R=rot_x(-14)); m.add(row, t=(0, 0, 14))
     return m
 

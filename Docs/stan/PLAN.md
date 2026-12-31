@@ -1,4 +1,4 @@
-# Stan i plan (27.12.2026)
+# Stan i plan (31.12.2026)
 
 Zacznij tutaj. Szczegóły obszarów są w tym folderze (`siec.md`, `mapa.md`, `postacie.md`, `ustawienia.md`, `swiatlo.md`, `efekty.md`, `znaki.md`). Wtyczka do edytora: `../unreal-mcp.md`.
 
@@ -6,14 +6,14 @@ Zacznij tutaj. Szczegóły obszarów są w tym folderze (`siec.md`, `mapa.md`, `
 | Gałąź | Kopia robocza | Stan |
 | --- | --- | --- |
 | `main` | `D:\Overprint` (zwykle otwarta jest gałąź robocza) | ostatnia wersja wydana graczowi |
-| `scalanie` | `D:\Overprint` | równa v0.8.0; tu scalamy prace do v0.9.0 |
-| `grafika2` | `Saved/Wk_styl` | etapy A i B w v0.8.0; etap C (98f5fa8 + niezapisane drobne poprawki) do v0.9.0 |
-| `detal3` | `Saved/Wk_modele` | scalone 25.12.2026 (v0.7.1) |
+| `scalanie` | `D:\Overprint` | praca nad v0.9.0: większa mapa, boty na czas, napis o upuszczonej bombie, grafika 2 etap C |
+| `grafika2` | `Saved/Wk_styl` | etap C scalony 31.12.2026, razem z poprawką przeciągania okna w edytorze |
+| `mapa_detale` | `Saved/Wk_modele` | błędy detali na większej mapie, w toku (v0.9.0); `detal3` scalone 25.12.2026 |
 | `postacie7` | `Saved/Wk_postacie` | bez peleryn scalone (v0.7.1); przenikanie ubrań w toku |
 | `odrzut` | `Saved/Wk_naprawa` | scalone 25.12.2026 (v0.7.1) |
-| `boty9` | `Saved/Wk_boty` | atak przegrywający na czas: 028dc51 + niezapisana poprawka, bez końcowego pomiaru; v0.9.0 (deathmatch z `dm` scalony w v0.8.0) |
+| `boty9` | `Saved/Wk_boty` | scalone 31.12.2026: atak nie przegrywa na czas (`boty.md`) |
 | `edytor` | `Saved/Wk_ubranie` | scalone 27.12.2026 (v0.8.0) |
-| `mapa150` | `Saved/Wk_mapa` | mapa większa o 50%: e7eeabf + niezapisane zmiany; zostało scalenie z edytorem i kontrole, v0.9.0 |
+| `mapa150` | `Saved/Wk_mapa` | scalone 31.12.2026: mapa 134 x 119 m (`mapa.md`) |
 | `migawki` | `Saved/Wk_postacie` | poprawka sieci i sylwetki z przodu; niescalona, czeka na próby `netab_all.sh` |
 | `boty6`, `bledy` | `Wk_boty`, `Wk_ubranie` | scalone 24.12.2026 |
 | `mapa_a`, `mapa_b`, `swiatlo_noc` | `Saved/Wk_ubranie`, `Wk_modele`, `Wk_styl` | scalone 23.12.2026, kopie wolne |

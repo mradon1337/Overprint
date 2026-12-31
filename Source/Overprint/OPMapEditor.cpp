@@ -686,7 +686,13 @@ void FOPMapEditor::UpdateDrag()
 			return;
 		}
 		TSet<int32> Skip; for (const FGrab& G : Grab) Skip.Add(G.Id);
-		const FRayHit R = Cast(O, D, Skip, true); if (!R.bHit) return;
+		FRayHit R = Cast(O, D, Skip, true); if (!R.bHit) return;
+		// a lamp, a ledge or the side of a pilaster on the same wall is not a new surface: a wall part goes on sliding along its own wall
+		if (Sel.Num() == 1 && FMath::Abs(GrabN.Z) < 0.5 && FMath::Abs(FVector::DotProduct(R.P - GrabHit, GrabN)) < (R.Id >= 0 && !OPEdBackground(Doc()[R.Id]) ? 60.0 : 30.0))
+		{
+			FVector P1; if (!OnPlane(Mouse, GrabHit, GrabN, P1) || FVector::Dist(P1, R.P) > 300.0) return;   // seen edge-on: the mouse says nothing about the place on the wall, so the part waits
+			R.P = P1; R.N = GrabN;
+		}
 		if (Sel.Num() > 1 || FVector::DotProduct(R.N, GrabN) > 0.9)   // the same kind of surface: the part keeps its distance to it
 		{
 			FVector Mv = R.P - GrabHit; for (int32 k = 0; k < 3; ++k) if (FMath::Abs(R.N[k]) < 0.5) Mv[k] = Snap(Mv[k]);

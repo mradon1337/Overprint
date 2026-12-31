@@ -10,6 +10,8 @@
 #include "OPSound.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/GameStateBase.h"
@@ -111,6 +113,7 @@ void AOPBreakable::BeginPlay()
 			}
 		}
 	}
+	MakeShell();
 	if (HasAuthority())
 	{
 		if (RemovedBits.Num() != Bits.Num()) RemovedBits = Bits;
@@ -348,6 +351,67 @@ void AOPBreakable::RebuildVisual()
 	}
 	Mesh->ClearInstances();
 	if (Boxes.Num()) Mesh->AddInstances(Boxes, false, false, false);
+	UpdateShell();
+}
+
+void AOPBreakable::MakeShell()
+{
+	static const bool bOld = FParse::Param(FCommandLine::Get(), TEXT("OPOldBreak")) || FParse::Param(FCommandLine::Get(), TEXT("OPBoxBreak"));   // boxes with the drawn pattern (cost comparison)
+	UWorld* W = GetWorld();
+	if (bOld || !bGridReady || !W || W->GetNetMode() == NM_DedicatedServer) return;
+	const FVector S(Size);
+	const bool bAlongY = S.Y > S.X;
+	const FString Nm = S.Z <= 100.5f ? FString(TEXT("SM_bk_k")) : FString::Printf(TEXT("SM_bk_w%d"), FMath::RoundToInt32(FMath::Max(S.X, S.Y) / 100.0));
+	UStaticMesh* SM = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Kit/Meshes/%s.%s"), *Nm, *Nm), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UMaterialInterface* A = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Kit/Materials/M_BreakShell.M_BreakShell"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UMaterialInterface* B = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Kit/Materials/M_BreakShellCut.M_BreakShellCut"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UMaterialInstanceDynamic* Core = Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(0));
+	if (!SM || !A || !B || !Core) return;   // no model of this size: the boxes keep the drawn pattern
+	ShellWhole = UMaterialInstanceDynamic::Create(A, this); ShellCut = UMaterialInstanceDynamic::Create(B, this);
+	if (!ShellWhole || !ShellCut) return;
+	for (UMaterialInstanceDynamic* D : { ShellWhole.Get(), ShellCut.Get() })
+	{
+		D->SetVectorParameterValue(TEXT("Center"), Core->K2_GetVectorParameterValue(TEXT("Center")));
+		D->SetVectorParameterValue(TEXT("Half"), Core->K2_GetVectorParameterValue(TEXT("Half")));
+		D->SetScalarParameterValue(TEXT("Variant"), Core->K2_GetScalarParameterValue(TEXT("Variant")));
+	}
+	ShellCut->SetVectorParameterValue(TEXT("Grid"), FLinearColor((float)Nx, (float)Ny, (float)Nz, 0.f));
+	Core->SetScalarParameterValue(TEXT("Inset"), 3.f);   // the raw core stays under the boards of the model
+	Shell = NewObject<UStaticMeshComponent>(this, TEXT("Shell"));
+	Shell->SetStaticMesh(SM);
+	Shell->SetMaterial(0, ShellWhole);
+	Shell->SetMobility(EComponentMobility::Movable);
+	Shell->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Shell->SetGenerateOverlapEvents(false);
+	Shell->SetCanEverAffectNavigation(false);
+	Shell->SetCastShadow(true);
+	Shell->SetupAttachment(GetRootComponent());
+	Shell->SetRelativeLocationAndRotation(FVector(0, 0, -S.Z * 0.5f), FRotator(0.f, bAlongY ? 90.f : 0.f, 0.f));
+	Shell->RegisterComponent();
+}
+
+void AOPBreakable::UpdateShell()
+{
+	if (!Shell) return;
+	Mesh->SetVisibility(bAnyRemoved);   // whole: only the model is drawn; the boxes keep the collision
+	UMaterialInstanceDynamic* Want = bAnyRemoved ? ShellCut.Get() : ShellWhole.Get();
+	if (bAnyRemoved)
+	{
+		const int32 TW = Nx * Ny, TH = Nz;
+		if (!Occ)
+		{
+			Occ = UTexture2D::CreateTransient(TW, TH, PF_G8);
+			if (!Occ) { Shell->SetVisibility(false); return; }
+			Occ->SRGB = false; Occ->Filter = TF_Nearest; Occ->NeverStream = true; Occ->CompressionSettings = TC_Grayscale;
+			Occ->UpdateResource();
+			ShellCut->SetTextureParameterValue(TEXT("Occ"), Occ);
+		}
+		uint8* Data = new uint8[TW * TH];
+		for (int32 I = 0; I < TW * TH; ++I) Data[I] = IsRemoved(I) ? 0 : 255;   // block index = x + Nx * (y + Ny * z): exactly the texel order
+		FUpdateTextureRegion2D* Rg = new FUpdateTextureRegion2D(0, 0, 0, 0, TW, TH);
+		Occ->UpdateTextureRegions(0, 1, Rg, TW, 1, Data, [](uint8* D, const FUpdateTextureRegion2D* R) { delete[] D; delete R; });
+	}
+	if (Shell->GetMaterial(0) != Want) { Shell->SetMaterial(0, Want); Shell->SetCastShadow(!bAnyRemoved); }
 }
 
 bool AOPBreakable::LineHit(const FVector& Start, const FVector& End, double Time, FVector& OutHit) const

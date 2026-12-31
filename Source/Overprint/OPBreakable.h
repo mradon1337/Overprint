@@ -5,6 +5,9 @@
 #include "OPBreakable.generated.h"
 
 class UInstancedStaticMeshComponent;
+class UStaticMeshComponent;
+class UMaterialInstanceDynamic;
+class UTexture2D;
 
 /** One destructible wall/crate/door. Yaw is 0, actor location is the box centre. Intact = one brick; split into 25 cm blocks after the first hit. */
 UCLASS()
@@ -42,6 +45,12 @@ protected:
 	UPROPERTY(ReplicatedUsing = OnRep_Removed) TArray<uint32> RemovedBits;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Mesh;
 
+	/** The modelled look of the whole wall (Scripts/make_break_kit.py); after damage its material cuts the removed blocks out. No collision. */
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Shell;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> ShellWhole;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> ShellCut;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> Occ;   // one texel per block, 255 = solid
+
 	UFUNCTION() void OnRep_Removed();
 
 private:
@@ -63,6 +72,8 @@ private:
 	double ServerNow() const;
 	void MarkChanged();
 	void RebuildVisual();
+	void MakeShell();
+	void UpdateShell();
 	void TryRegister();
 	void GoDormant();
 	void SpawnDebris(const TArray<int32>& RemovedNow) const;
