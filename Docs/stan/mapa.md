@@ -131,3 +131,13 @@ rotacja przez obronę 13–17 -> 16–20 s, przez mid 10–13 -> 14–17 s; lini
 - Niższe skrzynie w site'ach próbowane i wycofane: otwierały linie wzroku do 61 m (`-OPMapCheck` nie przechodził), a wygranych ataku nie zmieniały.
 - Deathmatch: odległości odrodzeń zostają. Jeden mecz: 251 odrodzeń, najbliższy wróg średnio 35,1 m, najmniej 23,2 m, 0 odrodzeń na widoku i 0 bliżej niż 14 m. Mecz kończy czas (600 s, najlepszy 29 z 40 zabójstw).
 - `-OPSurfCheck` dalej nie przechodzi (tak samo jak w v0.7.1): pary płaszczyzn w tym samym miejscu, głównie szczyty narożników i osłony przy drzwiach.
+- Tabele z polami układu 1 zawsze przez `OPMapRemap`. Pominięta była tabela dużych osłon w `OPCover.cpp` (bęben, wóz, kotwica, regały, szafa): na mapie 2 zniknęły, naprawione.
+- Pole osłony, z którego rośnie drzewo (`OPCover::HasTree`), jest rysowane jako donica, niezależnie od rodzaju osłony; wcześniej oliwka stała na belach albo beczkach.
+
+## Boty na mapie 2 (600 rund, 25.12.2026, zachowanie botów z v0.7.1)
+
+- Atak wygrywa 53,5% (A 52,8%, B 54,6%), zakleszczeń 0, rund zakończonych czasem 0, średnia runda 69 s. Mecze po 60 rund różnią się mocno (43–63%), więc jeden mecz nic nie mówi.
+- Wcześniejsze serie na tym samym układzie: 57,7% (300 rund) i 62,2% (180 rund). Logika rund się między nimi nie zmieniła.
+- Bomba podłożona w 92% rund (stara mapa 62–73%); po podłożeniu atak wygrywa 57%. Zostaje wtedy 61 s rundy (mediana), a przy rozbrojeniu 7,8 s do wybuchu.
+- Schodki w 36% rund, Taras przez atak w 14,5% (obrona w każdej rundzie), Przesmyk 2,3%, Warsztat 0,8%.
+- Próby strojenia (po 41–120 rund: miejsca z widokiem na środek site'u, rozstawienie szersze, bliższy mid, brak obrońcy na midzie, wcześniejsze wezwanie, niższe skrzynie) dawały 59–73%, wszystkie wycofane.
