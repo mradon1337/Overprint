@@ -567,7 +567,7 @@ void AOPBotController::WatchStand(AOPCharacter* Me, double Now, float Dt)
 		const float HH = Me->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 		const bool bHit = GetWorld()->SweepSingleByChannel(H, L, L - FVector(0, 0, 400.f), FQuat::Identity, Me->GetCapsuleComponent()->GetCollisionObjectType(), FCollisionShape::MakeCapsule(34.f, HH), Q);
 		const FVector V = Me->GetVelocity();
-		UE_LOG(LogTemp, Display, TEXT("OPAIR %s in the air %.1f s at %.0f,%.0f,%.0f vel=%.0f,%.0f,%.0f under=%s (%s) %.0f cm n.z=%.2f inside=%d %s"), *GetName(), Now - AirSince, L.X, L.Y, L.Z, V.X, V.Y, V.Z,
+		UE_LOG(LogTemp, Display, TEXT("OPFLOAT %s in the air %.1f s at %.0f,%.0f,%.0f vel=%.0f,%.0f,%.0f under=%s (%s) %.0f cm n.z=%.2f inside=%d %s"), *GetName(), Now - AirSince, L.X, L.Y, L.Z, V.X, V.Y, V.Z,
 			bHit ? *GetNameSafe(H.GetActor()) : TEXT("-"), bHit ? *GetNameSafe(H.GetComponent()) : TEXT("-"), bHit ? H.Distance : -1.f, bHit ? H.ImpactNormal.Z : 0.f, bHit && H.bStartPenetrating ? 1 : 0, OPStandName(Why));
 	}
 }
