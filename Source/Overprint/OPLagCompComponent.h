@@ -15,7 +15,7 @@ struct FOPLagSnap
 	UPROPERTY() uint16 Yaw = 0;
 	UPROPERTY() uint8 HalfH = 90;
 	UPROPERTY() uint8 Pitch = 128;   // aim pitch, (p + 90) * 255 / 180
-	UPROPERTY() uint8 Flags = 0;     // bit 0: in the air; bit 1: nothing had changed until the tick before this one (hold the previous snapshot until then)
+	UPROPERTY() uint8 Flags = 0;     // bit 0: in the air; bit 1: nothing had changed until the tick before this one (hold the previous snapshot until then); bit 2: the pose is the same as a server frame earlier (at rest)
 	UPROPERTY() double Time = 0;
 };
 
@@ -73,7 +73,7 @@ protected:
 	UFUNCTION() void OnRep_Snap();
 
 private:
-	struct FRec { double T = 0; FVector L = FVector::ZeroVector; float Yaw = 0, HH = 90, Pitch = 0; bool bAir = false, bFromRest = false; };
+	struct FRec { double T = 0; FVector L = FVector::ZeroVector; float Yaw = 0, HH = 90, Pitch = 0; bool bAir = false, bFromRest = false, bRest = false; };
 	FOPPoseRing History;
 	OPHead::FSmoother Smooth;   // server: animation state filtered like the drawing
 #if !UE_BUILD_SHIPPING

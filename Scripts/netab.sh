@@ -9,7 +9,7 @@ PORT=${PORT:-$((7800 + RANDOM % 200))}      # its own port: another test host on
 export MSYS_NO_PATHCONV=1
 for f in "$L/nethost_$TAG.body" "$L/netclient_$TAG.body"; do [ -f "$f" ] && : > "$f"; done
 waitfor() { for i in $(seq 1 ${WAIT:-420}); do [ -s "$1" ] && return 0; sleep 1; done; echo "nothing in $1"; return 1; }
-timeout 900 "$EXE" "$R/Overprint.uproject" "/Engine/Maps/Entry?listen?Bots=1" $C $3 -port=$PORT -abslog="$L/nethost_$TAG.log" > /dev/null 2>&1 & H=$!
+timeout 900 "$EXE" "$R/Overprint.uproject" "${URL:-/Engine/Maps/Entry?listen?Bots=1}" $C $3 -port=$PORT -abslog="$L/nethost_$TAG.log" > /dev/null 2>&1 & H=$!
 K=
 if waitfor "$L/nethost_$TAG.body"; then
 	timeout 900 "$EXE" "$R/Overprint.uproject" "127.0.0.1:$PORT" $C -OPAuto $4 -abslog="$L/netclient_$TAG.log" > /dev/null 2>&1 & K=$!

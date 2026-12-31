@@ -263,7 +263,8 @@ void UOPLagCompComponent::OnRep_Snap()
 			E.WinNum = 0;
 		}
 	}
-	const bool bChange = Snaps.Num() == 0 || FVector::DistSquared(FVector(Snap.Loc), Snaps.Last().L) > 0.0025 || FMath::Abs(FMath::FindDeltaAngleDegrees(Snap.Yaw * (360.f / 65536.f), Snaps.Last().Yaw)) > 0.01f;
+	// said by the server: the last step and the stop often share one packet, and a guess from the position would then hold the clock until the next heartbeat
+	const bool bChange = (Snap.Flags & 4) == 0;
 	if (Snap.Time > E.Newest) { E.Newest = Snap.Time; E.bNewestMoving = bChange; }
 	else if (Snap.Time == E.Newest) E.bNewestMoving |= bChange;
 
@@ -273,7 +274,7 @@ void UOPLagCompComponent::OnRep_Snap()
 	{ const double G = (Snap.Time - Snaps.Last().T) * 1000.0; DbgGapSum += G; DbgGapMax = FMath::Max(DbgGapMax, G); ++DbgGapN; }
 #endif
 	FRec R;
-	R.T = Snap.Time; R.L = FVector(Snap.Loc); R.Yaw = Snap.Yaw * (360.f / 65536.f); R.HH = Snap.HalfH; R.Pitch = (float)Snap.Pitch * (180.f / 255.f) - 90.f; R.bAir = (Snap.Flags & 1) != 0; R.bFromRest = (Snap.Flags & 2) != 0;
+	R.T = Snap.Time; R.L = FVector(Snap.Loc); R.Yaw = Snap.Yaw * (360.f / 65536.f); R.HH = Snap.HalfH; R.Pitch = (float)Snap.Pitch * (180.f / 255.f) - 90.f; R.bAir = (Snap.Flags & 1) != 0; R.bFromRest = (Snap.Flags & 2) != 0; R.bRest = (Snap.Flags & 4) != 0;
 	Snaps.Add(R);
 	if (Snaps.Num() > 32) Snaps.RemoveAt(0, Snaps.Num() - 32, EAllowShrinking::No);
 }
@@ -325,7 +326,7 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 			S.Loc = FVector_NetQuantize100(P.Location);
 			// a change after a rest: the client must not spread it over the whole time since the previous snapshot (it was sent long ago)
 			const bool bFromRest = bChanged && (!bSnapMoved || (Snap.Flags & 2) != 0 && Snap.Time == Now);
-			S.Yaw = Yaw; S.HalfH = HH; S.Pitch = Pit; S.Flags = (P.bAir ? 1 : 0) | (bFromRest ? 2 : 0); S.Time = Now;
+			S.Yaw = Yaw; S.HalfH = HH; S.Pitch = Pit; S.Flags = (P.bAir ? 1 : 0) | (bFromRest ? 2 : 0) | (bChanged || OPNetOld() ? 0 : 4); S.Time = Now;
 			Snap = S;
 			LastSnapSend = Now;
 		}
@@ -412,7 +413,7 @@ void UOPLagCompComponent::UpdateVisual(double RT)
 	{
 		const FRec& R = Snaps[A];
 		Loc = R.L; Yaw = R.Yaw; HHv = R.HH; Pitv = R.Pitch; bAirV = R.bAir;
-		if (A > 0)
+		if (A > 0 && !R.bRest)   // at rest there is no velocity to carry on
 		{
 			const FRec& Pv = Snaps[A - 1];
 			const double Span = R.T - HeldUntil(Pv, R);

@@ -107,7 +107,20 @@ Model odtwarza wzory w Pythonie, nie uruchamia kodu gry.
 
 Dodatkowe migawki: +0,15 %. Krok biegnącego gracza na klatkę: tak samo równy jak dotąd.
 
-### Pomiar w grze: DO POWTÓRZENIA
-Wszystkie pary z 24.12 (14:46–15:40) szły przy procesorze zajętym w 80–100 % (gra użytkownika i inne kopie), a od 15:20 dodatkowo z klientem na cudzym serwerze. Nie są dowodem.
-Powtórka na wolnym komputerze: `bash Scripts/netab_all.sh 31 c0 c4 cl ch c0 c4 cl`, potem `python Scripts/bodylog_an.py c0o31,c0o35 c0n31,c0n35 ...` i `python Scripts/headbox_an.py <nazwa>`.
+### Pomiar w grze (31.12.2026)
+Pary stara (`-OPNetOld`) i nowa, po jednej na warunek: bez opóźnienia (c0), opóźnienie 20 ms ±10 (c4), 20 ms i strata 2 % (cl). Procesor przed startem zajęty w 26–59 %, więc wartości bezwzględne są przybliżone.
+
+| | stara | nowa |
+| --- | --- | --- |
+| opóźnienie obrazu, mediana (c0 / c4 / cl) | 29,3 / 47,7 / 51,1 ms | 29,4 / 47,5 / 50,8 ms |
+| błąd ciała w pierwszych 8 s, najgorszy | 82 / 89 / 217 cm | 2,6 / 2,9 / 8,0 cm |
+| ruszanie i zatrzymanie, p99 | 12,9 / 9,5 / 7,3 cm | 4,4 / 2,2 / 1,8 cm |
+| nierówność kroku w biegu, mediana | 0,13 cm | 0,03 cm |
+
+- Wada znaleziona w tej parze: gdy wszyscy stali, zegar obrazu zatrzymywał się na 75–190 ms do następnego odświeżenia co 0,25 s (59–121 klatek w biegu, w starej 0). Klient zgadywał „ruch” z pozycji, a ostatni krok i zatrzymanie często przychodzą w jednym pakiecie.
+  Teraz mówi to serwer (`Flags`, bit 2 = poza jak klatkę wcześniej). Powtórka (c0, c4, deathmatch): takich klatek nie ma poza dołączeniem; ruszanie i zatrzymanie p99 0,3–0,5 cm. Lista takich klatek: `Saved/late.py`.
+- Deathmatch, 30 ms w jedną stronę: serwer potwierdził 37 z 38 trafień klienta (jedno w chwili śmierci), korekty ruchu 0; stara wersja 47 z 47, korekty 2 (najwyżej 1,4 cm). Dawne korekty ok. 55 cm nie wróciły.
+- Nie sprawdzono: 5 na 5 ze strzelającym klientem na nowym zegarze, internetu z drugą osobą. Głowa przy zmianie kucania po poprawce: p95 2,2 cm (c0) i 2,8 cm (c4).
+
+Powtórka: `bash Scripts/netab_all.sh <nr> c0 c4 cl`, potem `python Scripts/bodylog_an.py <nazwy>` i `python Scripts/headbox_an.py <nazwa>`. Inny tryb: `URL=... bash Scripts/netab.sh`.
 Każdy bieg ma własny port. Zapis ciał idzie do `Saved/Logs/*.body`, bo zwykły log przy tej liczbie wierszy spóźniał się o minutę.
