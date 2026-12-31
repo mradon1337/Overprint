@@ -7,6 +7,7 @@
 #include "OPDressInternal.h"
 #include "OPCover.h"
 #include "OPMap.h"
+#include "OPMapRemap.h"
 #include "OPKit.h"
 #include "OPDressMarks.h"
 #include "OPDressNature.h"
@@ -481,7 +482,8 @@ namespace OPDr
 				if (N.StartsWith(TEXT("na_mon")) || N.StartsWith(TEXT("nb_sign")) || N.StartsWith(TEXT("dt_tiles")) || N.StartsWith(TEXT("shopfront")) || N.StartsWith(TEXT("planter_stone"))) Off = FVector(0.f, 0.6f, 0.f);
 				else if (N.StartsWith(TEXT("cornice_"))) Off = FVector(0.f, 0.3f, -0.3f);
 				else if (N.StartsWith(TEXT("step_edge"))) Off = FVector(0.f, 0.3f, 0.3f);
-				else if (N.StartsWith(TEXT("quoin_"))) Off = FVector(0.f, 0.f, -0.3f);
+				else if (N.StartsWith(TEXT("quoin_"))) Off = FVector(0.f, 0.f, -0.7f);
+				else if (N.StartsWith(TEXT("arch_")) || N.StartsWith(TEXT("bridge_arch"))) { P.T.SetScale3D(P.T.GetScale3D() * FVector(0.9985, 1., 1.)); ++NKit; }   // its springing ends lie in the plane of the wall coat
 				else if (N.StartsWith(TEXT("door_"))) Off = FVector(0.f, 0.3f, 0.f);
 				else if (N == TEXT("candles")) Off = FVector(0.f, 0.f, 0.6f);
 				if (!Off.IsZero()) { P.T.AddToTranslation(R.RotateVector(Off)); ++NKit; }
@@ -669,7 +671,7 @@ namespace OPDr
 	// ------------------------------------------------------------------------------------------------ house fronts of three passages
 	/** Three narrow passages of side A are built of long bare walls or of 1 m slots (which would all be bare stone). Each side is cut into
 	 *  house fronts of different colours, with a pilaster on every cut. Colour only: the same 6 cm slab, no collision. Cells: along = x or y. */
-	struct FPassage { bool bAlongX; float Fixed, Yaw, From, To; float Cut[3]; int32 NCut; int32 Col[4]; };   // Col: 0 slate, 1 teal, 2 plum, 3 amber
+	struct FPassage { bool bAlongX; float Fixed, Yaw, From, To; float Cut[3]; int32 NCut; int32 Col[4]; float New(float U) const { return bAlongX ? OPMapRemap::X(U) : OPMapRemap::Y(U); } };   // layout 1 cells, New() = present ones   // Col: 0 slate, 1 teal, 2 plum, 3 amber
 	static const FPassage GPassages[] = {
 		{ true,  41.f,  90.f, 36.f, 68.f, { 45.f, 54.f, 60.5f }, 3, { 0, 3, 2, 1 } },   // zaulek, north side
 		{ true,  46.f, -90.f, 36.f, 68.f, { 43.f, 52.f, 63.f }, 3, { 3, 2, 1, 0 } },    // zaulek, south side
@@ -700,12 +702,12 @@ namespace OPDr
 		const float Cx = Loc.X / 100.f + AOPMap::GW * 0.5f, Cy = Loc.Y / 100.f + AOPMap::GH * 0.5f;
 		for (const FPassage& P : GPassages)
 		{
-			const float Along = P.bAlongX ? Cx : Cy, Fix = P.bAlongX ? Cy : Cx;
-			if (FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, P.Yaw)) < 1.f && FMath::Abs(Fix - P.Fixed) < 0.1f && Along > P.From && Along < P.To) return &P;
+			const float Along = P.bAlongX ? Cx : Cy, Fix = P.bAlongX ? Cy : Cx, Fixed = P.bAlongX ? OPMapRemap::Y(P.Fixed) : OPMapRemap::X(P.Fixed);
+			if (FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, P.Yaw)) < 1.f && FMath::Abs(Fix - Fixed) < 0.1f && Along > P.New(P.From) && Along < P.New(P.To)) return &P;
 		}
 		return nullptr;
 	}
-	int32 PassageColumn(const FPassage& P, float Along) { int32 i = 0; while (i < P.NCut && Along >= P.Cut[i]) ++i; return P.Col[i]; }
+	int32 PassageColumn(const FPassage& P, float Along) { int32 i = 0; while (i < P.NCut && Along >= P.New(P.Cut[i])) ++i; return P.Col[i]; }
 
 	/** One accent (shutters, doors, floor border) per area: its identity colour. */
 	FName AccentOf(int32 AreaId, int32 Grp)
@@ -816,7 +818,7 @@ namespace OPDr
 			float From = Lo;
 			for (int32 i = 0; i <= Ps->NCut; ++i)
 			{
-				const float To = i < Ps->NCut ? FMath::Clamp(Ps->Cut[i], From, Hi) : Hi;
+				const float To = i < Ps->NCut ? FMath::Clamp(Ps->New(Ps->Cut[i]), From, Hi) : Hi;
 				if (To - From > 0.001f)
 				{
 					const float Ua = UOf(From), Ub = UOf(To); const FCol Pc = PassageColour(Ps->Col[i]);
@@ -827,8 +829,8 @@ namespace OPDr
 			const FLinearColor Stone(0.82f, 0.80f, 0.76f);
 			for (int32 i = 0; i < Ps->NCut; ++i)
 			{
-				if (Ps->Cut[i] < Lo || Ps->Cut[i] >= Hi) continue;
-				const float Uk = UOf(Ps->Cut[i]), Top = T - 36.f;   // a solid pilaster on the cut: base block, shaft, cap under the cornice
+				const float CutN = Ps->New(Ps->Cut[i]); if (CutN < Lo || CutN >= Hi) continue;
+				const float Uk = UOf(CutN), Top = T - 36.f;   // a solid pilaster on the cut: base block, shaft, cap under the cornice
 				const int32 Lk = GLink++;
 				auto Part = [&](float Zc, const FVector& Sz) { Put(NCube, F.P(Uk, 0.f, Zc), Psi, Sz / 100.f, Stone, FName("Stone"), NAME_None, CCore, false, AWall, GNone, -1, Lk); };
 				Part(Base + 30.f, FVector(44.f, 24.f, 60.f)); Part((Base + 60.f + Top) * 0.5f, FVector(32.f, 18.f, Top - Base - 60.f)); Part(Top - 10.f, FVector(44.f, 24.f, 20.f));
@@ -1004,6 +1006,12 @@ namespace OPDr
 					for (float v = 6.f; v > VEnd + 1.f; v -= 50.f)   // from behind the eave: nothing shows under the overhang
 					{
 						const float vc = FMath::Max(v - 25.f, VEnd);
+						// a lower house next door: the gable goes down to its top, or the roof would float over a gap
+						{
+							int32 Qx, Qy; float Tn = -1.f;   // the roof may reach over the corner: look a little further in when that is the open side
+							for (const float In : { 10.f, -40.f, 40.f, 100.f }) if (Tn < 0.f && vc < -10.f && C.Map->WorldToCell(F.P(e == 0 ? RU0 + In : RU1 - In, vc, 0.f), Qx, Qy)) Tn = WallTopAt(C.Map, Qx, Qy);
+							if (Tn > 0.f && Tn < T - 30.f) Box(F.P(Ue, vc, (Tn - 6.f + T) * 0.5f), Psi, FVector(6.f, 50.f, T - Tn + 6.f), Plaster, Tint, CMid, false, ARoof, GNone, -1);
+						}
 						const float Hh = 3.f + 0.532f * ((vc >= VRr) ? (30.f - vc) : ((30.f - VRr) - (VRr - vc)));
 						if (Hh < 6.f) continue;
 						const float Ht = FMath::Max(Hh - 10.f, 4.f);   // the steps end inside the sloping board below
@@ -1278,10 +1286,19 @@ namespace OPDr
 			Put(Ch.Piece, Cell(i, j) + Ch.Offset + FVector(0, 0, k * 100.f), Ch.Yaw, FVector(1.f), FLinearColor(T, T, T), NAME_None, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
 			return true;
 		};
+		// stone base with an open wooden box on top, soil a little below the rim; as high as the cover
+		auto Planter = [&](const FVector& Cc, float H)
+		{
+			Box(Cc + FVector(0, 0, (H - 52.f) * 0.5f), 0.f, FVector(100.f, 100.f, H - 52.f), FName("Stone"), FLinearColor(0.62f, 0.58f, 0.52f), CCore, true, AGround);
+			Box(Cc + FVector(0, 0, H - 51.f), 0.f, FVector(104.f, 104.f, 6.f), FName("Trim"), FLinearColor(0.75f, 0.72f, 0.66f), CCore, true);
+			Put(FName("cv_planter"), Cc + FVector(0, 0, H - 48.f), 0.f, FVector(1.f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
+		};
+		auto TreeAt = [&](int32 i, int32 j) { int32 X, Y; return M->WorldToCell(Cell(i, j), X, Y) && OPCover::HasTree(M, X, Y); };   // the tree itself: OPDressNature.cpp
 		if (Tag == TEXT("crate") || Tag == TEXT("crate2") || Tag == TEXT("cart") || Tag == TEXT("barrels"))
 		{
 			for (int32 j = 0; j < Hh; ++j) for (int32 i = 0; i < W; ++i)
 			{
+				if (TreeAt(i, j)) { Planter(Cell(i, j), Hc); continue; }
 				const uint32 Hs = (uint32)(Idx * 13 + i * 5 + j * 7);
 				for (int32 k = 0; k < FMath::RoundToInt(Hc / 100.f); ++k)
 				{
@@ -1304,6 +1321,7 @@ namespace OPDr
 			for (int32 j = 0; j < Hh; ++j) for (int32 i = 0; i < W; ++i)
 			{
 				const FVector Cc = Cell(i, j);
+				if (TreeAt(i, j)) { Planter(Cc, Hc); continue; }
 				Put(FName("cv_pallet"), Cc, 0.f, FVector(1.f), White, NAME_None, NAME_None, CCore, true, AGround, GNone, -1);
 				for (int32 a = 0; a < 2; ++a) for (int32 b = 0; b < 2; ++b)
 					Put(FName("barrel_a"), Cc + FVector((a - 0.5f) * 50.f, (b - 0.5f) * 50.f, 43.f), 90.f * (int32)(H01(Idx, i + a, j + b) * 4.f), FVector(0.68f, 0.68f, 0.6f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
@@ -1320,10 +1338,8 @@ namespace OPDr
 			for (int32 j = 0; j < Hh; ++j) for (int32 i = 0; i < W; ++i)
 			{
 				const FVector Cc = Cell(i, j);
-				Box(Cc + FVector(0, 0, 24.f), 0.f, FVector(100.f, 100.f, 48.f), FName("Stone"), FLinearColor(0.62f, 0.58f, 0.52f), CCore, true, AGround);
-					Box(Cc + FVector(0, 0, 49.f), 0.f, FVector(104.f, 104.f, 6.f), FName("Trim"), FLinearColor(0.75f, 0.72f, 0.66f), CCore, true);
-				// an open wooden box up to the cover height with soil a little below the rim
-				Put(FName("cv_planter"), Cc + FVector(0, 0, 52.f), 0.f, FVector(1.f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
+				Planter(Cc, 100.f);
+				if (TreeAt(i, j)) continue;
 				Put(FName("cv_plant"), Cc + FVector(0, 0, 86.f), 90.f * (int32)(H01((uint32)(Idx * 7 + i), j, 3) * 4.f), FVector(0.93f, 0.93f, 1.f), White, NAME_None, NAME_None, CMid, true, AFree, GNone, -1);
 			}
 		}
@@ -1864,6 +1880,9 @@ namespace OPDress
 			const FOPMapSlot& W = S[w]; const FString N0 = Inf(W.Info, TEXT("n0")), N1 = Inf(W.Info, TEXT("n1"));
 			const int32 A = N0.IsEmpty() ? -1 : FCString::Atoi(*N0), B = N1.IsEmpty() ? -1 : FCString::Atoi(*N1);
 			const int32 K0 = (int32)(H01(w, 7) * 4.f);
+			// a wall along a ramp comes in 1 m slots: they are one house, not a row of coloured stripes
+			if (A >= 0 && A < S.Num() && C.HouseK[A] >= 0 && W.Len <= 1.01f && S[A].Len <= 1.01f && FMath::Abs(FMath::FindDeltaAngleDegrees(W.Yaw, S[A].Yaw)) < 1.f
+				&& FMath::Abs(FVector::DotProduct(W.Loc - S[A].Loc, FRotator(0.f, W.Yaw, 0.f).Vector())) < 5.f) { C.HouseK[w] = C.HouseK[A]; continue; }
 			for (int32 t = 0; t < 4; ++t)
 			{
 				const int32 K = (K0 + t) & 3;
@@ -1927,8 +1946,19 @@ namespace OPDress
 				for (const FBox& R : Cache.Roofs) if (R.Max.X > Foot.Min.X && R.Min.X < Foot.Max.X && R.Max.Y > Foot.Min.Y && R.Min.Y < Foot.Max.Y) Z = FMath::Max(Z, R.Max.Z);
 				return Z;
 			};
-			// the gates at both ends of the map (cells 2 and 109): no wall-rhythm piece may stand in the gate opening (the check sees the same boxes)
-			for (const float Gx : { -5400.f, 5300.f }) for (const TCHAR* Pf : { TEXT("buttress"), TEXT("pilaster"), TEXT("flue_"), TEXT("skirt_stones") }) RemovePlaced(Pf, Gx, 0.f, 420.f, -1e6f, 1e6f);
+			Sk.Letter = [](const FBox& Foot)   // a site letter on the wall whose front (2.6 m) reaches into this box
+			{
+				for (const FPlaced& P : GPlaced)
+				{
+					if (!P.Piece.ToString().StartsWith(TEXT("wall_letter"))) continue;
+					FVector Mn, Mx; if (!LocalBounds(P.Piece, Mn, Mx)) continue;
+					FBox B = FBox(Mn, Mx).TransformBy(P.T); B += B.ShiftBy(P.T.GetRotation().RotateVector(FVector::YAxisVector) * 260.f);
+					if (B.Intersect(Foot)) return true;
+				}
+				return false;
+			};
+			// the gates at both ends of the map (cells 2 and 109 of layout 1): no wall-rhythm piece may stand in the gate opening (the check sees the same boxes)
+			for (const float Gx : { OPMapRemap::World(FVector(-5400.f, 0.f, 0.f)).X, OPMapRemap::World(FVector(5300.f, 0.f, 0.f)).X }) for (const TCHAR* Pf : { TEXT("buttress"), TEXT("pilaster"), TEXT("flue_"), TEXT("skirt_stones") }) RemovePlaced(Pf, Gx, OPMapRemap::World(FVector::ZeroVector).Y, 420.f, -1e6f, 1e6f);
 			OPMarks::Build(Map, Sk);
 		}
 		OPDressDetail::Scenes(C);   // hand-placed scenes (after the signs and landmarks, which keep their places)
@@ -1997,8 +2027,9 @@ namespace OPDress
 			{ TEXT("x_planter_targ"), 25.f, 20.f, -45.f, -20.f }, { TEXT("x_planter_plac"), 66.5f, 56.f, -37.f, -20.f }, { TEXT("x_stall_front"), 28.5f, 18.5f, -45.f, -14.f }, { TEXT("x_stall_back"), 32.5f, 14.5f, 127.f, -14.f },
 			{ TEXT("x_stall_rynek"), 38.5f, 55.f, -31.f, -12.f }, { TEXT("x_drum_e"), 83.5f, 19.5f, 180.f, -8.f }, { TEXT("x_drum_n"), 80.5f, 23.f, -90.f, -8.f }, { TEXT("x_cart"), 24.f, 78.5f, -39.f, -20.f },
 			{ TEXT("x_barrels"), 53.5f, 22.5f, 135.f, -20.f }, { TEXT("x_rack"), 74.5f, 14.5f, -39.f, -10.f }, { TEXT("x_square_rynek"), 62.f, 48.f, 140.f, -14.f }, { TEXT("x_square_plac"), 58.f, 52.f, 35.f, -14.f } };
-		for (const FV& E : V)
+		for (const FV& E0 : V)
 		{
+			FV E = E0; E.X = OPMapRemap::X(E.X); E.Y = OPMapRemap::Y(E.Y);   // written in layout 1 cells
 			int32 X = (int32)E.X, Y = (int32)E.Y;
 			auto Free = [&](int32 A, int32 B) { const char Ch = Map->GetCell(A, B); return Ch == '.' || Ch == 'A' || Ch == 'B' || Ch == 'T' || Ch == 'D'; };
 			for (int32 R = 0; R < 8 && !Free(X, Y); ++R) for (int32 dy = -R; dy <= R; ++dy) for (int32 dx = -R; dx <= R; ++dx) if (!Free(X, Y) && Free((int32)E.X + dx, (int32)E.Y + dy)) { X = (int32)E.X + dx; Y = (int32)E.Y + dy; }
@@ -2009,7 +2040,8 @@ namespace OPDress
 		// -OPTourOnly=flick: the distant town from a camera stepping 10 cm sideways (and twice from the same spot, the noise floor), for window shimmer
 		if (FCString::Stristr(FCommandLine::Get(), TEXT("OPTourOnly=flick")))
 		{
-			const FVector Base((80.5f - AOPMap::GW * 0.5f) * 100.f, (23.5f - AOPMap::GH * 0.5f) * 100.f, Map->FloorZ(80, 23) + 165.f);
+			const float Bx = OPMapRemap::X(80.5f), By = OPMapRemap::Y(23.5f);
+			const FVector Base((Bx - AOPMap::GW * 0.5f) * 100.f, (By - AOPMap::GH * 0.5f) * 100.f, Map->FloorZ((int32)Bx, (int32)By) + 165.f);
 			const FRotator Rot(8.f, -90.f, 0.f);
 			static TArray<FString> Names; Names.Reset();
 			Names.Add(TEXT("flick_ref_a")); Names.Add(TEXT("flick_ref_b"));

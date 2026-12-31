@@ -148,11 +148,11 @@ void FOPKitScatter::Flush()
 	Buckets.Reset();
 }
 
-void OPKitBuildSkyline(FOPKitScatter& S, const FVector& Centre, float Scale, float Yaw)
+void OPKitBuildSkyline(FOPKitScatter& S, const FVector& Centre, float Scale, float Yaw, float ScaleZ)
 {
 	for (const FOPNatPiece& P : OPKitNaturePieces())
 		if (P.Has(OPKit_Skyline) && !P.Has(OPKit_Life))
-			S.Add(P.Name, FTransform(FRotator(0.f, Yaw, 0.f), Centre, FVector(Scale)));
+			S.Add(P.Name, FTransform(FRotator(0.f, Yaw, 0.f), Centre, FVector(Scale, Scale, ScaleZ > 0.f ? ScaleZ : Scale)));
 }
 
 // ------------------------------------------------------------------------------------------------ dev scene

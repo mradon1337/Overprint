@@ -2,6 +2,7 @@
 #include "OPEnv.h"
 #include "OPSettings.h"
 #include "OPMap.h"
+#include "OPMapRemap.h"
 #include "OPBreakable.h"
 #include "OPKitNature.h"
 #include "OPVisuals.h"
@@ -93,7 +94,7 @@ static void OPPerfAB(UWorld* W, AOPMap* Map, AActor*& Cam)
 		FPlatformMisc::RequestExit(false);
 		return;
 	}
-	const float* Vw = Views[V];
+	const float* Vo = Views[V]; const float Vw[5] = { OPMapRemap::X(Vo[0]), OPMapRemap::Y(Vo[1]), Vo[2], Vo[3], Vo[4] };
 	Cam->SetActorLocationAndRotation(FVector((Vw[0] - AOPMap::GW * 0.5f) * 100.f, (Vw[1] - AOPMap::GH * 0.5f) * 100.f, Map->FloorZ((int32)Vw[0], (int32)Vw[1]) + Vw[2]), FRotator(Vw[4], Vw[3], 0.f));
 	PC->SetViewTarget(Cam); if (PC->MyHUD) PC->MyHUD->bShowHUD = false;
 	for (TActorIterator<AOPCharacter> It(W); It; ++It) It->SetActorHiddenInGame(true);

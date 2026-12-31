@@ -2,6 +2,7 @@
 // Files go to Saved/Shots/cv_*.png and br_*.png, then the game quits.
 #include "OPCoverShot.h"
 #include "OPMap.h"
+#include "OPMapRemap.h"
 #include "OPKit.h"
 #include "OPBreakable.h"
 #include "Camera/CameraActor.h"
@@ -20,7 +21,8 @@
 void UOPCoverShot::Plan(AOPMap* Map)
 {
 	// every cover model, one at a time, on the open floor of the garage
-	const FVector Spot((101.f - AOPMap::GW * 0.5f) * 100.f, (50.f - AOPMap::GH * 0.5f) * 100.f, Map->FloorZ(101, 50));
+	const float Sx = OPMapRemap::X(101.f), Sy = OPMapRemap::Y(50.f);
+	const FVector Spot((Sx - AOPMap::GW * 0.5f) * 100.f, (Sy - AOPMap::GH * 0.5f) * 100.f, Map->FloorZ((int32)Sx, (int32)Sy));
 	for (const FOPKitPiece& P : FOPKit::All())
 	{
 		const FString N = P.Name.ToString();

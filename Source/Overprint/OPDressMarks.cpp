@@ -7,6 +7,7 @@
 #include "OPLanterns.h"
 #include "OPWall.h"
 #include "OPMap.h"
+#include "OPMapRemap.h"
 #include "OPKit.h"
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
@@ -53,7 +54,9 @@ namespace OPMarksNS
 		uint32 H = A * 73856093u ^ B * 19349663u ^ C * 83492791u ^ 0x9e3779b9u; H ^= H >> 13; H *= 0x5bd1e995u; H ^= H >> 15;
 		return (H & 0xFFFFFF) / 16777216.f;
 	}
-	FVector CellW(float X, float Y, float Z = 0.f) { return FVector((X - GWc * 0.5f) * 100.f, (Y - GHc * 0.5f) * 100.f, Z); }
+	/** layout 1 cell coordinates (everything written by hand in this file) -> world */
+	FVector CellW(float X, float Y, float Z = 0.f) { return FVector((OPMapRemap::X(X) - GWc * 0.5f) * 100.f, (OPMapRemap::Y(Y) - GHc * 0.5f) * 100.f, Z); }
+	float FloorAtOld(AOPMap* M, float X, float Y) { return M->FloorZ((int32)OPMapRemap::X(X), (int32)OPMapRemap::Y(Y)); }
 	bool Bounds(FName P, FVector& Mn, FVector& Mx)
 	{
 		if (P == NCube || P == NCyl) { Mn = FVector(-50.f); Mx = FVector(50.f); return true; }
@@ -241,8 +244,8 @@ namespace OPMarksNS
 	const FSignSpec GSpecs[] = {
 		{ TEXT("att_N_A"), 20.5f, 40.5f, 0 }, { TEXT("att_S_B"), 20.5f, 58.5f, 1 }, { TEXT("att_mid_A"), 33.5f, 47.5f, 0 }, { TEXT("att_mid_B"), 33.5f, 53.5f, 1 },
 		{ TEXT("plac_A"), 66.5f, 43.5f, 0 }, { TEXT("plac_B"), 66.5f, 55.5f, 1 }, { TEXT("rynek_B"), 42.5f, 55.5f, 1 }, { TEXT("zaulek_A"), 42.5f, 43.5f, 0 },
-		{ TEXT("rot_A_to_B"), 96.5f, 27.5f, 1 }, { TEXT("rot_B_to_A"), 94.5f, 69.5f, 0 }, { TEXT("ashort_B"), 75.5f, 33.5f, 1 }, { TEXT("bshort_A"), 78.5f, 63.5f, 0 },
-		{ TEXT("def_N_A"), 102.5f, 41.5f, 0 }, { TEXT("def_S_B"), 106.5f, 58.5f, 1 }, { TEXT("def_W_A"), 90.5f, 46.5f, 0 }, { TEXT("def_W_B"), 90.5f, 46.5f, 1 } };
+		{ TEXT("rot_A_to_B"), 96.5f, 27.5f, 1 }, { TEXT("rot_B_to_A"), 93.0f, 69.5f, 0 }, { TEXT("ashort_B"), 75.5f, 33.5f, 1 }, { TEXT("bshort_A"), 78.5f, 63.5f, 0 },
+		{ TEXT("def_N_A"), 102.5f, 41.5f, 0 }, { TEXT("def_S_B"), 106.5f, 58.5f, 1 }, { TEXT("def_W_A"), 90.5f, 46.5f, 0 }, { TEXT("def_W_B"), 94.0f, 47.5f, 1 } };
 
 	void PlaceArrowSign(AOPMap* M, const FSignSpec& Sp, int32 Try = 0)   // tries: 0 free wall in view, 1 crowded or short wall in view, 2 and 3 the same out of view
 	{
@@ -370,6 +373,11 @@ namespace OPMarksNS
 			bool bNear = false;
 			for (const FOPMapSlot& A : S) if (A.Kind == TEXT("arch") && FVector::Dist2D(A.Loc, Pos) < 420.f) bNear = true;
 			for (const FBridgeRec& B : GBridges) if (FVector::Dist2D(B.Pos, Pos) < 1500.f) bNear = true;
+			{
+				const FVector Hs(K.bCrossY ? 59.f : K.Span * 50.f + 45.f, K.bCrossY ? K.Span * 50.f + 45.f : 59.f, 400.f); const FBox Foot(Pos - Hs, Pos + Hs + FVector(0.f, 0.f, 500.f));
+				if (GS.Letter && GS.Letter(Foot)) bNear = true;
+				for (const FSignRec& G : GSigns) if (FBox(G.Centre - FVector(200.f), G.Centre + FVector(200.f)).ExpandBy(G.N.GetAbs() * 80.f).Intersect(Foot)) bNear = true;
+			}
 			if (bNear) continue;
 			const FName Pc = K.Span == 5 ? FName("bridge_arch_500") : FName("bridge_arch_600");
 			const float Psi = K.bCrossY ? 90.f : 0.f;
@@ -564,7 +572,7 @@ namespace OPMarksNS
 		for (const float U : { GateU - 330.f, GateU + 330.f, GateU - 820.f, GateU + 820.f }) Lamp(F, U);
 		// floor: medallion in the middle, border strips round it
 		{
-			const FVector C = CellW(10.f, 50.f); const float Fz = M->FloorZ(10, 50);
+			const FVector C = CellW(10.f, 50.f); const float Fz = FloorAtOld(M, 10.f, 50.f);
 			PutQ(FName("floor_medallion_400"), FVector(C.X, C.Y, Fz + 1.f), FQuat::Identity, FVector(1.f), NAME_None, NAME_None, CMid, false, KFlat, FLinearColor(0.85f, 0.82f, 0.78f));
 			for (int32 s = -1; s <= 1; s += 2) for (int32 i = -4; i <= 4; ++i)
 			{
@@ -585,7 +593,13 @@ namespace OPMarksNS
 			const FFace F = FaceOf(*E);
 			// workshop gate: stone frame, dark leaf, iron gate
 			float Ug = 0.f;
-			for (const float Try : { 0.f, 100.f, -100.f, 200.f, -200.f, 300.f, -300.f }) if (FreeBox(RegionBox(F, Try - 250.f, Try + 250.f, 3.5f, 20.f, 0.f, 400.f))) { Ug = Try; break; }
+			for (float D = 0.f; D <= E->Len * 0.5f - 260.f; D += 25.f)
+			{
+				bool bFree = false;
+				for (const float Try : { D, -D }) if (!bFree && FreeBox(RegionBox(F, Try - 250.f, Try + 250.f, 3.5f, 20.f, 0.f, 400.f))) { Ug = Try; bFree = true; }
+				if (bFree) break;
+				if (D + 25.f > E->Len * 0.5f - 260.f) UE_LOG(LogTemp, Display, TEXT("OPMARKS no free place for the workshop gate on the %.0f cm wall"), E->Len);
+			}
 			OPWall::AddFixed(RegionBox(F, Ug - 235.f, Ug + 235.f, 0.f, 16.f, 4.f, 392.f), F.N, TEXT("workshopgate"));
 			CubeF(F, Ug, 6.f, 168.f, FVector(400.f, 8.f, 336.f), FName("StoneDark"), KWall, CMid);
 			PutQ(FName("gate_iron"), F.P(Ug, 7.f, 0.f), F.Q(), FVector(1.5f, 1.f, 1.38f), FName("Stone"), FName("Iron"), CMid, false, KWall);
@@ -615,7 +629,7 @@ namespace OPMarksNS
 			if (R.Len >= 450.f) { Vent(G, 0.f, 70.f); Pipe(G, R.Len * 0.5f - 80.f); Frieze(G, -R.Len * 0.5f + 100.f, R.Len * 0.5f - 100.f, 420.f, 0); }
 		}
 		// floor drains and canal covers across the yard
-		const FVector C = CellW(101.5f, 50.f); const float Fz = M->FloorZ(101, 50);
+		const FVector C = CellW(101.5f, 50.f); const float Fz = FloorAtOld(M, 101.5f, 50.f);
 		for (int32 i = -2; i <= 2; ++i) PutQ(FName("canal_cover_100"), FVector(C.X + i * 100.f, C.Y + 80.f, Fz + 0.5f), FQuat::Identity, FVector(1.f), NAME_None, NAME_None, CSmall, false, KFlat);
 		for (int32 i = -1; i <= 1; ++i) PutQ(FName("drain_cover_100"), FVector(C.X + i * 260.f, C.Y - 120.f, Fz + 0.6f), FQuat::Identity, FVector(1.f), NAME_None, NAME_None, CSmall, false, KFlat);
 	}
@@ -751,10 +765,10 @@ namespace OPMarks
 		FString Skip; FParse::Value(FCommandLine::Get(), TEXT("OPMarksSkip="), Skip);   // dev: comma list of towers,bridges,spawn,garage,signs,market,plaza,lanes (draw-call measurement by category)
 		auto On = [&](const TCHAR* K) { return !Skip.Contains(K); };
 		if (On(TEXT("towers"))) { PlaceTower(Map, FName("tower_clock_1200"), 71.5f, 24.5f, 165.f, 880.f, 0); PlaceTower(Map, FName("tower_dome_1200"), 70.5f, 65.5f, 230.f, 800.f, 1); }
-		if (On(TEXT("bridges"))) PlaceBridges(Map);
 		if (On(TEXT("spawn"))) DressAttackSpawn(Map);
 		if (On(TEXT("garage"))) DressGarage(Map);
 		if (On(TEXT("signs"))) for (const FSignSpec& Sp : GSpecs) PlaceArrowSign(Map, Sp);
+		if (On(TEXT("bridges"))) PlaceBridges(Map);   // after the signs: a bridge must not stand in front of one
 		if (On(TEXT("market"))) DressMarket(Map);
 		if (On(TEXT("plaza"))) DressPlaza(Map);
 		if (On(TEXT("lanes"))) DressLanes(Map);
@@ -860,7 +874,7 @@ namespace OPMarks
 			{
 				TArray<FVector> Path; const FVector From = S.Centre + S.N * 600.f; int32 FX, FY;
 				// start from the viewer side: the decision point itself is stored in the spec table, find it by name
-				for (const FSignSpec& Sp : GSpecs) if (S.Name == Sp.Name) { const FVector P0 = CellW(Sp.X, Sp.Y, M->FloorZ((int32)Sp.X, (int32)Sp.Y)); if (M->FindPath(P0, M->GetBombsiteCenter(S.Site), Path) && Path.Num() > 1) { float Acc = 0.f; FVector Last = P0; for (const FVector& Q : Path) { Acc += FVector::Dist2D(Last, Q); Last = Q; if (Acc >= 700.f) break; } const FVector V = Last - P0; MapDir = FVector2D(V.X, V.Y).GetSafeNormal(); bMap = true; } }
+				for (const FSignSpec& Sp : GSpecs) if (S.Name == Sp.Name) { const FVector P0 = CellW(Sp.X, Sp.Y, FloorAtOld(M, Sp.X, Sp.Y)); if (M->FindPath(P0, M->GetBombsiteCenter(S.Site), Path) && Path.Num() > 1) { float Acc = 0.f; FVector Last = P0; for (const FVector& Q : Path) { Acc += FVector::Dist2D(Last, Q); Last = Q; if (Acc >= 700.f) break; } const FVector V = Last - P0; MapDir = FVector2D(V.X, V.Y).GetSafeNormal(); bMap = true; } }
 				(void)From; (void)FX; (void)FY;
 			}
 			const float WithMap = bMap ? (MapDir.X * S.X.X * S.S + MapDir.Y * S.X.Y * S.S) : 1.f;
@@ -910,7 +924,8 @@ namespace OPMarks
 			FOPMapCam C; C.Name = Name; C.Loc = FVector(EyeCell.X, EyeCell.Y, EyeCell.Z + 165.f);
 			C.Rot = (Target - C.Loc).Rotation(); (void)TargetZ; Views.Add(C);
 		};
-		auto AtCell = [&](float X, float Y) { return CellW(X, Y, Map->FloorZ((int32)X, (int32)Y)); };
+		auto AtCell = [&](float X, float Y) { return CellW(X, Y, FloorAtOld(Map, X, Y)); };
+		auto AtNew = [&](float X, float Y) { return AOPMap::GetCellCenter((int32)X, (int32)Y) + FVector(0.f, 0.f, Map->FloorZ((int32)X, (int32)Y)); };   // present cells (Pick)
 		Add(TEXT("m_gate"), AtCell(13.5f, 50.5f), 0.f, CellW(2.f, 50.f, 220.f));
 		Add(TEXT("m_att_NW"), AtCell(14.5f, 55.5f), 0.f, CellW(4.f, 41.f, 250.f));
 		Add(TEXT("m_att_ground"), AtCell(15.5f, 43.5f), 0.f, CellW(3.f, 56.f, 150.f));
@@ -938,10 +953,10 @@ namespace OPMarks
 			return bFound;
 		};
 		float PX = 0.f, PY = 0.f;
-		if (Pick({ TEXT("rzeznicza"), TEXT("b_short"), TEXT("arkady") }, 70.5f, 65.5f, 22.f, 16.f, 30.f, PX, PY)) Add(TEXT("m_tower_dome"), AtCell(PX, PY), 0.f, CellW(70.5f, 65.5f, 1100.f));
-		if (Pick({ TEXT("site_b") }, 70.5f, 65.5f, 18.f, 12.f, 30.f, PX, PY)) Add(TEXT("m_tower_dome_B"), AtCell(PX, PY), 0.f, CellW(70.5f, 65.5f, 1100.f));
-		if (Pick({ TEXT("rynek") }, 53.f, 53.f, 12.f, 8.f, 18.f, PX, PY)) Add(TEXT("m_rynek_tents"), AtCell(PX, PY), 0.f, CellW(53.f, 53.f, 200.f));
-		if (GStatues.Num() > 0 && Pick({}, GStatues[0].X / 100.f + GWc * 0.5f, GStatues[0].Y / 100.f + GHc * 0.5f, 14.f, 9.f, 26.f, PX, PY)) Add(TEXT("m_plac_statue"), AtCell(PX, PY), 0.f, GStatues[0] + FVector(0.f, 0.f, 260.f));
+		if (Pick({ TEXT("rzeznicza"), TEXT("b_short"), TEXT("arkady") }, OPMapRemap::X(70.5f), OPMapRemap::Y(65.5f), 22.f, 16.f, 30.f, PX, PY)) Add(TEXT("m_tower_dome"), AtNew(PX, PY), 0.f, CellW(70.5f, 65.5f, 1100.f));
+		if (Pick({ TEXT("site_b") }, OPMapRemap::X(70.5f), OPMapRemap::Y(65.5f), 18.f, 12.f, 30.f, PX, PY)) Add(TEXT("m_tower_dome_B"), AtNew(PX, PY), 0.f, CellW(70.5f, 65.5f, 1100.f));
+		if (Pick({ TEXT("rynek") }, OPMapRemap::X(53.f), OPMapRemap::Y(53.f), 12.f, 8.f, 18.f, PX, PY)) Add(TEXT("m_rynek_tents"), AtNew(PX, PY), 0.f, CellW(53.f, 53.f, 200.f));
+		if (GStatues.Num() > 0 && Pick({}, GStatues[0].X / 100.f + GWc * 0.5f, GStatues[0].Y / 100.f + GHc * 0.5f, 14.f, 9.f, 26.f, PX, PY)) Add(TEXT("m_plac_statue"), AtNew(PX, PY), 0.f, GStatues[0] + FVector(0.f, 0.f, 260.f));
 		for (int32 i = 0; i < GBridges.Num() && i < 3; ++i)
 		{
 			const FBridgeRec& B = GBridges[i];

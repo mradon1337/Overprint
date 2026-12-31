@@ -24,6 +24,8 @@ namespace OPLanterns
 	void Build(AActor* Owner, USceneComponent* Root, AOPMap* Map);
 	/** Murals and direction signs that nothing may hang in front of. Filled by the dressing before the light bake and before Build.
 	 *  Face = centre of the painted rectangle on the wall, N = out of the wall (axis), HalfW along the wall, Z0..Z1 world height. */
+	/** A small thing on the floor (candles, pot): is there a wall, a crate or the edge of a terrace right beside it? */
+	bool HasSupport(const AOPMap* Map, const FVector& P);
 	void ResetKeepClear();
 	void KeepClear(const FVector& Face, const FVector& N, float HalfW, float Z0, float Z1);
 }

@@ -16,7 +16,7 @@ namespace OPMapEdit
 {
 	constexpr int32 FileVersion = 1;
 	/** Layout of the map the coordinates belong to. Raise it when the map changes its size or shape, and convert old coordinates in ConvertLayout(). */
-	constexpr int32 LayoutVersion = 1;
+	constexpr int32 LayoutVersion = 2;   // 1 = 112 x 100 cells (up to v0.8.0), 2 = 134 x 120
 	constexpr float MatchCm = 60.f;
 
 	enum ELayer : uint8 { LTown = 0, LGreen = 1, LLantern = 2, LLight = 3, LCover = 4, LCount = 5 };
@@ -93,6 +93,8 @@ namespace OPMapEdit
 	FString FilePath();                       // Saved/Mapy/moja_mapa.json
 	FString AutoPath();                       // unsaved changes, written now and then
 	bool HasSave();
+	/** A file of an older map layout is copied aside once (moja_mapa.uklad1.json) before anything may replace or delete it. False = the copy could not be made. */
+	bool KeepOld(const FString& Path);
 	bool Save(const FString& Path, bool bBackup, FString& Error);
 	/** Puts the saved file aside (moja_mapa.przed_przywroceniem.json): the map is the original again. */
 	bool Forget(FString& Error);

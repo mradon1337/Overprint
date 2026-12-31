@@ -8,7 +8,7 @@
 	{ TEXT("K"), TEXT("mu_moon"), 81.00f, 7.50f, 180.0f, 92.0f, 0.f, 0.950f, 1.000f, 0.950f, TEXT(""), 0, TEXT("mural over") },
 	{ TEXT("K"), TEXT("mu_octopus"), 18.00f, 76.35f, 0.0f, 122.0f, 0.f, 0.900f, 1.000f, 0.900f, TEXT(""), 0, TEXT("mural over") },
 	{ TEXT("K"), TEXT("mu_boat"), 10.00f, 40.00f, 90.0f, 110.0f, 0.f, 1.000f, 1.000f, 1.000f, TEXT(""), 0, TEXT("mural over") },
-	{ TEXT("K"), TEXT("mu_guild"), 41.00f, 59.00f, -90.0f, 108.0f, 0.f, 0.900f, 1.000f, 0.900f, TEXT(""), 0, TEXT("mural over") },
+	{ TEXT("K"), TEXT("mu_guild"), 41.95f, 59.00f, -90.0f, 108.0f, 0.f, 0.900f, 1.000f, 0.900f, TEXT(""), 0, TEXT("mural over") },
 	{ TEXT("K"), TEXT("mu_teapot"), 27.80f, 67.00f, -90.0f, 112.0f, 0.f, 0.950f, 1.000f, 0.950f, TEXT(""), 0, TEXT("mural over") },
 	{ TEXT("K"), TEXT("dt_band_sea"), 96.00f, 55.00f, -90.0f, 0.0f, 0.f, 1.000f, 1.000f, 1.000f, TEXT(""), 1, TEXT("dado") },
 	{ TEXT("K"), TEXT("dt_band_sea"), 98.00f, 55.00f, -90.0f, 0.0f, 0.f, 1.000f, 1.000f, 1.000f, TEXT(""), 1, TEXT("dado") },

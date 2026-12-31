@@ -14,7 +14,25 @@ AREAS = [
     ('Szewska', 'szewska'), ('Kolanko', 'kolanko'), ('Rzeźnicza', 'rzeznicza'), ('Arkady', 'arkady'), ('Kręta', 'kreta'), ('Sklep', 'sklep'),
     ('Magazyn', 'magazyn'), ('Site B', 'site_b'), ('Studnia', 'studnia'), ('Balkon', 'balkon'), ('B short', 'b_short'), ('Podwórze B', 'podworze_b'),
     ('Brama B', 'brama_b'),
+    ('Schodki', 'schodki'), ('Przesmyk', 'przesmyk'), ('Warsztat', 'warsztat'), ('Taras', 'taras'),
 ]
+# ---- layout version 2 (24.12.2026): the map grew by about 50 % of area.  Streets and squares were lengthened by inserting columns / rows;
+# doors, crates, people and heights keep their size.  build() below is still written in layout 1 coordinates and goes through NX / NY;
+# extend() adds the new places in layout 2 coordinates.  (p, n): n new columns (rows) between old p-1 and p; they repeat old column (row) p-1.
+import os
+STRETCH = os.environ.get('OP_LAYOUT', '2') != '1'     # OP_LAYOUT=1: the old 112 x 100 map, for comparisons only
+INS_X = [(24, 2), (40, 3), (48, 2), (57, 3), (68, 4), (82, 4), (89, 3), (103, 1)]
+INS_Y = [(17, 1), (26, 3), (35, 3), (50, 2), (54, 2), (61, 3), (68, 1), (81, 4), (95, 1)]   # the last row keeps the height even: code snaps to cells with GH / 2
+LAYOUT_VERSION = 2
+OLD_GW, OLD_GH = 112, 100
+def _n(v, ins, jump):
+    return v + (sum(n for (p, n) in ins if v >= p - jump) if STRETCH else 0)
+def NX(x): return _n(x, INS_X, 0)           # cell indices and cell edges
+def NY(y): return _n(y, INS_Y, 0)
+# free positions (dressing, cameras, saved edits): the jump sits in the middle of the repeated cell, so a thing keeps its distance to the nearer wall
+def FX(x): return _n(x, INS_X, 0.499)
+def FY(y): return _n(y, INS_Y, 0.499)
+def size(): return (NX(OLD_GW), NY(OLD_GH))
 KEY2ID = {k: i + 1 for i, (_, k) in enumerate(AREAS)}
 
 PROP_CH = {'crate': 'c', 'crate2': 'C', 'barrel': 'c', 'barrels': 'C', 'stall': 'c', 'cart': 'c', 'planter': 'c', 'fountain': 'F', 'well': 'F',
@@ -26,10 +44,15 @@ HL, HS, HD, HM, HB = 60, 150, 90, 0, 60
 
 
 def build(m):
-    P, RP = m.put, m.ramp
-    area = m.paint
+    def P(x0, y0, x1, y1, *a): m.put(NX(x0), NY(y0), NX(x1 + 1) - 1, NY(y1 + 1) - 1, *a)
+    def RP(x0, y0, x1, y1, *a): m.ramp(NX(x0), NY(y0), NX(x1 + 1) - 1, NY(y1 + 1) - 1, *a)
+    def area(k, x0, y0, x1, y1): m.paint(k, NX(x0), NY(y0), NX(x1 + 1) - 1, NY(y1 + 1) - 1)
+    def brk(kind, x0, y0, x1, y1): m.brk(kind, NX(x0), NY(y0), NX(x1 + 1) - 1 if x1 > x0 else NX(x0), NY(y1 + 1) - 1 if y1 > y0 else NY(y0))
+    def pt(n, x, y): m.pt(n, NX(x), NY(y))
 
     def prop(x, y, t, w=1, h=1):
+        if STRETCH and (x, y) in DROP: return
+        x, y = NX(x), NY(y)
         ch = PROP_CH[t]
         for yy in range(y, y + h):
             for xx in range(x, x + w):
@@ -73,7 +96,7 @@ def build(m):
     P(37, 46, 66, 49, '#')                            # the houses between alley and market
     P(50, 46, 53, 46, '.', 40, 8)                     # window alcove on the alley side
     P(50, 48, 53, 49, '.', HM, 8)                     # window alcove on the market side
-    m.brk('w', 50, 47, 53, 47)                        # the window: breakable boards
+    brk('w', 50, 47, 53, 47)                        # the window: breakable boards
     P(75, 49, 77, 51, '#')                            # house at the east end (breaks the north-south line along the shorts)
     P(69, 44, 72, 52, '#')                            # kiosk: hides the defence corridor from the alley line
     # pockets (safe nooks)
@@ -101,7 +124,7 @@ def build(m):
     # B side room (Sklep) and closed room (Magazyn)
     P(33, 66, 40, 72, '.', HL, 11); P(35, 73, 37, 73, '.', HL, 11)
     P(23, 61, 30, 66, '.', HL, 11)
-    m.brk('w', 22, 62, 22, 64)
+    brk('w', 22, 62, 22, 64)
     # B site: 17 x 22, lower, sunken well, balcony on the east
     P(75, 68, 91, 89, 'B', HB, 7)
     P(77, 75, 77, 78, 'B', 40, 7); P(78, 75, 78, 78, 'B', 20, 7)             # steps down to the well (west)
@@ -166,19 +189,19 @@ def build(m):
 
     # ================================================================ breakables
     for (x0, y0, x1, y1) in [(64, 10, 70, 10), (38, 18, 41, 18), (23, 33, 23, 36), (31, 40, 33, 40)]:
-        m.brk('w', x0, y0, x1, y1)
+        brk('w', x0, y0, x1, y1)
     for (x, y) in [(94, 12), (93, 25), (79, 28), (94, 27), (76, 12), (90, 29), (77, 4), (40, 24), (40, 19), (62, 18), (37, 15),
                    (91, 84), (90, 76), (79, 76), (60, 83), (46, 88), (43, 71), (38, 77), (36, 83)]:
-        if m.ch[y][x] in '.ABcC':
-            m.brk('k', x, y, x, y)
+        if m.ch[NY(y)][NX(x)] in '.ABcC':
+            brk('k', x, y, x, y)
 
     # ================================================================ points, chokes, cams
-    m.pt('PlantA', 88, 25); m.pt('PlantB', 87, 76)
-    m.pt('gateA', 51, 22); m.pt('gateM', 60, 44); m.pt('gateB', 53, 71)
-    m.pt('A_main', 74, 12); m.pt('A_garden', 78, 10); m.pt('A_short', 75, 30); m.pt('A_link', 96, 27)
-    m.pt('B_main', 75, 71); m.pt('B_garden', 75, 83); m.pt('B_short', 83, 67); m.pt('B_link', 96, 69)
-    m.pt('T', 9, 50); m.pt('D', 104, 47); m.pt('D2', 104, 52)
-    m.pt('HV', 89, 13)
+    pt('PlantA', 88, 25); pt('PlantB', 87, 76)
+    pt('gateA', 51, 22); pt('gateM', 60, 44); pt('gateB', 53, 71)
+    pt('A_main', 74, 12); pt('A_garden', 78, 10); pt('A_short', 75, 30); pt('A_link', 96, 27)
+    pt('B_main', 75, 71); pt('B_garden', 75, 83); pt('B_short', 83, 67); pt('B_link', 96, 69)
+    pt('T', 9, 50); pt('D', 104, 47); pt('D2', 104, 52)
+    pt('HV', 89, 13)
     m.chokes = {
         'A_main': (74, 11, 74, 14), 'A_garden': (77, 10, 80, 10), 'A_short': (74, 30, 77, 30), 'A_link': (95, 26, 95, 29),
         'B_main': (74, 70, 74, 73), 'B_garden': (74, 82, 74, 85), 'B_short': (82, 67, 85, 67), 'B_link': (93, 68, 93, 71)}
@@ -223,4 +246,95 @@ def build(m):
     m.doors = [  # side rooms, closed rooms, spawn exits (x, y, facing)
         (36, 17, 'S', 'kantor'), (35, 15, 'W', 'kantor'), (26, 39, 'S', 'piwnica'), (36, 72, 'N', 'sklep'), (22, 63, 'W', 'magazyn'),
         (102, 44, 'N', 'garaz'), (106, 55, 'S', 'garaz'), (95, 46, 'W', 'garaz')]
+    remap(m)
+    if STRETCH: extend(m)
     return m
+
+
+def remap(m):
+    m.chokes = {k: (NX(a), NY(b), NX(c + 1) - 1 if c > a else NX(a), NY(d + 1) - 1 if d > b else NY(b)) for k, (a, b, c, d) in m.chokes.items()}
+    m.cams = [(n, FX(x), FY(y), a, p) for (n, x, y, a, p) in m.cams]
+    m.landmarks = {k: (NX(x), NY(y), t) for k, (x, y, t) in m.landmarks.items()}
+    m.trees = [(NX(x), NY(y)) for (x, y) in m.trees]
+    m.arches = [(NX(x), NY(y), sp, ax) for (x, y, sp, ax) in m.arches]
+    m.doors = [(NX(x), NY(y), f, k) for (x, y, f, k) in m.doors]
+
+
+# layout 1 props that are replaced in extend()
+DROP = {(76, 56), (69, 50), (68, 57), (102, 36), (12, 55)}
+
+
+def extend(m):
+    """new places and cover, layout 2 coordinates"""
+    P, RP, A = m.put, m.ramp, m.paint
+    def prop(x, y, t, w=1, h=1):
+        for yy in range(y, y + h):
+            for xx in range(x, x + w):
+                if m.ch[yy][xx] not in '.TDAB': print('WARN prop on', m.ch[yy][xx], x, y, t); return
+                m.ch[yy][xx] = PROP_CH[t]
+        m.props.append((x, y, w, h, t))
+
+    # ---- corrections of stretched details
+    P(85, 51, 86, 61, '.', HM, 8); P(88, 59, 91, 61, '#')  # kiosk 2 wide, house 4 wide: the passage between them is 3 wide and hides A short from B short
+    P(89, 56, 91, 58, '.', HM, 8)                     # the house at the east end of the plaza keeps its old length (passage 5 wide again)
+    P(52, 73, 56, 74, '#'); P(70, 73, 72, 74, '#')    # market nooks stay 3 deep
+
+    # ---- Schodki: second way between mid and the courtyard (loop A long - alley), two turns around a small square
+    P(66, 26, 69, 32, '.', HL, 3); P(59, 32, 69, 37, '.', HL, 3)
+    RP(59, 38, 62, 47, 'N', 40, HL, 8)
+    A('schodki', 59, 26, 69, 47)
+    # ---- Przesmyk: from the market down into the shop (the shop was a dead end)
+    RP(41, 70, 44, 79, 'S', HM, HL, 11)
+    A('przesmyk', 41, 70, 44, 79)
+    # ---- Warsztat: yard south of the crooked alley; its back lane ends at boards into site B
+    P(65, 105, 76, 110, '.', HB, 11); P(77, 107, 87, 109, '.', HB, 11)
+    m.brk('w', 88, 107, 88, 109)
+    A('warsztat', 65, 105, 88, 110)
+    # ---- Taras: back stairs of the defence from yard A up to heaven
+    P(121, 30, 124, 30, '.', HD, 9); RP(121, 16, 124, 29, 'N', HD, 270, 9); P(121, 12, 124, 15, '.', 270, 9); P(116, 12, 120, 15, '.', 270, 9)
+    A('taras', 116, 12, 124, 30)
+
+    # ---- cover in the longer streets and larger squares
+    for (x, y, t) in [
+            # Targ, A long, courtyard, tunnel, garden
+            (23, 17, 'stall'), (24, 17, 'stall'), (31, 23, 'cart'), (30, 29, 'crate2'), (23, 30, 'planter'), (35, 20, 'planter'),
+            (54, 22, 'crate2'), (53, 25, 'barrel'), (70, 17, 'planter'), (61, 18, 'barrel'),
+            (68, 6, 'planter'), (74, 9, 'planter'), (79, 5, 'crate'), (86, 8, 'planter'), (64, 9, 'crate'), (64, 13, 'crate'),
+            # site A
+            (99, 17, 'crate2'), (99, 18, 'crate2'), (91, 25, 'planter'), (91, 26, 'planter'), (97, 25, 'crate'), (98, 25, 'crate'),
+            (105, 22, 'crate2'), (101, 29, 'crate2'), (94, 23, 'crate'), (95, 23, 'crate'), (94, 30, 'planter'), (109, 31, 'crate'), (108, 16, 'barrel'), (113, 27, 'barrels'), (89, 30, 'barrel'),
+            # Taras, yard A
+            (13, 64, 'crate'), (122, 14, 'planter'), (124, 22, 'crate'), (121, 35, 'crate2'), (121, 34, 'crate2'), (121, 47, 'barrel'),
+            # Schodki
+            (66, 34, 'crate2'), (62, 36, 'cart'), (60, 33, 'planter'), (69, 29, 'barrel'), (59, 42, 'barrel'),
+            # mid
+            (62, 50, 'cart'), (74, 48, 'barrels'), (34, 60, 'crate'), (44, 65, 'stall'), (45, 65, 'stall'), (55, 64, 'stall'), (56, 64, 'stall'),
+            (66, 60, 'crate2'), (74, 62, 'cart'), (60, 67, 'planter'), (79, 65, 'crate2'), (59, 57, 'crate'), (88, 37, 'crate'),
+            (110, 52, 'barrel'), (99, 55, 'crate'), (82, 57, 'crate2'),
+            # Przesmyk, Sklad, Szewska, Rzeznicza, Arkady
+            (44, 74, 'crate'), (41, 78, 'barrel'), (29, 94, 'crate2'), (21, 98, 'cart'), (24, 90, 'planter'), (67, 84, 'crate'),
+            (86, 88, 'barrel'),
+            # Kreta, Warsztat
+            (37, 102, 'crate'), (60, 104, 'barrel'), (76, 104, 'crate'), (82, 101, 'planter'), (55, 106, 'barrel'),
+            (68, 107, 'crate2'), (69, 107, 'crate2'), (73, 109, 'cart'), (66, 110, 'barrel'), (81, 107, 'crate'),
+            # site B, B short, yard B
+            (91, 74, 'crate'), (88, 70, 'barrel'), (96, 77, 'crate2'), (97, 97, 'crate'), (98, 97, 'crate'), (102, 95, 'barrel'), (103, 104, 'planter'), (99, 108, 'barrels'),
+            (92, 101, 'crate'), (108, 87, 'crate'), (107, 104, 'crate'), (127, 73, 'barrel'), (125, 84, 'crate'), (122, 79, 'crate')]:
+        prop(x, y, t)
+    # tall stacks that cut lines across areas (checked with map_lines.py)
+    for (x, y, w, h) in [(121, 41, 3, 1), (124, 45, 3, 1),        # yard A: chicane, 3 wide on both sides
+                         (90, 40, 2, 1), (88, 44, 2, 1),          # A short
+                         (97, 13, 1, 3), (99, 11, 1, 1), (117, 12, 1, 2), (111, 28, 2, 1),
+                         (97, 86, 1, 2), (75, 88, 2, 1), (82, 85, 2, 1), (94, 100, 1, 3), (70, 104, 1, 1),
+                         (34, 24, 2, 2), (41, 87, 1, 1), (46, 68, 1, 2), (122, 81, 1, 2),
+                         (69, 63, 1, 2), (100, 84, 1, 2), (70, 85, 1, 1), (66, 23, 1, 3), (91, 51, 1, 3), (88, 54, 1, 2), (85, 104, 1, 1), (127, 67, 1, 1),
+                         (57, 20, 1, 1), (93, 15, 1, 1), (106, 14, 1, 1), (88, 19, 1, 2), (36, 22, 1, 1), (126, 49, 1, 2), (107, 90, 1, 2), (24, 27, 1, 1), (104, 89, 1, 1), (45, 89, 2, 1), (51, 65, 1, 1), (72, 101, 2, 1)]:
+        prop(x, y, 'crate2', w, h)
+    prop(82, 67, 'tent', 1, 3)                         # stall block that closes the sniper lane of the market
+    prop(117, 52, 'crate2', 1, 2)                       # garage gate: cuts the line plaza - garage
+
+    m.landmarks.update({'schodki': (64, 34, 'shrine'), 'przesmyk': (42, 75, 'lanterns'), 'warsztat': (71, 106, 'crane'), 'taras': (122, 13, 'balcony_rail')})
+    m.trees += [(60, 36), (75, 110), (124, 13)]
+    m.arches += [(67, 27, 4, 'y'), (60, 46, 4, 'y'), (42, 71, 4, 'y'), (79, 108, 3, 'x'), (122, 29, 4, 'y')]
+    m.doors += [(42, 79, 'S', 'przesmyk')]
+    m.cams += [('Schodki', 67.5, 27, 90, -4), ('Przesmyk', 42.5, 71, 90, -2), ('Warsztat', 66, 106, 25, -3), ('Taras', 122.5, 29, 270, 4)]

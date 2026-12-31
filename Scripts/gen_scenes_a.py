@@ -59,7 +59,7 @@ class Wall:
             s.k("drain_pipe", u + 0.5, z, 1.0, 0.55, 1.0, note="bay pipe", cls=1); s.k("vent_grille_a", u - 0.4, 40 + z, note="bay vent", cls=1)
             s.nat("IvyWall", u - 0.3, z, 0.55, 0.35)
         elif kind == 4:   # barred window and a balcony above
-            s.k("window_c", u, 170 + z, 1.0, 0.75, 1.0, note="bay barred window over", cls=1); s.k("bars_a", u, 165 + z, 0.8, 1.0, 0.6, note="bay bars over", cls=1)
+            s.k("window_c", u, 170 + z, 1.0, 0.75, 1.0, note="bay barred window over", cls=1)   # window_c has its own bars
             if high: s.balcony(u, 336.0 + z)
         else:             # round window high, plaque and a pipe run
             s.k("window_e", u, 300 + z, note="bay round window", cls=1); s.k("plaque_a", u, 150 + z, 1.4, 1.0, 1.4, note="bay plaque", cls=1)

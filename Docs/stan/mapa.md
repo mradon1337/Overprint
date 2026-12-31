@@ -106,3 +106,38 @@ Rzeczy na ścianach (bluszcz i cokół na drzwiach, łatka płytek, litera na zi
 - 16 doniczek wisiało w powietrzu na wysokości 336 cm przy oknach bez balkonu: usunięte z `OPDressScenes_B.inc`. Doniczki stojące w świecach są pomijane (`OPDressNature.cpp`).
 - Stragany: dach równy szerokości pola (sąsiednie się nie nakładają), boki z pionowych desek. Regał latarni: bez ciemnych żeber, okrągłe zakończenia.
 - Skrzynia donicy (`cv_planter`) i podest beczek (`cv_pallet`) to siatki w prawdziwej skali zamiast rozciągniętych kostek: wzór drewna nie jest już ściśnięty.
+
+# Mapa 2 (gałąź `mapa150`, 24.12.2026): 134 x 120 pól, +50% powierzchni chodzenia
+
+- Źródło: `Scripts/map_design.py`. `build()` jest nadal zapisane w polach układu 1 i przechodzi przez tabele `INS_X` / `INS_Y` (wstawione kolumny i rzędy); `extend()` dodaje nowe miejsca i osłony w polach układu 2.
+  Liczba rzędów musi być parzysta, bo część kodu przyciąga do siatki przez `GH / 2`.
+- Nowe miejsca (zatwierdzone przez użytkownika): **Schodki** (Zaułek – Dziedziniec), **Przesmyk** (Rynek – Sklep), **Warsztat** (podwórko przy Krętej, deski do site B), **Taras** (tylne schody obrony na Heaven).
+- **Przeliczanie starych pozycji: tylko `OPMapRemap.h`** (`X`, `Y`, `World`, `OldCell`; wersja układu `OPMapData::LayoutVersion`). Tabela powstaje w `OPMapConst.h` ze skryptu. Edytor mapy ma użyć `OPMapRemap::World` dla zapisów z wersji 1
+  i trzymać wysokość nad podłogą pola, bo rampy są dłuższe.
+- Stare tabele zostają w polach układu 1: `OPDressScenes.inc`, `_A`, `_B`, `_D`, `OPLanterns_A/B.inc`, `GPassages`, punkty znaków, kamery obchodu. Rzeczy na ścianie, której już nie ma, są pomijane (`left out ... whose wall is gone`).
+- Nowe sceny i lampiony w obecnych polach: `Scripts/gen_scenes_2.py` -> `OPDressScenes_2.inc` (między `MARK_2` i `MARK_1`) i `OPLanterns_2.inc`. Skrypt składa cztery nowe miejsca ręcznie, a puste odcinki wydłużonych ścian wypełnia regułą.
+  Kolejność: `map_layout.py`, potem `gen_scenes_2.py`.
+- Narzędzia: `map_compare.py` (obrazki stary / nowy), `map_lines.py` (długie linie, wąskie miejsca), `map_remap_check.py` (co trafia źle po przeliczeniu), `checkwk.sh` (kontrole bez grafiki), `botseeds.sh` + `botways.py` (mecze botów: drogi, wygrane A / B, zegar).
+  `OP_LAYOUT=1` odtwarza stary układ tylko w narzędziach; nie uruchamiać z nim `map_layout.py`.
+
+Progi `-OPMapCheck` (stare -> nowe): atak do bram 9–12 -> 11–14 s; do wejść 14–17 -> 17–20 s, drogi okrężne (Ogród, Kręta) do 21 s; obrona do bliższego 5–7 -> 6–9 s, do dalszego 5–7,5 -> 6–10 s;
+rotacja przez obronę 13–17 -> 16–20 s, przez mid 10–13 -> 14–17 s; linie wzroku najwyżej 45 -> 51 m, a poza midem i A long 38 -> 45 m. Bez zmian: przejścia 3–4 m, 0 linii ze spawnu, widok ze spawnu 7 m, kapsuła 0 błędów.
+
+## Zasady przy dalszej pracy na mapie 2
+
+- Malowidło (`mu_*`) usuwa lampiony, które zasłaniałyby je graczowi (`OPLanterns::KeepClear`). W uliczce szerokiej na 4 m znika przez to prawie całe światło: przy nowym malowidle dodać ciche lampy (`lamp(...)`) i świece w `gen_scenes_2.py`.
+- Poświaty i karty mgły (`OPAir`) biorą się z układu lampionów, więc nowe ulice mają je same: 922 poświaty i 150 kart na całej mapie.
+- Dach wyższego domu schodzi szczytem do niższego sąsiada (`OPDress.cpp`, wpisy `OPDRESS roof dropped`); wcześniej wisiał w powietrzu.
+- Niższe skrzynie w site'ach próbowane i wycofane: otwierały linie wzroku do 61 m (`-OPMapCheck` nie przechodził), a wygranych ataku nie zmieniały.
+- Deathmatch: odległości odrodzeń zostają. Jeden mecz: 251 odrodzeń, najbliższy wróg średnio 35,1 m, najmniej 23,2 m, 0 odrodzeń na widoku i 0 bliżej niż 14 m. Mecz kończy czas (600 s, najlepszy 29 z 40 zabójstw).
+- `-OPSurfCheck` dalej nie przechodzi (tak samo jak w v0.7.1): pary płaszczyzn w tym samym miejscu, głównie szczyty narożników i osłony przy drzwiach.
+- Tabele z polami układu 1 zawsze przez `OPMapRemap`. Pominięta była tabela dużych osłon w `OPCover.cpp` (bęben, wóz, kotwica, regały, szafa): na mapie 2 zniknęły, naprawione.
+- Pole osłony, z którego rośnie drzewo (`OPCover::HasTree`), jest rysowane jako donica, niezależnie od rodzaju osłony; wcześniej oliwka stała na belach albo beczkach.
+
+## Boty na mapie 2 (600 rund, 25.12.2026, zachowanie botów z v0.7.1)
+
+- Atak wygrywa 53,5% (A 52,8%, B 54,6%), zakleszczeń 0, rund zakończonych czasem 0, średnia runda 69 s. Mecze po 60 rund różnią się mocno (43–63%), więc jeden mecz nic nie mówi.
+- Wcześniejsze serie na tym samym układzie: 57,7% (300 rund) i 62,2% (180 rund). Logika rund się między nimi nie zmieniła.
+- Bomba podłożona w 92% rund (stara mapa 62–73%); po podłożeniu atak wygrywa 57%. Zostaje wtedy 61 s rundy (mediana), a przy rozbrojeniu 7,8 s do wybuchu.
+- Schodki w 36% rund, Taras przez atak w 14,5% (obrona w każdej rundzie), Przesmyk 2,3%, Warsztat 0,8%.
+- Próby strojenia (po 41–120 rund: miejsca z widokiem na środek site'u, rozstawienie szersze, bliższy mid, brak obrońcy na midzie, wcześniejsze wezwanie, niższe skrzynie) dawały 59–73%, wszystkie wycofane.

@@ -76,7 +76,7 @@ private:
 };
 
 /** Places the skyline pieces (all pieces tagged OPKit_Skyline) around Centre. Scale > 1 pushes the whole town outwards for bigger maps. */
-OVERPRINT_API void OPKitBuildSkyline(FOPKitScatter& Scatter, const FVector& Centre, float Scale = 1.f, float Yaw = 0.f);
+OVERPRINT_API void OPKitBuildSkyline(FOPKitScatter& Scatter, const FVector& Centre, float Scale = 1.f, float Yaw = 0.f, float ScaleZ = 0.f);   // ScaleZ 0: like Scale
 
 /** Dev scene: -OPNatureShow (+ -OPNatureEmpty = plain walls only, -OPNatureLane = no skyline, -OPNatureSky = skyline only). Pictures go to Saved/Shots/nat_*.png. */
 UCLASS(NotPlaceable, Transient)

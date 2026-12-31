@@ -122,6 +122,8 @@ static const FSceneLine GSceneLines[] = {
 	{ TEXT("R"), TEXT("plaque_a"), 62.97f, 18.15f, 0.f, 0.f, 700.f, 120.f, 1.f, 1.f, TEXT(""), 1, TEXT("touches a breakable wall") },
 	{ TEXT("R"), TEXT("skirt_stones_a"), 43.0f, 71.7f, 0.f, 0.f, 700.f, 120.f, 1.f, 1.f, TEXT(""), 1, TEXT("touches a breakable wall") },
 #include "OPDressScenes_A.inc"
+#include "OPDressScenes_2.inc"
+	{ TEXT("MARK_1"), TEXT(""), 0.f, 0.f, 0.f, 0.f, 0.f, 1.f, 1.f, 1.f, TEXT(""), 0, TEXT("") },   // back to layout 1 cells
 #include "OPDressScenes_B.inc"
 #include "OPDressScenes_D.inc"
 };

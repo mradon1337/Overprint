@@ -3,6 +3,7 @@
 #include "OPMapEditor.h"
 #include "OPMapNames.h"
 #include "OPMap.h"
+#include "OPMapRemap.h"
 #include "OPKit.h"
 #include "OPKitNature.h"
 #include "OPLanterns.h"
@@ -99,17 +100,32 @@ namespace OPMapEdit
 	bool HasSave() { return FPaths::FileExists(FilePath()); }
 	void UseAutosaveNext() { GFromAuto = true; }
 
+	static_assert(LayoutVersion == OPMapData::LayoutVersion, "the map has a new layout: raise OPMapEdit::LayoutVersion and add a step to ConvertLayout()");
+	bool KeepOld(const FString& Path)
+	{
+		FString Text; TSharedPtr<FJsonObject> Root; int32 Lay = LayoutVersion;
+		if (!LoadText(Path, Text) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid() || !Root->TryGetNumberField(TEXT("uklad_mapy"), Lay) || Lay >= LayoutVersion) return true;
+		const FString Stem = FPaths::GetPath(Path) / FPaths::GetBaseFilename(Path) + FString::Printf(TEXT(".uklad%d"), Lay);
+		for (int32 i = 1; i < 100; ++i)   // another old file (put back by hand) gets a copy of its own
+		{
+			const FString To = i == 1 ? Stem + TEXT(".json") : FString::Printf(TEXT("%s_%d.json"), *Stem, i); FString Had;
+			if (LoadText(To, Had)) { if (Had == Text) return true; continue; }
+			const bool bOk = IFileManager::Get().Copy(*To, *Path, false, true) == COPY_OK;
+			UE_LOG(LogTemp, Display, TEXT("OPMAPEDIT file of layout %d kept as %s: %d"), Lay, *To, bOk ? 1 : 0);
+			return bOk;
+		}
+		return false;
+	}
+
 	void ConvertLayout(int32 From, const AOPMap* Map, FLook& L)
 	{
-		// Layout 1: 112 x 100 cells of 1 m, origin in the middle. When the map changes, add a step here, for example:
-		// Layout 2 (134 x 119, branch mapa150): raise LayoutVersion to 2 and use the shared table of the map, OPMapRemap.h:
-		//   if (From < 2)
-		//   {
-		//       FVector P = OPMapRemap::World(L.T.GetLocation()); int32 X, Y;
-		//       if (Map && Map->WorldToCell(P, X, Y)) P.Z += Map->FloorZ(X, Y) - L.Floor;   // the height above the floor stays
-		//       L.T.SetLocation(P);
-		//   }
-		(void)From; (void)Map; (void)L;
+		// Layout 1: 112 x 100 cells of 1 m, origin in the middle. Layout 2: 134 x 120, the same places further apart (OPMapRemap.h). When the map changes again, add a step.
+		if (From < 2)
+		{
+			FVector P = OPMapRemap::World(L.T.GetLocation()); int32 X, Y;
+			if (Map && Map->WorldToCell(P, X, Y)) P.Z += Map->FloorZ(X, Y) - L.Floor;   // the height above the floor stays, ramps became longer
+			L.T.SetLocation(P);
+		}
 	}
 
 	bool IsNature(FName Piece) { return OPKitFind(*Piece.ToString()) != nullptr; }
@@ -235,6 +251,7 @@ namespace OPMapEdit
 		const FString Text = WriteEntries(E, GEdit.Orphans);
 		IFileManager& FM = IFileManager::Get();
 		FM.MakeDirectory(*FPaths::GetPath(Path), true);
+		if (!KeepOld(Path)) { Error = TEXT("nie można odłożyć kopii zapisu ze starszej mapy"); return false; }
 		const FString Tmp = Path + TEXT(".nowy");   // written aside first: a full disk never destroys the old file
 		if (!FFileHelper::SaveStringToFile(Text, *Tmp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) { Error = FString::Printf(TEXT("nie można zapisać pliku %s"), *FPaths::ConvertRelativePathToFull(Path)); return false; }
 		if (bBackup && FM.FileExists(*Path)) FM.Copy(*(Dir() / FileName() + TEXT(".poprzednia.json")), *Path, true, true);
@@ -246,6 +263,7 @@ namespace OPMapEdit
 	bool Forget(FString& Error)
 	{
 		if (!HasSave()) return true;
+		if (!KeepOld(FilePath())) { Error = TEXT("nie można odłożyć kopii zapisu ze starszej mapy"); return false; }
 		if (!IFileManager::Get().Move(*(Dir() / FileName() + TEXT(".przed_przywroceniem.json")), *FilePath(), true, true)) { Error = TEXT("nie można odłożyć pliku z zapisem"); return false; }
 		return true;
 	}
@@ -258,6 +276,7 @@ namespace OPMapEdit
 		if (!World || !Map) return;
 		const bool bClient = World->GetNetMode() == NM_Client;   // another player's game: that player's map, never the own file
 		GEdit.bEdit = World->GetNetMode() == NM_Standalone && World->URL.HasOption(TEXT("Edit"));
+		if (GEdit.bEdit) { KeepOld(FilePath()); KeepOld(AutoPath()); }
 		const bool bAuto = GEdit.bEdit && GFromAuto; GFromAuto = false;
 		if (!bClient && !GEdit.bEdit && (!OPS().bMapEdits || FParse::Param(FCommandLine::Get(), TEXT("OPNoMapEdit")))) return;
 		FString Text, Err; int32 Lay = LayoutVersion;

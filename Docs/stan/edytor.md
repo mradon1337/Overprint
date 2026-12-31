@@ -20,8 +20,9 @@ nie działa: żadnego Ticka, żadnych dodatkowych komponentów.
   `.przed_przywroceniem.json` (po „Oryginał”). Wyłącznik: Ustawienia > Obraz > „Moja wersja mapy (z edytora)”.
 - Tożsamość części = nazwa + miejsce z generatora. Wpis bierze najbliższą część tej nazwy do 60 cm. Niedopasowane wpisy zostają w pliku
   (`niedopasowane`), są w logu (`OPMAPEDIT`) i w edytorze.
-- **Zmiana mapy (`mapa150`)**: podnieść `OPMapEdit::LayoutVersion` do 2 i odkomentować krok w `OPMapEdit::ConvertLayout()` (używa `OPMapRemap::World`).
-  To jedyne takie miejsce. Każde położenie w pliku ma obok `podloga` (wysokość podłogi pod częścią na mapie, na której zapisano),
+- **Zmiana mapy**: układ 2 (134 x 120) działa od gałęzi `mapa150`: `OPMapEdit::ConvertLayout()` przelicza zapisy z układu 1 przez `OPMapRemap::World`. Przy następnej zmianie podnieść `LayoutVersion` i dopisać krok (pilnuje tego `static_assert`).
+  Zanim cokolwiek zastąpi lub skasuje plik ze starszej mapy, jego kopia trafia do `moja_mapa.uklad1.json` (autozapis: `moja_mapa.autozapis.uklad1.json`).
+  Każde położenie w pliku ma obok `podloga` (wysokość podłogi pod częścią na mapie, na której zapisano),
   więc po przeliczeniu część zostaje na tej samej wysokości nad podłogą.
 
 ## Osłony (skrzynie, stragany, donice)
