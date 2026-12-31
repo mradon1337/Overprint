@@ -108,3 +108,5 @@ Bake: 96 promieni, 2 odbicia: 2,2 s na cichym komputerze, 7–8 s przy obciążo
 - `Bounce` (materiały osłon i drewna): światło odbite od bruku na bokach odwróconych od lampionów. Postacie go nie używają.
 - Malowane drewno ma słabszy odblask lampionów pod ostrym kątem (lamele robiły się białe).
 - Koszt niszczenia w najgorszym przypadku (`-OPFxBench -OPFxOnly=destroy_nofight`, bez przecinka: przecinek ucina parametr), 5 rund, wobec gry bez niszczenia: wątek gry +0,16 ms mediana, +0,3 ms p99, GPU bez różnicy.
+- `-OPBreakTest` (`OPBreakTest.cpp`, tylko wersje deweloperskie; start na `"/Engine/Maps/Entry?Bots=0"`): ściana i skrzynia rozbijane strzałami (`ServerFire`) i ładunkiem (`AOPCharge`),
+  po każdym kroku porównanie klocków z kolizją gracza, testem strzału i materiałem powłoki, na końcu nowa runda. Wynik `OPBREAKTEST RESULT`, zdjęcia `Saved/Shots/bt_*`.
