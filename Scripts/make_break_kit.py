@@ -53,7 +53,7 @@ def bk_wall(L):
 def bk_box():
     m = Mesh(); m.box((0, 0, 50), (94, 94, 94), r=0, mat=RAW, var=0.2)
     for sx in (-1, 1):
-        for sy in (-1, 1): m.box((sx * 45, sy * 45, 50), (10, 10, 100), r=1.5, seg=1, mat=DARK, var=hash01(sx, sy), faces="xXyYzZ")
+        for sy in (-1, 1): m.box((sx * 44.85, sy * 44.85, 50), (9.7, 9.7, 100), r=1.5, seg=1, mat=DARK, var=hash01(sx, sy), faces="xXyYzZ")
     for i in range(4):
         f = Mesh(); bk_face(f, 50.0, 100.0, 50.0, i, True); m.add(f, R=rot_z(90 * i))
     for k in range(5): timber(m, (-40 + k * 20, 0, 97.6), (19.4, 81.2 - 0.6 * hash01(k, 3), 4.6 - 0.9 * hash01(k, 5)), DARK, 60 + k, r=1.0, faces="xXyYZ", n=2)     # lid boards inside the frame
@@ -77,4 +77,5 @@ if __name__ == "__main__" and not globals().get("BK_DRY"):
     import unreal
     mat = unreal.load_asset(MAT_PATH + "/M_BreakShell") if "MAT_PATH" in globals() else unreal.load_asset("/Game/Kit/Materials/M_BreakShell")
     for nm, fn in [("k", bk_box)] + [("w%d" % L, (lambda L=L: bk_wall(L))) for L in range(2, 13)]:
+        if os.environ.get("BK_ONLY") and nm not in os.environ["BK_ONLY"].split(","): continue
         m = bk_finish(fn()); print("OK: bk_%s tris %s" % (nm, save_static_mesh("/Game/Kit/Meshes", "SM_bk_" + nm, m, [mat], lod_ratios=(1.0, 0.45, 0.18), screens=(1.0, 0.11 if nm == "k" else 0.30, 0.045 if nm == "k" else 0.13))))
