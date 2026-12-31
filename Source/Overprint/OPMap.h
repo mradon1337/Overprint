@@ -31,6 +31,19 @@ struct FOPMapSlot
 struct FOPMapChoke { FName Name; int32 X0 = 0, Y0 = 0, X1 = 0, Y1 = 0; };
 struct FOPMapCam { FName Name; FVector Loc = FVector::ZeroVector; FRotator Rot = FRotator::ZeroRotator; };
 
+/** The host's changes of the map (JSON of OPMapEdit), packed; sent once to every client that joins. Empty = the original map. */
+USTRUCT()
+struct FOPMapNetText
+{
+	GENERATED_BODY()
+	static constexpr int32 MaxPacked = 48 * 1024;   // one initial bunch holds it
+	FString Text;
+	bool NetSerialize(FArchive& Ar, class UPackageMap* Map, bool& bOk);
+	bool operator==(const FOPMapNetText& O) const { return Text == O.Text; }
+	static int32 PackedSize(const FString& T);
+};
+template<> struct TStructOpsTypeTraits<FOPMapNetText> : public TStructOpsTypeTraitsBase2<FOPMapNetText> { enum { WithNetSerializer = true, WithIdenticalViaEquality = true }; };
+
 /** Whole level built from the generated layout (Scripts/map_layout.py -> OPMapLayout.inc). Spawned by the game mode on the server, always relevant; every machine builds the same bodies locally. */
 UCLASS()
 class OVERPRINT_API AOPMap : public AActor
@@ -99,6 +112,16 @@ public:
 
 	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
+	virtual void PostNetInit() override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+
+	// ---- covers changed in the map editor (OPMapCovers.cpp)
+	bool SetCovers(const TArray<FIntVector>& Cells, FString& Why);
+	void BuildCovers();                       // collision boxes, again after every change
+	void UseOriginalGrid() { KeepBaseGrid(); Grid = BaseGrid; ComputeReach(); }
+	void SetCoverCollision(bool bOn);         // editor: off while a cover is being dragged
+	const TArray<uint8>& OriginalGrid() { KeepBaseGrid(); return BaseGrid; }
+	UPROPERTY(Replicated) FOPMapNetText NetEdits;
 
 	/** Grid line of sight (walls, tall crates, intact breakables block); cells, centre to centre. */
 	bool GridLOS(int32 X0, int32 Y0, int32 X1, int32 Y1) const;
@@ -113,6 +136,11 @@ protected:
 	UPROPERTY() TObjectPtr<class UDirectionalLightComponent> Sun;
 	UPROPERTY() TArray<TObjectPtr<class UStaticMeshComponent>> Pieces;
 
+	UPROPERTY() TArray<TObjectPtr<class UStaticMeshComponent>> CoverPieces;
+	int32 PieceCounter = 0;
+	TArray<uint8> BaseGrid, BareGrid, BaseReach;   // only with changed covers: the generated grid, the grid without covers
+	void KeepBaseGrid();
+	void ComputeReach();
 	TArray<uint8> Grid;      // chars, GW*GH, index y*GW+x
 	TArray<uint8> Zone;      // zone id per cell
 	TArray<uint8> RampCell;  // 1 on ramp cells

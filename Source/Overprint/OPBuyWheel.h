@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "OPTypes.h"
 #include "OPWeaponComponent.h"
+#include "OPRange.h"
 
 /** The buy wheel: state and rules of choosing (drawing is in OPHUDBuy.cpp, keys in the player controller). Buying itself stays ServerBuy. */
 struct FOPBuyWheel
@@ -64,5 +65,5 @@ struct FOPBuyWheel
 		}
 	}
 	/** The free pistol cannot be bought back over the heavy one (the server refuses, the rules stay). */
-	static bool Unavailable(const UOPWeaponComponent* W, EOPItem It) { return W && It == EOPItem::Pistol && W->Pistol != EOPWeaponId::Pistol; }
+	static bool Unavailable(const UOPWeaponComponent* W, EOPItem It) { if (AOPRange::IsOn()) return It >= EOPItem::Smoke; return W && It == EOPItem::Pistol && W->Pistol != EOPWeaponId::Pistol; }
 };

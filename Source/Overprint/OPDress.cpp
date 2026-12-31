@@ -1,6 +1,7 @@
 // OPDress: automatic dressing of the big map from the grid and the slots (see OPDress.h, Docs/stan/ubranie.md).
 // Everything here is decoration: instanced static meshes (chunked, culled), no collision, no tick. Fixed hashes only, so every machine builds the same town.
 #include "OPDress.h"
+#include "OPMapEdit.h"
 #include "OPLanterns.h"
 #include "OPWall.h"
 #include "OPDressInternal.h"
@@ -32,7 +33,7 @@ namespace OPDr
 		FLinearColor Tint = FLinearColor::White;
 		uint8 Cls = CCore, Anchor = AFree, Group = GNone;
 		bool bShadow = true;
-		int32 Face = -1, Link = -1;
+		int32 Face = -1, Link = -1, EditId = -1;
 	};
 	struct FBKey
 	{
@@ -529,6 +530,18 @@ namespace OPDr
 	FFlushStats Flush(AActor* Owner, USceneComponent* Root)
 	{
 		FFlushStats St; TMap<FName, FIntVector> CompStat;
+		if (OPMapEdit::Active())   // the player's own changes of the map (OPMapEdit.h)
+		{
+			TArray<OPMapEdit::FItem> It; It.Reserve(GPlaced.Num());
+			for (const FPlaced& P : GPlaced) { OPMapEdit::FItem& I = It.AddDefaulted_GetRef(); I.Piece = P.Piece; I.Cls = P.Cls; I.bShadow = P.bShadow; I.Base.T = P.T; I.Base.Tint = P.Tint; I.Base.S0 = P.S0; I.Base.S1 = P.S1; }
+			OPMapEdit::Pass(OPMapEdit::LTown, It);
+			GPlaced.Reset(It.Num());
+			for (const OPMapEdit::FItem& I : It)
+			{
+				if (I.Cur.bGone || !Known(I.Piece)) continue;
+				FPlaced& P = GPlaced.AddDefaulted_GetRef(); P.Piece = I.Piece; P.Cls = I.Cls; P.bShadow = I.bShadow; P.T = I.Cur.T; P.Tint = I.Cur.Tint; P.S0 = I.Cur.S0; P.S1 = I.Cur.S1; P.EditId = I.Id;
+			}
+		}
 		TMap<FBKey, TArray<int32>> B;
 		for (int32 i = 0; i < GPlaced.Num(); ++i)
 		{
@@ -563,7 +576,7 @@ namespace OPDr
 			UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(Owner);
 			I->SetStaticMesh(Mesh);
 			// arches keep their full model: the simplified one loses the ends of the plaster over the ring, and the sky shows between arch and wall
-			I->SetLODDistanceScale(K.P.ToString().StartsWith(TEXT("arch_")) ? 8.f : 0.5f);   // simpler models from half the distance: no visible difference on buildings (plants keep theirs), 0.15 ms GPU in the market
+			I->SetLODDistanceScale(K.P.ToString().StartsWith(TEXT("arch_")) ? 8.f : FOPKit::FullLodRange(K.P.ToString()) ? 1.f : 0.5f);   // simpler models from half the distance: no visible difference on buildings (plants keep theirs), 0.15 ms GPU in the market
 			if (!K.S0.IsNone()) if (UMaterialInterface* M = MatOf(K.S0)) I->SetMaterial(0, M);
 			if (!K.S1.IsNone()) if (UMaterialInterface* M = MatOf(K.S1)) I->SetMaterial(1, M);
 			I->SetMobility(EComponentMobility::Static);
@@ -588,6 +601,7 @@ namespace OPDr
 				const FLinearColor& T = GPlaced[KV.Value[j]].Tint;
 				if (T.R == 1.f && T.G == 1.f && T.B == 1.f) { const float D[3] = { 1.f, 1.f, 1.f }; I->SetCustomData(j, MakeArrayView(D, 3), false); }
 				else { const float D[3] = { T.R, T.G, T.B }; I->SetCustomData(j, MakeArrayView(D, 3), false); }
+				if (GPlaced[KV.Value[j]].EditId >= 0) OPMapEdit::Bind(GPlaced[KV.Value[j]].EditId, I, j);
 			}
 			const bool bDet = OPDressDetail::IsDetailPiece(K.P.ToString());   // the detail layer is culled sooner (draw call budget)
 			if (K.Cls == CSmall) I->SetCullDistances(0, bDet ? 1600 : 3200);
@@ -1277,11 +1291,11 @@ namespace OPDr
 					const uint32 Mix = (uint32)(Idx * 5 + i * 3 + j + k * 2);
 					FName S0 = Tag == TEXT("cart") ? FName("WoodDark") : FName(Cr[(Mix + (uint32)(R * 2.f)) % 6]);
 					const FLinearColor Tn(1.08f + 0.2f * H01(Hs, k, 2), 1.08f + 0.2f * H01(Hs, k, 3), 1.10f + 0.16f * H01(Hs, k, 4));
-					Box(Cell(i, j) + FVector(0, 0, k * 100.f + 50.f), 0.f, FVector(94.f, 94.f, 96.f), FName("WoodDark"), White, CCore, false);   // solid core: the slatted crate must not look see-through
+					// no extra core box: the crate models are solid themselves (88 cm core); a 94 cm box covered their boards
 					const float Rv = OPDressDetail::Enabled() ? H01(Hs, k, 31) : 1.f;
 						if (Rv < 0.16f) Put(FName("crate_e"), Cell(i, j) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Hs, k, 5) * 4.f), FVector(1.f), Tn, S0, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
 						else if (R < 0.6f) Put(FName("crate_d"), Cell(i, j) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Hs, k, 5) * 4.f), FVector(1.f), Tn, S0, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
-					else Put(FName("crate_a"), Cell(i, j) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Hs, k, 5) * 4.f), FVector(100.f / 99.f, 100.f / 101.f, 100.f / 102.5f), Tn, S0, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
+					else Put(FName("crate_a"), Cell(i, j) + FVector(0, 0, k * 100.f), 90.f * (int32)(H01(Hs, k, 5) * 4.f), FVector(1.f), Tn, S0, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
 				}
 			}
 		}

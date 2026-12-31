@@ -1,4 +1,5 @@
 #include "OPEnv.h"
+#include "OPMapEdit.h"
 #include "OPSettings.h"
 #include "OPMap.h"
 #include "OPBreakable.h"
@@ -9,6 +10,7 @@
 #include "OPDress.h"
 #include "OPDressNature.h"
 #include "OPLanterns.h"
+#include "OPAir.h"
 #include "OPGrenade.h"
 #include "OPFx.h"
 #include "EngineUtils.h"
@@ -96,6 +98,7 @@ int32 AOPEnv::AreaOf(int32 X, int32 Y) const { return LookOfZone(Map ? Map->GetZ
 void AOPEnv::Prepare(AOPMap* InMap)
 {
 	Map = InMap;
+	OPMapEdit::BeginWorld(GetWorld(), InMap);
 	Map->EnsureGrid();
 	BuildAOTexture();
 	BuildLighting();
@@ -110,7 +113,7 @@ void AOPEnv::Prepare(AOPMap* InMap)
 void AOPEnv::BuildAOTexture()
 {
 	constexpr int32 TW = AOPMap::GW * 4, TH = AOPMap::GH * 4; // 25 cm per texel over the whole map
-	UTexture2D* T = UTexture2D::CreateTransient(TW, TH, PF_B8G8R8A8);
+	UTexture2D* T = AOTex ? AOTex.Get() : UTexture2D::CreateTransient(TW, TH, PF_B8G8R8A8);   // again in place when a cover has moved
 	if (!T) return;
 	T->SRGB = false; T->Filter = TF_Bilinear; T->AddressX = TA_Clamp; T->AddressY = TA_Clamp;
 	T->LODGroup = TEXTUREGROUP_Pixels2D;
@@ -224,6 +227,7 @@ void AOPEnv::BuildLighting()
 		LP.SunRadiometry = MoonColor * SunLux;
 		LP.SkyZenith = FLinearColor(0.078f, 0.092f, 0.168f); LP.SkyHorizon = FLinearColor(0.135f, 0.120f, 0.215f); LP.Gain = 1.5f; LP.EndFill = 0.3f;
 		OPLanterns::Lamps(Map, LP.Lamps);
+		OPMapEdit::PassLights(LP.Lamps);
 		if (!FParse::Param(FCommandLine::Get(), TEXT("OPOldLight")))   // warmer, stronger pools against a deeper night
 		{
 			for (FOPLampDesc& L : LP.Lamps) L.Color = FLinearColor(L.Color.R * 1.45f, L.Color.G * 1.40f, L.Color.B * 1.32f);
@@ -278,6 +282,7 @@ void AOPEnv::BuildLighting()
 void AOPEnv::RefreshLook()
 {
 	const int32 Lv = OPLookLevel();
+	OPAir::SetLevel(Lv);
 	if (PPVol) OPApplyLook(PPVol->Settings);
 	// "Efekty obrazu" low: no mirrored lantern light on the wet paving (LightParams.z, read by the paving material)
 	if (UMaterialParameterCollection* C = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Light/MPC_OPLight.MPC_OPLight"), nullptr, LOAD_NoWarn | LOAD_Quiet))
@@ -297,6 +302,7 @@ void AOPEnv::Decorate()
 	UWorld* W = GetWorld();
 	if (!W || !Map) return;
 	const bool bSky = true; (void)bSky;
+	OPMapEdit::PassCovers(Map);
 	const bool bDressed = OPDress::Build(this, Root, Map);   // town dressing (OPDress.cpp): replaces the simple crates and site letters below
 	UStaticMesh* Meshes[5] = { OPCube(), nullptr, OPCylinder(), OPSphere(), LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone")) };
 	Meshes[1] = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/LevelPrototyping/Meshes/SM_ChamferCube.SM_ChamferCube"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -421,7 +427,11 @@ void AOPEnv::Decorate()
 	OPApplyWorld(GetWorld());
 	if (!bDressed) OPDressNature::Build(this, Root, Map);   // dressed maps get it from OPDress::Build
 	OPLanterns::Build(this, Root, Map);
+	if (OPMapEdit::FinishCovers()) BuildAOTexture();   // covers moved in the editor: from here on the map is the player's
+	if (OPMapEdit::Editing()) EditLightBake = PendingLightBake;
+	OPAir::Build(this, Root, Map);
 	if (PendingLightBake) { PendingLightBake(); PendingLightBake = nullptr; }   // last: the bake reads the placed meshes (contact grid)
+	OPMapEdit::EndWorld();
 #if !UE_BUILD_SHIPPING
 	if (FParse::Param(FCommandLine::Get(), TEXT("OPNatureShow")))   // dev scene of the nature kit, far above the map (see OPKitNature.cpp)
 	{

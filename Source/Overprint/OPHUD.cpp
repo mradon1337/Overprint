@@ -1,4 +1,6 @@
 #include "OPHUD.h"
+#include "OPMapEditor.h"
+#include "OPRange.h"
 #include "OPReport.h"
 #include "CanvasItem.h"
 #include "Camera/PlayerCameraManager.h"
@@ -767,6 +769,12 @@ void AOPHUD::DrawHUD()
 		if (PC->bMenu) Menu.Draw(this);
 		return;
 	}
+	if (FOPMapEditor* Ed = FOPMapEditor::Get(GetWorld()))   // the map editor has its own screen
+	{
+		Ed->Draw(this);
+		if (PC->bMenu) Menu.Draw(this);
+		return;
+	}
 	AOPPlayerState* PS = PC->GetPlayerState<AOPPlayerState>();
 	AOPCharacter* Own = Cast<AOPCharacter>(PC->GetPawn());
 	AOPCharacter* View = PC->GetViewChar();
@@ -806,7 +814,8 @@ void AOPHUD::DrawHUD()
 #endif
 
 	// the main menu covers the game; the settings pages keep it visible so that changes of the picture can be seen
-	if (!PC->bMenu || Menu.IsSettings())
+	if (AOPRange* Range = AOPRange::Get(GetWorld())) { if (!PC->bMenu || Menu.IsSettings()) DrawRange(Range, Own); }
+	else if (!PC->bMenu || Menu.IsSettings())
 	{
 		DrawHurt(Own);
 		DrawTop(PS);

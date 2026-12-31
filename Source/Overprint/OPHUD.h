@@ -22,6 +22,7 @@ public:
 
 protected:
 	friend class FOPMenu;
+	friend class FOPMapEditor;
 	UPROPERTY() TObjectPtr<class UFont> UiFont;
 	TMap<int32, FSlateFontInfo> Fonts;
 	TMap<TPair<int32, FString>, FVector2D> Widths;
@@ -51,6 +52,7 @@ protected:
 	void DrawHints(class AOPCharacter* Me, class AOPPlayerState* PS);
 	void DrawNames(class AOPPlayerState* PS);
 	void DrawBuy(class AOPPlayerState* PS, class AOPCharacter* Own);   // OPHUDBuy.cpp
+	void DrawRange(class AOPRange* R, class AOPCharacter* Own);        // OPRange.cpp
 	UPROPERTY() TArray<TObjectPtr<class UTexture2D>> BuyIcons;
 	void LoadBuyIcons();
 	void BuyIcon(int32 Icon, float X, float Y, float Wd, const FLinearColor& C);

@@ -1,4 +1,6 @@
 #include "OPMenu.h"
+#include "OPMapEdit.h"
+#include "OPMapEditor.h"
 #include "Overprint.h"
 #include "OPHUD.h"
 #include "OPPlayerController.h"
@@ -480,7 +482,7 @@ void FOPMenu::DrawMain()
 	OPDraw::Backdrop(Hud->Canvas, W, H, Now());
 	const float Cwd = 540.f * S, X = 110.f * S, Bh = 58.f * S, Gp = 12.f * S;
 	const bool bError = !OPNetMessage().IsEmpty();
-	float y = FMath::Max(16.f * S, (H - 932.f * S) * 0.5f);
+	float y = FMath::Max(16.f * S, (H - 994.f * S) * 0.5f);
 	Hud->Lantern(X + 24.f * S, y + 40.f * S, 62.f * S, OPUi::Amber, true, 0.30f);
 	y += 76.f * S;
 	Txt(TEXT("OVERPRINT"), X, y, Cwd, 100.f * S, 100, OPUi::Text, 0, OPUi::EFace::Cond);
@@ -489,7 +491,7 @@ void FOPMenu::DrawMain()
 	Txt(bDm ? TEXT("każdy na każdego · deathmatch") : TEXT("5 na 5 · bomba"), X + 2.f * S, y, Cwd, 30.f * S, 22, OPUi::Amber, 0, OPUi::EFace::Bold);
 	y += 52.f * S;
 
-	Hud->Panel(X - 28.f * S, y - 18.f * S, Cwd + 56.f * S, (bError ? 688.f : 636.f) * S, OPUi::Col(14, 11, 36, 0.88f), OPUi::BrassDim);
+	Hud->Panel(X - 28.f * S, y - 18.f * S, Cwd + 56.f * S, (bError ? 750.f : 698.f) * S, OPUi::Col(14, 11, 36, 0.88f), OPUi::BrassDim);
 
 	// what the next match is
 	Txt(TEXT("TRYB GRY"), X + 2.f * S, y, Cwd, 24.f * S, 17, OPUi::Muted, 0, OPUi::EFace::Bold);
@@ -511,6 +513,7 @@ void FOPMenu::DrawMain()
 
 	Button(TEXT("main.bots"), TEXT("Graj z botami"), X, y, Cwd, Bh, [this](float) { PC->PlayBots(); }, true); y += Bh + Gp;
 	Button(TEXT("main.host"), TEXT("Hostuj grę z botami"), X, y, Cwd, Bh, [this](float) { PC->HostGame(true); }); y += Bh + Gp;
+	Button(TEXT("main.range"), TEXT("Ćwiczenie odrzutu"), X, y, Cwd, 50.f * S, [this](float) { PC->PlayRange(); }); y += 50.f * S + Gp;
 	// IP field
 	const bool bFocus = PC && PC->bIpFocus;
 	const float Fw = Cwd * 0.66f;
@@ -533,9 +536,11 @@ void FOPMenu::DrawMain()
 	y += 22.f * S;
 	Rect(X, y - 12.f * S, Cwd, FMath::Max(1.f, S), OPUi::BrassDim);
 	const float Sh = 50.f * S;
-	Button(TEXT("main.settings"), TEXT("Ustawienia"), X, y, Cwd, Sh, [this](float) { Page = 1; Tab = 0; SyncPending(); }); y += Sh + Gp;
 	const float Half = (Cwd - Gp) * 0.5f;
-	Button(TEXT("main.resume"), TEXT("Wróć do gry"), X, y, Half, Sh, [this](float) { PC->SetMenuOpen(false); });
+	const bool bInEditor = FOPMapEditor::Get(PC->GetWorld()) != nullptr;
+	Button(TEXT("main.settings"), TEXT("Ustawienia"), X, y, Half, Sh, [this](float) { Page = 1; Tab = 0; SyncPending(); });
+	Button(TEXT("main.editor"), TEXT("Edytor mapy"), X + Half + Gp, y, Half, Sh, [this](float) { PC->OpenMapEditor(); }, false, !bInEditor); y += Sh + Gp;
+	Button(TEXT("main.resume"), bInEditor ? TEXT("Wróć do edytora") : TEXT("Wróć do gry"), X, y, Half, Sh, [this](float) { PC->SetMenuOpen(false); });
 	Button(TEXT("main.quit"), TEXT("Wyjdź z gry"), X + Half + Gp, y, Half, Sh, [this](float) { PC->QuitGame(); });
 	y += Sh + 18.f * S;
 	Txt(TEXT("Esc / F1 – wróć do gry"), X + 2.f * S, y, Cwd, 26.f * S, 17, OPUi::Muted);
@@ -638,6 +643,7 @@ void FOPMenu::TabDisplay()
 	Cy += 8.f * S;
 	Section(TEXT("Inne"));
 	Slider(TEXT("uiscale"), TEXT("Skala interfejsu"), []() { return OPS().UiScale * 100.f; }, [](float V) { OPS().UiScale = V / 100.f; }, 80.f, 120.f, 5.f, 0, TEXT(" %"));
+	if (OPMapEdit::HasSave()) Toggle(TEXT("mapedits"), TEXT("Moja wersja mapy (z edytora)"), O.bMapEdits, [this](bool b) { OPS().bMapEdits = b; SetToast(TEXT("Zadziała od następnego meczu")); });
 	Toggle(TEXT("stats"), TEXT("Licznik FPS i pingu"), O.bShowStats, [](bool b) { OPS().bShowStats = b; });
 	Toggle(TEXT("lowlat"), TEXT("Niskie opóźnienie (Reflex)"), O.bLowLatency, [this](bool b) { OPS().bLowLatency = b; OPApplyLowLatency(PC->GetWorld()); });
 	Note(TEXT("Na kartach NVIDIA włącza Reflex, na innych skraca kolejkę klatek."));

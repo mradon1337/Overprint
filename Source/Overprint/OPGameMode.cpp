@@ -1,4 +1,5 @@
 #include "OPGameMode.h"
+#include "OPRange.h"
 #include "OPLoading.h"
 #include "OPBench.h"
 #include "OPGameState.h"
@@ -69,16 +70,21 @@ void AOPGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 	// a match not started from the menu (first start of the game) uses the remembered bot level as well
 	AOPBotController::InitFlags(UGameplayStatics::HasOption(Options, TEXT("BotLevel")) ? Options : FString::Printf(TEXT("%s?BotLevel=%d"), *Options, OPS().BotLevel));
 	bUseBots = true;
+	bEditMap = UGameplayStatics::HasOption(Options, TEXT("Edit"));
 	if (UGameplayStatics::HasOption(Options, TEXT("Bots")))
 	{
 		bUseBots = UGameplayStatics::GetIntOption(Options, TEXT("Bots"), 1) != 0;
 	}
+	// only alone on this computer and only over the plain mode: never while hosting, never in a deathmatch
+	bRange = GetNetMode() == NM_Standalone && GetClass() == AOPGameMode::StaticClass() && UGameplayStatics::GetIntOption(Options, AOPRange::Url, 0) != 0;
+	if (bRange) bUseBots = false;
 }
 
 void AOPGameMode::StartPlay()
 {
 	EnsureMap();
 	Super::StartPlay();
+	if (bRange) GetWorld()->SpawnActor<AOPRange>();
 	if (AOPGameState* G = GS())
 	{
 		G->Phase = EOPRoundPhase::Warmup;
@@ -251,6 +257,7 @@ void AOPGameMode::PostLogin(APlayerController* NewPlayer)
 	P->Team = (A <= D) ? EOPTeam::Attack : EOPTeam::Defend;
 	P->Money = MoneyStart;
 	P->bAlive = false;
+	if (bEditMap) { P->Team = EOPTeam::None; return; }
 	if (AOPBotController::bStatsMode)
 	{
 		P->Team = EOPTeam::None;
@@ -729,7 +736,7 @@ void AOPGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	AOPGameState* G = GS();
-	if (!G || !HasAuthority()) return;
+	if (!G || !HasAuthority() || bEditMap || bRange) return;
 	const double Now = G->GetServerWorldTimeSeconds();
 
 	switch (G->Phase)

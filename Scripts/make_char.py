@@ -4,8 +4,8 @@
 import sys, os, math, importlib
 import unreal
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import char_lib, char_body, char_design
-for mod in (char_lib, char_body, char_design): importlib.reload(mod)
+import char_lib, char_skin, char_body, char_design
+for mod in (char_lib, char_skin, char_body, char_design): importlib.reload(mod)
 from char_design import *
 
 OUT = "/Game/Characters/Team"
@@ -45,43 +45,14 @@ def set_colors(dm, cols):
     unreal.GeometryScript_VertexColors.set_mesh_per_vertex_colors(dm, cl)
 
 def copy_skin(dm, gm, names):
-    """vertices marked "@prefix,prefix|_side" (char_design.skin) take the blended weights of the nearest body vertices whose main bone fits:
-    the cloth then bends, twists and stretches exactly like the body it covers. The same bones on both sides of a seam give the same motion."""
-    pos = unreal.GeometryScript_MeshQueries.get_all_vertex_positions(dm, True)[1].convert_vector_list_to_array()
-    body = []
+    """weights of the clothes from the body under them (char_skin.py, shared with the offline test)"""
+    pos = unreal.GeometryScript_MeshQueries.get_all_vertex_positions(dm, True)[1].convert_vector_list_to_array(); body = []
     for v, p in enumerate(pos):
         acc = {}
         for w in unreal.GeometryScript_BoneWeights.get_vertex_bone_weights(dm, v)[1]:
-            if w.weight > 0.004: acc[names[w.bone_index]] = acc.get(names[w.bone_index], 0) + w.weight
-        if acc: body.append((max(acc, key=acc.get), (p.x, p.y, p.z), acc))
-    grids = {}; C = 4.0
-    def grid(key):
-        if key not in grids:
-            pre, _, side = key[1:].partition("|"); pre = tuple(pre.split(",")); g = {}
-            for b in body:
-                if b[0].startswith(pre) and (not side or b[0].endswith(side) or not b[0].endswith(("_l", "_r"))):
-                    g.setdefault(tuple(int(math.floor(c / C)) for c in b[1]), []).append(b)
-            grids[key] = g
-        return grids[key]
-    memo = {}; n = 0
-    for i, ws in enumerate(gm.W):
-        key = ws[0][0]
-        if not key.startswith("@"): continue
-        p = gm.P[i]; mk = (key,) + tuple(round(c, 2) for c in p)
-        if mk not in memo:
-            g = grid(key); c0 = tuple(int(math.floor(c / C)) for c in p); near = []
-            for R in range(1, 9):
-                near = [(sum((a - b) ** 2 for a, b in zip(p, q[1])), k, q[2]) for x in range(-R, R + 1) for y in range(-R, R + 1) for z in range(-R, R + 1) for k, q in enumerate(g.get((c0[0] + x, c0[1] + y, c0[2] + z), ()))]
-                if len(near) >= 6 and sorted(q[0] for q in near)[5] <= (R * C) ** 2: break
-            acc = {}
-            near.sort(key=lambda q: q[0])
-            for d, _, a in near[:6]:
-                for bn, w in a.items(): acc[bn] = acc.get(bn, 0) + w / (d + 1.0)
-            top = sorted(acc.items(), key=lambda q: -q[1])[:8]; tot = sum(w for _, w in top)
-            if not top: raise RuntimeError("no body under " + str(mk))
-            memo[mk] = [(bn, w / tot) for bn, w in top]
-        gm.W[i] = memo[mk]; n += 1
-    print("PY: copied weights for %d of %d gear vertices" % (n, len(gm.W)))
+            if w.weight > 0.002: acc[names[w.bone_index]] = acc.get(names[w.bone_index], 0) + w.weight
+        body.append(((p.x, p.y, p.z), acc))
+    print("PY: copied weights for %d of %d gear vertices" % (char_skin.copy_weights(body, gm), len(gm.W))); return len(body)
 
 def append_gear(dm, gm, bidx):
     """append GMesh to dm; per material one buffer; returns the number of vertices appended"""
@@ -89,18 +60,18 @@ def append_gear(dm, gm, bidx):
     cnt = 0; order = []
     for mid in sorted(set(gm.M)):
         idx = [i for i, mm in enumerate(gm.M) if mm == mid]
-        used = {}; verts = []; nrm = []; uvs = []; cols = []; tris = []; ids = []
+        used = {}; verts = []; nrm = []; uvs = []; uv1 = []; cols = []; tris = []; ids = []
         for ti in idx:
             tri = []
             for vi in gm.T[ti]:
                 if vi not in used:
                     used[vi] = len(verts); p = gm.P[vi]; verts.append(unreal.Vector(p[0], p[1], p[2]))
-                    n = gm.N[vi]; nrm.append(unreal.Vector(n[0], n[1], n[2])); uv = gm.UV[vi]; uvs.append(unreal.Vector2D(uv[0], uv[1]))
+                    n = gm.N[vi]; nrm.append(unreal.Vector(n[0], n[1], n[2])); uv = gm.UV[vi]; uvs.append(unreal.Vector2D(uv[0], uv[1])); e = gm.E1[vi]; uv1.append(unreal.Vector2D(min(e[0], 9.0), min(e[1], 9.0)))   # second channel: cm to the border of the part (seams, stitches, rivets)
                     c = gm.C[vi]; bn = max(gm.W[vi], key=lambda q: q[1])[0]; reg = 0.2 if bn.startswith(('head', 'neck')) else (0.6 if bn.startswith(('pelvis', 'spine', 'clavicle')) else 1.0); cols.append(unreal.LinearColor(c[0], c[1], c[2], reg)); ids.append(vi)
                 tri.append(used[vi])
             tris.append(unreal.IntVector(tri[0], tri[1], tri[2]))
         b = unreal.GeometryScriptSimpleMeshBuffers()
-        b.set_editor_property("vertices", verts); b.set_editor_property("normals", nrm); b.set_editor_property("uv0", uvs)
+        b.set_editor_property("vertices", verts); b.set_editor_property("normals", nrm); b.set_editor_property("uv0", uvs); b.set_editor_property("uv1", uv1)
         b.set_editor_property("vertex_colors", cols); b.set_editor_property("triangles", tris)
         unreal.GeometryScript_MeshEdits.append_buffers_to_mesh(dm, b, mid)
         order += ids
@@ -115,15 +86,23 @@ def remap_body_materials(dm):
     r = unreal.GeometryScript_Materials.get_triangles_by_material_id(dm, 1)
     unreal.GeometryScript_Materials.set_material_id_on_triangles(dm, r[1], 0)
 
-def merged(team, tris):
+def merged(team, tris, hide=True):
+    """hide: leave out what never shows in any pose (body under the clothes, cloth under armour): it can not come through and costs nothing"""
     sm, dm = read_body()
     bidx, names = bone_index_map(dm)
     remap_body_materials(dm)
     unreal.GeometryScript_MeshSimplification.apply_simplify_to_triangle_count(dm, BODY_TRIS[0], unreal.GeometryScriptSimplifyMeshOptions())
     set_colors(dm, body_colors(dm, bidx, names))
     gm = build_attack(build_envs()) if team == "Attack" else build_defend(build_envs())
-    copy_skin(dm, gm, names)
+    nbody = copy_skin(dm, gm, names)
+    if hide:
+        hb, hg = char_skin.load_cull(team, gm, nbody); hg = set(hg); keep = [i for i in range(len(gm.T)) if i not in hg]
+        gm.T = [gm.T[i] for i in keep]; gm.M = [gm.M[i] for i in keep]
+    unreal.GeometryScript_UVs.set_num_uv_sets(dm, 2)
     n = append_gear(dm, gm, bidx)
+    if hide:
+        unreal.GeometryScript_Materials.set_material_id_on_triangles(dm, unreal.GeometryScript_List.convert_array_to_index_list(hb), 9)
+        unreal.GeometryScript_Materials.delete_triangles_by_material_id(dm, 9)
     print("PY: %s gear bounds x %.1f %.1f y %.1f %.1f z %.1f %.1f" % ((team,) + tuple(f(p[i] for p in gm.P) for i in range(3) for f in (min, max))))
     if tris and dm.get_triangle_count() > tris:
         unreal.GeometryScript_MeshSimplification.apply_simplify_to_triangle_count(dm, tris, unreal.GeometryScriptSimplifyMeshOptions())
@@ -147,7 +126,7 @@ def arms_only(dm, names):
     unreal.GeometryScript_MeshEdits.compact_mesh(dm) if hasattr(unreal.GeometryScript_MeshEdits, "compact_mesh") else None
 
 def build_arms(team):
-    sm, dm = merged(team, 0)
+    sm, dm = merged(team, 0, False)
     bidx, names = bone_index_map(dm)
     arms_only(dm, names)
     print("PY: arms %s tris %d" % (team, dm.get_triangle_count()))
