@@ -255,6 +255,8 @@ bool AOPPlayerController::CanOpenBuy() const
 	return C && C->IsAlive() && G->IsBuyTime();
 }
 
+void AOPPlayerController::ClientBombIdle_Implementation() { if (GetWorld()) BombIdleUntil = GetWorld()->GetRealTimeSeconds() + 20.0; }
+
 void AOPPlayerController::ClientBuyOk_Implementation()
 {
 	OPPlaySound2D(this, EOPSound::Buy);

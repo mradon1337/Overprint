@@ -344,6 +344,8 @@ void AOPGameMode::AssignBomb()
 		Ch->bHasBomb = false;
 		if (Ch->IsAlive() && Ch->GetTeam() == EOPTeam::Attack) Atk.Add(Ch);
 	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("OPBombFirstHuman")))   // test of the idle carrier
+		if (AOPCharacter** H = Atk.FindByPredicate([](const AOPCharacter* C) { return C->IsPlayerControlled(); })) { (*H)->bHasBomb = true; return; }
 	if (Atk.Num() > 0) Atk[FMath::RandRange(0, Atk.Num() - 1)]->bHasBomb = true;
 }
 
@@ -516,6 +518,7 @@ void AOPGameMode::TickIdleCarrier(double Now)
 	if (!bBotMate || Who->bUsing || Now - IdleSince < (bIdleMoved ? Later : FromStart)) return;
 	UE_LOG(LogTemp, Display, TEXT("OPBOMB idle carrier %s for %.0f s, bomb dropped"), *GetNameSafe(Who->GetPlayerState()), Now - IdleSince);
 	DropBomb(Who); IdleDropper = Who; IdleWho = nullptr;
+	if (AOPPlayerController* PC = Cast<AOPPlayerController>(Who->GetController())) PC->ClientBombIdle();
 }
 
 void AOPGameMode::TickPickup()

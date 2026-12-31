@@ -296,6 +296,15 @@ void AOPHUD::DrawStatus(AOPCharacter* Ch, AOPPlayerState* PS)
 		if (F > 0.f) Rect(X + Pad + i * Sw, By, (Sw - 3.f * S) * F, 7.f * S, Hc);
 	}
 	DrawMoney(PS, Y - 8.f * S);
+	const AOPPlayerController* IdlePC = Cast<AOPPlayerController>(PlayerOwner);
+	if (!Ch->bHasBomb && IdlePC && IdlePC->GetPawn() == Ch && GetWorld()->GetRealTimeSeconds() < IdlePC->BombIdleUntil)
+	{
+		const TCHAR* T = TEXT("BOMBA UPUSZCZONA: BRAK RUCHU");
+		const float Cw = TextW(T, 20, EFace::Bold) + 62.f * S, Hh = 40.f * S, Cyy = Y - 56.f * S - Hh;
+		Panel(X, Cyy, Cw, Hh, OPUi::HudChip, OPUi::Amber);
+		BombIcon(X + 24.f * S, Cyy + Hh * 0.5f, 28.f * S, OPUi::Amber);
+		TextBox(T, X + 46.f * S, Cyy, Cw - 46.f * S, Hh, 20, OPUi::Amber, 0, EFace::Bold);
+	}
 	if (Ch->bHasBomb)
 	{
 		const float Cw = TextW(TEXT("NOSISZ BOMBĘ"), 20, EFace::Bold) + 62.f * S, Hh = 40.f * S, Cyy = Y - 56.f * S - Hh;

@@ -21,6 +21,8 @@ public:
 	void WheelBack();             // one level up, from the categories closes
 	UFUNCTION(Server, Reliable) void ServerBuy(EOPItem Item);
 	UFUNCTION(Client, Reliable) void ClientBuyOk();   // sound
+	UFUNCTION(Client, Reliable) void ClientBombIdle();   // his bomb went to the floor because he did nothing
+	double BombIdleUntil = 0;                            // the HUD says so until then
 	/** The loading screen of this player is gone (the deathmatch waits with his first respawn). */
 	UFUNCTION(Server, Reliable) void ServerWorldReady();
 	bool bWorldReady = false, bWorldReadySent = false;
