@@ -399,6 +399,147 @@ namespace OPDr
 		}
 	}
 
+	/** The wall colour changes only on a corner, behind a pilaster or a drain pipe: two plaster fields of different paint
+	 *  that meet in the open get a solid pilaster on the joint, or the narrow one takes the paint of its neighbour. */
+	int32 GSeamLeft = 0;
+	void ColourSeams(AOPMap* Map)
+	{
+		struct FSlab { int32 I; FVector N, X; float D, U0, U1, Z0, Z1; };
+		TArray<FSlab> Q;
+		for (int32 i = 0; i < GPlaced.Num(); ++i)
+		{
+			const FPlaced& P = GPlaced[i]; if (P.Piece != NCube || P.Cls != CCore || !P.bShadow) continue;
+			const FString Sl = P.S0.ToString(); if (!Sl.StartsWith(TEXT("Plaster")) && Sl != TEXT("Stone")) continue;
+			const FVector S = P.T.GetScale3D().GetAbs() * 100.f; if (S.Y < 5.5f || S.Y > 6.5f || S.X < 20.f || S.Z < 150.f) continue;
+			const FVector N = P.T.GetRotation().RotateVector(FVector::YAxisVector), X = P.T.GetRotation().RotateVector(FVector::XAxisVector), C = P.T.GetLocation();
+			if (N.GetAbsMax() < 0.999f) continue;
+			int32 Cx, Cy; if (!Map->WorldToCell(C + N * 50.f, Cx, Cy)) continue;
+			const float U = FVector::DotProduct(C, X); Q.Add({ i, N, X, (float)FVector::DotProduct(C, N), U - (float)S.X * 0.5f, U + (float)S.X * 0.5f, FMath::Max((float)(C.Z - S.Z * 0.5f), Map->FloorZ(Cx, Cy)), (float)(C.Z + S.Z * 0.5f) });
+		}
+		struct FSolid { FBox B; FVector N; bool bCover; };
+		TArray<FSolid> Sol;
+		for (const FPlaced& P : GPlaced)
+		{
+			if (P.Piece == NCube) continue;
+			const FString Nm = P.Piece.ToString(); FVector Mn, Mx; if (!LocalBounds(P.Piece, Mn, Mx)) continue;
+			if (Nm.StartsWith(TEXT("plinth")) || Nm.StartsWith(TEXT("cornice")) || Nm.StartsWith(TEXT("string_course")) || Nm.StartsWith(TEXT("skirt_")) || Nm.StartsWith(TEXT("roof")) || P.Anchor == AFlat || P.Anchor == ARoof) continue;
+			const bool bCover = Nm.StartsWith(TEXT("pilaster")) || Nm.StartsWith(TEXT("quoin")) || Nm.StartsWith(TEXT("drain_pipe")) || Nm.Contains(TEXT("buttress"));
+			Sol.Add({ FBox(Mn, Mx).TransformBy(P.T), P.T.GetRotation().RotateVector(FVector::YAxisVector), bCover });
+		}
+		for (const FSeam& S : GSeams) Sol.Add({ S.Box, S.N, true });
+		int32 NNew = 0, NPaint = 0;
+		TSet<uint64> Bad;   // joints that can be neither covered nor painted
+		auto Same = [&](int32 a, int32 b) { return GPlaced[a].S0 == GPlaced[b].S0 && GPlaced[a].Tint.Equals(GPlaced[b].Tint, 0.02f); };
+		for (int32 Pass = 0; Pass < 6; ++Pass)
+		{
+			bool bAgain = false; GSeamLeft = 0;
+			for (int32 a = 0; a < Q.Num(); ++a) for (int32 b = 0; b < Q.Num(); ++b)
+			{
+				const FSlab &A = Q[a], &B = Q[b];
+				if (a == b || FVector::DotProduct(A.N, B.N) < 0.9f || FMath::Abs(A.D - B.D) > 4.f || FMath::Abs(A.U1 - B.U0) > 3.f || Same(A.I, B.I)) continue;
+				const float Z0 = FMath::Max(A.Z0, B.Z0), Z1 = FMath::Min(A.Z1, B.Z1); if (Z1 - Z0 < 100.f) continue;
+				const float U = (A.U1 + B.U0) * 0.5f; const FVector At = A.N * A.D + A.X * U;
+				int32 Hid = 0;
+				for (int32 k = 0; k < 20; ++k)
+				{
+					const FVector P = At + A.N * 5.f + FVector(0, 0, Z0 + (Z1 - Z0) * (k + 0.5f) / 20.f);
+					for (const FSolid& S : Sol) if (S.bCover && S.B.ExpandBy(FVector(3.f, 3.f, 8.f)).IsInside(P)) { ++Hid; break; }
+				}
+				if (Hid >= 12) continue;
+				const float La = A.U1 - A.U0, Lb = B.U1 - B.U0; const float Top = Z1 - 36.f;
+				FBox Pb(ForceInit); Pb += At - A.X * 24.f + FVector(0, 0, Z0 + 2.f); Pb += At + A.X * 24.f + A.N * 14.f + FVector(0, 0, Top);
+				bool bFree = FMath::Min(La, Lb) >= 60.f && Top - Z0 > 200.f;
+				for (const FSolid& S : Sol) if (bFree && S.B.Intersect(Pb)) bFree = false;
+				for (const FBox& Mu : OPDressDetail::GMurals) if (bFree && Mu.Intersect(Pb)) bFree = false;
+				if (bFree) OPWall::ForEachSign([&](const FVector& Face, const FVector& N, float HalfW, float S0, float S1)
+				{
+					const FVector D = Face - At;
+					if (FVector::DotProduct(N, A.N) > 0.9f && FMath::Abs(FVector::DotProduct(D, N)) < 40.f && FMath::Abs(FVector::DotProduct(D, A.X)) < HalfW + 24.f && S0 < Top && S1 > Z0) bFree = false;
+				});
+				if (bFree && FMath::Min(La, Lb) >= 150.f)
+				{
+					const FLinearColor Stone(0.82f, 0.80f, 0.76f); const int32 Lk = GLink++; const float Psi = GPlaced[A.I].T.Rotator().Yaw;
+					auto Part = [&](float Zc, const FVector& Sz) { FVector P = At; P.Z = Zc; Put(NCube, P, Psi, Sz / 100.f, Stone, FName("Stone"), NAME_None, CCore, false, AWall, GNone, -1, Lk); };
+					Part(Z0 + 30.f, FVector(44.f, 24.f, 60.f)); Part((Z0 + 60.f + Top) * 0.5f, FVector(32.f, 18.f, Top - Z0 - 60.f)); Part(Top - 10.f, FVector(44.f, 24.f, 20.f));
+					FBox Sb(ForceInit); Sb += At - A.X * 20.f + FVector(0, 0, Z0); Sb += At + A.X * 20.f + A.N * 11.f + FVector(0, 0, Top); GSeams.Add({ Sb, A.N, Lk });
+					Sol.Add({ Sb, A.N, true }); ++NNew; continue;
+				}
+				const uint64 Key = ((uint64)FMath::Min(A.I, B.I) << 32) | (uint32)FMath::Max(A.I, B.I);
+				if (Bad.Contains(Key))
+				{
+					// painted once already and still two colours: a slim stone strip fits beside windows where the full pilaster does not
+					FBox Sb(ForceInit); Sb += At - A.X * 9.f + FVector(0, 0, Z0 + 2.f); Sb += At + A.X * 9.f + A.N * 9.f + FVector(0, 0, Z1 - 4.f);
+					bool bSlim = true;
+					for (const FSolid& S : Sol) if (S.B.Intersect(Sb)) { bSlim = false; break; }
+					for (const FBox& Mu : OPDressDetail::GMurals) if (Mu.Intersect(Sb)) bSlim = false;
+					if (bSlim)
+					{
+						const int32 Lk = GLink++; FVector P = At; P.Z = (Z0 + Z1 - 4.f) * 0.5f;
+						Put(NCube, P, GPlaced[A.I].T.Rotator().Yaw, FVector(18.f, 18.f, Z1 - 4.f - Z0) / 100.f, FLinearColor(0.82f, 0.80f, 0.76f), FName("Stone"), NAME_None, CCore, false, AWall, GNone, -1, Lk);
+						GSeams.Add({ Sb, A.N, Lk }); Sol.Add({ Sb, A.N, true }); ++NNew; continue;
+					}
+					++GSeamLeft; UE_LOG(LogTemp, Verbose, TEXT("OPSEAM open joint at (%.0f,%.0f) z %.0f..%.0f %s/%s"), At.X, At.Y, Z0, Z1, *GPlaced[A.I].S0.ToString(), *GPlaced[B.I].S0.ToString()); continue; }
+				Bad.Add(Key);   // one try for a pair, so that two houses never paint the field between them in turns
+				const int32 To = La <= Lb ? A.I : B.I, Fr = La <= Lb ? B.I : A.I;
+				GPlaced[To].S0 = GPlaced[Fr].S0; GPlaced[To].Tint = GPlaced[Fr].Tint; ++NPaint; bAgain = true;
+			}
+			if (!bAgain) break;
+		}
+		GProtDirty = true;
+		UE_LOG(LogTemp, Display, TEXT("OPSEAM %d pilasters on colour joints, %d fields repainted, %d joints left open"), NNew, NPaint, GSeamLeft);
+	}
+
+	/** Foot of the walls along a ramp: one sloped course of stone in line with the floor (level plinth stones made stairs with gaps there),
+	 *  an upright block where it ends, a kerb along cover. */
+	void RampFeet(AOPMap* M)
+	{
+		TArray<TPair<FBox, FVector>> Doors;
+		for (const FPlaced& P : GPlaced)
+		{
+			const FString Nm = P.Piece.ToString(); FVector Mn, Mx;
+			if ((Nm.StartsWith(TEXT("door_")) || Nm.StartsWith(TEXT("shopfront")) || Nm.StartsWith(TEXT("gate_"))) && !Nm.StartsWith(TEXT("door_canopy")) && LocalBounds(P.Piece, Mn, Mx)) Doors.Add({ FBox(Mn, Mx).TransformBy(P.T), P.T.GetRotation().RotateVector(FVector::YAxisVector) });
+		}
+		const FLinearColor White = FLinearColor::White; int32 NBand = 0;
+		for (const FOPMapBlock& Bk : M->GetBlocks())
+		{
+			if (Bk.Kind != 1) continue;
+			const FVector Up = Bk.Rot.RotateVector(FVector::UpVector), Ax = Bk.Rot.RotateVector(FVector::XAxisVector), Ay = Bk.Rot.RotateVector(FVector::YAxisVector), Top = Bk.Center + Up * 50.f;
+			const int32 N = FMath::Max(1, FMath::RoundToInt(Bk.Size.X * Ax.Size2D() / 100.f)); const float St = Bk.Size.X / N;
+			for (int32 s = -1; s <= 1; s += 2)
+			{
+				TArray<uint8> K; K.Init(0, N + 2);   // 1 wall, 2 cover
+				for (int32 i = 0; i < N; ++i)
+				{
+					const FVector P = Top + Ax * (-Bk.Size.X * 0.5f + (i + 0.5f) * St) + Ay * (s * (Bk.Size.Y * 0.5f + 40.f)); int32 X, Y; if (!M->WorldToCell(P, X, Y)) continue;
+					const char Ch = M->GetCell(X, Y); K[i + 1] = Ch == '#' ? 1 : ((Ch == 'c' || Ch == 'C' || Ch == 'F') ? 2 : 0);
+					if (K[i + 1] == 1) for (const auto& D : Doors) if (D.Key.ExpandBy(FVector(6.f, 6.f, 0.f)).IsInsideXY(P - Ay * (s * 40.f)) && FMath::Abs(D.Key.Min.Z - P.Z) < 150.f) { K[i + 1] = 0; break; }
+				}
+				for (int32 i = 1; i <= N; )
+				{
+					if (!K[i]) { ++i; continue; }
+					int32 j = i; while (j + 1 <= N && K[j + 1] == K[i]) ++j;
+					const float A = -Bk.Size.X * 0.5f + (i - 1) * St, B = -Bk.Size.X * 0.5f + j * St, C = (A + B) * 0.5f; const FVector E = Ay * s; const float Ed = Bk.Size.Y * 0.5f;
+					if (K[i] == 2) PutQ(NCube, Top + Ax * C + E * (Ed - 5.f) + Up * 5.f, Bk.Rot, FVector(B - A, 10.f, 10.f) / 100.f, White, FName("StoneDark"), NAME_None, CMid, false, AFree, GNone, -1);
+					else
+					{
+						PutQ(NCube, Top + Ax * C + E * (Ed - 3.5f) + Up * 21.f, Bk.Rot, FVector(B - A, 7.f, 44.f) / 100.f, White, FName("Stone"), NAME_None, CCore, false, AFree, GNone, -1);
+						PutQ(NCube, Top + Ax * C + E * (Ed - 4.5f) + Up * 45.f, Bk.Rot, FVector(B - A, 9.f, 6.f) / 100.f, White, FName("Trim"), NAME_None, CMid, false, AFree, GNone, -1);
+						const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Ax.Y, Ax.X));
+						for (int32 e = 0; e < 2; ++e)
+						{
+							const FVector P = Top + Ax * (e ? B - 10.f : A + 10.f) + E * (Ed - 6.f);
+							Put(NCube, P + FVector(0, 0, 33.f), Yaw, FVector(20.f, 12.f, 78.f) / 100.f, FLinearColor(0.9f, 0.88f, 0.84f), FName("Stone"), NAME_None, CCore, false, AFree, GNone, -1);
+						}
+						++NBand;
+					}
+					i = j + 1;
+				}
+			}
+		}
+		GProtDirty = true;
+		UE_LOG(LogTemp, Display, TEXT("OPDRESS ramp feet: %d sloped courses"), NBand);
+	}
+
 	void ResolveWalls(AOPMap* Map)
 	{
 		if (!FParse::Param(FCommandLine::Get(), TEXT("OPNoWallFix"))) RegisterFrames();
@@ -451,9 +592,10 @@ namespace OPDr
 		int32 n = 0;
 		for (int32 i = 0; i < GPlaced.Num(); ++i) if (!Gone[i]) { if (n != i) GPlaced[n] = GPlaced[i]; ++n; }
 		GPlaced.SetNum(n);
-		if (!FParse::Param(FCommandLine::Get(), TEXT("OPNoWallFix"))) Courses(Map);
+		if (!FParse::Param(FCommandLine::Get(), TEXT("OPNoWallFix"))) { ColourSeams(Map); Courses(Map); }
 		OPDressDetail::Bands(Map);   // after the walls are settled: a band is cut only at what really stands
 		if (!FParse::Param(FCommandLine::Get(), TEXT("OPNoWallFix"))) CutPlinths();
+		RampFeet(Map);
 		GProtDirty = true;
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPWallDump")))
 			for (const FPlaced& P : GPlaced)
@@ -482,14 +624,23 @@ namespace OPDr
 				if (N.StartsWith(TEXT("na_mon")) || N.StartsWith(TEXT("nb_sign")) || N.StartsWith(TEXT("dt_tiles")) || N.StartsWith(TEXT("shopfront")) || N.StartsWith(TEXT("planter_stone"))) Off = FVector(0.f, 0.6f, 0.f);
 				else if (N.StartsWith(TEXT("cornice_"))) Off = FVector(0.f, 0.3f, -0.3f);
 				else if (N.StartsWith(TEXT("step_edge"))) Off = FVector(0.f, 0.3f, 0.3f);
-				else if (N.StartsWith(TEXT("quoin_"))) Off = FVector(0.f, 0.f, -0.7f);
+				else if (N.StartsWith(TEXT("quoin_"))) Off = FVector(0.f, 0.f, -2.2f);
 				else if (N.StartsWith(TEXT("arch_")) || N.StartsWith(TEXT("bridge_arch"))) { P.T.SetScale3D(P.T.GetScale3D() * FVector(0.9985, 1., 1.)); ++NKit; }   // its springing ends lie in the plane of the wall coat
-				else if (N.StartsWith(TEXT("door_"))) Off = FVector(0.f, 0.3f, 0.f);
+				else if (N.StartsWith(TEXT("door_plank"))) Off = FVector(0.f, 2.2f, 0.f);
+				else if (N.StartsWith(TEXT("door_"))) Off = FVector(0.f, 0.8f, 0.f);
+				else if (N.StartsWith(TEXT("window_"))) Off = FVector(0.f, 0.5f, 0.5f);
+				else if (N.StartsWith(TEXT("amphora"))) Off = FVector(0.f, 0.f, 0.6f);
+				else if (N == TEXT("crate_seal")) { P.T.SetScale3D(P.T.GetScale3D() * 1.008f); ++NKit; }
 				else if (N == TEXT("candles")) Off = FVector(0.f, 0.f, 0.6f);
 				if (!Off.IsZero()) { P.T.AddToTranslation(R.RotateVector(Off)); ++NKit; }
 				continue;
 			}
-			if (R.GetUpVector().Z < 0.99999) continue;
+			if (R.GetUpVector().Z < 0.99999)   // sloped caps and roofs: the side that lies along a gable steps back from its plane
+			{
+				const FVector Ax3[3] = { R.GetAxisX(), R.GetAxisY(), R.GetAxisZ() }; FVector S = P.T.GetScale3D();
+				for (int32 a = 0; a < 3; ++a) if (FMath::Abs(Ax3[a].Z) < 1e-4 && Ax3[a].GetAbsMax() > 0.99999 && FMath::Abs(S[a]) > 0.6) { S[a] -= FMath::Sign(S[a]) * 0.03; ++NFace; }
+				P.T.SetScale3D(S); continue;
+			}
 			if (R.GetForwardVector().GetAbsMax() < 0.99999) { P.T.AddToTranslation(FVector(0.f, 0.f, -0.2f)); continue; }      // blocks along chamfered corners
 			const FBox B = FBox(FVector(-50.f), FVector(50.f)).TransformBy(P.T);
 			FCube C; C.I = i; for (int32 a = 0; a < 3; ++a) { C.M[0][a] = B.Min[a]; C.M[1][a] = B.Max[a]; }
@@ -799,7 +950,7 @@ namespace OPDr
 		{ int32 X, Y; if (C.Map->WorldToCell(S.Loc - FVector(F.N.X, F.N.Y, 0.f) * 50.f, X, Y)) AreaId = C.Map->AreaId(X, Y); }
 		const FCol Cl = HouseColour(Grp, C.HouseK[Idx]);
 		FName Plaster(Cl.Slot); FLinearColor Tint(Cl.R, Cl.G, Cl.B);
-		const bool bShort = (U1 - U0) < 330.f && !bLow;
+		const bool bShort = (U1 - U0) < 330.f && !bLow && EL.Type != 0 && ER.Type != 0;   // a short piece that goes on into a longer house keeps its plaster
 		if (bShort) { Plaster = FName("Stone"); Tint = FLinearColor(0.78f, 0.74f, 0.68f); }   // short pillars: full stone, one material
 		const FName Accent = AccentOf(AreaId, Grp);
 		const float Len = U1 - U0, Uc = (U0 + U1) * 0.5f, H = T - Base, Psi = F.Psi;
@@ -854,10 +1005,11 @@ namespace OPDr
 			if (Ks.Kind == FName(TEXT("awning"))) { Occ.Add(FVector2D(K.U - Ks.Len * 50.f - 10.f, K.U + Ks.Len * 50.f + 10.f)); bAwn = true; }
 			if (Ks.Kind == FName(TEXT("door")) && Ks.Tag == FName(TEXT("shop"))) DoorOcc.Add(FVector2D(K.U - 112.f, K.U + 112.f));
 		}
+		bool bRamp = false; { int32 X, Y; if (C.Map->WorldToCell(F.P(Uc, 50.f, 0.f), X, Y)) bRamp = C.Map->IsRampCell(X, Y); }   // along a ramp: RampFeet
 		// plinth
 		{
 			const FName Pl = (Hs % 3 == 0) ? FName("plinth_b") : FName("plinth_a");
-			BandOver(U0 - (EL.Type == 1 ? 7.4f : 0.f), U1 + (ER.Type == 1 ? 7.4f : 0.f), {}, [&](float U, float Sx) { Put(Pl, F.P(U, 0.f, Base), Psi, FVector(Sx, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, AWall, GBand, Idx); });
+			if (!bRamp) BandOver(U0 - (EL.Type == 1 ? 7.4f : 0.f), U1 + (ER.Type == 1 ? 7.4f : 0.f), {}, [&](float U, float Sx) { Put(Pl, F.P(U, 0.f, Base), Psi, FVector(Sx, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, AWall, GBand, Idx); });
 			// (round an outer corner both runs go on by their own depth; a whole module squeezed to 8 cm there looked like crumbs)
 		}
 		// cornice
@@ -868,7 +1020,7 @@ namespace OPDr
 			if (EL.Type == 1) Put(Co, F.P(U0 - 11.f, 0.f, T - 36.f), Psi, FVector(0.23f, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, AFree, GBand, Idx);
 			if (ER.Type == 1) Put(Co, F.P(U1 + 11.f, 0.f, T - 36.f), Psi, FVector(0.23f, 1.f, 1.f), White, NAME_None, NAME_None, CCore, false, AFree, GBand, Idx);
 		}
-		const bool bString = !bLow && H >= 560.f;
+		const bool bString = !bLow && !bRamp && H >= 560.f;
 		if (bString)
 		{
 			TArray<FVector2D> Ex = Occ; Ex.Append(DoorOcc);
@@ -929,7 +1081,7 @@ namespace OPDr
 			if (Len >= 400.f && H01(Hs, 21) < 0.5f)
 			{
 				const float Un = U0 + 120.f + H01(Hs, 22) * (Len - 240.f);
-				if (Free(Un, 50.f)) { bNiche = true; Put(FName("wall_niche_a"), F.P(Un, -5.f, Base + 120.f), Psi, FVector(1.f), White, NAME_None, NAME_None, CSmall, false, AWall, GOpen, Idx); }
+				if (Free(Un, 50.f)) { bNiche = true; Put(FName("wall_niche_a"), F.P(Un, 0.f, Base + 120.f), Psi, FVector(1.f), White, NAME_None, NAME_None, CSmall, false, AWall, GOpen, Idx); }
 			}
 			if (!bNiche && Len >= 300.f && H01(Hs, 23) < 0.35f)
 			{
@@ -1289,6 +1441,7 @@ namespace OPDr
 		// stone base with an open wooden box on top, soil a little below the rim; as high as the cover
 		auto Planter = [&](const FVector& Cc, float H)
 		{
+			Box(Cc + FVector(0, 0, 5.f), 0.f, FVector(110.f, 110.f, 10.f), FName("StoneDark"), FLinearColor(0.9f, 0.88f, 0.84f), CCore, false, AGround);   // a wider foot course: without it the block seemed to float on the setts
 			Box(Cc + FVector(0, 0, (H - 52.f) * 0.5f), 0.f, FVector(100.f, 100.f, H - 52.f), FName("Stone"), FLinearColor(0.62f, 0.58f, 0.52f), CCore, true, AGround);
 			Box(Cc + FVector(0, 0, H - 51.f), 0.f, FVector(104.f, 104.f, 6.f), FName("Trim"), FLinearColor(0.75f, 0.72f, 0.66f), CCore, true);
 			Put(FName("cv_planter"), Cc + FVector(0, 0, H - 48.f), 0.f, FVector(1.f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
@@ -1399,7 +1552,7 @@ namespace OPDr
 			const int32 Grp = GroupOf(Ak); const int32 St = FloorStyle(Ak);
 			const FVector A = M->CellCenter(x, y), B = M->CellCenter(x + W - 1, y + Hh - 1);
 			const float Z = (float)((K >> 8) - 1000);   // from the key: the first cell may be a chamfer
-			static const TCHAR* const Slots[5] = { TEXT("Paving"), TEXT("Paving"), TEXT("Paving"), TEXT("WoodH"), TEXT("Paving") };
+			static const TCHAR* const Slots[5] = { TEXT("Paving"), TEXT("Paving"), TEXT("Paving"), TEXT("WallPlank"), TEXT("Paving") };   // WallPlank: narrow boards with sharp joints (WoodH was a blur on a floor)
 			FLinearColor Tn(1.f, 1.f, 1.f);
 			if (St == 0) Tn = Grp == 2 ? FLinearColor(0.88f, 0.94f, 1.02f) : (Grp == 1 ? FLinearColor(0.96f, 0.96f, 0.96f) : FLinearColor(1.f, 0.98f, 0.98f));   // cobbles in lanes
 			else if (St == 1) Tn = Grp == 2 ? FLinearColor(1.14f, 1.16f, 1.20f) : FLinearColor(1.22f, 1.18f, 1.18f);   // a little lighter on squares
@@ -1412,19 +1565,12 @@ namespace OPDr
 		for (const FOPMapBlock& Bk : M->GetBlocks())
 		{
 			if (Bk.Kind != 1) continue;
-			const FVector Up = Bk.Rot.RotateVector(FVector::UpVector), Ax = Bk.Rot.RotateVector(FVector::XAxisVector), Ay = Bk.Rot.RotateVector(FVector::YAxisVector);
+			const FVector Up = Bk.Rot.RotateVector(FVector::UpVector), Ax = Bk.Rot.RotateVector(FVector::XAxisVector);
 			const FVector Top = Bk.Center + Up * 50.f;
 			PutQ(NCube, Top + Up * 0.3f, Bk.Rot, FVector(Bk.Size.X, Bk.Size.Y, 0.6f) / 100.f, FLinearColor(0.55f, 0.52f, 0.47f), FName("Stone"), NAME_None, CCore, false, AFlat, GNone, -1);
 			const int32 NE = FMath::FloorToInt(Bk.Size.X / 40.f);
 			for (int32 i = 0; i < NE; ++i)
 				PutQ(NCube, Top + Ax * (-Bk.Size.X * 0.5f + 20.f + i * 40.f) + Up * 0.9f, Bk.Rot, FVector(3.f, Bk.Size.Y, 0.5f) / 100.f, FLinearColor(0.8f, 0.78f, 0.74f), FName("StoneDark"), NAME_None, CSmall, false, AFlat, GNone, -1);
-			for (int32 s = -1; s <= 1; s += 2)
-			{
-				int32 KX, KY; const FVector Out = Top + Ay * (s * (Bk.Size.Y * 0.5f + 40.f));
-				if (!M->WorldToCell(Out, KX, KY)) continue;
-				const char Kc = M->GetCell(KX, KY); if (Kc != '#' && Kc != 'c' && Kc != 'C' && Kc != 'F') continue;   // kerb only where the ramp is bounded by a wall or cover
-				PutQ(NCube, Top + Ay * (s * (Bk.Size.Y * 0.5f - 5.f)) + Up * 5.f, Bk.Rot, FVector(Bk.Size.X, 10.f, 10.f) / 100.f, FLinearColor::White, FName("StoneDark"), NAME_None, CMid, false, AFree, GNone, -1);
-			}
 		}
 	}
 
@@ -1461,7 +1607,19 @@ namespace OPDr
 				for (float U = -S[i].Len * 50.f + 50.f; U < S[i].Len * 50.f; U += 100.f) { int32 X, Y; if (M->WorldToCell(F.P(U, -50.f, 0.f), X, Y) && C.CutCells.Contains(Y * AOPMap::GW + X)) bCut = true; }
 				if (bCut) continue;
 			}
-			Put(NCube, F.P(0.f, 9.f, S[i].Loc.Z + 0.8f), F.Psi, FVector(S[i].Len, 0.14f, 0.016f), Grp == 2 ? FLinearColor(1.5f, 1.55f, 1.6f) : FLinearColor(1.6f, 1.5f, 1.4f), FName("StoneDark"), NAME_None, CSmall, false, AGround, GNone, -1);
+			{ int32 X, Y; if (M->WorldToCell(F.P(0.f, 50.f, 0.f), X, Y) && M->IsRampCell(X, Y)) continue; }   // the ramp has its own foot stones
+			// corners: outside one strip goes on round the corner, inside one stops at the other (both used to end in a notch or lie crossed)
+			float Ka = -S[i].Len * 50.f, Kb = S[i].Len * 50.f;
+			const bool bFlip = FMath::IsNearlyEqual(S[i].Yaw, -90.f, 1.f) || FMath::IsNearlyEqual(S[i].Yaw, 270.f, 1.f) || FMath::IsNearlyZero(S[i].Yaw, 1.f);
+			for (int32 e = 0; e < 2; ++e)
+			{
+				const bool b1 = (e == 1) != bFlip; const FString Ty = Inf(S[i].Info, b1 ? TEXT("c1") : TEXT("c0")), Nb = Inf(S[i].Info, b1 ? TEXT("n1") : TEXT("n0"));
+				const int32 Ni = Nb.IsEmpty() ? -1 : FCString::Atoi(*Nb); const bool bOwn = Ni < 0 || i < Ni;
+				const float By = Ty == TEXT("outer") ? (bOwn ? 16.f : 0.f) : (Ty == TEXT("inner") ? (bOwn ? 0.f : -16.f) : 0.f);
+				if (e == 0) Ka -= By; else Kb += By;
+			}
+			if (Kb - Ka < 4.f) continue;
+			Put(NCube, F.P((Ka + Kb) * 0.5f, 9.f, S[i].Loc.Z + 0.8f), F.Psi, FVector((Kb - Ka) / 100.f, 0.14f, 0.016f), Grp == 2 ? FLinearColor(1.5f, 1.55f, 1.6f) : FLinearColor(1.6f, 1.5f, 1.4f), FName("StoneDark"), NAME_None, CSmall, false, AGround, GNone, -1);
 		}
 		// bomb sites: rings + big letter in the accent colour (radius limited to the flat part of the floor)
 		for (int32 Site = 0; Site < 2; ++Site)
@@ -1580,6 +1738,10 @@ namespace OPDr
 			const FVector SC = M->GetBombsiteCenter(Sp.Site);
 			const float Dir = FVector::DotProduct(SC - W.Loc, F.X) >= 0.f ? 1.f : -1.f;
 			// enamel letter medallion on the wall at 3-5 m; the arrows belong to OPDressMarks
+			// a bare letter tells the player "the site is here": it stays only on walls at the site, farther away the arrow signs show the way
+			const float Away = FVector::Dist2D(W.Loc, SC); const bool bAt = Away <= 2200.f;
+			UE_LOG(LogTemp, Display, TEXT("OPDRESS medallion %s in %s, %.0f m from the site: %s"), Sp.Site == 0 ? TEXT("A") : TEXT("B"), *W.Area.ToString(), Away / 100.f, bAt ? TEXT("kept") : TEXT("left out"));
+			if (!bAt) continue;
 			const float Fl = W.Loc.Z;
 			const FName Med = Sp.Site == 0 ? FName("wall_letter_A_200") : FName("wall_letter_B_200");
 			Put(Med, F.P(-Dir * 120.f, 0.f, Fl + 300.f), F.Psi, FVector(1.f), FLinearColor::White, NAME_None, NAME_None, CCore, false, AWall, GNone, -1);
@@ -1732,7 +1894,7 @@ namespace OPDr
 	// ------------------------------------------------------------------------------------------------ -OPDressCheck
 	void RunCheck(AOPMap* M)
 	{
-		int32 NIntr = 0, NFloat = 0, NHit = 0, NCheck = 0; TArray<FString> Lines; int32 KindCount[4] = { 0, 0, 0, 0 };
+		int32 NIntr = 0, NFloat = 0, NHit = 0, NCheck = 0; TArray<FString> Lines; int32 KindCount[4] = { 0, 0, 0, 0 }; int32 NMat = 0, NStretch = 0;
 		auto Blocked = [&](int32 X, int32 Y) { const char Ch = M->GetCell(X, Y); return Ch == '#' || Ch == 'c' || Ch == 'C' || Ch == 'F'; };
 		auto Fail = [&](const TCHAR* Kind, const FPlaced& P, const FString& More)
 		{
@@ -1744,6 +1906,13 @@ namespace OPDr
 			const FString Nm = P.Piece.ToString();
 			if (Nm.StartsWith(TEXT("arch_"))) continue;   // ring and jambs: the opening itself is the lane
 			const FVector Sc = P.T.GetScale3D(); const FQuat Q = P.T.GetRotation(); const FVector Loc = P.T.GetLocation();
+			// textures: a slot without a material shows the grey engine checker; a piece pulled much more one way than the other smears its paint
+			for (const FName Sl : { P.S0, P.S1 }) if (!Sl.IsNone() && !FOPKit::Material(Sl)) { ++NMat; Fail(TEXT("material"), P, FString::Printf(TEXT("no material %s"), *Sl.ToString())); }
+			if (P.Piece != NCube && P.Piece != NCyl && P.Piece != NCone && !Nm.StartsWith(TEXT("cornice")) && !Nm.StartsWith(TEXT("plinth")) && !Nm.StartsWith(TEXT("string_course")))
+			{
+				const FVector Sa = Sc.GetAbs(); const float Rx = Sa.X / FMath::Max(0.001, Sa.Z);
+				if (Rx > 2.2f || Rx < 1.f / 2.2f || Sa.GetMax() > 4.f) { ++NStretch; Fail(TEXT("stretched"), P, FString::Printf(TEXT("scale %s"), *Sc.ToString())); }
+			}
 			float Z0 = 1e9f, Z1 = -1e9f;
 			for (int32 k = 0; k < 8; ++k)
 			{
@@ -1828,7 +1997,7 @@ namespace OPDr
 			}
 		}
 		for (const FString& Ln : Lines) UE_LOG(LogTemp, Display, TEXT("%s"), *Ln);
-		UE_LOG(LogTemp, Display, TEXT("OPDRESS check: %d pieces tested, intrusion >15cm: %d, floating: %d, intersecting openings: %d => %s"), NCheck, NIntr, NFloat, NHit, (NIntr + NFloat + NHit) == 0 ? TEXT("PASS") : TEXT("FAIL"));
+		UE_LOG(LogTemp, Display, TEXT("OPDRESS check: %d pieces tested, intrusion >15cm: %d, floating: %d, intersecting openings: %d, no material: %d, stretched: %d, open colour joints: %d => %s"), NCheck, NIntr, NFloat, NHit, NMat, NStretch, GSeamLeft, (NIntr + NFloat + NHit + NMat + NStretch + GSeamLeft) == 0 ? TEXT("PASS") : TEXT("FAIL"));
 	}
 }
 

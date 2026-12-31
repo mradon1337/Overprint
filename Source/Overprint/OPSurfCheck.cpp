@@ -53,7 +53,7 @@ namespace OPSurfCheck
 			for (const FTransform& T : Ts)
 			{
 				const FVector O = T.GetLocation();
-				if (FMath::Abs(O.X) > 5900.f || FMath::Abs(O.Y) > 5300.f || T.GetScale3D().GetAbsMax() > 100.f) continue;
+				if (FMath::Abs(O.X) > 6750.f || FMath::Abs(O.Y) > 6050.f || T.GetScale3D().GetAbsMax() > 100.f) continue;
 				if (Pass == 0) {
 				if (M->GetName() == TEXT("Cube") && M->GetBounds().BoxExtent.X > 40.f)
 				{
@@ -84,7 +84,7 @@ namespace OPSurfCheck
 						const FVector2D Q[3] = { FVector2D(P[0][Ua], P[0][Va]), FVector2D(P[1][Ua], P[1][Va]), FVector2D(P[2][Ua], P[2][Va]) };
 						const int32 U0 = FMath::FloorToInt(FMath::Min3(Q[0].X, Q[1].X, Q[2].X) / CellCm), U1 = FMath::FloorToInt(FMath::Max3(Q[0].X, Q[1].X, Q[2].X) / CellCm);
 						const int32 V0 = FMath::FloorToInt(FMath::Min3(Q[0].Y, Q[1].Y, Q[2].Y) / CellCm), V1 = FMath::FloorToInt(FMath::Max3(Q[0].Y, Q[1].Y, Q[2].Y) / CellCm);
-						for (int32 u = FMath::Max(U0, -1950); u <= FMath::Min(U1, 1950); ++u) for (int32 v = FMath::Max(V0, -1950); v <= FMath::Min(V1, 1950); ++v)
+						for (int32 u = FMath::Max(U0, -2240); u <= FMath::Min(U1, 2240); ++u) for (int32 v = FMath::Max(V0, -2240); v <= FMath::Min(V1, 2240); ++v)
 						{
 							const FVector2D X((u + 0.5f) * CellCm, (v + 0.5f) * CellCm);
 							const double E0 = FVector2D::CrossProduct(Q[1] - Q[0], X - Q[0]), E1 = FVector2D::CrossProduct(Q[2] - Q[1], X - Q[1]), E2 = FVector2D::CrossProduct(Q[0] - Q[2], X - Q[2]);
