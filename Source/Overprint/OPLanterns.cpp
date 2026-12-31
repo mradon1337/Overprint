@@ -16,7 +16,7 @@
 namespace
 {
 	struct FLanItem { FName Piece; FVector Loc; float Yaw; float Scale; FName Paper; bool bShadow; bool bExtra; };   // bExtra: skipped on the lowest effects setting
-	struct FCord { FVector A, B; };
+	struct FCord { FVector A, B; float W = 0.011f; };
 	struct FLayout { TArray<FLanItem> Items; TArray<FCord> Cords; TArray<FOPLampDesc> Lamps; };
 
 	const FName PAmber(TEXT("PaperAmber")), POrange(TEXT("PaperOrange")), PCream(TEXT("PaperCream"));
@@ -207,9 +207,31 @@ namespace
 		}
 		void Candles(const FVector& P, float Yaw)
 		{
-			if (!OPLanterns::HasSupport(Map, P)) return;
-			Item(TEXT("candles"), P + FVector(0.f, 0.f, 0.6f), Yaw, 1.f, NAME_None, true);   // not in the plane of the kerb
-			Lamp(P + FVector(0, 0, 45.f), LOrange, 0.55f, 2.6f);
+			// flat floor under the whole plate (never on a ramp, a step or a ledge) and something solid beside it; else the nearest such place along the wall
+			auto Good = [&](const FVector& Q)
+			{
+				int32 X, Y; if (!OPLanterns::HasSupport(Map, Q) || !Map->WorldToCell(Q, X, Y)) return false;
+				const bool bOnCrate = Q.Z - Map->FloorZ(X, Y) > 30.f; if (bOnCrate) return true;
+				const float Z = Map->FloorZ(X, Y); if (FMath::Abs(Z - Q.Z) > 1.f) return false;
+				bool bWall = false;
+				for (int32 i = 0; i < 8; ++i)
+				{
+					int32 Nx, Ny; if (!Map->WorldToCell(Q + FRotator(0.f, i * 45.f, 0.f).Vector() * 45.f, Nx, Ny)) return false;
+					const char C = Map->GetCell(Nx, Ny);
+					if (C == '#' || C == 'w' || C == 'c' || C == 'C' || C == 'k') { bWall = true; continue; }
+					if (Map->IsRampCell(Nx, Ny) || FMath::Abs(Map->FloorZ(Nx, Ny) - Z) > 1.f) return false;
+				}
+				return bWall && !Map->IsRampCell(X, Y);
+			};
+			static const float Off[9] = { 0.f, 60.f, -60.f, 120.f, -120.f, 180.f, -180.f, 240.f, -240.f };
+			for (const float O : Off) for (int32 Ax = 0; Ax < (O == 0.f ? 1 : 2); ++Ax)
+			{
+				const FVector Q = P + (Ax ? FVector(0, O, 0) : FVector(O, 0, 0));
+				if (!Good(Q)) continue;
+				Item(TEXT("candles"), Q + FVector(0.f, 0.f, 0.6f), Yaw, 1.f, NAME_None, true);   // not in the plane of the kerb
+				Lamp(Q + FVector(0, 0, 45.f), LOrange, 0.55f, 2.6f);
+				return;
+			}
 		}
 	};
 
@@ -342,6 +364,64 @@ namespace
 		}
 	}
 
+	/** Every cord ends on something: its free ends are carried on to the wall in front of them, to a pole on the roof edge when the wall is
+	 *  lower, or to the end of another cord. The lanterns already hung keep their places. */
+	void AnchorCords(FMaker& M)
+	{
+		AOPMap* Map = M.Map; TArray<FCord>& Cs = M.L.Cords; const int32 N0 = Cs.Num();
+		TSet<int32> Cut; for (const FOPMapSlot& K : Map->GetSlots()) if (K.Kind == TEXT("cut")) { int32 X, Y; if (Map->WorldToCell(K.Loc, X, Y)) Cut.Add(Y * AOPMap::GW + X); }
+		struct FEnd { FVector P, Out; bool bDone; }; TArray<FEnd> Ends;
+		for (int32 i = 0; i < N0; ++i) for (int32 e = 0; e < 2; ++e)
+		{
+			const FVector P = e ? Cs[i].B : Cs[i].A, Q = e ? Cs[i].A : Cs[i].B;
+			FVector Out = (P - Q).GetSafeNormal2D(); if (Out.IsNearlyZero() || FMath::Abs(P.Z - Q.Z) > (P - Q).Size2D() * 1.5f) continue;   // a hanger, not a cord
+			bool bJoined = false;
+			for (int32 k = 0; k < N0 && !bJoined; ++k) if (k != i) bJoined = FVector::DistSquared(Cs[k].A, P) < 25.f || FVector::DistSquared(Cs[k].B, P) < 25.f || FVector::DistSquared(FMath::ClosestPointOnSegment(P, Cs[k].A, Cs[k].B), P) < 9.f;
+			for (const FLanItem& I : M.L.Items) if (!bJoined && !I.Piece.ToString().StartsWith(TEXT("lan_b")) && !I.Piece.ToString().StartsWith(TEXT("lan_r")) && !I.Piece.ToString().StartsWith(TEXT("lan_t")) && FVector::Dist2D(I.Loc, P) < 30.f && P.Z >= I.Loc.Z - 5.f && P.Z - I.Loc.Z < 420.f) bJoined = true;   // on a post
+			if (!bJoined) Ends.Add({ P, Out, false });
+		}
+		auto TopOf = [&](int32 X, int32 Y) -> float
+		{
+			const int32 H = Map->BuildingHeightM(X, Y); if (H <= 0) return 1.e6f;   // inside a block: the house in front is hit first
+			float Z = -1.e6f;
+			for (const FIntPoint D : { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) }) if (Map->GetCell(X + D.X, Y + D.Y) != '#') Z = FMath::Max(Z, Map->FloorZ(X + D.X, Y + D.Y));
+			return Z < -1.e5f ? 1.e6f : Z + H * 100.f;
+		};
+		int32 NWall = 0, NPole = 0, NTied = 0, NOpen = 0;
+		auto Reach = [&](FEnd& E, const FVector& Out, float Max) -> bool
+		{
+			for (float T = 0.f; T <= Max; T += 5.f)
+			{
+				int32 X, Y; if (!Map->WorldToCell(E.P + Out * T, X, Y)) return false;
+				if (Map->GetCell(X, Y) != '#') continue;
+				const float Top = TopOf(X, Y); if (E.P.Z - Top > 320.f) return false;
+				const float In = Cut.Contains(Y * AOPMap::GW + X) ? 60.f : 6.f;
+				if (Top - 15.f >= E.P.Z)
+				{
+					if (T + In > 3.f) Cs.Add({ E.P, E.P + Out * (T + In) + FVector(0, 0, FMath::Min(T * 0.06f, Top - 15.f - E.P.Z)) });
+					++NWall; return true;
+				}
+				const FVector Foot = E.P + Out * (T + 24.f);   // a pole standing behind the eaves
+				Cs.Add({ E.P, FVector(Foot.X, Foot.Y, E.P.Z + 4.f) });
+				Cs.Add({ FVector(Foot.X, Foot.Y, Top - 40.f), FVector(Foot.X, Foot.Y, E.P.Z + 14.f), 0.07f });
+				++NPole; return true;
+			}
+			return false;
+		};
+		for (FEnd& E : Ends) if (Reach(E, E.Out, 60.f)) E.bDone = true;
+		for (int32 i = 0; i < Ends.Num(); ++i)
+		{
+			if (Ends[i].bDone) continue;
+			int32 Best = -1; float D = 260.f;
+			for (int32 k = 0; k < Ends.Num(); ++k) if (k != i && !Ends[k].bDone && FVector::Dist(Ends[k].P, Ends[i].P) < D && FVector::DotProduct(Ends[k].Out, Ends[i].Out) < 0.f) { D = FVector::Dist(Ends[k].P, Ends[i].P); Best = k; }
+			if (Best >= 0) { Cs.Add({ Ends[i].P, Ends[Best].P }); Ends[i].bDone = Ends[Best].bDone = true; NTied += 2; continue; }
+			if (Reach(Ends[i], Ends[i].Out, 700.f)) { Ends[i].bDone = true; continue; }
+			for (int32 a = 1; a < 8 && !Ends[i].bDone; ++a) if (Reach(Ends[i], Ends[i].Out.RotateAngleAxis((a & 1 ? 1.f : -1.f) * ((a + 1) / 2) * 22.5f, FVector::UpVector), 500.f)) Ends[i].bDone = true;
+			if (!Ends[i].bDone) { ++NOpen; UE_LOG(LogTemp, Display, TEXT("OPLANTERNS cord end without a support at %.0f %.0f %.0f"), Ends[i].P.X, Ends[i].P.Y, Ends[i].P.Z); }
+		}
+		UE_LOG(LogTemp, Display, TEXT("OPLANTERNS cord ends: %d on walls, %d on roof poles, %d tied together, %d without support"), NWall, NPole, NTied, NOpen);
+	}
+
 	void MakeLayout(AOPMap* Map, FLayout& L)
 	{
 		if (!Map) return;
@@ -352,6 +432,9 @@ namespace
 		// the cellar yard was dark: two warm wall lanterns
 		M.Bracket(M.W(24.0f, 36.0f, 290.f), FVector(1, 0, 0), 0, 2.8f);
 		M.Bracket(M.W(28.6f, 40.0f, 290.f), FVector(0, -1, 0), 1, 2.8f);
+		// the ramp lane between the cellar yard and the square had one lantern on its south side only: the north side gets its own light
+		M.Bracket(M.WF(41.0f, 48.0f, 285.f, FVector(0, 1, 0)), FVector(0, 1, 0), 0, 2.8f);
+		M.Bracket(M.WF(48.4f, 48.0f, 285.f, FVector(0, 1, 0)), FVector(0, 1, 0), 2, 2.8f);
 		// lane crates get cloths and seals too (inside their own footprint), so the cover reads as goods of the festival, not as identical blocks
 		for (const FOPMapSlot& S : Map->GetSlots())
 		{
@@ -371,6 +454,7 @@ namespace
 			{
 				M.Lamp(S.Loc + FVector(0, 0, 180.f), LAmber, 1.1f, 4.2f);
 			}
+		AnchorCords(M);
 	}
 }
 
@@ -467,7 +551,7 @@ namespace OPLanterns
 		for (const FCord& C : L.Cords)
 		{
 			const FVector D = C.B - C.A;
-			const FTransform T(FRotationMatrix::MakeFromX(D.GetSafeNormal()).ToQuat(), (C.A + C.B) * 0.5f, FVector(D.Size() / 100.f, 0.011f, 0.011f));
+			const FTransform T(FRotationMatrix::MakeFromX(D.GetSafeNormal()).ToQuat(), (C.A + C.B) * 0.5f, FVector(D.Size() / 100.f, C.W, C.W));
 			if (OPMapEdit::Active()) { OPMapEdit::FItem& I = Edited.AddDefaulted_GetRef(); I.Piece = OPMapEdit::NCord; I.bShadow = false; I.Base.T = T; }
 			else Cord->AddInstance(T, true);
 		}
