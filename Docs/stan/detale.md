@@ -64,3 +64,32 @@ Automat nie wystarcza: część błędów (szyby, dziury w pasach, kropki, pnąc
 
 ## Zostaje (poza tą gałęzią)
 - Łaty cegły w materiale wypadają też pod gzymsem i przy oknach; kwadratowe plamy zielonego światła na ścianach przy site A (objętość światła, `Wk_styl`).
+
+# Etap 5 (gałąź `mapa_detale`, 31.12.2026): detale większej mapy
+
+## Zasady w kodzie (`OPDress::ResolveWalls`: rejestr → `ColourSeams` → `Courses` → pasy → cokoły → `RampFeet` → `TidyHung`)
+- `ColourSeams`: zmiana koloru tynku na środku ściany dostaje pilaster. Zostało 5 miejsc bez pilastra (brak miejsca).
+- `RampFeet`: stopa ściany przy rampie biegnie ciągle, bez schodków z kamieni cokołu.
+- `TidyHung`: usuwa wiosło krzyżujące pilaster i drugie drzwi w tym samym otworze, przedłuża murek oporowy wzdłuż całego stopnia. Krawężniki stopni mają kamienie narożne (bez kolizji).
+- Podłogi z desek (Kantor, szewc): wąskie deski. Medaliony A/B najdalej 22 m od swojego site'u.
+- Lampiony: dwa wiszące w tym samym miejscu (do 3 cm) to jeden; końce sznurów są przy czymś zaczepione, świece tylko przy ścianie.
+- Kapliczka `wa_shrine` zastąpiona niszą: zapisana w edytorze zmiana takiej kapliczki może się nie odnaleźć (inny EditId).
+- `Unfight`: odsunięcia dobrane tak, żeby nie robić nowych par z osłonami (drzwi z desek 2,6, przy 3,0 pojawiały się pary po 0,8 m²).
+- `OPSurfCheck.cpp`: poszerzony tylko obszar (cała mapa 134 x 119 m), progi bez zmian.
+
+## Wyniki (31.12.2026)
+| Kontrola | Wynik |
+| --- | --- |
+| MapCheck | dobrze, 0 z 19523 kroków zablokowanych |
+| WallCheck | dobrze, 0 błędów, 6789 elementów |
+| DressCheck | NIE przechodzi: 3 ściśnięte namioty (1550, 750/850/950), 5 szwów koloru bez pilastra; reszta 0 |
+| SurfCheck | NIE przechodzi: 15 wspólnych płaszczyzn (było 68 na mniejszym obszarze), największa 0,09 m² |
+| Edytor (`-OPEditTest`) | dobrze |
+| Wywołania rysowania | 58 tych samych kamer: średnio 788,8 (25.12, `Wk_mapa` r4) → 775,7 |
+
+## Otwarte
+- Łaty cegły są w materiale tynku, więc przecinają je pilastry, chorągwie, znaki i okna.
+- 15 par z SurfCheck: 7 drzwi/okiennic za osłonami, 3 dachy na ok. 5 m, 5 drobnych.
+- Końce niektórych sznurów bez widocznego haka; pilaster na okrągłym oknie (tar2) i na małym oknie (sch3); chorągiew przed okrągłym oknem (szewc).
+- Słabe prostokątne plamy w pasie wilgoci, pomarańczowe drobinki przy dolnych rogach, szara kreska pod łukiem przy B short.
+- Czas GPU i FPS niezmierzone.

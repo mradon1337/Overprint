@@ -540,6 +540,59 @@ namespace OPDr
 		UE_LOG(LogTemp, Display, TEXT("OPDRESS ramp feet: %d sloped courses"), NBand);
 	}
 
+	/** Last word of the walls: a hung thing cut by a pilaster goes, one door stands in an opening, and a retaining wall laid in
+	 *  courses goes on in courses to the end of its step. */
+	void TidyHung(AOPMap* M)
+	{
+		const auto Is = [](const FPlaced& P, const TCHAR* Pf) { return P.Piece.ToString().StartsWith(Pf); };
+		TArray<FBox> Post; for (const FSeam& S : GSeams) Post.Add(S.Box);
+		TArray<FVector4> Panel; TArray<FPlaced> Ret;
+		for (const FPlaced& P : GPlaced)
+		{
+			FVector Mn, Mx; const FVector L = P.T.GetLocation();
+			if (Is(P, TEXT("pilaster")) && LocalBounds(P.Piece, Mn, Mx)) Post.Add(FBox(Mn, Mx).TransformBy(P.T));
+			else if (Is(P, TEXT("door_plank"))) Panel.Add(FVector4(L.X, L.Y, L.Z, P.T.Rotator().Yaw));
+			else if (Is(P, TEXT("dt_retain"))) Ret.Add(P);
+		}
+		int32 NOar = 0, NDoor = 0, NRet = 0;
+		GPlaced.RemoveAll([&](const FPlaced& P)
+		{
+			const FVector L = P.T.GetLocation(); FVector Mn, Mx;
+			if (Is(P, TEXT("na_oars")) && LocalBounds(P.Piece, Mn, Mx)) { const FBox B = FBox(Mn, Mx).TransformBy(P.T); for (const FBox& S : Post) if (S.Intersect(B)) { ++NOar; return true; } }
+			if (Is(P, TEXT("door_panel"))) for (const FVector4& D : Panel) if (FVector::Dist(L, FVector(D.X, D.Y, D.Z)) < 40.f && FMath::Abs(FMath::FindDeltaAngleDegrees(P.T.Rotator().Yaw, (float)D.W)) < 10.f) { ++NDoor; return true; }
+			return false;
+		});
+		TArray<FVector> At; for (const FPlaced& P : Ret) At.Add(P.T.GetLocation());
+		for (const FPlaced& P : Ret)
+		{
+			const FVector N = P.T.GetRotation().RotateVector(FVector::YAxisVector), X = P.T.GetRotation().RotateVector(FVector::XAxisVector), L = P.T.GetLocation();
+			const auto Step = [&](const FVector& Q, float& Hi, float& Lo)
+			{
+				int32 Ax, Ay, Bx, By; if (!M->WorldToCell(Q - N * 50.f, Ax, Ay) || !M->WorldToCell(Q + N * 50.f, Bx, By) || M->GetCell(Ax, Ay) == '#' || M->GetCell(Bx, By) == '#' || M->IsRampCell(Ax, Ay) || M->IsRampCell(Bx, By)) return false;
+				Hi = M->FloorZ(Ax, Ay); Lo = M->FloorZ(Bx, By); return true;
+			};
+			float H0, L0; if (!Step(L + X * 50.f, H0, L0) || H0 - L0 < 60.f) continue;
+			for (int32 s = -1; s <= 1; s += 2)
+			{
+				int32 n = 0;
+				for (; n < 12; ++n)
+				{
+					const FVector Q = L + X * (s * (150.f + n * 100.f)); float Hi, Lo; if (!Step(Q, Hi, Lo) || FMath::Abs(Hi - H0) > 2.f || FMath::Abs(Lo - L0) > 2.f) break;
+					bool bHas = false; for (const FVector& O : At) if (FMath::Abs(FVector::DotProduct(O - Q, X)) < 99.f && FVector::Dist2D(O, Q) < 101.f && FMath::Abs(O.Z - L.Z) < 20.f) bHas = true;
+					if (bHas) break;
+				}
+				for (int32 k = 0; k < n; k += 2)
+				{
+					const bool bHalf = k + 1 >= n; FPlaced C = P; C.T.SetLocation(L + X * (s * (bHalf ? 150.f + k * 100.f : 200.f + k * 100.f)));
+					if (bHalf) C.T.SetScale3D(C.T.GetScale3D() * FVector(0.5, 1., 1.));
+					At.Add(C.T.GetLocation()); GPlaced.Add(C); ++NRet;
+				}
+			}
+		}
+		GProtDirty = true;
+		UE_LOG(LogTemp, Display, TEXT("OPDRESS tidy: %d oars across a pilaster and %d second doors removed, %d retaining wall sections added"), NOar, NDoor, NRet);
+	}
+
 	void ResolveWalls(AOPMap* Map)
 	{
 		if (!FParse::Param(FCommandLine::Get(), TEXT("OPNoWallFix"))) RegisterFrames();
@@ -596,6 +649,7 @@ namespace OPDr
 		OPDressDetail::Bands(Map);   // after the walls are settled: a band is cut only at what really stands
 		if (!FParse::Param(FCommandLine::Get(), TEXT("OPNoWallFix"))) CutPlinths();
 		RampFeet(Map);
+		if (!FParse::Param(FCommandLine::Get(), TEXT("OPNoWallFix"))) TidyHung(Map);
 		GProtDirty = true;
 		if (FParse::Param(FCommandLine::Get(), TEXT("OPWallDump")))
 			for (const FPlaced& P : GPlaced)
@@ -626,9 +680,10 @@ namespace OPDr
 				else if (N.StartsWith(TEXT("step_edge"))) Off = FVector(0.f, 0.3f, 0.3f);
 				else if (N.StartsWith(TEXT("quoin_"))) Off = FVector(0.f, 0.f, -2.2f);
 				else if (N.StartsWith(TEXT("arch_")) || N.StartsWith(TEXT("bridge_arch"))) { P.T.SetScale3D(P.T.GetScale3D() * FVector(0.9985, 1., 1.)); ++NKit; }   // its springing ends lie in the plane of the wall coat
-				else if (N.StartsWith(TEXT("door_plank"))) Off = FVector(0.f, 2.2f, 0.f);
+				else if (N.StartsWith(TEXT("door_plank"))) Off = FVector(0.f, 2.6f, 0.f);
 				else if (N.StartsWith(TEXT("door_"))) Off = FVector(0.f, 0.8f, 0.f);
 				else if (N.StartsWith(TEXT("window_"))) Off = FVector(0.f, 0.5f, 0.5f);
+				else if (N.StartsWith(TEXT("shutters_open"))) Off = FVector(0.f, 1.f, 0.f);
 				else if (N.StartsWith(TEXT("amphora"))) Off = FVector(0.f, 0.f, 0.6f);
 				else if (N == TEXT("crate_seal")) { P.T.SetScale3D(P.T.GetScale3D() * 1.008f); ++NKit; }
 				else if (N == TEXT("candles")) Off = FVector(0.f, 0.f, 0.6f);
@@ -638,7 +693,7 @@ namespace OPDr
 			if (R.GetUpVector().Z < 0.99999)   // sloped caps and roofs: the side that lies along a gable steps back from its plane
 			{
 				const FVector Ax3[3] = { R.GetAxisX(), R.GetAxisY(), R.GetAxisZ() }; FVector S = P.T.GetScale3D();
-				for (int32 a = 0; a < 3; ++a) if (FMath::Abs(Ax3[a].Z) < 1e-4 && Ax3[a].GetAbsMax() > 0.99999 && FMath::Abs(S[a]) > 0.6) { S[a] -= FMath::Sign(S[a]) * 0.03; ++NFace; }
+				for (int32 a = 0; a < 3; ++a) if (FMath::Abs(Ax3[a].Z) < 1e-4 && Ax3[a].GetAbsMax() > 0.99999 && (FMath::Abs(S[a]) > 0.6 || P.S0.ToString().StartsWith(TEXT("Plaster")))) { S[a] += FMath::Sign(S[a]) * (FMath::Abs(S[a]) > 0.6 ? -0.018 : 0.024); ++NFace; }   // (a thin gable board comes forward instead)
 				P.T.SetScale3D(S); continue;
 			}
 			if (R.GetForwardVector().GetAbsMax() < 0.99999) { P.T.AddToTranslation(FVector(0.f, 0.f, -0.2f)); continue; }      // blocks along chamfered corners
@@ -1683,6 +1738,16 @@ namespace OPDr
 					const float Psi = FMath::RadiansToDegrees(Th) - 90.f;
 					if (!Se.IsNone()) Put(Se, Edge, Psi, FVector(1.f), FLinearColor(0.8f, 0.78f, 0.74f), NAME_None, NAME_None, CSmall, false, AFlat, GNone, -1);
 					Box(FVector(Edge.X + Dx[d] * 1.5f, Edge.Y + Dy[d] * 1.5f, Zh - Dz * 0.5f), FMath::RadiansToDegrees(Th), FVector(3.f, 100.f, Dz), FName("Stone"), FLinearColor(0.62f, 0.58f, 0.52f), CMid, false, AFlat);
+				}
+				// corner stones: the kerbs cross at an outer corner and leave a notch at an inner one
+				for (int32 d = 0; d < 4 && !Se.IsNone(); ++d)
+				{
+					const int32 e = (d + 1) & 3; const int32 Ax = x + Dx[d], Ay = y + Dy[d], Bx = x + Dx[e], By = y + Dy[e], Cx = Ax + Dx[e], Cy = Ay + Dy[e];
+					const auto Low = [&](int32 X, int32 Y) { const float Dz = Walk(X, Y) ? Zh - M->FloorZ(X, Y) : 0.f; return Dz >= 4.f && Dz <= 260.f; };
+					const auto Level = [&](int32 X, int32 Y) { return Walk(X, Y) && FMath::Abs(Zh - M->FloorZ(X, Y)) < 1.f; };
+					if (!(Low(Ax, Ay) && Low(Bx, By)) && !(Low(Cx, Cy) && Level(Ax, Ay) && Level(Bx, By))) continue;
+					const FVector C0 = M->CellCenter(x, y); const float Vx = Dx[d] + Dx[e], Vy = Dy[d] + Dy[e];
+					Box(FVector(C0.X + Vx * 33.4f, C0.Y + Vy * 33.4f, Zh + 4.6f), 0.f, FVector(33.6f, 33.6f, 9.2f), FName("Stone"), FLinearColor(0.8f, 0.78f, 0.74f), CSmall, false, AFlat);
 				}
 			}
 		}

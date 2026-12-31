@@ -80,6 +80,8 @@ namespace
 			const FString Nm(Piece);
 			if ((Nm == TEXT("lan_round") || Nm == TEXT("lan_tall") || Nm == TEXT("lan_box") || Nm == TEXT("nb_box") || Nm == TEXT("nb_mini")) && Covers(Map, P - FVector(0, 0, 38.f * Scale), 28.f * Scale, 36.f * Scale)) return;
 			if (Nm == TEXT("na_drape") && Covers(Map, P - FVector(0, 0, 80.f * Scale), 70.f * Scale, 80.f * Scale)) return;
+			const auto Hung = [](const FName N) { return N == FName(TEXT("lan_round")) || N == FName(TEXT("lan_tall")) || N == FName(TEXT("lan_box")); };
+			if (Hung(FName(Piece))) for (const FLanItem& I : L.Items) if (Hung(I.Piece) && FVector::DistSquared(I.Loc, P) < 9.f) return;   // two lanterns on one hook
 			L.Items.Add({ FName(Piece), P, Yaw, Scale, Paper, bShadow, bExtra });
 		}
 		void Lamp(const FVector& P, const FLinearColor& C, float Power, float Radius) { L.Lamps.Add({ FVector3f(P), C * Power, Radius }); }
