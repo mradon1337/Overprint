@@ -110,3 +110,5 @@ Bake: 96 promieni, 2 odbicia: 2,2 s na cichym komputerze, 7–8 s przy obciążo
 - Koszt niszczenia w najgorszym przypadku (`-OPFxBench -OPFxOnly=destroy_nofight`, bez przecinka: przecinek ucina parametr), 5 rund, wobec gry bez niszczenia: wątek gry +0,16 ms mediana, +0,3 ms p99, GPU bez różnicy.
 - `-OPBreakTest` (`OPBreakTest.cpp`, tylko wersje deweloperskie; start na `"/Engine/Maps/Entry?Bots=0"`): ściana i skrzynia rozbijane strzałami (`ServerFire`) i ładunkiem (`AOPCharge`),
   po każdym kroku porównanie klocków z kolizją gracza, testem strzału i materiałem powłoki, na końcu nowa runda. Wynik `OPBREAKTEST RESULT`, zdjęcia `Saved/Shots/bt_*`.
+- Koszt GPU etapu C wobec v0.8.0 (1440p, Wysokie, jedna runda, mediany, widoki a / b / c / targ / site B): +0,01 / +0,01 / -0,02 / +0,05 / +0,05 ms.
+- Otwarte: `-OPEditTest` ma 1 FAIL (przeciągane okno, wada znana z v0.8.0, to samo okno co w paczce); lamele okiennic w pełnym świetle księżyca jaśniejsze od ramy; nierówne krawędzie tynku niezrobione.
