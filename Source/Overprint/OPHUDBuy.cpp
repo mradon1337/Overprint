@@ -65,8 +65,20 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 #endif
 	const UOPWeaponComponent* Wp = Own ? Own->Weapon.Get() : nullptr;
 	const FOPBuyWheel& Wh = PC->Wheel;
-	const int32 Money = PS ? PS->Money : 0;
-	auto Cash = [](int32 M) { return FString::Printf(TEXT("$%d"), M); };
+	const bool bDm = Wh.bDm;
+	const AOPGameState* GS = GetWorld()->GetGameState<AOPGameState>();
+	const bool bNow = bDm && GS && GS->DmCanChangeNow(PS);   // the pick comes at once, else with the next respawn
+	const int32 Money = bDm ? MAX_int32 : (PS ? PS->Money : 0);
+	auto Carried = [&](EOPItem It, int32& Max)
+	{
+		if (!bDm) return FOPBuyWheel::Have(Wp, It, Max);
+		Max = 1;
+		return PS && ((EOPItem)(uint8)PS->DmPrimary == It || (EOPItem)(uint8)PS->DmPistol == It) ? 1 : 0;
+	};
+	const bool bRange = AOPRange::IsOn();
+	auto Refused = [&](EOPItem It) { return bDm ? It >= EOPItem::Smoke : FOPBuyWheel::Unavailable(Wp, It); };
+	auto Cash = [bRange](int32 M) { return bRange ? FString(TEXT("za darmo")) : FString::Printf(TEXT("$%d"), M); };
+	auto Purse = [&]() { return bRange ? FString() : Cash(Money); };
 	auto Icon = [](EOPItem It) { return (int32)It - (int32)EOPItem::Pistol; };
 
 	// size: as large as the screen allows below the round timer, whatever the interface scale says
@@ -119,8 +131,8 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 		const EOPItem It = Its[Wh.Cat < 0 ? 0 : i];
 
 		int32 Max = 1;
-		const int32 Have = bItem ? FOPBuyWheel::Have(Wp, It, Max) : 0;
-		const bool bOwned = bItem && Have >= Max, bNo = bItem && FOPBuyWheel::Unavailable(Wp, It);
+		const int32 Have = bItem ? Carried(It, Max) : 0;
+		const bool bOwned = bItem && Have >= Max, bNo = bItem ? Refused(It) : Refused(Its[0]) && Refused(Its.Last());
 		const bool bPoor = bItem && !bOwned && !bNo && Money < OPItemPrice(It);
 		const FLinearColor Ic = (bPoor || bNo) ? FLinearColor(0.34f, 0.30f, 0.46f, 1.f) : (bHov ? OPUi::AmberHi : (bOwned ? OPUi::Amber : OPUi::Text));
 		const FLinearColor Nc = (bPoor || bNo) ? OPUi::Faint : OPUi::Text;
@@ -133,12 +145,12 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 		if (It == EOPItem::Charge) Name = TEXT("Ładunek");
 		TextBox(Name, X0, P.Y + 10.f * S, Bw, 28.f * S, 23, Nc, 1, EFace::Bold);
 		const float Ly = P.Y + 38.f * S;
-		if (!bItem) TextBox(i == 3 ? TEXT("dymny i błyskowy") : (i == 0 ? TEXT("2 bronie") : TEXT("3 bronie")), X0, Ly, Bw, 24.f * S, 17, OPUi::Muted, 1);
+		if (!bItem) TextBox(bNo ? TEXT("NIEDOSTĘPNE") : i == 3 ? TEXT("dymny i błyskowy") : (i == 0 ? TEXT("2 bronie") : TEXT("3 bronie")), X0, Ly, Bw, 24.f * S, 17, OPUi::Muted, 1);
 		else if (bNo) TextBox(TEXT("NIEDOSTĘPNY"), X0, Ly, Bw, 24.f * S, 17, OPUi::Muted, 1, EFace::Bold);
-		else if (bOwned) TextBox(Max > 1 ? FString::Printf(TEXT("MASZ %d/%d"), Have, Max) : FString(TEXT("MASZ")), X0, Ly, Bw, 24.f * S, 19, OPUi::Amber, 1, EFace::Bold);
+		else if (bOwned) TextBox(Max > 1 ? FString::Printf(TEXT("MASZ %d/%d"), Have, Max) : FString(bDm ? TEXT("WYBRANA") : TEXT("MASZ")), X0, Ly, Bw, 24.f * S, 19, OPUi::Amber, 1, EFace::Bold);
 		else
 		{
-			const FString Price = It == EOPItem::Pistol ? FString(TEXT("za darmo")) : Cash(OPItemPrice(It));
+			const FString Price = It == EOPItem::Pistol || bDm ? FString(TEXT("za darmo")) : Cash(OPItemPrice(It));
 			TextBox(Have > 0 ? FString::Printf(TEXT("%s  ·  masz %d/%d"), *Price, Have, Max) : Price, X0, Ly, Bw, 26.f * S, 24, bPoor ? OPUi::Danger : OPUi::Amber, 1, EFace::Cond);
 		}
 		// the number of the sector, on top of its block so that it never sits on a name
@@ -156,14 +168,16 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 	{
 		const EOPItem It = CatIts[Wh.Cat >= 0 ? Hov : 0];
 		int32 Max = 1;
-		const int32 Have = FOPBuyWheel::Have(Wp, It, Max), Price = OPItemPrice(It);
-		Line(Cash(Money), -112.f, 24.f, 20, OPUi::Amber, EFace::Cond);
+		const int32 Have = Carried(It, Max), Price = OPItemPrice(It);
+		if (!bDm) Line(Purse(), -112.f, 24.f, 20, OPUi::Amber, EFace::Cond);
 		Line(It == EOPItem::Charge ? FString(TEXT("Ładunek")) : OPItemName(It), -84.f, 28.f, 22, OPUi::Text, EFace::Bold);
-		Line(Cash(Price), -56.f, 36.f, 36, Money >= Price || Have >= Max ? OPUi::Amber : OPUi::Danger, EFace::Cond);
-		if (FOPBuyWheel::Unavailable(Wp, It)) Line(TEXT("masz ciężki pistolet"), -18.f, 22.f, 16, OPUi::Muted, EFace::Medium);
+		if (bDm) Line(TEXT("za darmo"), -54.f, 30.f, 24, OPUi::Amber, EFace::Cond);
+		else Line(Cash(Price), -56.f, 36.f, 36, Money >= Price || Have >= Max ? OPUi::Amber : OPUi::Danger, EFace::Cond);
+		if (bDm) Line(Have >= Max ? TEXT("wybrana") : (bNow ? TEXT("od razu") : TEXT("po odrodzeniu")), -18.f, 22.f, 16, Have >= Max ? OPUi::Amber : OPUi::Muted, EFace::Bold);
+		else if (Refused(It)) Line(bRange ? TEXT("tutaj tylko broń") : TEXT("masz ciężki pistolet"), -18.f, 22.f, 16, OPUi::Muted, EFace::Medium);
 		else if (Have >= Max) Line(TEXT("już masz"), -18.f, 22.f, 16, OPUi::Amber, EFace::Bold);
 		else if (Money < Price) Line(FString::Printf(TEXT("brakuje %s"), *Cash(Price - Money)), -18.f, 22.f, 16, OPUi::Danger, EFace::Bold);
-		else Line(FString::Printf(TEXT("zostanie %s"), *Cash(Money - Price)), -18.f, 22.f, 16, OPUi::Muted, EFace::Medium);
+		else Line(bRange ? FString(TEXT("weź do ręki")) : FString::Printf(TEXT("zostanie %s"), *Cash(Money - Price)), -18.f, 22.f, 16, OPUi::Muted, EFace::Medium);
 		if (It < EOPItem::Smoke)
 		{
 			const FOPWeaponStats& St = OPWeapon((EOPWeaponId)(uint8)It);
@@ -188,16 +202,17 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 	}
 	else if (Hov >= 0)
 	{
-		Line(Cash(Money), -96.f, 24.f, 20, OPUi::Amber, EFace::Cond);
+		if (!bDm) Line(Purse(), -96.f, 24.f, 20, OPUi::Amber, EFace::Cond);
 		Line(FOPBuyWheel::CatName(Hov), -62.f, 34.f, 28, OPUi::Text, EFace::Bold);
 		for (int32 i = 0; i < CatIts.Num(); ++i)
-			Line(FString::Printf(TEXT("%s  %s"), *OPItemName(CatIts[i]), *Cash(OPItemPrice(CatIts[i]))), -16.f + i * 26.f, 24.f, 16, Money >= OPItemPrice(CatIts[i]) ? OPUi::Muted : A(OPUi::Danger, 0.9f), EFace::Medium);
+			Line(bDm ? OPItemName(CatIts[i]) : FString::Printf(TEXT("%s  %s"), *OPItemName(CatIts[i]), *Cash(OPItemPrice(CatIts[i]))), -16.f + i * 26.f, 24.f, 16, Money >= OPItemPrice(CatIts[i]) ? OPUi::Muted : A(OPUi::Danger, 0.9f), EFace::Medium);
 	}
 	else
 	{
 		Lantern(Cx, Cy - 66.f * S, 62.f * S, OPUi::Amber, true, 0.28f);
-		Line(Wh.Cat < 0 ? FString(TEXT("Sklep")) : FString(FOPBuyWheel::CatName(Wh.Cat)), -24.f, 30.f, 24, OPUi::Text, EFace::Bold);
-		Line(Cash(Money), 10.f, 56.f, 52, OPUi::Amber, EFace::Cond);
+		Line(Wh.Cat < 0 ? FString(bRange ? TEXT("Wybór broni") : (bDm ? TEXT("Broń") : TEXT("Sklep"))) : FString(FOPBuyWheel::CatName(Wh.Cat)), -24.f, 30.f, 24, OPUi::Text, EFace::Bold);
+		if (bDm) Line(bNow ? TEXT("od razu") : TEXT("po odrodzeniu"), 14.f, 30.f, 22, OPUi::Amber, EFace::Bold);
+		else Line(Cash(Money), 10.f, 56.f, 52, OPUi::Amber, EFace::Cond);
 	}
 
 	// ---- how to use it, keys from the settings
@@ -205,6 +220,7 @@ void AOPHUD::DrawBuy(AOPPlayerState* PS, AOPCharacter* Own)
 	const FString Key = OPKeyName(OPS().Keys[(int32)EOPAction::Buy][0]);
 	FString Hint = Wh.Cat < 0 ? FString::Printf(TEXT("1–%d – kategoria   ·   LPM – wybierz   ·   PPM, %s, Esc – zamknij"), N, *Key)
 		: FString::Printf(TEXT("1–%d – kup   ·   LPM – kup wskazane   ·   PPM – wróć   ·   %s, Esc – zamknij"), N, *Key);
+	if (bDm && Wh.Cat >= 0) Hint = FString::Printf(TEXT("1–%d – weź   ·   LPM – weź wskazaną   ·   PPM – wróć   ·   %s, Esc – zamknij"), N, *Key);
 	// a refused pick answers here for a moment
 	const bool bDeny = Wh.Deny && GetWorld()->GetRealTimeSeconds() - Wh.DenyAt < 1.5;
 	if (bDeny) Hint = Wh.Deny;

@@ -96,6 +96,7 @@ void FOPSettings::Clamp()
 	Fov = FMath::Clamp(Fov, 80.f, 110.f);
 	UiScale = FMath::Clamp(UiScale, 0.8f, 1.2f);
 	BotLevel = FMath::Clamp(BotLevel, 0, 2);
+	GameType = FMath::Clamp(GameType, 0, 1);
 	Gamma = FMath::Clamp(Gamma, 1.6f, 2.8f);
 	MenuFps = (MenuFps <= 0) ? 0 : FMath::Clamp(MenuFps, 30, 1000);
 	RenderScale = FMath::Clamp(RenderScale, 50, 150);
@@ -120,8 +121,8 @@ void FOPSettings::Load()
 	auto F = [&](const TCHAR* K, float& V) { float T; if (GConfig->GetFloat(GSec, K, T, GGameUserSettingsIni) && FMath::IsFinite(T)) V = T; };
 	auto I = [&](const TCHAR* K, int32& V) { int32 T; if (GConfig->GetInt(GSec, K, T, GGameUserSettingsIni)) V = T; };
 	auto B = [&](const TCHAR* K, bool& V) { bool T; if (GConfig->GetBool(GSec, K, T, GGameUserSettingsIni)) V = T; };
-	F(TEXT("Fov"), Fov); F(TEXT("Gamma"), Gamma); I(TEXT("MenuFps"), MenuFps); B(TEXT("ShowStats"), bShowStats); B(TEXT("LowLatencyOn"), bLowLatency); B(TEXT("CamShake"), bCamShake);
-	F(TEXT("UiScale"), UiScale); I(TEXT("BotLevel"), BotLevel);
+	F(TEXT("Fov"), Fov); F(TEXT("Gamma"), Gamma); I(TEXT("MenuFps"), MenuFps); B(TEXT("ShowStats"), bShowStats); B(TEXT("LowLatencyOn"), bLowLatency); B(TEXT("CamShake"), bCamShake); B(TEXT("MapEdits"), bMapEdits);
+	F(TEXT("UiScale"), UiScale); I(TEXT("BotLevel"), BotLevel); I(TEXT("GameType"), GameType);
 	int32 P = (int32)Preset; I(TEXT("Preset"), P); Preset = (EOPGfxPreset)FMath::Clamp(P, 0, 4);
 	I(TEXT("RenderScale"), RenderScale); I(TEXT("AA"), AA); I(TEXT("Shadows"), Shadows); I(TEXT("Decor"), Decor); I(TEXT("Effects"), Effects); I(TEXT("PostFx"), PostFx);
 	I(TEXT("GfxAuto"), GfxAuto);
@@ -152,8 +153,8 @@ void FOPSettings::Save() const
 	auto F = [&](const TCHAR* K, float V) { GConfig->SetFloat(GSec, K, V, GGameUserSettingsIni); };
 	auto I = [&](const TCHAR* K, int32 V) { GConfig->SetInt(GSec, K, V, GGameUserSettingsIni); };
 	auto B = [&](const TCHAR* K, bool V) { GConfig->SetBool(GSec, K, V, GGameUserSettingsIni); };
-	F(TEXT("Fov"), Fov); F(TEXT("Gamma"), Gamma); I(TEXT("MenuFps"), MenuFps); B(TEXT("ShowStats"), bShowStats); B(TEXT("LowLatencyOn"), bLowLatency); B(TEXT("CamShake"), bCamShake);
-	F(TEXT("UiScale"), UiScale); I(TEXT("BotLevel"), BotLevel);
+	F(TEXT("Fov"), Fov); F(TEXT("Gamma"), Gamma); I(TEXT("MenuFps"), MenuFps); B(TEXT("ShowStats"), bShowStats); B(TEXT("LowLatencyOn"), bLowLatency); B(TEXT("CamShake"), bCamShake); B(TEXT("MapEdits"), bMapEdits);
+	F(TEXT("UiScale"), UiScale); I(TEXT("BotLevel"), BotLevel); I(TEXT("GameType"), GameType);
 	I(TEXT("Preset"), (int32)Preset);
 	I(TEXT("RenderScale"), RenderScale); I(TEXT("AA"), AA); I(TEXT("Shadows"), Shadows); I(TEXT("Decor"), Decor); I(TEXT("Effects"), Effects); I(TEXT("PostFx"), PostFx);
 	I(TEXT("GfxAuto"), GfxAuto);

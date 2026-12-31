@@ -1,10 +1,13 @@
 #include "OPPlayerController.h"
+#include "OPMapEditor.h"
+#include "OPRange.h"
 #include "OPView.h"
 #include "OPCharacter.h"
 #include "OPWeaponComponent.h"
 #include "OPMovementComponent.h"
 #include "OPGameMode.h"
 #include "OPGameState.h"
+#include "OPDeathmatch.h"
 #include "Components/InputComponent.h"
 #include "OPHUD.h"
 #include "OPMap.h"
@@ -84,6 +87,17 @@ void AOPPlayerController::TickSounds()
 	SndPhase = P;
 	// rubbish is collected while everybody is buying, not by the engine's own timer in the middle of a fight (8-22 ms in one frame)
 	if (P == EOPRoundPhase::Buy) CollectAt = GetWorld()->GetTimeSeconds() + 2.0;
+	if (G->bDeathmatch)
+	{
+		if (P == EOPRoundPhase::Live) { bScoreboard = false; OPPlaySound2D(this, EOPSound::RoundStart); }
+		if (P == EOPRoundPhase::MatchEnd)
+		{
+			CollectAt = GetWorld()->GetTimeSeconds() + 2.0;
+			TArray<AOPPlayerState*> R; OPDmRanking(G, R);
+			OPPlaySound2D(this, R.Num() && R[0] == PlayerState ? EOPSound::RoundWin : EOPSound::RoundLose);
+		}
+		return;
+	}
 	if (P == EOPRoundPhase::Live && Old == EOPRoundPhase::Buy) OPPlaySound2D(this, EOPSound::RoundStart);
 	else if (P == EOPRoundPhase::Planted) OPPlaySound2D(this, EOPSound::BombPlanted);
 	else if (P == EOPRoundPhase::RoundEnd)
@@ -128,6 +142,7 @@ void AOPPlayerController::SetupInputComponent()
 void AOPPlayerController::MouseX(float V)
 {
 	if (bMenu || V == 0.f || OPLoading::IsActive(GetWorld())) return;
+	if (FOPMapEditor* Ed = FOPMapEditor::Get(GetWorld())) { Ed->Look(V, 0.f); return; }
 	if (bBuyMenu) { Wheel.Move(V, 0.f); return; }   // the mouse steers the wheel, the view stays where it is
 	AOPCharacter* C = GetOPChar();
 	const float Mul = (C && C->Weapon && C->Weapon->IsScoped()) ? OPS().ScopeMul : 1.f;
@@ -139,6 +154,7 @@ void AOPPlayerController::MouseX(float V)
 void AOPPlayerController::MouseY(float V)
 {
 	if (bMenu || V == 0.f || OPLoading::IsActive(GetWorld())) return;
+	if (FOPMapEditor* Ed = FOPMapEditor::Get(GetWorld())) { Ed->Look(0.f, V); return; }
 	if (bBuyMenu) { Wheel.Move(0.f, V); return; }
 	AOPCharacter* C = GetOPChar();
 	const float Mul = (C && C->Weapon && C->Weapon->IsScoped()) ? OPS().ScopeMul : 1.f;
@@ -185,16 +201,30 @@ void AOPPlayerController::AddSensitivity(float Delta)
 
 void AOPPlayerController::QuitGame() { ConsoleCommand(TEXT("quit")); }
 
+static FString DmOption() { return OPS().GameType == 1 ? FString(TEXT("?game=")) + OPDm::ModeUrl : FString(); }
+
 void AOPPlayerController::PlayBots()
 {
 	SetMenuOpen(false);
-	UGameplayStatics::OpenLevel(this, FName(TEXT("/Engine/Maps/Entry")), true, FString::Printf(TEXT("Bots=1?BotLevel=%d"), OPS().BotLevel));
+	UGameplayStatics::OpenLevel(this, FName(TEXT("/Engine/Maps/Entry")), true, FString::Printf(TEXT("Bots=1?BotLevel=%d%s"), OPS().BotLevel, *DmOption()));
+}
+
+void AOPPlayerController::PlayRange()
+{
+	SetMenuOpen(false);
+	UGameplayStatics::OpenLevel(this, FName(TEXT("/Engine/Maps/Entry")), true, FString::Printf(TEXT("Bots=0?%s=1"), AOPRange::Url));
+}
+
+void AOPPlayerController::OpenMapEditor()
+{
+	SetMenuOpen(false);
+	UGameplayStatics::OpenLevel(this, FName(TEXT("/Engine/Maps/Entry")), true, TEXT("Bots=0?Edit=1"));
 }
 
 void AOPPlayerController::HostGame(bool bBots)
 {
 	SetMenuOpen(false);
-	UGameplayStatics::OpenLevel(this, FName(TEXT("/Engine/Maps/Entry")), true, FString::Printf(TEXT("listen?Bots=%d?BotLevel=%d"), bBots ? 1 : 0, OPS().BotLevel));
+	UGameplayStatics::OpenLevel(this, FName(TEXT("/Engine/Maps/Entry")), true, FString::Printf(TEXT("listen?Bots=%d?BotLevel=%d%s"), bBots ? 1 : 0, OPS().BotLevel, *DmOption()));
 }
 
 void AOPPlayerController::JoinGame(const FString& Ip)
@@ -214,6 +244,17 @@ void AOPPlayerController::ServerBuy_Implementation(EOPItem Item)
 		if (AOPGameMode* GM = W->GetAuthGameMode<AOPGameMode>()) { if (GM->TryBuy(this, Item)) ClientBuyOk(); }
 }
 
+void AOPPlayerController::ServerWorldReady_Implementation() { bWorldReady = true; }
+
+bool AOPPlayerController::CanOpenBuy() const
+{
+	const AOPGameState* G = GetWorld()->GetGameState<AOPGameState>();
+	if (!G) return false;
+	if (G->bDeathmatch) return G->Phase == EOPRoundPhase::Live;   // also while dead: the choice is for the next life
+	const AOPCharacter* C = GetOPChar();
+	return C && C->IsAlive() && G->IsBuyTime();
+}
+
 void AOPPlayerController::ClientBuyOk_Implementation()
 {
 	OPPlaySound2D(this, EOPSound::Buy);
@@ -225,10 +266,10 @@ void AOPPlayerController::SetBuyOpen(bool bOpen)
 	if (bOpen)
 	{
 		const AOPCharacter* C = GetOPChar();
-		const AOPGameState* G = GetWorld()->GetGameState<AOPGameState>();
-		if (!C || !C->IsAlive() || !G || !G->IsBuyTime()) return;
+		if (!CanOpenBuy()) return;
+		Wheel.bDm = OPIsDeathmatch(GetWorld());
 		// whatever was held for the weapon is let go; while the wheel is open the buttons belong to it
-		if (C->Weapon) { C->Weapon->SetTrigger(false); C->Weapon->SetScope(false); }
+		if (C && C->Weapon) { C->Weapon->SetTrigger(false); C->Weapon->SetScope(false); }
 		Wheel.Level(-1);
 		Wheel.OpenedAt = GetWorld()->GetRealTimeSeconds();
 		Wheel.Deny = nullptr;
@@ -242,8 +283,24 @@ void AOPPlayerController::WheelPick(int32 Sector)
 	if (Wheel.Cat < 0 && FOPBuyWheel::Items(Sector).Num() > 1) { Wheel.Level(Sector); return; }
 	const int32 Cat = Wheel.Cat < 0 ? Sector : Wheel.Cat;
 	const EOPItem Item = FOPBuyWheel::Items(Cat)[Wheel.Cat < 0 ? 0 : Sector];
+	if (AOPRange* Range = AOPRange::Get(GetWorld()))
+	{
+		Wheel.Deny = Range->Pick(GetOPChar(), Item);
+		if (Wheel.Deny) { Wheel.DenyAt = GetWorld()->GetRealTimeSeconds(); OPPlaySound2D(this, EOPSound::DryFire); return; }
+		OPPlaySound2D(this, EOPSound::Buy);
+		SetBuyOpen(false);
+		return;
+	}
 	const AOPCharacter* C = GetOPChar();
 	const AOPPlayerState* PS = GetPlayerState<AOPPlayerState>();
+	if (Wheel.bDm)
+	{
+		// free, and one pick is all there is to do
+		if (PS && (Item == (EOPItem)(uint8)PS->DmPrimary || Item == (EOPItem)(uint8)PS->DmPistol)) { SetBuyOpen(false); return; }
+		ServerBuy(Item);
+		SetBuyOpen(false);
+		return;
+	}
 	if (!C || !PS) return;
 	// the same rules as on the server, so that a refused pick says why at once
 	int32 Max = 1;
@@ -291,13 +348,13 @@ void AOPPlayerController::CycleSlot(int32 Dir)
 AOPCharacter* AOPPlayerController::NextMate(const AOPCharacter* After) const
 {
 	const AOPPlayerState* MyPS = GetPlayerState<AOPPlayerState>();
-	const EOPTeam My = MyPS ? MyPS->Team : EOPTeam::None;
+	const EOPTeam My = MyPS ? MyPS->Team : EOPTeam::None;   // without a team everybody can be watched
 	AOPCharacter* First = nullptr; bool bPast = false;
 	for (TActorIterator<AOPCharacter> It(GetWorld()); It; ++It)
 	{
 		AOPCharacter* C = *It;
 		if (C == After) { bPast = true; continue; }
-		if (!C->IsAlive() || C == GetPawn() || (My != EOPTeam::None && C->GetTeam() != My)) continue;
+		if (!C->IsAlive() || C == GetPawn() || (My != EOPTeam::None && !OPSameSide(MyPS, C->GetPlayerState()))) continue;
 		if (bPast) return C;
 		if (!First) First = C;
 	}
@@ -327,6 +384,8 @@ void AOPPlayerController::UpdateSpectate(float DeltaTime)
 	AOPGameState* GS = W->GetGameState<AOPGameState>();
 	const bool bRunning = GS && (GS->Phase == EOPRoundPhase::Live || GS->Phase == EOPRoundPhase::Planted);
 	if (!bRunning) return;
+	// deathmatch: rubbish is collected while this player is dead anyway, at most once a minute
+	if (DeadTime == 0.f && GS->bDeathmatch && W->GetTimeSeconds() - DmCollectedAt > 60.0) { DmCollectedAt = W->GetTimeSeconds(); CollectAt = DmCollectedAt + 0.4; }
 	DeadTime += DeltaTime;
 	if (DeadTime < 1.5f) return;
 	AOPCharacter* T = SpecTarget.Get();
@@ -340,8 +399,10 @@ void AOPPlayerController::PlayerTick(float DeltaTime)
 	Super::PlayerTick(DeltaTime);
 	if (!IsLocalController()) return;
 	OPLoading::Tick(this);
+	if (!bWorldReadySent && !OPLoading::IsActive(GetWorld())) { bWorldReadySent = true; ServerWorldReady(); UE_LOG(LogTemp, Display, TEXT("OPREADY client=%d deathmatch=%d"), GetNetMode() == NM_Client ? 1 : 0, OPIsDeathmatch(GetWorld()) ? 1 : 0); }
 	// a failed join or a lost host: the engine has put us back in a local game, say why
 	if (!bMenu && !OPNetMessage().IsEmpty() && !OPLoading::IsActive(GetWorld())) SetMenuOpen(true);
+	if (FOPMapEditor* Ed = FOPMapEditor::Get(GetWorld())) { Ed->Tick(this, DeltaTime); return; }
 	OPReport::DevTick(this);
 	UpdateSpectate(DeltaTime);
 	TickSounds();
@@ -357,8 +418,7 @@ void AOPPlayerController::PlayerTick(float DeltaTime)
 	// the shop closes by itself when buying ends (also at round end, so never open in a new round) and on death; digits switch weapons again
 	if (bBuyMenu)
 	{
-		const AOPGameState* G = GetWorld()->GetGameState<AOPGameState>();
-		if (!C || !C->IsAlive() || !G || !G->IsBuyTime()) SetBuyOpen(false);
+		if (!CanOpenBuy()) SetBuyOpen(false);
 	}
 	if (!C || !C->IsAlive() || bMenu || OPLoading::IsActive(GetWorld())) return;
 
@@ -415,6 +475,7 @@ bool AOPPlayerController::InputKey(const FInputKeyEventArgs& P)
 	AOPHUD* Hud = Cast<AOPHUD>(GetHUD());
 	if (bDown && K == EKeys::Escape && bMenu && Hud && Hud->Menu.Escape()) return true;
 	if (bDown && K == EKeys::Escape && bBuyMenu && !bMenu) { SetBuyOpen(false); return true; }
+	if (FOPMapEditor* Ed = bMenu ? nullptr : FOPMapEditor::Get(GetWorld())) if (bDown && K == EKeys::Escape && Ed->Escape()) return true;
 	if (bDown && (K == EKeys::Escape || K == EKeys::F1)) { SetMenuOpen(!bMenu); return true; }
 
 	if (bMenu)
@@ -459,6 +520,7 @@ bool AOPPlayerController::InputKey(const FInputKeyEventArgs& P)
 		return Super::InputKey(P);
 	}
 
+	if (FOPMapEditor* Ed = FOPMapEditor::Get(GetWorld())) { if (!OPLoading::IsActive(GetWorld())) Ed->Key(K, P.Event); return Super::InputKey(P); }
 	if (OPLoading::IsActive(GetWorld())) return true;   // shader warm-up screen: only the menu (above) works
 
 	AOPCharacter* C = GetOPChar();
@@ -482,6 +544,8 @@ bool AOPPlayerController::InputKey(const FInputKeyEventArgs& P)
 		if (K == EKeys::RightMouseButton || A == EOPAction::Scope) { if (bDown) WheelBack(); return true; }
 		if (K == EKeys::MouseScrollUp || K == EKeys::MouseScrollDown || (A >= EOPAction::Slot1 && A <= EOPAction::Slot5)) return true;
 	}
+
+	if (bDown) if (AOPRange* Range = AOPRange::Get(GetWorld())) if (Range->Key(K)) return true;
 
 	if (A == EOPAction::Fire)
 	{

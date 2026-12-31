@@ -5,6 +5,7 @@
 #include "OPMovementComponent.h"
 #include "OPGameMode.h"
 #include "OPGameState.h"
+#include "OPDeathmatch.h"
 #include "OPMap.h"
 #include "OPBomb.h"
 #include "OPBreakable.h"
@@ -100,6 +101,7 @@ void AOPBotController::ResetRound()
 	BurstLeft = 0; PauseUntil = 0; bTriggerDown = false; NextShotAt = 0;
 	ThrowState = 0; SharedTime = -100; HeardTime = -100; bBreachShooting = false; BreachStart = 0;
 	GiveUntil = 0; NextGiveAt = 0; NextLineAt = 0;
+	DmGoal.Reset();
 }
 
 void AOPBotController::TurnTo(AOPCharacter* Me, float Dt, const FRotator& Desired, float DegPerSec)
@@ -168,14 +170,14 @@ void AOPBotController::DoBuy(AOPCharacter* Me, AOPPlayerState* PS, AOPGameState*
 void AOPBotController::NotifyShot(AOPCharacter* Shooter, EOPWeaponId Id, const FVector& Pos)
 {
 	if (!Shooter) return;
-	const EOPTeam ST = Shooter->GetTeam();
+	const bool bDm = OPIsDeathmatch(Shooter->GetWorld());
 	const double Now = Shooter->GetWorld()->GetTimeSeconds();
 	const float Max = MaxHear(Id);
 	for (int32 i = GBots.Num() - 1; i >= 0; --i)
 	{
 		AOPBotController* B = GBots[i].Get(); if (!B) { GBots.RemoveAtSwap(i); continue; }
 		AOPCharacter* Me = Cast<AOPCharacter>(B->GetPawn());
-		if (!Me || !Me->IsAlive() || Me->GetTeam() == ST || Me == Shooter) continue;
+		if (!Me || !Me->IsAlive() || Me == Shooter || OPSameSide(Me->GetPlayerState(), Shooter->GetPlayerState())) continue;
 		const float D = FVector::Dist(Me->GetActorLocation(), Pos);
 		if (D > Max || Me->IsBlind()) continue;
 		const FOPLevel& L = OPLevel(B->Level);
@@ -183,7 +185,7 @@ void AOPBotController::NotifyShot(AOPCharacter* Shooter, EOPWeaponId Id, const F
 		const float Err = 120.f + D * 0.12f;
 		const FVector Est = Pos + FVector(B->Rnd.FRandRange(-Err, Err), B->Rnd.FRandRange(-Err, Err), 0);
 		B->Heard = Est; B->HeardTime = Now;
-		FOPTeamBrain::Get(Me->GetTeam()).AddIntel(Est, Now, L.CallDelay, true, Shooter->GetUniqueID());
+		if (!bDm) FOPTeamBrain::Get(Me->GetTeam()).AddIntel(Est, Now, L.CallDelay, true, Shooter->GetUniqueID());
 	}
 }
 
@@ -205,7 +207,7 @@ void AOPBotController::Listen(AOPCharacter* Me, double Now)
 		const float Err = 100.f + D * 0.2f;
 		const FVector Est = E->GetActorLocation() + FVector(Rnd.FRandRange(-Err, Err), Rnd.FRandRange(-Err, Err), 0);
 		Heard = Est; HeardTime = Now;
-		FOPTeamBrain::Get(Me->GetTeam()).AddIntel(Est, Now, L.CallDelay, true, E->GetUniqueID());
+		if (!OPIsDeathmatch(GetWorld())) FOPTeamBrain::Get(Me->GetTeam()).AddIntel(Est, Now, L.CallDelay, true, E->GetUniqueID());
 	}
 }
 
@@ -217,8 +219,7 @@ void AOPBotController::Perceive(AOPCharacter* Me, AOPGameState* GS, double Now)
 	{
 		AOPCharacter* C = P ? Cast<AOPCharacter>(P->GetPawn()) : nullptr;
 		if (!C || C == Me || !C->IsAlive()) continue;
-		const EOPTeam T = C->GetTeam();
-		if (T == MyTeam) Allies.Add(C); else if (T != EOPTeam::None) Enemies.Add(C);
+		if (OPSameSide(PlayerState, P)) Allies.Add(C); else if (OPIsEnemy(PlayerState, P)) Enemies.Add(C);
 	}
 	const FOPLevel& L = OPLevel(Level);
 	if (Me->Health < LastHealth)
@@ -239,7 +240,7 @@ void AOPBotController::Perceive(AOPCharacter* Me, AOPGameState* GS, double Now)
 	{
 		for (auto& EW : Enemies)
 		{
-			AOPCharacter* E = EW.Get(); if (!E) continue;
+			AOPCharacter* E = EW.Get(); if (!E || E->bProtected) continue;
 			const FVector EEye = E->GetEye();
 			const FVector To = EEye - Eye; const float D = To.Size();
 			if (D < 1.f || D > 9500.f) continue;
@@ -262,7 +263,7 @@ void AOPBotController::Perceive(AOPCharacter* Me, AOPGameState* GS, double Now)
 		}
 		Target = Best; bTargetVisible = true; bHeadVisible = BestHead;
 		LastSeenPos = Best->GetActorLocation(); LastSeenTime = Now; LastEnemySeen = Now;
-		FOPTeamBrain::Get(MyTeam).AddIntel(LastSeenPos, Now, L.CallDelay, false, Best->GetUniqueID(), Best->bHasBomb);
+		if (!GS->bDeathmatch) FOPTeamBrain::Get(MyTeam).AddIntel(LastSeenPos, Now, L.CallDelay, false, Best->GetUniqueID(), Best->bHasBomb);
 		for (auto& AW : Allies)
 			if (AOPCharacter* A = AW.Get())
 				if (AOPBotController* B = Cast<AOPBotController>(A->GetController()))
@@ -773,7 +774,9 @@ void AOPBotController::UpdateOrder(AOPCharacter* Me, double Now)
 {
 	if (bHaveOrder && Now < NextThinkAt) return;
 	NextThinkAt = Now + 0.25 + Rnd.FRandRange(0.f, 0.1f);
-	const FOPOrder N = FOPTeamBrain::Get(Me->GetTeam()).Think(this, Me, Now);
+	const bool bDm = OPIsDeathmatch(GetWorld());
+	if (bDm && !DmGoal) DmGoal = MakeShared<FOPDmGoal>();
+	const FOPOrder N = bDm ? AOPDeathmatchMode::BotOrder(this, Me, *DmGoal, Rnd, Now) : FOPTeamBrain::Get(Me->GetTeam()).Think(this, Me, Now);
 	if (N.Kind == EOPOrderKind::None) { bHaveOrder = false; return; }
 	const bool bNew = !bHaveOrder || N.Kind != Order.Kind || N.Tag != Order.Tag || FVector::DistSquared2D(N.Pos, Order.Pos) > 60.f * 60.f;
 	StartThrow(Me, N, Now);
@@ -1007,7 +1010,7 @@ void AOPBotController::Tick(float DeltaSeconds)
 	if (!Me->IsAlive()) { if (Me->Weapon && bTriggerDown) { Me->Weapon->SetTrigger(false); bTriggerDown = false; } AbortThrow(); return; }
 	const EOPRoundPhase Ph = GS->Phase;
 	if (PS->Team != EOPTeam::None) { const int32 Side = GSideLevel[PS->Team == EOPTeam::Attack ? 0 : 1]; if (Side >= 0) Level = FMath::Min(Side, 2); }
-	FOPTeamBrain::Get(PS->Team).Update(World, GS, Now);
+	if (!GS->bDeathmatch) FOPTeamBrain::Get(PS->Team).Update(World, GS, Now);
 	Nav.PumpOncePerFrame(0.0002);
 	if (IsIdleHuman(this)) return;
 

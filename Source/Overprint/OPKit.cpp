@@ -1,5 +1,6 @@
 #include "OPKit.h"
 #include "OPVisuals.h"
+#include "OPMapEdit.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
@@ -72,13 +73,29 @@ void FOPKit::WorldCollision(const FOPKitPiece& P, const FTransform& T, TArray<TT
 bool FOPKitPlacer::Add(FName Piece, const FTransform& T, const FLinearColor& Tint, FName Slot1)
 {
 	if (!FOPKit::Find(Piece)) { UE_LOG(LogTemp, Warning, TEXT("OPKIT unknown piece %s"), *Piece.ToString()); return false; }
+	if (EditLayer >= 0 && OPMapEdit::Active()) { Raw.Add({ Piece, Slot1, T, Tint }); return true; }
+	Put(Piece, T, Tint, NAME_None, Slot1, -1); return true;
+}
+
+void FOPKitPlacer::Put(FName Piece, const FTransform& T, const FLinearColor& Tint, FName Slot0, FName Slot1, int32 Id)
+{
 	FString Key = Piece.ToString() + TEXT("|") + Slot1.ToString();
 	if (ChunkCm > 0.f) Key += FString::Printf(TEXT("|%d_%d"), (int32)FMath::FloorToInt(T.GetLocation().X / ChunkCm), (int32)FMath::FloorToInt(T.GetLocation().Y / ChunkCm));
-	Inst.FindOrAdd(Key).Add(T); Tints.FindOrAdd(Key).Add(Tint); ++Count; return true;
+	if (!Slot0.IsNone()) { if (ChunkCm <= 0.f) Key += TEXT("|"); Key += TEXT("|") + Slot0.ToString(); }
+	Inst.FindOrAdd(Key).Add(T); Tints.FindOrAdd(Key).Add(Tint); ++Count;
+	if (Id >= 0) Ids.FindOrAdd(Key).Add(Id);
 }
 
 void FOPKitPlacer::Flush()
 {
+	if (EditLayer >= 0 && OPMapEdit::Active())
+	{
+		TArray<OPMapEdit::FItem> It; It.Reserve(Raw.Num());
+		for (const FRaw& R : Raw) { OPMapEdit::FItem& I = It.AddDefaulted_GetRef(); I.Piece = R.Piece; I.bShadow = bCastShadow; I.Base.T = R.T; I.Base.Tint = R.Tint; I.Base.S1 = R.Slot1; }
+		Raw.Empty();
+		OPMapEdit::Pass((uint8)EditLayer, It);
+		for (const OPMapEdit::FItem& I : It) if (!I.Cur.bGone && FOPKit::Find(I.Piece)) Put(I.Piece, I.Cur.T, I.Cur.Tint, I.Cur.S0, I.Cur.S1, I.Id);
+	}
 	for (auto& KV : Inst)
 	{
 		TArray<FString> Part; KV.Key.ParseIntoArray(Part, TEXT("|"), false);
@@ -89,6 +106,7 @@ void FOPKitPlacer::Flush()
 		I->SetStaticMesh(Mesh);
 		I->SetLODDistanceScale(FOPKit::FullLodRange(PName) ? 1.f : 0.5f);   // simpler models from half the distance: no visible difference on buildings (plants keep theirs), 0.15 ms GPU in the market
 		if (!SName.IsEmpty() && SName != TEXT("None")) I->SetMaterial(1, FOPKit::Material(FName(*SName)));
+		if (Part.Num() > 3) I->SetMaterial(0, FOPKit::Material(FName(*Part[3])));
 		I->SetMobility(EComponentMobility::Static);
 		I->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		I->bDisableCollision = true;
@@ -103,7 +121,8 @@ void FOPKitPlacer::Flush()
 		const TArray<FLinearColor>& Ts = Tints[KV.Key];
 		for (int32 i = 0; i < Ts.Num(); ++i) { const float D[3] = { Ts[i].R, Ts[i].G, Ts[i].B }; I->SetCustomData(i, MakeArrayView(D, 3), false); }
 		I->MarkRenderStateDirty();
+		if (const TArray<int32>* Id = Ids.Find(KV.Key)) for (int32 i = 0; i < Id->Num(); ++i) OPMapEdit::Bind((*Id)[i], I, i);
 		++Comps;
 	}
-	Inst.Empty(); Tints.Empty();
+	Inst.Empty(); Tints.Empty(); Ids.Empty();
 }
