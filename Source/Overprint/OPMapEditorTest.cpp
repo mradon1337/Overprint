@@ -52,6 +52,7 @@ namespace
 	/** Grid and collision say the same everywhere. */
 	int32 EdtDisagree(UWorld* W, const AOPMap* M) { int32 N = 0; for (int32 y = 0; y < AOPMap::GH; ++y) for (int32 x = 0; x < AOPMap::GW; ++x) { const char C = M->GetCell(x, y); if (C == '#' || C == 'w' || C == 'k' || M->IsRampCell(x, y)) continue; if (EdtSolid(W, M, x, y) != (C == 'c' || C == 'C' || C == 'F')) ++N; } return N; }
 	uint32 EdtHash = 0, EdtHash0 = 0;
+	int32 EdtFrom = 0, EdtTurn = 0;   // AimAtPiece starts looking at this item, from this side
 	/** Entries of A that have no equal in B (each used once). */
 	int32 EdtMissing(const TArray<FEntry>& A, TArray<FEntry> B) { int32 N = 0; for (const FEntry& E : A) { const int32 i = B.IndexOfByPredicate([&](const FEntry& Q) { return EdtSame(E, Q); }); if (i < 0) { ++N; UE_LOG(LogTemp, Display, TEXT("OPEDITTEST   missing: %s layer %d kind %d at %s"), *E.Piece.ToString(), E.Layer, E.Kind, *E.Now.T.ToHumanReadableString()); } else B.RemoveAt(i); } return N; }
 }
@@ -61,13 +62,13 @@ void FOPMapEditor::Aim(const FVector& From, const FVector& At) { Eye = From; Dir
 /** Camera in front of the Nth part of this name, mouse on it. Only a place from which the part is really picked counts. */
 bool FOPMapEditor::AimAtPiece(FName Piece, int32 Nth, float Dist, bool bFront)
 {
-	for (int32 i = 0; i < Doc().Num(); ++i)
+	for (int32 i = EdtFrom; i < Doc().Num(); ++i)
 	{
 		if (Doc()[i].Piece != Piece || Doc()[i].Cur.bGone || Doc()[i].Cover >= 0) continue;
 		const FVector C = WorldBox(Doc()[i]).GetCenter();
 		for (int32 k = 0; k < 16; ++k)
 		{
-			const double An = 2 * PI * k / 16; if (FVector Ax; bFront && OutAxis(Piece, Ax) && FVector::DotProduct(Doc()[i].Cur.T.GetRotation().RotateVector(Ax), FVector(FMath::Cos(An), FMath::Sin(An), 0)) < 0.6) continue;
+			const double An = 2 * PI * ((k + EdtTurn) % 16) / 16; if (FVector Ax; bFront && OutAxis(Piece, Ax) && FVector::DotProduct(Doc()[i].Cur.T.GetRotation().RotateVector(Ax), FVector(FMath::Cos(An), FMath::Sin(An), 0)) < 0.6) continue;
 			Aim(C + FVector(FMath::Cos(An), FMath::Sin(An), 0.45) * Dist, C); FVector2D M;
 			FHitResult Hr; if (World->LineTraceSingleByChannel(Hr, C + (Eye - C).GetSafeNormal() * 40.0, Eye, ECC_Visibility)) continue;
 			if (Project(C, M) && PickAt(M) == i && Nth-- <= 0) { FakeMouse = Mouse = M; bFake = true; return true; }
@@ -140,6 +141,20 @@ void FOPMapEditor::TestTick()
 		}
 		// the same drag on a few more windows, only logged and taken back: tells a broken rule from one awkward spot
 		for (int32 n = 1; n <= 4; ++n) if (AimAtPiece(TEXT("window_a"), n, 420.f, true)) { Press(Mouse); Release(); if (!Sel.Num()) continue; const int32 Id = Sel[0]; const FTransform T0 = Doc()[Id].Cur.T; FVector2D To; const int32 Steps = Undo.Num(); if (Project(WorldBox(Doc()[Id]).GetCenter() + T0.GetRotation().GetAxisX() * 45.0, To)) { Press(Mouse); DragTo(To); Release(); } UE_LOG(LogTemp, Display, TEXT("OPEDITTEST window %d %s moved %s from %s"), n, *Doc()[Id].Piece.ToString(), *(Doc()[Id].Cur.T.GetLocation() - T0.GetLocation()).ToCompactString(), *T0.GetLocation().ToCompactString()); while (Undo.Num() > Steps) DoUndo(); }
+		// many windows from any side: none may leave its wall for something that sticks out next to it (which window comes first differs between the editor and a package)
+		{
+			int32 Tried = 0, Slid = 0, Stuck = 0, Left = 0; FString Names; const FSoup* Sp = SoupOf(MeshOf(TEXT("window_a"))); const bool bMeshes = Sp && Sp->T.Num() > 0;
+			if (!bMeshes) UE_LOG(LogTemp, Display, TEXT("OPEDITTEST note: no mesh triangles (a package run with -nullrhi): picks go by boxes, run it with -RenderOffscreen"));
+			for (const int32 Turn : { 0, 1, 3, 5, 7, 9, 11, 13, 15 }) for (EdtFrom = 0, EdtTurn = Turn; AimAtPiece(TEXT("window_a"), 0, 420.f); ++EdtFrom)
+			{
+				const int32 Id = PickAt(Mouse); EdtFrom = FMath::Max(EdtFrom, Id); Press(Mouse); Release(); if (Sel.Num() != 1 || Sel[0] != Id) continue; ++Tried;
+				const FTransform T0 = Doc()[Id].Cur.T; const FVector Out = T0.GetRotation().GetAxisY(); FVector2D To; const int32 Steps = Undo.Num(); if (!Project(WorldBox(Doc()[Id]).GetCenter() + T0.GetRotation().GetAxisX() * 45.0, To)) continue;
+				Press(Mouse); DragTo(To); Release(); const FVector D = Doc()[Id].Cur.T.GetLocation() - T0.GetLocation(); FVector O, Dr; Ray(To, O, Dr); const bool bEdge = FMath::Abs(FVector::DotProduct(Dr, Out)) < 0.2; Slid += D.Size() > 15.0; Stuck += !bEdge && D.Size() <= 15.0;   // seen edge-on it may wait
+				if (FMath::Abs(FVector::DotProduct(D, Out)) >= 6.0 || D.Size() > 150.0) { ++Left; Names += TEXT(" ") + T0.GetLocation().ToCompactString() + TEXT(" by ") + D.ToCompactString(); }
+				while (Undo.Num() > Steps) DoUndo();
+			}
+			EdtFrom = EdtTurn = 0; EdtCheck(TEXT("windows seen from any side stay on their walls"), !bMeshes || (Tried > 50 && Slid > 25 && Stuck == 0 && Left == 0), FString::Printf(TEXT("%d tried, %d slid, %d stuck, %d left%s"), Tried, Slid, Stuck, Left, *Names.Left(300)));
+		}
 		// 2b. what a first-time player does: click a hanging lantern, drag it, save
 		bool bLan = false; for (int32 n = 0; n < 12 && !bLan; ++n) if (AimAtPiece(TEXT("lan_round"), n, 420.f)) { TArray<int32> At; Attached({ PickAt(Mouse) }, At); bLan = At.Num() > 0; }
 		if (bLan)
