@@ -23,7 +23,7 @@
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 
-namespace
+namespace OPBreakTestNs
 {
 	// the real server functions are protected; a test may call them through a derived name, never by making them public
 	struct FWpAcc : UOPWeaponComponent { static auto Fire() { return &FWpAcc::ServerFire; } static auto Select() { return &FWpAcc::ServerSelectSlot; } };
@@ -160,6 +160,6 @@ namespace
 		}
 		return true;
 	}
-	struct FBtStart { FBtStart() { FCoreDelegates::GetOnPostEngineInit().AddLambda([]() { if (FParse::Param(FCommandLine::Get(), TEXT("OPBreakTest"))) FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateStatic(&Tick)); }); } } GBtStart;
+	struct FBtStart { FBtStart() { FCoreDelegates::GetOnPostEngineInit().AddLambda([]() { if (FParse::Param(FCommandLine::Get(), TEXT("OPBreakTest"))) FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateStatic(&OPBreakTestNs::Tick)); }); } } GBtStart;
 }
 #endif
