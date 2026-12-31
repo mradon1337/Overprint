@@ -456,6 +456,11 @@ def custom(mat, code, names, out_type, x, y):
     return c
 
 # soft knee: walls right next to a lantern stay coloured, never white
+# light thrown back by the lit paving onto upright sides of cover that face away from every lamp (parameter Bounce of the cover materials; players never use this)
+BNC = """if (Bnc > 0.0) {
+  float3 L0 = max(float3(TR.x, TG.x, TB.x), 0.0); float e0 = dot(E, float3(0.30, 0.59, 0.11));
+  E += Bnc * L0 * float3(1.08, 0.94, 0.78) * saturate(1.0 - N.z) * (1.0 - smoothstep(0.10, 0.42, e0));
+}"""
 KNEE = """
 float3 md = Muz.xyz - P;   // short warm glow around the last muzzle flash: 70 ms, 4.5 m, no real light
 float mf = saturate(1.0 - (T - Muz.w) / 0.07) * pow(saturate(1.0 - dot(md, md) / 202500.0), 2.0);
@@ -473,6 +478,7 @@ if (K.w > 0.5) {
   E = max(E, 0.0);
   E *= lerp(POOLLO, POOLHI, smoothstep(0.12, 0.95, el));   // a pool of light has a core and an edge
 }
+BNCCODE
 E.r = min(E.r, E.g * 1.5 + 0.02);   // red bounce off roofs and awnings must not paint walls rose
 float l = dot(E, float3(0.30, 0.59, 0.11));
 float3 r = Base * E / (1.0 + max(l - 0.40, 0.0) * 1.6);
@@ -533,15 +539,20 @@ return o / (1.0 + 1.6 * dot(o, lw)) * AO * K.y;
 """
 F0_BY_STYLE = {4: 0.22, 11: 0.08, 6: 0.08, 8: 0.035, 2: 0.05, 7: 0.05, 3: 0.04, 1: 0.035}
 
-def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nbank_expr, vnormal_expr=None, rough_expr=None, metal_expr=None, timber=True):
+def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nbank_expr, vnormal_expr=None, rough_expr=None, metal_expr=None, timber=True, bounce_default=0.0):
     """returns (emissive expression, contact expression or None)."""
     """irradiance from the baked volume (Scripts/mat_light.py) times Base with a knee; the paving also mirrors the lantern light."""
     import mat_light
     mat_light.ensure_assets()
     E = mat_light.irradiance(mat, wpos_expr, normal_expr, -2700, 1500)
     samples = mat_light.irradiance.samples
-    k = custom(mat, (KNEE.replace("0.40, 0.0) * 1.6", "0.42, 0.0) * 0.95").replace("min(r.r, r.b)", "min(r.r, r.b * 1.07)").replace("E.g * 1.5 + 0.02", "E.g * (1.42 + 0.43 * smoothstep(0.12, 0.45, E.g)) + 0.02") if style == 8 else KNEE).replace("WARMK", "float3(1.33, 0.82, 0.58)" if style == 8 else "float3(1.27, 0.835, 0.70)").replace("COOLK", "0.05" if not timber else "0.20" if style in (3, 7, 10) else "0.58").replace("POOLLO", {8: "0.92", 0: "0.96", 1: "0.96"}.get(style, "1.0")).replace("POOLHI", {8: "1.25", 0: "1.10", 1: "1.10"}.get(style, "1.0"))\
-        .replace("return r;", "r.b = min(r.b, r.g * 0.82);   // bare timber stays brown in blue light, never rose\nreturn r;" if timber and style in (3, 10) else "r.b = min(r.b, max(r.r, r.g) * 2.1 + 0.004);   // deep blue houses stay slate, not ink\nreturn r;"), ("E", "Base", "P", "N", "Muz", "T", "K"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
+    bounce = style not in (0, 1, 8, 9)
+    names = ("E", "Base", "P", "N", "Muz", "T", "K") + (("TR", "TG", "TB", "Bnc") if bounce else ())
+    k = custom(mat, (KNEE.replace("0.40, 0.0) * 1.6", "0.42, 0.0) * 0.95").replace("min(r.r, r.b)", "min(r.r, r.b * 1.07)").replace("E.g * 1.5 + 0.02", "E.g * (1.42 + 0.43 * smoothstep(0.12, 0.45, E.g)) + 0.02") if style == 8 else KNEE).replace("BNCCODE", BNC if bounce else "").replace("WARMK", "float3(1.33, 0.82, 0.58)" if style == 8 else "float3(1.27, 0.835, 0.70)").replace("COOLK", "0.05" if not timber else "0.20" if style in (3, 7, 10) else "0.58").replace("POOLLO", {8: "0.92", 0: "0.96", 1: "0.96"}.get(style, "1.0")).replace("POOLHI", {8: "1.25", 0: "1.10", 1: "1.10"}.get(style, "1.0"))\
+        .replace("return r;", "r.b = min(r.b, r.g * 0.82);   // bare timber stays brown in blue light, never rose\nreturn r;" if timber and style in (3, 10) else "r.b = min(r.b, max(r.r, r.g) * 2.1 + 0.004);   // deep blue houses stay slate, not ink\nreturn r;"), names, unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 1500)
+    if bounce:
+        for nm, t in zip(("TR", "TG", "TB"), samples): lib.connect_material_expressions(t, "RGBA", k, nm)
+        lib.connect_material_expressions(sparam(mat, "Bounce", bounce_default, -1200, 1980), "", k, "Bnc")
     lib.connect_material_expressions(E, "", k, "E"); lib.connect_material_expressions(base_rgb, "", k, "Base")
     lib.connect_material_expressions(mat_light._mpc(mat, "Look", -1200, 1900), "", k, "K")
     muz = mat_light._mpc(mat, "Muzzle", -1200, 1750); tm = lib.create_material_expression(mat, unreal.MaterialExpressionTime, -1200, 1830)
@@ -553,7 +564,7 @@ def add_ambient_kit(mat, base_rgb, normal_expr, wpos_expr, style, cam_expr, nban
         kao = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -700, 1500)
         lib.connect_material_expressions(k, "", kao, "A"); lib.connect_material_expressions(ao, "", kao, "B")
         if style in (0, 5, 9, 10): return kao, ao   # plaster, cloth, brick, planks: far too matt for a visible highlight, so it is not paid for on every wall
-        sp = custom(mat, SPEC.replace("GRAZE", "0.3" if style == 11 else "1.0"), (   # enamel signs seen edge-on must keep their letters
+        sp = custom(mat, (SPEC if style not in (3, 7) else SPEC.replace("* dirness * 3.6", "* dirness * 1.2").replace("saturate(abs(dot(N, V)) + 1e-4)", "max(saturate(abs(dot(N, V))), 0.2)")).replace("GRAZE", "0.3" if style in (3, 7, 11) else "1.0"), (   # enamel signs seen edge-on must keep their letters; slats of painted shutters seen edge-on went white
             "TR", "TG", "TB", "N", "P", "Cam", "Rough", "Base", "Metal", "F", "K", "AO"), unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 3000)
         fk = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -1200, 3000); fk.set_editor_property("r", F0_BY_STYLE.get(style, 0.03))
         for nm, t in zip(("TR", "TG", "TB"), samples):
@@ -695,7 +706,7 @@ def make_master(style):
     lib.connect_material_property(tot, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     spec = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -100, 700); spec.set_editor_property("r", 0.3)
     lib.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
-    spec.set_editor_property("r", 0.5 if style == 6 else (0.10 if style == 8 else 0.25))
+    spec.set_editor_property("r", 0.5 if style == 6 else {8: 0.10, 7: 0.12}.get(style, 0.25))
     lib.recompile_material(mat)
     unreal.EditorAssetLibrary.save_asset(full)
     try:
@@ -768,6 +779,7 @@ def make_instances(masters):
         for pn, v in (("Style", style), ("Seed", seed), ("Alt", alt), ("Wear", wear), ("Scale", scale), ("Emis", emis)):
             lib.set_material_instance_scalar_parameter_value(mi, pn, float(v))
         lib.set_material_instance_scalar_parameter_value(mi, "Metal", 0.85 if nm == "EnamelGold" else 0.0)
+        lib.set_material_instance_scalar_parameter_value(mi, "Bounce", 0.40 if nm in ("Wood", "WoodDark", "WoodH", "Iron", "PaintTeal", "PaintBlue") else 0.0)
         lib.set_material_instance_scalar_parameter_value(mi, "Cube", 1.0 if nm.startswith(("Plaster", "Wall")) else 0.0)
         unreal.EditorAssetLibrary.save_asset(full)
     print("OK: kit instances " + str(len(SLOTS)))

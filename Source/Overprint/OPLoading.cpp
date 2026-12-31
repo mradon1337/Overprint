@@ -120,7 +120,7 @@ namespace
 			}
 		}
 		// additive muzzle material and unlit sky material on static meshes
-		for (const TCHAR* Path : { TEXT("/Game/Materials/M_Flash.M_Flash"), TEXT("/Game/Materials/M_Sky.M_Sky"), TEXT("/Game/Materials/M_FxSmoke.M_FxSmoke"), TEXT("/Game/Materials/M_FxSmokeFog.M_FxSmokeFog"), TEXT("/Game/Materials/M_FxMuzzle.M_FxMuzzle") })
+		for (const TCHAR* Path : { TEXT("/Game/Materials/M_Flash.M_Flash"), TEXT("/Game/Materials/M_Sky.M_Sky"), TEXT("/Game/Materials/M_FxSmoke.M_FxSmoke"), TEXT("/Game/Materials/M_FxSmokeFog.M_FxSmokeFog"), TEXT("/Game/Kit/Materials/M_BreakShell.M_BreakShell"), TEXT("/Game/Kit/Materials/M_BreakShellCut.M_BreakShellCut"), TEXT("/Game/Kit/Materials/M_Breakable.M_Breakable"), TEXT("/Game/Materials/M_FxMuzzle.M_FxMuzzle") })
 		{
 			UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
 			if (!M || !Meshes[0]) continue;

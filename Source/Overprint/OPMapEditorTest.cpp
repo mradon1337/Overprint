@@ -59,7 +59,7 @@ namespace
 void FOPMapEditor::Aim(const FVector& From, const FVector& At) { Eye = From; Dir = (At - From).Rotation(); }
 
 /** Camera in front of the Nth part of this name, mouse on it. Only a place from which the part is really picked counts. */
-bool FOPMapEditor::AimAtPiece(FName Piece, int32 Nth, float Dist)
+bool FOPMapEditor::AimAtPiece(FName Piece, int32 Nth, float Dist, bool bFront)
 {
 	for (int32 i = 0; i < Doc().Num(); ++i)
 	{
@@ -67,7 +67,8 @@ bool FOPMapEditor::AimAtPiece(FName Piece, int32 Nth, float Dist)
 		const FVector C = WorldBox(Doc()[i]).GetCenter();
 		for (int32 k = 0; k < 16; ++k)
 		{
-			const double An = 2 * PI * k / 16; Aim(C + FVector(FMath::Cos(An), FMath::Sin(An), 0.45) * Dist, C); FVector2D M;
+			const double An = 2 * PI * k / 16; if (FVector Ax; bFront && OutAxis(Piece, Ax) && FVector::DotProduct(Doc()[i].Cur.T.GetRotation().RotateVector(Ax), FVector(FMath::Cos(An), FMath::Sin(An), 0)) < 0.6) continue;
+			Aim(C + FVector(FMath::Cos(An), FMath::Sin(An), 0.45) * Dist, C); FVector2D M;
 			FHitResult Hr; if (World->LineTraceSingleByChannel(Hr, C + (Eye - C).GetSafeNormal() * 40.0, Eye, ECC_Visibility)) continue;
 			if (Project(C, M) && PickAt(M) == i && Nth-- <= 0) { FakeMouse = Mouse = M; bFake = true; return true; }
 			if (Project(C, M) && PickAt(M) == i) break;
@@ -131,14 +132,14 @@ void FOPMapEditor::TestTick()
 			if (Project(P0 + (Eye - P0).GetSafeNormal2D() * 60.0, To)) { Press(Mouse); DragTo(To); Release(); }
 			const FVector D = Doc()[Id].Cur.T.GetLocation() - P0; EdtCheck(TEXT("dragging along the surface"), D.Size2D() > 15.0 && D.Size2D() < 200.0 && FMath::Abs(D.Z) < 5.0, Doc()[Id].Piece.ToString() + TEXT(" ") + D.ToCompactString());
 		}
-		if (AimAtPiece(TEXT("window_a"), 0, 420.f) || AimAtPiece(TEXT("window_b"), 0, 420.f))   // along the wall it hangs on
+		for (int32 Front = 1; Front >= 0; --Front) if (AimAtPiece(TEXT("window_a"), 0, 420.f, Front == 1))   // along the wall it hangs on, seen from the front; then from any side, where it may wait but not jump off the wall
 		{
 			Press(Mouse); Release(); const int32 Id = Sel.Num() ? Sel[0] : 0; const FTransform T0 = Doc()[Id].Cur.T; const FVector Out = T0.GetRotation().GetAxisY(); FVector2D To;
 			if (Project(WorldBox(Doc()[Id]).GetCenter() + T0.GetRotation().GetAxisX() * 45.0, To)) { Press(Mouse); DragTo(To); Release(); }
-			const FVector D = Doc()[Id].Cur.T.GetLocation() - T0.GetLocation(); EdtCheck(TEXT("a window slides along its wall"), D.Size() > 15.0 && D.Size() < 120.0 && FMath::Abs(FVector::DotProduct(D, Out)) < 6.0, D.ToCompactString() + TEXT(" ") + Doc()[Id].Piece.ToString() + TEXT(" at ") + T0.GetLocation().ToCompactString());
+			const FVector D = Doc()[Id].Cur.T.GetLocation() - T0.GetLocation(); EdtCheck(Front ? TEXT("a window slides along its wall") : TEXT("a window seen from the side stays on its wall"), (!Front || D.Size() > 15.0) && D.Size() < 120.0 && FMath::Abs(FVector::DotProduct(D, Out)) < 6.0, D.ToCompactString() + TEXT(" ") + Doc()[Id].Piece.ToString() + TEXT(" at ") + T0.GetLocation().ToCompactString());
 		}
 		// the same drag on a few more windows, only logged and taken back: tells a broken rule from one awkward spot
-		for (int32 n = 1; n <= 4; ++n) if (AimAtPiece(TEXT("window_a"), n, 420.f)) { Press(Mouse); Release(); if (!Sel.Num()) continue; const int32 Id = Sel[0]; const FTransform T0 = Doc()[Id].Cur.T; FVector2D To; const int32 Steps = Undo.Num(); if (Project(WorldBox(Doc()[Id]).GetCenter() + T0.GetRotation().GetAxisX() * 45.0, To)) { Press(Mouse); DragTo(To); Release(); } UE_LOG(LogTemp, Display, TEXT("OPEDITTEST window %d %s moved %s from %s"), n, *Doc()[Id].Piece.ToString(), *(Doc()[Id].Cur.T.GetLocation() - T0.GetLocation()).ToCompactString(), *T0.GetLocation().ToCompactString()); while (Undo.Num() > Steps) DoUndo(); }
+		for (int32 n = 1; n <= 4; ++n) if (AimAtPiece(TEXT("window_a"), n, 420.f, true)) { Press(Mouse); Release(); if (!Sel.Num()) continue; const int32 Id = Sel[0]; const FTransform T0 = Doc()[Id].Cur.T; FVector2D To; const int32 Steps = Undo.Num(); if (Project(WorldBox(Doc()[Id]).GetCenter() + T0.GetRotation().GetAxisX() * 45.0, To)) { Press(Mouse); DragTo(To); Release(); } UE_LOG(LogTemp, Display, TEXT("OPEDITTEST window %d %s moved %s from %s"), n, *Doc()[Id].Piece.ToString(), *(Doc()[Id].Cur.T.GetLocation() - T0.GetLocation()).ToCompactString(), *T0.GetLocation().ToCompactString()); while (Undo.Num() > Steps) DoUndo(); }
 		// 2b. what a first-time player does: click a hanging lantern, drag it, save
 		bool bLan = false; for (int32 n = 0; n < 12 && !bLan; ++n) if (AimAtPiece(TEXT("lan_round"), n, 420.f)) { TArray<int32> At; Attached({ PickAt(Mouse) }, At); bLan = At.Num() > 0; }
 		if (bLan)

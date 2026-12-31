@@ -1502,7 +1502,8 @@ namespace OPDr
 			const char Ch = M->GetCell(x, y);
 			if (Ch != 'w' && Ch != 'k') continue;
 			const FVector P = M->CellCenter(x, y);
-			Put(NCube, FVector(P.X, P.Y, P.Z + 1.4f), 0.f, FVector(1.f, 1.f, 0.012f), FLinearColor(1.2f, 1.f, 0.9f), FName("Clay"), NAME_None, CCore, false, AFree, GNone, -1);
+			const float Sz = Ch == 'k' ? 0.98f : 1.f;   // under a box: 1 cm inside its sides, or the two faces would fight
+			Put(NCube, FVector(P.X, P.Y, P.Z + 1.4f), 0.f, FVector(Sz, Sz, 0.012f), FLinearColor(1.2f, 1.f, 0.9f), FName("Clay"), NAME_None, CCore, false, AFree, GNone, -1);
 		}
 		// stone step edges (nosing + riser skin) wherever two walkable floors differ in height (replaces the checker sides)
 		{
