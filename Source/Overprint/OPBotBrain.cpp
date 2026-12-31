@@ -963,10 +963,13 @@ FOPOrder FOPTeamBrain::ThinkAttack(AOPBotController* Bot, AOPCharacter* Me, cons
 	{
 		O.Kind = EOPOrderKind::Hold; O.Pos = My; O.Radius = 5000.f; O.Look = LookPoint(Nav, Rt.Choke); O.Tag = Tag;
 		if (Off(65536) || MyCell < 0 || Rt.Choke < 0 || Nav.GridLOS(MyCell, Rt.Choke)) return;
-		int32 Best = -1; float BestD = 12.f;
+		int32 Best = -1; float BestD = Tag == 800 ? 40.f : 12.f;
 		for (int32 k = FMath::Max(0, ChokeIdx - 14); k < ChokeIdx - 2; ++k)
 			if (Nav.GridLOS(Rt.Cells[k], Rt.Choke)) { const float D = FMath::Abs(Nav.DistSite[Site][Rt.Cells[k]] - ToSite); if (D < BestD) { BestD = D; Best = Rt.Cells[k]; } }
-		if (Best >= 0) { O.Pos = Nav.CellPos(Best); O.Radius = 90.f + 25.f * R.Rank; O.bClear = true; }
+		if (Best >= 0) { O.Pos = Nav.CellPos(Best); O.Radius = 90.f + 25.f * R.Rank; O.bClear = true; return; }
+		// none in reach: he stops where he is and watches the farthest point of the way ahead that he can see
+		for (int32 k = Rt.Cells.Num() - 1; k >= 0; --k)
+			if (Nav.DistSite[Site][Rt.Cells[k]] < ToSite - 4.f && Nav.GridLOS(MyCell, Rt.Cells[k])) { O.Look = Nav.CellPos(Rt.Cells[k]); return; }
 	};
 	// wait for the throw to land; in a split the lane group also waits for the men coming through the middle
 	if (O.ThrowItem == 0 && (Now < PushAt || (R.Kind == 0 && Now < LaneWaitUntil)) && !bHurry && ToSite > 14.f)

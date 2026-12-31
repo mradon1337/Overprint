@@ -294,14 +294,14 @@ void AOPMap::MonitorTick()
 	static TMap<TWeakObjectPtr<AOPCharacter>, FBotMon> Mon;
 	static EOPRoundPhase LastPhase = EOPRoundPhase::Warmup; static int32 LastRound = -1;
 	static double LiveStart = 0; static bool bPlantLogged = false; static int32 MaxInSite[2] = { 0, 0 };
-	static int32 SuspectStuck = 0, OpenStill = 0;
+	static int32 SuspectStuck = 0, OpenStill = 0, AliveNow[3] = { 0, 0, 0 };   // attack bots, attack humans, defence
 	const double Now = World->GetTimeSeconds();
 	const bool bLive = GS->Phase == EOPRoundPhase::Live || GS->Phase == EOPRoundPhase::Planted;
 	if (GS->Phase != LastPhase || GS->Round != LastRound)
 	{
 		if (LastPhase == EOPRoundPhase::Live || LastPhase == EOPRoundPhase::Planted)
 			if (GS->Phase == EOPRoundPhase::RoundEnd || GS->Phase == EOPRoundPhase::MatchEnd || GS->Round != LastRound)
-				UE_LOG(LogTemp, Display, TEXT("OPMATCH round %d ended after %.1f s of play, winner %d, bomb planted %d, max attackers on site A/B %d/%d, score %d:%d"), LastRound, Now - LiveStart, (int32)GS->LastWinner, bPlantLogged ? 1 : 0, MaxInSite[0], MaxInSite[1], GS->ScoreAttack, GS->ScoreDefend);
+				UE_LOG(LogTemp, Display, TEXT("OPMATCH round %d ended after %.1f s of play, winner %d, bomb planted %d, max attackers on site A/B %d/%d, score %d:%d, alive at the end: attack bots %d humans %d, defence %d"), LastRound, Now - LiveStart, (int32)GS->LastWinner, bPlantLogged ? 1 : 0, MaxInSite[0], MaxInSite[1], GS->ScoreAttack, GS->ScoreDefend, AliveNow[0], AliveNow[1], AliveNow[2]);
 		if (GS->Phase == EOPRoundPhase::Live) { LiveStart = Now; bPlantLogged = false; MaxInSite[0] = MaxInSite[1] = 0; Mon.Reset(); }
 		UE_LOG(LogTemp, Display, TEXT("OPMATCH phase %d round %d score %d:%d at %.1f"), (int32)GS->Phase, GS->Round, GS->ScoreAttack, GS->ScoreDefend, Now);
 		LastPhase = GS->Phase; LastRound = GS->Round;
@@ -310,11 +310,13 @@ void AOPMap::MonitorTick()
 	if (AOPGameMode* GM = World->GetAuthGameMode<AOPGameMode>())
 		if (AOPBomb* B = GM->GetBomb()) if (B->bPlanted && !bPlantLogged) { bPlantLogged = true; UE_LOG(LogTemp, Display, TEXT("OPMATCH bomb planted on site %c after %.1f s of play"), B->Site == 0 ? 'A' : 'B', Now - LiveStart); }
 	int32 InSite[2] = { 0, 0 };
+	AliveNow[0] = AliveNow[1] = AliveNow[2] = 0;
 	for (TActorIterator<AOPCharacter> It(World); It; ++It)
 	{
 		AOPCharacter* C = *It;
 		if (!C || !C->IsAlive()) continue;
 		int32 X, Y; ToCell(C->GetActorLocation(), X, Y);
+		++AliveNow[C->GetTeam() != EOPTeam::Attack ? 2 : (Cast<AOPBotController>(C->GetController()) ? 0 : 1)];
 		if (C->GetTeam() == EOPTeam::Attack) { const char Ch = GetCell(X, Y); if (Ch == 'A') ++InSite[0]; else if (Ch == 'B') ++InSite[1]; }
 		if (!Cast<AOPBotController>(C->GetController())) continue;
 		FBotMon& M = Mon.FindOrAdd(C);
