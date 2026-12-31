@@ -874,6 +874,7 @@ void FOPMapEditor::TakePicture()
 	if (PicQueue.Num()) { Piece = PicQueue.Pop(); if (Pics.Contains(Piece)) return; for (double D : { 0.4, 1.5, 5.0 }) Again.Add(TPair<FName, double>(Piece, Now + D)); }
 	else { const int32 i = Again.IndexOfByPredicate([&](const TPair<FName, double>& A) { return A.Value < Now; }); if (i < 0) return; Piece = Again[i].Key; Again.RemoveAtSwap(i); }
 	const int32 Rs = 640, Ps = 176;   // rendered size, size kept
+	// the level keeps the actor: a strong pointer here would outlive the world and a packaged game stops with "world leaks" on the next map
 	if (!Shot.IsValid())
 	{
 		FActorSpawnParameters P; P.ObjectFlags |= RF_Transient; AActor* A = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, P); if (!A) return;
@@ -885,7 +886,7 @@ void FOPMapEditor::TakePicture()
 		USceneCaptureComponent2D* C = NewObject<USceneCaptureComponent2D>(A); C->SetupAttachment(R); C->bCaptureEveryFrame = false; C->bCaptureOnMovement = false; C->CaptureSource = ESceneCaptureSource::SCS_SceneColorHDR;   // alpha = empty
 		C->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList; C->ShowOnlyComponents.Add(M); C->FOVAngle = 26.f; C->TextureTarget = T;
 		C->ShowFlags.SetFog(false); C->ShowFlags.SetAtmosphere(false); C->ShowFlags.SetMotionBlur(false); C->ShowFlags.SetBloom(false);
-		C->RegisterComponent(); Stage = TStrongObjectPtr<AActor>(A); Shot = C; Model = M; Lamp = L;
+		C->RegisterComponent(); Shot = C; Model = M; Lamp = L;
 	}
 	UStaticMesh* Ms = Piece == NLight ? MeshOf(FName(TEXT("lan_round"))) : MeshOf(Piece); UStaticMeshComponent* M = Model.Get(); USceneCaptureComponent2D* C = Shot.Get();
 	if (!Pics.Contains(Piece)) Pics.Add(Piece, TStrongObjectPtr<UTexture2D>());

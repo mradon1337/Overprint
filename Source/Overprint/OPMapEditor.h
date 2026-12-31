@@ -116,7 +116,7 @@ private:
 
 	// ---- pictures of the palette
 	TMap<FName, TStrongObjectPtr<UTexture2D>> Pics; TArray<FName> PicQueue;
-	TStrongObjectPtr<AActor> Stage; TWeakObjectPtr<USceneCaptureComponent2D> Shot; TWeakObjectPtr<UStaticMeshComponent> Model; TWeakObjectPtr<class UPointLightComponent> Lamp;
+	TWeakObjectPtr<USceneCaptureComponent2D> Shot; TWeakObjectPtr<UStaticMeshComponent> Model; TWeakObjectPtr<class UPointLightComponent> Lamp;
 	TArray<TPair<FName, double>> Again;                     // a material seen for the first time is not ready in the first picture
 	void TakePicture();
 
