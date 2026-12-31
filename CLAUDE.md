@@ -3,12 +3,13 @@
 Rozmawiaj po polsku. Użytkownik (Mateusz) dużo grał w CS:GO, CS2 i Valoranta, na co dzień pisze w C#/.NET.
 Kod gry piszesz Ty, on testuje. Chce zagrać jak najszybciej, więc najpierw grywalność, potem ozdoby.
 
-## Stan na 25.12.2026
+## Stan na 27.12.2026
 - **Zacznij od `Docs/stan/PLAN.md`**: gałęzie, co działa, kolejność następnych kroków, na co czekamy.
 - Gra działa: mecz 5 na 5 z botami, runda z bombą, ekonomia, bronie, dźwięki, niszczenie, gra sieciowa (sprawdzona na jednym komputerze do 100 ms).
 - v0.7.0 (23.12.2026): styl Noc lampionów, własne osłony i malowidła, sylwetki drużyn, głowa zgodna z polem trafienia, sklep jako koło, mądrzejsze boty.
 - v0.7.1 (25.12.2026): nowy wygląd całej mapy, osobny wzór odrzutu dla każdej broni, nagrane kroki, postacie bez peleryn, poprawki mapy, równiejsze boty, automatyczny poziom grafiki, F8.
-- W pracy v0.8.0: deathmatch, edytor detali mapy, mapa większa o 50%, przenikanie ubrań, drugi etap grafiki.
+- v0.8.0 (27.12.2026): deathmatch, ćwiczenie odrzutu, edytor detali mapy, nowe stroje postaci, nowa grafika osłon, wody i chmur. Sieci i płynności przed wydaniem nie sprawdzano (prośba użytkownika).
+- W pracy v0.9.0: mapa większa o 50%, druga część grafiki, boty przegrywające na czas, błędy detali mapy.
 - Specyfikacja (starsza niż decyzje poniżej): https://claude.ai/artifact/KiDDJSHTupr5XCPzxe5P77
 - Gdy specyfikacja mówi coś innego niż ten plik, obowiązuje ten plik.
 

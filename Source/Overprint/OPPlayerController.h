@@ -32,6 +32,7 @@ public:
 	FString IpText;               // typed IP field
 	bool bIpFocus = false;
 	void PlayBots();              // offline match with bots
+	void OpenMapEditor();         // this map without bots and rounds, with the editor (OPMapEditor)
 	void PlayRange();             // recoil practice (AOPRange)
 	void SetMenuOpen(bool bOpen);
 	void AddSensitivity(float Delta);

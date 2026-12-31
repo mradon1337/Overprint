@@ -9,4 +9,8 @@ namespace OPAir
 	void Build(AActor* Owner, USceneComponent* Root, AOPMap* Map);
 	/** 0 = nothing (Low), 1 = lantern glow, 2 = glow and haze. */
 	void SetLevel(int32 Level);
+	/** Map editor: glow and haze again after lanterns or lights were moved. */
+	void Refresh(AOPMap* Map);
+	/** A glow card stands within 5 cm of P (tests). */
+	bool HasGlowAt(const FVector& P);
 }

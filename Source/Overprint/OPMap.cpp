@@ -67,7 +67,7 @@ void AOPMap::PostInitializeComponents()
 	Super::PostInitializeComponents();
 	if (UWorld* W = GetWorld()) GMapCache.Add(W, this);
 	BuildGrid();
-	BuildVisuals();
+	if (GetNetMode() != NM_Client) BuildVisuals();   // a client builds in PostNetInit, when it knows the host's changes
 }
 
 void AOPMap::BeginPlay()
@@ -153,24 +153,7 @@ void AOPMap::BuildGrid()
 		if (T == 0) for (const FSpawnDef& S : GSpawnT) Add(S); else for (const FSpawnDef& S : GSpawnD) Add(S);
 	}
 
-	// cells connected to the attack spawn with every breakable intact
-	if (SpawnSlots[0].Num() > 0)
-	{
-		int32 SX, SY; ToCell(SpawnSlots[0][0].GetLocation(), SX, SY);
-		TArray<int32> Q; Q.Add(SY * GW + SX); Reach[SY * GW + SX] = 1;
-		for (int32 H = 0; H < Q.Num(); ++H)
-		{
-			const int32 CX = Q[H] % GW, CY = Q[H] / GW;
-			for (int32 dy = -1; dy <= 1; ++dy)
-				for (int32 dx = -1; dx <= 1; ++dx)
-				{
-					if (!dx && !dy) continue;
-					const int32 NX = CX + dx, NY = CY + dy;
-					if (NX < 0 || NY < 0 || NX >= GW || NY >= GH || Reach[NY * GW + NX] || !CanStep(CX, CY, NX, NY)) continue;
-					Reach[NY * GW + NX] = 1; Q.Add(NY * GW + NX);
-				}
-		}
-	}
+	ComputeReach();
 }
 
 void AOPMap::BuildVisuals()
@@ -311,16 +294,10 @@ void AOPMap::BuildVisuals()
 			B.Center = FVector(C.X - N.X * 37.5f, C.Y - N.Y * 37.5f, (Top - 100.f) * 0.5f);
 			Blocks.Add(B); Add(B.Center, B.Size, B.Rot);
 		}
-	// cover boxes (collision only, the environment draws the crates)
-	auto CoverH = [](char C) { return C == 'c' ? 100.f : (C == 'C' ? 200.f : (C == 'F' ? 120.f : 0.f)); };
-	for (const auto& Q : Merge([&](int32 x, int32 y) -> int64 { const char C = GetCell(x, y); return CoverH(C) > 0.f ? ((int64)(FloorZ(x, y) + 1000.f) << 8 | (uint8)C) : -1; }))
-	{
-		float Z; const FVector C = RectCenter(Q, Z);
-		const float H = CoverH(GetCell(Q.X, Q.Y));
-		Add(FVector(C.X, C.Y, FloorZ(Q.X, Q.Y) + H * 0.5f), FVector(Q.W * Cell, Q.H * Cell, H), FQuat::Identity);
-	}
-
+	// the look first: it puts the covers that the player moved in the editor into the grid; then their collision
+	PieceCounter = Counter;
 	if (Env) Env->Decorate();
+	BuildCovers();
 #if !UE_BUILD_SHIPPING
 	if (FParse::Param(FCommandLine::Get(), TEXT("OPMapDump")))
 		for (int32 i = 0; i < Pieces.Num(); ++i)

@@ -60,11 +60,16 @@ public:
 	int32 NumInstances = 0;
 	/** > 0: instances are grouped into chunks of this size (cm) so that each chunk is culled as one. Detail classes (Add's Cls): 0 core (never hidden), 1 mid (cull 90 m, hidden at detail 0), 2 small (cull 40 m, no shadow, hidden at detail 0 and 1). */
 	float ChunkCm = 0.f;
+	/** >= 0: the player's map changes of this layer apply to the pieces added by name (OPMapEdit::ELayer). */
+	int32 EditLayer = -1;
 	/** Components created by Flush, per detail class. */
 	TArray<UInstancedStaticMeshComponent*> Created[3];
 private:
 	struct FKey { UStaticMesh* Mesh; UMaterialInterface* Mat; int32 Slot; bool bShadow; float CullEnd; int32 CX = 0, CY = 0; uint8 Cls = 0; bool operator==(const FKey& O) const { return Mesh == O.Mesh && Mat == O.Mat && Slot == O.Slot && bShadow == O.bShadow && CullEnd == O.CullEnd && CX == O.CX && CY == O.CY && Cls == O.Cls; } };
-	struct FBucket { FKey Key; TArray<FTransform> T; };
+	struct FBucket { FKey Key; TArray<FTransform> T; TArray<int32> Id; };
+	struct FRaw { FName Name; FTransform T; int32 Var; uint8 Cls; };
+	TArray<FRaw> Raw;   // used only while map changes are active
+	bool Put(const TCHAR* PieceName, const FTransform& T, int32 Variant, uint8 Cls, int32 Id);
 	TArray<FBucket> Buckets;
 	FBucket& Find(const FKey& K);
 	AActor* Owner; USceneComponent* Root;

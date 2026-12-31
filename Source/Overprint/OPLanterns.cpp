@@ -1,4 +1,5 @@
 #include "OPLanterns.h"
+#include "OPMapEdit.h"
 #include "OPWall.h"
 #include "OPMap.h"
 #include "OPMapRemap.h"
@@ -14,9 +15,9 @@
 
 namespace
 {
-	struct FItem { FName Piece; FVector Loc; float Yaw; float Scale; FName Paper; bool bShadow; bool bExtra; };   // bExtra: skipped on the lowest effects setting
+	struct FLanItem { FName Piece; FVector Loc; float Yaw; float Scale; FName Paper; bool bShadow; bool bExtra; };   // bExtra: skipped on the lowest effects setting
 	struct FCord { FVector A, B; };
-	struct FLayout { TArray<FItem> Items; TArray<FCord> Cords; TArray<FOPLampDesc> Lamps; };
+	struct FLayout { TArray<FLanItem> Items; TArray<FCord> Cords; TArray<FOPLampDesc> Lamps; };
 
 	const FName PAmber(TEXT("PaperAmber")), POrange(TEXT("PaperOrange")), PCream(TEXT("PaperCream"));
 	const FLinearColor LAmber(1.00f, 0.68f, 0.26f), LOrange(1.00f, 0.58f, 0.18f), LCream(1.00f, 0.78f, 0.45f);
@@ -363,7 +364,7 @@ namespace
 			else if (H % 3 == 1) M.Item(TEXT("crate_seal"), At, (H & 8) ? 90.f : 0.f);
 		}
 		// cloths and seals belong to plain crates only; the other cover models have their own decoration
-		L.Items.RemoveAll([&](const FItem& I) { return (I.Piece == FName(TEXT("crate_cloth")) || I.Piece == FName(TEXT("crate_seal"))) && !OPCover::IsPlainCrate(Map, I.Loc); });
+		L.Items.RemoveAll([&](const FLanItem& I) { return (I.Piece == FName(TEXT("crate_cloth")) || I.Piece == FName(TEXT("crate_seal"))) && !OPCover::IsPlainCrate(Map, I.Loc); });
 		// every market stall carries its own lanterns (modelled in the piece): light under the canopy
 		for (const FOPMapSlot& S : Map->GetSlots())
 			if (S.Kind == TEXT("prop") && S.Tag == TEXT("stall"))
@@ -409,26 +410,24 @@ namespace OPLanterns
 		Out = Layout(Map).Lamps;
 	}
 
+	bool GlowOf(FName Piece, const FTransform& T, TArray<FOPLanternGlow>& Out)
+	{
+		static const FLinearColor Am(1.f, 0.50f, 0.15f), Or(1.f, 0.38f, 0.09f), Cr(1.f, 0.70f, 0.38f);
+		struct FKind { FName Piece; float Drop, Radius; const FLinearColor* Col; };
+		static const FKind Kinds[] = { { TEXT("lan_round"), 29.f, 23.f, &Am }, { TEXT("lan_tall"), 39.f, 21.f, &Or }, { TEXT("lan_box"), 37.f, 19.f, &Cr }, { TEXT("nb_box"), 38.f, 20.f, &Cr },
+			{ TEXT("nb_mini"), 42.f, 11.f, &Cr }, { TEXT("na_great_lantern"), 143.f, 105.f, &Am }, { TEXT("nb_fish"), 130.f, 62.f, &Or } };
+		const float Sc = (float)T.GetScale3D().GetAbsMax();
+		for (const FKind& K : Kinds) if (Piece == K.Piece) { Out.Add({ T.TransformPosition(FVector(0, 0, -K.Drop)), K.Radius * Sc, *K.Col }); return true; }
+		static const FName Wheel(TEXT("nb_wheel")); if (Piece != Wheel) return false;
+		Out.Add({ T.TransformPosition(FVector(0, 0, -330.0)), 50.f * Sc, Cr });   // sixteen lanterns on the ring and the big one in the middle
+		for (int32 k = 0; k < 16; ++k) { const float A = 2.f * PI * k / 16.f; Out.Add({ T.TransformPosition(FVector(FMath::Cos(A) * 210.f, FMath::Sin(A) * 210.f, (k & 1) ? -338.f : -323.f)), 17.f * Sc, Cr }); }
+		return true;
+	}
+
 	void Glows(AOPMap* Map, TArray<FOPLanternGlow>& Out)
 	{
-		const FLinearColor Am(1.f, 0.50f, 0.15f), Or(1.f, 0.38f, 0.09f), Cr(1.f, 0.70f, 0.38f);
-		struct FKind { const TCHAR* Piece; float Drop, Radius; const FLinearColor* Col; };
-		const FKind Kinds[] = { { TEXT("lan_round"), 29.f, 23.f, &Am }, { TEXT("lan_tall"), 39.f, 21.f, &Or }, { TEXT("lan_box"), 37.f, 19.f, &Cr }, { TEXT("nb_box"), 38.f, 20.f, &Cr },
-			{ TEXT("nb_mini"), 42.f, 11.f, &Cr }, { TEXT("na_great_lantern"), 143.f, 105.f, &Am }, { TEXT("nb_fish"), 130.f, 62.f, &Or } };
-		for (const FItem& I : Layout(Map).Items)
-		{
-			for (const FKind& K : Kinds)
-				if (I.Piece == FName(K.Piece)) { Out.Add({ I.Loc - FVector(0, 0, K.Drop * I.Scale), K.Radius * I.Scale, *K.Col }); break; }
-			if (I.Piece == FName(TEXT("nb_wheel")))   // sixteen lanterns on the ring and the big one in the middle
-			{
-				Out.Add({ I.Loc - FVector(0, 0, 330.f * I.Scale), 50.f * I.Scale, Cr });
-				for (int32 k = 0; k < 16; ++k)
-				{
-					const float A = 2.f * PI * k / 16.f + FMath::DegreesToRadians(I.Yaw);
-					Out.Add({ I.Loc + FVector(FMath::Cos(A) * 210.f, FMath::Sin(A) * 210.f, (k & 1) ? -338.f : -323.f) * I.Scale, 17.f * I.Scale, Cr });
-				}
-			}
-		}
+		if (OPMapEdit::EditedGlows(Out)) return;   // lanterns moved, removed or added by the player
+		for (const FLanItem& I : Layout(Map).Items) GlowOf(I.Piece, FTransform(FRotator(0.f, I.Yaw, 0.f), I.Loc, FVector(I.Scale)), Out);
 	}
 
 	void Build(AActor* Owner, USceneComponent* Root, AOPMap* Map)
@@ -437,14 +436,15 @@ namespace OPLanterns
 		const FLayout& L = Layout(Map);
 		const bool bExtras = OPLookLevel() >= 1;
 		FOPKitPlacer P(Owner, Root, false), PShadow(Owner, Root, true);
+		P.EditLayer = PShadow.EditLayer = OPMapEdit::LLantern;
 		P.ChunkCm = PShadow.ChunkCm = 1000.f;   // groups behind walls are skipped as a whole, so small groups are cheaper than one per type for the whole map
-		for (const FItem& I : L.Items)
+		for (const FLanItem& I : L.Items)
 		{
 			if (I.bExtra && !bExtras) continue;
 			if (FParse::Param(FCommandLine::Get(), TEXT("OPWallDump"))) UE_LOG(LogTemp, Display, TEXT("OPWALLALL %s item n-1 %.0f %.0f %.0f %.0f %.0f %.0f"), *I.Piece.ToString(), I.Loc.X - 30.f, I.Loc.Y - 30.f, I.Loc.Z - 30.f, I.Loc.X + 30.f, I.Loc.Y + 30.f, I.Loc.Z + 30.f);
 			(I.bShadow ? PShadow : P).Add(I.Piece, FTransform(FRotator(0.f, I.Yaw, 0.f), I.Loc, FVector(I.Piece == FName(TEXT("crate_cloth")) ? I.Scale * 1.006f : I.Scale)), FLinearColor::White, I.Paper);   // two crates side by side: the cloth must not lie in the plane of the other crate
 		}
-		P.Flush(); P.ChunkCm = 0.f;
+		P.Flush(); P.ChunkCm = 0.f; P.EditLayer = -1;
 		// sky lanterns drifting far above the town: few, small, never near head height, so they cannot be confused with players
 		FRandomStream R(4321);
 		for (int32 i = 0; i < (bExtras ? 260 : 80); ++i)
@@ -463,10 +463,18 @@ namespace OPLanterns
 		Cord->SetCollisionEnabled(ECollisionEnabled::NoCollision); Cord->bDisableCollision = true;
 		Cord->SetCastShadow(false); Cord->SetCanEverAffectNavigation(false);
 		Cord->SetupAttachment(Root); Cord->RegisterComponent();
+		TArray<OPMapEdit::FItem> Edited;
 		for (const FCord& C : L.Cords)
 		{
 			const FVector D = C.B - C.A;
-			Cord->AddInstance(FTransform(FRotationMatrix::MakeFromX(D.GetSafeNormal()).ToQuat(), (C.A + C.B) * 0.5f, FVector(D.Size() / 100.f, 0.011f, 0.011f)), true);
+			const FTransform T(FRotationMatrix::MakeFromX(D.GetSafeNormal()).ToQuat(), (C.A + C.B) * 0.5f, FVector(D.Size() / 100.f, 0.011f, 0.011f));
+			if (OPMapEdit::Active()) { OPMapEdit::FItem& I = Edited.AddDefaulted_GetRef(); I.Piece = OPMapEdit::NCord; I.bShadow = false; I.Base.T = T; }
+			else Cord->AddInstance(T, true);
+		}
+		if (OPMapEdit::Active())
+		{
+			OPMapEdit::Pass(OPMapEdit::LLantern, Edited);
+			for (const OPMapEdit::FItem& I : Edited) if (!I.Cur.bGone && I.Piece == OPMapEdit::NCord) OPMapEdit::Bind(I.Id, Cord, Cord->AddInstance(I.Cur.T, true));
 		}
 		UE_LOG(LogTemp, Display, TEXT("OPLANTERNS %d pieces, %d cords, %d lamps"), L.Items.Num(), L.Cords.Num(), L.Lamps.Num());
 		if (OPWall::Report() >= 0) FPlatformMisc::RequestExit(false);

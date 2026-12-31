@@ -1,5 +1,6 @@
 // OPDressNature: greenery, hanging life and skyline of the big map, from the dressing slots by fixed rules (see OPDressNature.h, Docs/stan/zielen.md).
 #include "OPDressNature.h"
+#include "OPMapEdit.h"
 #include "OPWall.h"
 #include "OPMap.h"
 #include "OPCover.h"
@@ -83,7 +84,7 @@ namespace OPDressNature
 		if (FParse::Param(CL, TEXT("OPNoNature"))) return true;
 
 		FOPKitScatter G(Owner, Root);
-		G.ChunkCm = 2000.f;
+		G.ChunkCm = 2000.f; G.EditLayer = OPMapEdit::LGreen;
 		const TArray<FOPMapSlot>& S = Map->GetSlots();
 		TArray<FVector> Candles;   // groups of candles on the floor (their lamp hangs 45 cm over it): no flower pot in the flames
 		{
