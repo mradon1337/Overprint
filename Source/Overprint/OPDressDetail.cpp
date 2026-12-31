@@ -362,13 +362,14 @@ namespace OPDressDetail
 		if (!bLow || Len > 300.f)
 		{
 			const int32 NMod = FMath::FloorToInt((Len - 160.f) / 100.f);
+			auto bRampU = [&](float U) { int32 X, Y; return C.Map->WorldToCell(F.P(U, 50.f, 0.f), X, Y) && C.Map->IsRampCell(X, Y); };
 			for (int32 m = 0; m < NMod; ++m)
 			{
 				const float U = U0 + 80.f + (m + 0.5f) * 100.f;
 				if (NearBr(U)) continue;
 				const float R = H01(Hs, 200, m);
 				if (!Fits(U - 50.f, U + 50.f, Base, Base + 30.f)) continue;
-				if (R < 0.40f * RichK) Put((m + Idx) & 1 ? FName("skirt_stones_a") : FName("skirt_stones_b"), F.P(U, 0.f, Base), Psi, FVector(1.f), OPDetailWhite, NAME_None, NAME_None, CSmall, false, AWall, GNone, Idx, -1);
+				if (R < 0.40f * RichK && !bRampU(U)) Put((m + Idx) & 1 ? FName("skirt_stones_a") : FName("skirt_stones_b"), F.P(U, 0.f, Base), Psi, FVector(1.f), OPDetailWhite, NAME_None, NAME_None, CSmall, false, AWall, GNone, Idx, -1);
 				const float R2 = H01(Hs, 201, m);
 				if (false) {}
 				else if (R2 < 0.16f && !bSite) { const FName W = Pick({ "GrassTuft" }); if (!W.IsNone()) for (int32 g = 0; g < 3; ++g) Put(W, F.P(U + (g - 1) * 14.f + H01(Hs, 204, m * 3 + g) * 10.f, 5.f + H01(Hs, 205, m * 3 + g) * 4.f, Base), H01(Hs, 206, m * 3 + g) * 360.f, FVector(0.8f + 0.5f * H01(Hs, 207, m * 3 + g)), OPDetailWhite, NAME_None, NAME_None, CSmall, false, AFree, GNone, Idx, -1); }
@@ -523,7 +524,7 @@ namespace OPDressDetail
 				if (!bOk) continue;
 				Put(NCyl, FVector(P.X, P.Y, Z0 + 0.95f), 0.f, FVector(0.78f, 0.78f, 0.008f), FLinearColor(0.8f, 0.78f, 0.74f), FName("StoneDark"), NAME_None, CSmall, false, AFlat, GNone, -1, -1);
 				Put(NCyl, FVector(P.X, P.Y, Z0 + 1.45f), 0.f, FVector(0.62f, 0.62f, 0.006f), FLinearColor(1.6f, 1.6f, 1.6f), FName("Iron"), NAME_None, CSmall, false, AFlat, GNone, -1, -1);
-				for (int32 k = 0; k < 3; ++k) Box(FVector(P.X, P.Y, Z0 + 1.85f), 60.f * k + 15.f, FVector(48.f, 2.4f, 0.4f), FName("Iron"), FLinearColor(0.7f, 0.7f, 0.7f), CSmall, false, AFlat);
+				for (int32 k = 0; k < 3; ++k) Box(FVector(P.X, P.Y, Z0 + 2.05f), 60.f * k + 15.f, FVector(48.f, 2.4f, 0.4f), FName("Iron"), FLinearColor(0.7f, 0.7f, 0.7f), CSmall, false, AFlat);
 			}
 		}
 		// damp zones around wells and fountains: one disc, the material fades it into the paving
@@ -669,7 +670,8 @@ namespace OPDressDetail
 		bool bNew = false;   // lines after MARK_2 are written in present cells, all others in layout 1 cells
 		for (int32 li = 0; li < UE_ARRAY_COUNT(GSceneLines); ++li)
 		{
-			const FSceneLine& L = GSceneLines[li]; const FString Op = L.Op;
+			FSceneLine L = GSceneLines[li]; const FString Op = L.Op;
+			if (FCString::Strcmp(L.Piece, TEXT("wa_shrine")) == 0) { L.Piece = TEXT("wall_niche_a"); L.Z += 6.f; }   // the shrine was a flat cut-out at eye level; the niche has real depth
 			if (Op == TEXT("MARK_B")) { if (FParse::Param(FCommandLine::Get(), TEXT("OPNoB"))) break; continue; }   // side B lines follow (-OPNoB: A-B measurements)
 			if (Op == TEXT("MARK_2") || Op == TEXT("MARK_1")) { bNew = Op == TEXT("MARK_2"); continue; }
 			const FVector W(((bNew ? L.X : OPMapRemap::X(L.X)) - GW * 0.5f) * 100.f, ((bNew ? L.Y : OPMapRemap::Y(L.Y)) - GH * 0.5f) * 100.f, 0.f);

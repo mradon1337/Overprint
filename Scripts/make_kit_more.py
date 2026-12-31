@@ -164,6 +164,8 @@ def sign_frame(m, bw=46, bh=46):
     m.box((0, 2, 0), (6, 4, 18), r=1.0, mat=1, faces="YxXZz", var=0.5)
     pl = Mesh(); pl.revolve(fillet([(0, 0), (bw / 2, 0), (bw / 2, 4), (0, 4)], 1.4, 1), seg=18, closed=True, mat=0, crease=50, wear=1.0)
     pl.xform(R=rot_x(90)); m.add(pl, t=(0, 41 + 4.0, -bh / 2 - 8))
+    m.box((0, 43, -0.6), (24, 2.6, 2.6), r=0.5, mat=1, faces="xXyYzZ", var=0.5)                      # crossbar at the end of the arm with two straps: the disc hung in the air 8 cm below it
+    for sx in (-1, 1): m.box((sx * 9.5, 43, -6.4), (1.8, 1.8, 12.4), r=0.3, mat=1, faces="xXyY", var=0.5)
     return 45.0
 
 def _icon_poly(m, pts, mat, y, z0, th=2.6, var=0.5):
@@ -248,19 +250,19 @@ def p_niche():
         a.loft(fillet(rect(Ri, 0, Ri + 12 + (3 if i == 3 else 0), 11 + (2 if i == 3 else 0)), 1.0, 1), [((0, 0, 0), (math.cos(t0), 0, math.sin(t0)), (0, 1, 0)), ((0, 0, 0), (math.cos(t1), 0, math.sin(t1)), (0, 1, 0))], mat=0, var=hash01(i, 6), jit=0.3, seed=i)
     m.add(a, t=(0, 0, H - 35))
     m.box((0, 6, -3.5), (W + 34, 12, 7), r=1.3, mat=0, faces="xXYzZ", var=0.5)   # sill: the jambs stand on it
-    back = Mesh(); back.box((0, 2.0, (H - 35) / 2), (W, 3, H - 35), r=0, mat=1, faces="Y", var=0.3); m.add(back)
-    bk = Mesh(); bk.revolve([(0, 0), (Ri, 0), (Ri, 1.0), (0, 1.0)], seg=14, a0=0, a1=180, closed=True, mat=1); bk.xform(R=rot_x(90)); m.add(bk, t=(0, 3.4, H - 35))
+    back = Mesh(); back.box((0, 2.2, (H - 35) / 2), (W, 3, H - 35), r=0, mat=1, faces="Y", var=0.3); m.add(back)
+    bk = Mesh(); bk.revolve([(0, 0), (Ri, 0), (Ri, 1.0), (0, 1.0)], seg=14, a0=0, a1=180, closed=True, mat=1); bk.xform(R=rot_x(90)); m.add(bk, t=(0, 3.7, H - 35))   # the dark back stands just in front of the plaster (3 cm proud): place the piece at the wall face, not behind it
     m.box((0, 5.5, 40), (W, 9, 4), r=1.0, mat=0, faces="XxYyZz", var=0.5)
-    jar = Mesh(); jar.revolve(fillet([(0, 0), (6, 0), (9, 8), (10, 14), (5, 20), (4, 24), (6, 26), (0, 26)], [0, 1, 2, 2, 2, 1, 1, 0], 1), seg=10, closed=True, mat=2, crease=60); m.add(jar, t=(0, 6.2, 42))
+    jar = Mesh(); jar.revolve(fillet([(0, 0), (6, 0), (9, 8), (10, 14), (5, 20), (4, 24), (6, 26), (0, 26)], [0, 1, 2, 2, 2, 1, 1, 0], 1), seg=10, closed=True, mat=2, crease=60); m.add(jar, t=(0, 4.6, 42))
     return m
 
 @piece("vent_grille_a", "arch", ["wall", "trim"], ["Iron", "Stone", "StoneDark"], note="ventilation grille 60 x 40 in a stone frame, 6 proud")
 def p_vent():
     m = Mesh()
-    for sx in (-1, 1): m.box((sx * 29, 3, 20), (6, 6, 40), r=1.0, mat=1, faces="xXyYZz", var=0.4)
-    for sz in (-1, 1): m.box((0, 3, 20 + sz * 17), (52, 6, 6), r=1.0, mat=1, faces="xXyYZz", var=0.6)
-    m.box((0, 1.8, 20), (52, 2, 28), r=0, mat=2, faces="Y", var=0.2)
-    for k in range(6): m.box((0, 3.6, 8 + k * 4.8), (50, 2.6, 1.8), r=0, mat=0, faces="XxYyZz", var=0.5)
+    for sx in (-1, 1): m.box((sx * 29, 3.9, 20), (6, 7.8, 40), r=1.0, mat=1, faces="xXyYZz", var=0.4)
+    for sz in (-1, 1): m.box((0, 3.9, 20 + sz * 17), (52, 7.8, 6), r=1.0, mat=1, faces="xXyYZz", var=0.6)
+    m.box((0, 2.7, 20), (52, 2, 28), r=0, mat=2, faces="Y", var=0.2)
+    for k in range(6): m.box((0, 5.4, 8 + k * 4.8), (50, 2.4, 1.8), r=0, mat=0, faces="XxYyZz", var=0.5)
     return m
 
 @piece("electric_box_a", "arch", ["wall", "life"], ["Iron", "PaintGreen", "StoneDark"], note="utility electric box 50 x 22 x 70 with conduit and two sagging cables; mount at z 140, cables span 200 to the right")

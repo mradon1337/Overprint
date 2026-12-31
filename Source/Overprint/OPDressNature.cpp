@@ -253,6 +253,7 @@ namespace OPDressNature
 				if (bCover) continue;
 				if (bIvy) Put(TEXT("IvyWall"), F.P(Uc, 0.5f, Fz + 41.f), W.Yaw, FVector(0.45f, Sy, 1.f), CMid, 0);
 				else Put(TEXT("BougainWall"), F.P(Uc, 0.5f, Fz + 50.f), W.Yaw, FVector(0.35f, Sy, 1.f), CMid, 0, H01(w, ii, 14) < 0.75f ? 0 : 2);
+				Put(TEXT("FlowerBox"), F.P(Uc, 4.f, Fz + 18.f), W.Yaw, FVector(0.27f, FMath::Clamp(Wc * 0.6f / 127.f, 0.35f, 1.f), 0.5f), CMid, 0);   // it grows out of a trough at the foot of the wall
 				++NClimb;
 				if (Dn >= 2 && H01(w, ii, 15) < 0.5f) { Put(TEXT("WallFlowers"), F.P(Uc + (H01(w, ii, 16) - 0.5f) * 80.f, 12.f, Fz), W.Yaw + 360.f * H01(w, ii, 17), FVector(1.f), CSmall, 1, (int32)(H01(w, ii, 18) * 3.f)); ++NMisc; }
 			}
@@ -268,7 +269,15 @@ namespace OPDressNature
 			}
 		}
 
-		for (const OPDressDetail::FSceneNat& E : OPDressDetail::GSceneNat) Put(*E.Name, E.Pos, E.Yaw, E.Sc, E.Cls, E.Kind, E.Var);   // hand-placed scenes (OPDressScenes.inc)
+		for (const OPDressDetail::FSceneNat& E : OPDressDetail::GSceneNat) 
+		{
+			Put(*E.Name, E.Pos, E.Yaw, E.Sc, E.Cls, E.Kind, E.Var);   // hand-placed scenes (OPDressScenes.inc)
+			const bool bIvy = E.Name == TEXT("IvyWall"); if (!bIvy && E.Name != TEXT("BougainWall")) continue;
+			const FVector Out = FRotator(0.f, E.Yaw, 0.f).Vector(); int32 X, Y;
+			if (!Map->WorldToCell(E.Pos + Out * 40.f, X, Y) || Map->IsRampCell(X, Y) || E.Pos.Z - Map->FloorZ(X, Y) > 60.f) continue;
+			FVector P = E.Pos + Out * 3.5f; P.Z = Map->FloorZ(X, Y) + 18.f;
+			Put(TEXT("FlowerBox"), P, E.Yaw, FVector(0.27f, FMath::Clamp(1.2f * E.Sc.Y, 0.35f, 1.f), 0.5f), CMid, 0);
+		}
 
 		// ------------------------------------------------------------------ planters: lemon pots and olive trees (trunk inside the cover cells)
 		int32 PlIdx = 0;

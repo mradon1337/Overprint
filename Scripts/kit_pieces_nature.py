@@ -66,7 +66,8 @@ def build_olive(lod):
     # trunk: three twisting strands, base flare
     ncard = (46, 18, 7)[lod]; size = (86.0, 120.0, 170.0)[lod]; rows = (1, 1, 1)[lod]
     tsegs = (7, 5, 4)[lod]; tn = (11, 6, 4)[lod]
-    lathe(m, "bark", [(38, 0), (30, 18), (24, 55), (21, 90)], 10 if lod == 0 else 6, (0, 0, 0), (0, 0, 0.5, 1.0))
+    lathe(m, "bark", [(38, 0), (30, 18), (24, 55), (21, 90), (15, 112)], 10 if lod == 0 else 6, (0, 0, 0), (0, 0, 0.5, 1.0))
+    solid_out(m, ("bark",))                                          # only the lathe: wood_tube winds the right way already
     crown_c = (0, 0, 395); crown_r = 215.0
     ends = []
     for k in range(3):
@@ -77,6 +78,7 @@ def build_olive(lod):
             ro = 8 + 20 * math.sin(t * 3.14159) * 0.9 + 6 * t
             a = a0 + t * 1.5
             pts.append((math.cos(a) * ro, math.sin(a) * ro, 80 + t * 190))
+        pts.insert(0, (pts[0][0], pts[0][1], 30.0))                 # rooted in the flared foot: the strands used to begin above it
         wood_tube(m, "bark", pts, 17 - k * 2, 9, tsegs)
         ends.append(pts[-1])
         # two limbs from each strand end
@@ -131,6 +133,7 @@ def build_cypress(lod):
         side = norm((-sa, ca, 0.0))
         nb = lambda p: norm((p[0], p[1], 14.0))
         card(m, "leaf", base, up, side, hh, w, rows=rows, cols=2, bend=0.25, n_bent=nb, bent_amt=0.92, phase=rng.random(), wind=(0.02, 0.45), ao_fn=lambda p: 0.45 + 0.55 * clamp(math.hypot(p[0], p[1]) / 30.0 + p[2] / 900.0))
+    solid_out(m, ("bark",))
     return m
 
 @piece("Cypress", "Nature", ["nature", "floor", "landmark"], {"bark": "MI_Bark", "leaf": "MI_Cypress"}, collision=("cyl", 34.0, 540.0, 0.0), screen=(1.0, 0.18, 0.06, 0.02),
@@ -339,6 +342,7 @@ def build_flowerbox(lod):
         for j in range(4):
             card(m, "ivy", (23.0 + rng.uniform(0, 4), y + rng.uniform(-6, 6), 14.0 - j * 8.0), norm((0.05, rng.uniform(-0.2, 0.2), -1.0)), (1, 0, 0), 26, 22, droop=0.0, rows=1,
                  n_bent=lambda p: (0.8, 0, 0.2), bent_amt=0.85, phase=rng.random(), wind=(0.3, 1.0), ao_fn=lambda p: 0.7)
+    solid_out(m, ("wood", "soil"))
     return m
 
 @piece("FlowerBox", "Nature", ["nature", "wall"], {"wood": "MI_WoodBox", "soil": "MI_Soil", "leaf": "MI_PotLeaf", "stem": "MI_StemGreen", "flw0": "MI_FlowerWhite", "flw1": "MI_FlowerYellow", "flw2": "MI_FlowerOrange", "ivy": "MI_Ivy"},
@@ -362,7 +366,7 @@ def build_lemon(lod):
             a = rng.uniform(0, 6.28); rr = rng.uniform(18, 48)
             p = (math.cos(a) * rr, math.sin(a) * rr, rng.uniform(140, 185))
             lathe(m, "fruit", [(0.01, -3.6), (2.8, -2.0), (3.4, 0.5), (2.6, 3.0), (0.01, 4.4)], 6, p, (0, 0, 0.5, 1.0))
-    solid_out(m, ("pot", "bark", "fruit"), ("soil",))
+    solid_out(m, ("pot", "fruit"), ("soil",))
     return m
 
 @piece("LemonPot", "Nature", ["nature", "floor"], {"pot": "MI_Terracotta", "soil": "MI_Soil", "bark": "MI_Bark", "leaf": "MI_Lemon", "fruit": "MI_Fruit"}, collision=("cyl", 40.0, 215.0, 0.0), screen=(1.0, 0.2, 0.06),

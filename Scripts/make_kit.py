@@ -339,17 +339,17 @@ def door_mesh(kind):
         n = 8; pw = Wd / n
         for i in range(n):
             x = -Wd / 2 + pw * (i + 0.5)
-            top = spring + math.sqrt(max(0.0, (Wd / 2) ** 2 - x * x)) * 0.98 if abs(x) < Wd / 2 else spring
-            hh = top - 4
-            m.box((x, 11.0 + (hash01(i, 1) - 0.5) * 0.6, 0 + hh / 2 + 2), (pw - 0.3, 4.4, hh + 0), r=0.9, seg=1, mat=1, var=hash01(i, 5), faces="YZxXz", ao=ao, cuts=gcuts(2, hh, (20, 60, 120)))
+            yf = 10.2 + (hash01(i, 1) - 0.5) * 0.8                                   # 3-4 cm behind the face of the stones
+            arch_plank(m, x - pw / 2 + 0.3, x + pw / 2 - 0.3, 5.5, yf, spring, Wd / 2 + 0.6, mat=1, var=hash01(i, 5), ao=ao)
+        arch_plank(m, -Wd / 2 - 0.3, Wd / 2 + 0.3, 3.4, 9.0, spring, Wd / 2 + 0.6, mat=1, var=0.05, ao=lambda p: 0.3, n=20)   # dark behind the joints of the boards
         for zz in (38, 118, 170):
             hw = Wd - 8 - (14 if zz > 150 else 0)
-            m.box((0, 13.8, zz), (hw, 2.0, 11), r=0.7, mat=2, faces="YZzxX", var=0.5)
+            m.box((0, 10.8, zz), (hw, 2.0, 11), r=0.7, mat=2, faces="YZzxX", var=0.5)
             for k in range(-int(hw / 20), int(hw / 20) + 1):
-                m.box((k * 20.0, 15.0, zz + 0), (3.4, 1.4, 3.4), r=0.5, mat=2, faces="YZ", var=0.5)
+                m.box((k * 20.0, 12.0, zz + 0), (3.4, 1.4, 3.4), r=0.5, mat=2, faces="YZ", var=0.5)
         # ring handle
         rg = Mesh(); rg.sweep([(c[0] * 0.9, c[1] * 0.9) for c in circle(1.0, 6)], [(math.cos(t) * 5.5, 0, math.sin(t) * 5.5) for t in [2 * math.pi * k / 14 for k in range(14)]], up=(0, 1, 0), closed_path=True, mat=2, crease=60)
-        m.add(rg, t=(Wd * 0.28, 16.5, 108)); m.box((Wd * 0.28, 15.4, 114), (7, 2, 7), r=1.0, mat=2, faces="YZzxX")
+        m.add(rg, t=(Wd * 0.28, 13.5, 108)); m.box((Wd * 0.28, 12.4, 114), (7, 2, 7), r=1.0, mat=2, faces="YZzxX")
         m.box((0, 5, 2), (Wd + 4, 10, 4), r=1.0, mat=0, faces="YZxX", var=0.5) if False else None
     elif kind == "panel":
         Wd = 110; Hd = 220

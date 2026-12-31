@@ -430,7 +430,7 @@ namespace OPMarksNS
 	void Niche(const FFace& F, float U, float Z)
 	{
 		if (!TakeRegion(F, U - 54.f, U + 54.f, 20.f, Z - 8.f, Z + 136.f)) return;
-		PutQ(FName("wall_niche_a"), F.P(U, -2.f, Z), F.Q(), FVector(1.f), NAME_None, NAME_None, CSmall, false, KWall);
+		PutQ(FName("wall_niche_a"), F.P(U, 0.f, Z), F.Q(), FVector(1.f), NAME_None, NAME_None, CSmall, false, KWall);
 	}
 	void Box(const FFace& F, float U, float Z, float W, float H, FName Slot, float Th = 5.f, float V0 = 3.f, int32 Cls = CMid, const FLinearColor& Tint = FLinearColor::White)
 	{
