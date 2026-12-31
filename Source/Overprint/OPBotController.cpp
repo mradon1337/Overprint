@@ -101,7 +101,7 @@ void AOPBotController::ResetRound()
 	BurstLeft = 0; PauseUntil = 0; bTriggerDown = false; NextShotAt = 0;
 	ThrowState = 0; SharedTime = -100; HeardTime = -100; bBreachShooting = false; BreachStart = 0;
 	GiveUntil = 0; NextGiveAt = 0; NextLineAt = 0;
-	DmGoal.Reset();
+	DmGoal.Reset(); StandWhy = EOPStand::MAX; bStandLogged = false; AirSince = 1e18;
 }
 
 void AOPBotController::TurnTo(AOPCharacter* Me, float Dt, const FRotator& Desired, float DegPerSec)
@@ -512,9 +512,63 @@ void AOPBotController::OnStuck(AOPCharacter* Me, const FOPOrder& O, double Now, 
 			UE_LOG(LogTemp, Display, TEXT("OPBOT stuck detail: floorZ here=%d next=%d nextWp=%.0f,%.0f,%.0f moveMode=%d vel=%.0f sweepBlock=%s n=%.2f,%.2f,%.2f edgeBits=%d"), C >= 0 ? (int32)Nav.Zc[C] : -1, NC >= 0 ? (int32)Nav.Zc[NC] : -1, Next.X, Next.Y, Next.Z,
 				(int32)Me->GetCharacterMovement()->MovementMode, Me->GetVelocity().Size(), bSw ? *GetNameSafe(SH.GetComponent()) : TEXT("-"), SH.ImpactNormal.X, SH.ImpactNormal.Y, SH.ImpactNormal.Z, C >= 0 ? (int32)Nav.Edge[C] : -1);
 		}
-		UE_LOG(LogTemp, Display, TEXT("OPBOT stuck %.1fs bot=%s team=%d kind=%d tag=%d pos=%.0f,%.0f,%.0f cell=%d,%d '%c' walk=%d nextcell '%c' nextwalk=%d path=%d idx=%d pathFail=%d dest=%.0f,%.0f dist=%.0f trace=%s brk=%d"),
-			Secs, *GetName(), (int32)Me->GetTeam(), (int32)O.Kind, O.Tag, L.X, L.Y, L.Z, X, Y, Map ? Map->GetCell(X, Y) : '?', C >= 0 ? Nav.Walk[C] : -1, Map ? Map->GetCell(NX, NY) : '?', NC >= 0 ? Nav.Walk[NC] : -1,
+		UE_LOG(LogTemp, Display, TEXT("OPBOT stuck %.1fs air=%.1fs bot=%s team=%d kind=%d tag=%d pos=%.0f,%.0f,%.0f cell=%d,%d '%c' walk=%d nextcell '%c' nextwalk=%d path=%d idx=%d pathFail=%d dest=%.0f,%.0f dist=%.0f trace=%s brk=%d"),
+			Secs, Me->GetCharacterMovement()->IsFalling() ? Now - AirSince : 0.0, *GetName(), (int32)Me->GetTeam(), (int32)O.Kind, O.Tag, L.X, L.Y, L.Z, X, Y, Map ? Map->GetCell(X, Y) : '?', C >= 0 ? Nav.Walk[C] : -1, Map ? Map->GetCell(NX, NY) : '?', NC >= 0 ? Nav.Walk[NC] : -1,
 			Path.Num(), PathIdx, bPathFail ? 1 : 0, O.Pos.X, O.Pos.Y, FVector::Dist2D(L, O.Pos), bHit ? *GetNameSafe(H.GetComponent()) : TEXT("-"), (Map && Map->CellBreakable(NX, NY)) ? 1 : 0);
+	}
+}
+
+// Angle, Fight, Use, Throw and Save are what a player does standing; the others mean that the bot has nothing to do
+const TCHAR* OPStandName(EOPStand W)
+{
+	static const TCHAR* const N[] = { TEXT("holds an angle"), TEXT("fights"), TEXT("plants or defuses"), TEXT("throws"), TEXT("saves"), TEXT("waits for the team"), TEXT("holds, view blocked"), TEXT("no way / no path yet"), TEXT("no order"), TEXT("order done, no angle") };
+	static_assert(UE_ARRAY_COUNT(N) == (int32)EOPStand::MAX);
+	return W < EOPStand::MAX ? N[(int32)W] : TEXT("-");
+}
+
+EOPStand AOPBotController::StandReason(const AOPCharacter* Me) const
+{
+	if (bFightNow) return EOPStand::Fight;
+	if (Me->bUsing) return EOPStand::Use;
+	if (ThrowState) return EOPStand::Throw;
+	if (!bHaveOrder) return EOPStand::NoOrder;
+	if (!bArrived) return EOPStand::NoWay;
+	if (Order.bSave) return EOPStand::Save;
+	const bool bWait = Order.Kind == EOPOrderKind::Hold && Order.Tag >= 800 && Order.Tag <= 802;
+	if (Order.Look.IsNearlyZero()) return bWait ? EOPStand::Wait : EOPStand::Done;
+	const FOPNav& Nav = FOPNav::Get(); const int32 A = Nav.CellOf(Me->GetActorLocation()), B = Nav.CellOf(Order.Look);
+	return A >= 0 && B >= 0 && Nav.GridLOS(A, B) ? EOPStand::Angle : (bWait ? EOPStand::Wait : EOPStand::Blind);
+}
+
+void AOPBotController::WatchStand(AOPCharacter* Me, double Now, float Dt)
+{
+	const FVector L = Me->GetActorLocation();
+	const EOPStand Why = StandReason(Me);
+	auto Busy = [](EOPStand S) { return S <= EOPStand::Save; };
+	if (StandWhy == EOPStand::MAX || FVector::DistSquared2D(L, StandRef) > 60.f * 60.f || Busy(Why) != Busy(StandWhy) || StandSince > Now)
+	{
+		if (bStandLogged && !Busy(StandWhy)) UE_LOG(LogTemp, Display, TEXT("OPSTAND end %s after %.1f s"), *GetName(), Now - StandSince);
+		StandRef = L; StandSince = Now; bStandLogged = false;
+	}
+	StandWhy = Why;
+	if (Now - StandSince >= 6.0)
+	{
+		OPCountStand(Why, !bStandLogged, Dt);
+		if (!bStandLogged && !Busy(Why))
+			UE_LOG(LogTemp, Display, TEXT("OPSTAND idle %s team=%d %s kind=%d tag=%d at %.0f,%.0f to %.0f,%.0f path=%d fail=%d bomb=%d"), *GetName(), (int32)Me->GetTeam(), OPStandName(Why), (int32)Order.Kind, Order.Tag, L.X, L.Y, Order.Pos.X, Order.Pos.Y, Path.Num(), bPathFail ? 1 : 0, Me->bHasBomb ? 1 : 0);
+		bStandLogged = true;
+	}
+	// in the air longer than any jump or drop of the map takes
+	if (!Me->GetCharacterMovement()->IsFalling()) { AirSince = Now; bAirLogged = false; }
+	else if (!bAirLogged && Now - AirSince > 2.0)
+	{
+		bAirLogged = true;
+		FHitResult H; FCollisionQueryParams Q(NAME_None, false, Me);
+		const float HH = Me->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		const bool bHit = GetWorld()->SweepSingleByChannel(H, L, L - FVector(0, 0, 400.f), FQuat::Identity, Me->GetCapsuleComponent()->GetCollisionObjectType(), FCollisionShape::MakeCapsule(34.f, HH), Q);
+		const FVector V = Me->GetVelocity();
+		UE_LOG(LogTemp, Display, TEXT("OPFLOAT %s in the air %.1f s at %.0f,%.0f,%.0f vel=%.0f,%.0f,%.0f under=%s (%s) %.0f cm n.z=%.2f inside=%d %s"), *GetName(), Now - AirSince, L.X, L.Y, L.Z, V.X, V.Y, V.Z,
+			bHit ? *GetNameSafe(H.GetActor()) : TEXT("-"), bHit ? *GetNameSafe(H.GetComponent()) : TEXT("-"), bHit ? H.Distance : -1.f, bHit ? H.ImpactNormal.Z : 0.f, bHit && H.bStartPenetrating ? 1 : 0, OPStandName(Why));
 	}
 }
 
@@ -776,12 +830,40 @@ void AOPBotController::UpdateOrder(AOPCharacter* Me, double Now)
 	NextThinkAt = Now + 0.25 + Rnd.FRandRange(0.f, 0.1f);
 	const bool bDm = OPIsDeathmatch(GetWorld());
 	if (bDm && !DmGoal) DmGoal = MakeShared<FOPDmGoal>();
-	const FOPOrder N = bDm ? AOPDeathmatchMode::BotOrder(this, Me, *DmGoal, Rnd, Now) : FOPTeamBrain::Get(Me->GetTeam()).Think(this, Me, Now);
+	FOPOrder N = bDm ? AOPDeathmatchMode::BotOrder(this, Me, *DmGoal, Rnd, Now) : FOPTeamBrain::Get(Me->GetTeam()).Think(this, Me, Now);
 	if (N.Kind == EOPOrderKind::None) { bHaveOrder = false; return; }
+	if (!bDm && !OPBotOff(65536)) FixLook(Me, N);
 	const bool bNew = !bHaveOrder || N.Kind != Order.Kind || N.Tag != Order.Tag || FVector::DistSquared2D(N.Pos, Order.Pos) > 60.f * 60.f;
 	StartThrow(Me, N, Now);
 	Order = N; bHaveOrder = true;
 	if (bNew) { bArrived = false; bPreAimRoll = Rnd.FRand() < OPLevel(Level).PreAim; }
+}
+
+void AOPBotController::FixLook(const AOPCharacter* Me, FOPOrder& O)
+{
+	if (O.Kind != EOPOrderKind::Hold || O.Radius > 1000.f || O.Look.IsNearlyZero()) return;
+	const FOPNav& Nav = FOPNav::Get();
+	const int32 Post = Nav.CellOf(O.Pos), Ask = Nav.CellOf(O.Look), Here = Nav.CellOf(Me->GetActorLocation());
+	if (Post < 0 || Ask < 0 || !Nav.IsWalk(Post)) return;
+	if (Post != LookPost || Ask != LookAsked)
+	{
+		// once per post: of the points seen from it, 4 to 25 m away, the one nearest to what was asked for
+		LookPost = Post; LookAsked = Ask; LookFixed = O.Look;
+		if (!Nav.GridLOS(Post, Ask))
+		{
+			const int32 Px = Post % Nav.W, Py = Post / Nav.W; float Best = 1e18f;
+			for (int32 dy = -24; dy <= 24; dy += 2) for (int32 dx = -24; dx <= 24; dx += 2)
+			{
+				const int32 x = Px + dx, y = Py + dy, d2 = dx * dx + dy * dy;
+				if (d2 < 16 || d2 > 625 || x < 0 || y < 0 || x >= Nav.W || (y * Nav.W + x) >= Nav.N) continue;
+				const int32 c = y * Nav.W + x; if (!Nav.IsWalk(c)) continue;
+				const float D = FVector::DistSquared2D(Nav.CellPos(c), O.Look);
+				if (D < Best && Nav.GridLOS(Post, c)) { Best = D; LookFixed = Nav.CellPos(c); }
+			}
+		}
+	}
+	O.Look = LookFixed;
+	if (Here >= 0 && Here != Post && !Nav.GridLOS(Here, Nav.CellOf(O.Look))) O.Radius = FMath::Min(O.Radius, 30.f);
 }
 
 // ---------------------------------------------------------------- throwing sequence (aim, draw, release)
@@ -1070,6 +1152,7 @@ void AOPBotController::Tick(float DeltaSeconds)
 
 	Sense(Me, GS, Now);
 	UpdateOrder(Me, Now);
+	WatchStand(Me, Now, DeltaSeconds);
 	if (TickRetreat(Me, DeltaSeconds, Now)) return;
 	if (TickThrow(Me, DeltaSeconds, Now)) return;
 

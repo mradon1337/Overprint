@@ -47,6 +47,14 @@ struct FOPOrder
 enum class EOPBuy : uint8 { Pistol, Eco, Half, Full };
 
 /** Team level brain: plan, roles, shared information, economy. One per team, filled by the first bot of the frame. */
+/** dev: is a behaviour switched off with -OPBotOff=<bits> (16384 bomb of an idle human, 32768 the clock of the attack, 65536 no idle standing). */
+bool OPBotOff(int32 Bit);
+
+/** Why a bot stands still: up to Save it has a reason, the rest means that it has nothing to do (log OPSTAND). */
+enum class EOPStand : uint8 { Angle, Fight, Use, Throw, Save, Wait, Blind, NoWay, NoOrder, Done, MAX };
+const TCHAR* OPStandName(EOPStand W);
+void OPCountStand(EOPStand Why, bool bNew, double Secs);
+
 class FOPTeamBrain
 {
 public:
@@ -83,6 +91,8 @@ public:
 	bool bRegrouped = false, bRegroupRolled = false, bDefuseSeen = false, bHumanOn = false; double ContactAt = 0, LaneWaitUntil = 0, DefuseUntil = 0, GroupWait = 0, GroupTick = 0;
 	// the last man of the team decides for himself
 	bool bLone = false; double NextLoneAt = 0;
+	// the clock: from here on nobody of the attack waits for anything, so that the bomb is on the site EnterLeft seconds before the end
+	bool bLate = false; double NextLateAt = 0;
 	// dropped bomb
 	int32 BombTaker = -1, DropCell = -1; double NextTakerAt = 0; TArray<float> DistDrop;
 	// planted bomb: spots that see it, one per bot
@@ -105,6 +115,7 @@ private:
 	double LoneNeed() const;
 	void LoneAttack(class AOPGameState* GS, const class AOPBomb* Bomb, double Now);
 	class APlayerState* HumanUser() const;
+	void CheckClock(AOPGameState* GS, const class AOPBomb* Bomb, double Now);
 	void Watch(UWorld* W, AOPGameState* GS, double Now);
 	void Regroup(AOPGameState* GS, double Now);
 	void FallBack(int32 Id, int32 Site, double Now);             // outnumbered defender steps back to cover

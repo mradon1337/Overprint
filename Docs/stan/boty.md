@@ -32,6 +32,16 @@ W nawiasie liczba na 60 rund (normalny na normalnego). Wyłączniki do pomiarów
 - **Obrońca sam przeciw 2+**: nie idzie na wymianę po koledze; po podłożeniu czeka z odbiciem, aż napastnicy są widziani daleko od bomby albo czasu zostaje tyle, ile na dojście, rozbrojenie i 9 s zapasu.
 - Wyłącznik: `-OPBotOff=128`. Tylko wiedza drużyny (widok, słuch, meldunki).
 
+## Rundy przegrywane na czas, stanie bez powodu (boty9, 25-31.12.2026)
+- **Przyczyna:** bezczynny człowiek w ataku (zrzuty, `-OPWatch`, gracz odszedł od komputera) dostaje bombę z losowania. Boty zajmowały site i czekały do końca czasu. W seriach samych botów rundy na czas to 0-1 %, prawie zawsze ostatni żywy.
+- **Bezczynny niosący** (`AOPGameMode::TickIdleCarrier`): kto ma bombę i od startu rundy nie ruszył się ani myszą, ani klawiszem przez 12 s (w trakcie gry: 25 s), upuszcza ją; bierze ją bot. On sam podniesie ją dopiero, gdy się ruszy. Bez żywego bota w ataku nic się nie dzieje.
+- **Zegar ataku** (`CheckClock`): przy co najmniej 2 żywych, gdy czas do końca <= droga bomby na site (z odległości) + 35 s + 3 s zapasu, drużyna przestaje na cokolwiek czekać. Ten sam warunek liczy każdy bot dla swojej drogi. Przegrupowanie tylko, gdy droga na drugi site + 35 s jeszcze się mieści.
+- **Stanie:** log `OPSTAND idle ...` = 6 s w miejscu bez kąta, walki, użycia, rzutu i ratowania, z powodem; suma w `OPBOTSTATS standing`. `OPSTUCK` też podaje powód. Poprawione: miejsce, z którego nie widać zadanego kąta, dostaje najbliższy widoczny punkt (`FixLook`), a czekający przed wejściem staje tam, gdzie widzi wąskie miejsce (`WaitHere`).
+- **„Zawieszeni w powietrzu” (2 przypadki w deathmatchu):** to były boty bez drogi do celu, stojące na ziemi; log łapał je w skoku ratunkowym. Usunięte wcześniej razem z nieosiągalnymi celami. Log `OPFLOAT` zgłosi prawdziwe zawieszenie powyżej 2 s.
+- Wyłączniki: `-OPBotOff=16384` (bezczynny niosący), `32768` (zegar), `65536` (stanie).
+- **Pomiar** (po 480 rund, te same ziarna 71-76, kod v0.8.0; przed = `-OPBotOff=114688`): atak 59,2 -> 57,3 % (± 4,4), podłożenia 65,4 -> 67,9 %, rundy na czas 0 -> 1 (1 na 4), stanie bez powodu 173 -> 28 razy. Mecze z bezczynnym człowiekiem: rundy na czas przy żywych botach ataku 2 z 38 -> 0 z 124; reszta rund na czas to sam bezczynny człowiek przy życiu.
+- **Stałe sekundy**, które zostały: 35 s przed końcem, 12 / 25 s bezczynności i starsze czasy planów (wejście, dojście lurkera, czekanie na grupę do 7-8 s). Zegar je przerywa, ale na większej mapie trzeba je sprawdzić.
+
 ## Bezczynny człowiek z bombą
 Test `-OPIdleHuman -OPGiveWayTest` (bot o najniższym numerze stoi na spawnie i dostaje bombę), 24 rundy. Przed: boty uznawały, że nie zdążą, i chowały się (17 z 19 żywych na koniec). Po: nie chowają się z tego powodu, zajmują site i walczą (33 żywych na końcu, 0 schowanych, średnio 2,7 na site'cie). Bomby żywemu graczowi zabrać nie mogą, więc rundę i tak przegrywają na czas. Wyłącznik `-OPBotOff=64`.
 

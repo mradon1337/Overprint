@@ -430,7 +430,7 @@ FOPOrder AOPDeathmatchMode::BotOrder(AOPBotController* Bot, AOPCharacter* Me, FO
 		for (int32 k = 0; k < 8 && Map; ++k)
 		{
 			const FVector P = Map->GetRandomWalkable();
-			const int32 c = Nav.CellOf(P); if (!Nav.IsWalk(c)) continue;
+			const int32 c = Nav.CellOf(P); if (!Nav.IsWalk(c) || (Nav.DistSite[0].IsValidIndex(c) && Nav.DistSite[0][c] > 1e5f)) continue;   // nor a closed pocket
 			const float D = FVector::Dist2D(P, Loc);
 			float Sc = Rnd.FRandRange(0.f, 1000.f) - FMath::Abs(D - 3500.f) * 0.5f;
 			for (int32 q : Goal.Past) if (FVector::DistSquared2D(Nav.CellPos(q), P) < 1500.f * 1500.f) Sc -= 1000.f;
