@@ -164,8 +164,13 @@ class Mesh:
     def loft(s, profile, frames, closed=True, loop=False, crease=38.0, mat=0, caps=True, wear=1.0, var=0.5,
              ao=None, uv_scale=0.01, flip=False, jit=0.0, seed=0):
         pts = list(profile)
-        # a closed profile must be swept along ax x ay, or the whole part comes out inside out (front faces culled: the far side was seen instead)
-        if closed and not loop and len(frames) > 1 and (dot(cross(frames[0][1], frames[0][2]), sub(frames[1][0], frames[0][0])) < -1e-6) != bool(flip) and abs(dot(cross(frames[0][1], frames[0][2]), sub(frames[1][0], frames[0][0]))) > 1e-6: frames = list(frames)[::-1]
+        # a closed profile must be swept along ax x ay, or its end caps face inwards (culled: an open stone end was seen instead).
+        # The way is measured at the middle of the profile: the stones of an arch turn about one shared origin
+        if closed and not loop and len(frames) > 1:
+            cx = sum(q[0] for q in pts) / len(pts); cy = sum(q[1] for q in pts) / len(pts)
+            mid = [add(f[0], add(mul(f[1], cx), mul(f[2], cy))) for f in frames[:2]]
+            way = dot(cross(frames[0][1], frames[0][2]), sub(mid[1], mid[0]))
+            if abs(way) > 1e-6 and (way < 0) != bool(flip): frames = list(frames)[::-1]
         if closed and area2(pts) < 0: pts.reverse()
         if flip: pts.reverse()
         n = len(pts)
@@ -386,3 +391,14 @@ def save_static_mesh(path, name, m, materials, lod_ratios=(1.0, 0.4, 0.15), min_
         if name.endswith("chest"): print("OK: screen sizes " + str(list(es.get_lod_screen_sizes(sm))))
     unreal.EditorAssetLibrary.save_asset(full)
     return counts
+
+
+def arch_plank(m, x0, x1, y0, y1, spring, r, mat=0, var=0.5, ao=None, bottom=2.0, n=5):
+    """One upright board of a round-headed door leaf: its top follows the arch (a board cut square left steps against the stones).
+    r a little over the clear radius: the end of the board goes behind the ring."""
+    pts = [(x0, bottom), (x1, bottom)]
+    for k in range(n + 1):
+        x = x1 + (x0 - x1) * k / n
+        pts.append((x, spring + math.sqrt(max(0.0, r * r - x * x))))
+    bd = Mesh(); bd.extrude(fillet(pts, [0.0, 0.0] + [0.0] * (n + 1), 1), -y1, -y0, mat=mat, var=var, wear=0.6, ao=ao)
+    m.add(bd, R=rot_z(-90))

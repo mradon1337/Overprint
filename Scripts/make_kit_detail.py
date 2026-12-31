@@ -349,8 +349,9 @@ def p_door_b():
     m.add(ring, t=(0, 0, spring))
     n = 8; pw = W / n
     for i in range(n):
-        x = -W / 2 + pw * (i + 0.5); top = spring + math.sqrt(max(0.0, r * r - x * x)) * 0.98; hh = top - 3
-        m.box((x, 3.8, hh / 2 + 2), (pw - 0.3, 3.6, hh), r=0.8, mat=1, faces="YZxXz", var=hash01(i, 5), ao=gao(0.6, 90))
+        x = -W / 2 + pw * (i + 0.5)
+        arch_plank(m, x - pw / 2 + 0.25, x + pw / 2 - 0.25, 2.0, 5.6, spring, r + 0.6, mat=1, var=hash01(i, 5), ao=gao(0.6, 90))
+    arch_plank(m, -r - 0.3, r + 0.3, 1.0, 4.6, spring, r + 0.6, mat=1, var=0.05, ao=lambda p: 0.3, n=20)
     for z in (45, 110):
         m.box((0, 6.2, z), (W - 2, 1.2, 8), r=0.4, mat=2, faces="YZzxX", var=0.5)
         for sx in (-1, 1): m.box((sx * 40, 6.8, z), (7, 2.4, 11), r=0.8, mat=2, faces="YZzxX")
