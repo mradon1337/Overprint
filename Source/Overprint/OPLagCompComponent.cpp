@@ -11,11 +11,37 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "HAL/PlatformTime.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/PlatformOutputDevices.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 namespace
 {
-	struct FEst { double Offset = 0; double LastRender = 0; double Drawn = 0; uint64 DrawnFrame = 0; bool bInit = false; };
+	// Offset = server time - real time (FPlatformTime). Not the world time: that one stands still during a long frame (loading, a hitch), while the
+	// packets of that time are processed before it advances, so the estimate came out ahead by the length of the frame (+320 ms after joining).
+	// Newest = the latest server stamp received from anybody, bNewestMoving = a snapshot of that server tick showed a change. When everybody rests
+	// only the heartbeats arrive (4 Hz), and there is nothing to run ahead of.
+	// FrameDt = usual frame time. The old clock compared the packets with the world time of the previous frame and so drew one frame less behind
+	// than InterpDelay says; that is kept on purpose (other players are not shown any later than before), but a single long frame does not count.
+	struct FEst { double Offset = 0; double Newest = 0; bool bNewestMoving = false; double FrameDt = 0.007, LastFrame = 0; double WinStart = 0, WinMax = 0; int32 WinNum = 0; double LastRender = 0; double Drawn = 0; uint64 DrawnFrame = 0; bool bInit = false; };
 	TMap<TWeakObjectPtr<const UWorld>, FEst> GEst;
+#if !UE_BUILD_SHIPPING
+	// -OPNetOld (on both ends): the clock and the sending as in v0.7.0, so before and after can be measured with the same binaries
+	bool OPNetOld() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OPNetOld")); return b; }
+#else
+	constexpr bool OPNetOld() { return false; }
+#endif
+	// real time, read once per frame so that every character of a frame is placed at the same moment
+	double LocalClock(const UWorld* W)
+	{
+		if (OPNetOld()) return W->GetTimeSeconds();
+		static uint64 Frame = 0; static double Time = 0.0;
+		if (Frame != GFrameCounter) { Frame = GFrameCounter; Time = FPlatformTime::Seconds(); }
+		return Time;
+	}
 }
 
 #if !UE_BUILD_SHIPPING
@@ -25,6 +51,34 @@ static FString OPLogId(const AActor* A)
 {
 	const UNetDriver* D = A && A->GetWorld() ? A->GetWorld()->GetNetDriver() : nullptr;
 	return D && D->GuidCache.IsValid() ? D->GuidCache->GetNetGUID(A).ToString() : FString(TEXT("-"));
+}
+/** -OPBodyLog: every frame the body of each character with the real time (one clock for all programs of a machine): OPBS on the server, OPBC on a client.
+ *  Read by Scripts/bodylog_an.py. */
+static bool OPBodyLogOn() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OPBodyLog")); return b; }
+/** With -OPBodyLog these lines go to <log name>.body, once a second in one piece: the normal log falls a minute behind at this volume. */
+static void OPTestLine(const FString& Line)
+{
+	if (!OPBodyLogOn()) { UE_LOG(LogTemp, Display, TEXT("%s"), *Line); return; }
+	static FString Buf, File; static double Last = 0.0;
+	if (File.IsEmpty()) File = FPaths::ConvertRelativePathToFull(FPaths::SetExtension(FPlatformOutputDevices::GetAbsoluteLogFilename(), TEXT("body")));
+	Buf += Line; Buf += TEXT("\n");
+	const double T = FPlatformTime::Seconds();
+	if (T - Last < 1.0) return;
+	FFileHelper::SaveStringToFile(Buf, *File, FFileHelper::EEncodingOptions::ForceAnsi, &IFileManager::Get(), Last > 0.0 ? FILEWRITE_Append : 0);
+	Last = T; Buf.Reset();
+}
+/** -OPHitch=<ms>: a frame that takes this much longer, every 4 s. */
+static void OPTestHitch()
+{
+	static float Ms = -1.f; static double Next = 0.0;
+	if (Ms < 0.f) { Ms = 0.f; FParse::Value(FCommandLine::Get(), TEXT("OPHitch="), Ms); }
+	if (Ms <= 0.f) return;
+	const double T = FPlatformTime::Seconds();
+	if (Next <= 0.0) Next = T + 20.0;
+	if (T < Next) return;
+	Next = T + 4.0;
+	UE_LOG(LogTemp, Display, TEXT("OPHITCH %.4f %.0f"), T, Ms);
+	FPlatformProcess::Sleep(Ms * 0.001f);
 }
 static bool OPHeadLogOn() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OPHeadLog")); return b; }
 #endif
@@ -148,7 +202,22 @@ double UOPLagCompComponent::GetRenderTime(const UWorld* World)
 	if (World->GetNetMode() != NM_Client) return Now;
 	FEst* E = GEst.Find(TWeakObjectPtr<const UWorld>(World));
 	if (!E || !E->bInit) return Now;
-	const double R = FMath::Max(Now + E->Offset - InterpDelay, E->LastRender);
+	// The clock runs on real frame time. When nothing arrives (a stalled server or connection) it stops 50 ms after the newest stamp, where
+	// UpdateVisual stops carrying a body on. A tighter limit (10 ms was tried) makes running players stand still between packets that come in
+	// bursts: Scripts/netclock_sim.py.
+#if !UE_BUILD_SHIPPING
+	static const double Ahead = [] { float Ms = 50.f; FParse::Value(FCommandLine::Get(), TEXT("OPNetAhead="), Ms); return Ms * 0.001; }();   // measurement: another limit
+#else
+	constexpr double Ahead = 0.050;
+#endif
+	const double Local = LocalClock(World);
+	if (Local > E->LastFrame)
+	{
+		if (E->LastFrame > 0.0) E->FrameDt += (FMath::Min(Local - E->LastFrame, 0.017) - E->FrameDt) * 0.05;
+		E->LastFrame = Local;
+	}
+	const double Clock = Local + E->Offset - (OPNetOld() ? InterpDelay : InterpDelay - E->FrameDt);
+	const double R = FMath::Max(OPNetOld() || !E->bNewestMoving ? Clock : FMath::Min(Clock, E->Newest + Ahead), E->LastRender);
 	E->LastRender = R;
 	return R;
 }
@@ -167,7 +236,7 @@ double UOPLagCompComponent::DbgGapSum = 0; double UOPLagCompComponent::DbgGapMax
 double UOPLagCompComponent::DebugOffset(const UWorld* World)
 {
 	const FEst* E = GEst.Find(TWeakObjectPtr<const UWorld>(World));
-	return E && E->bInit ? E->Offset : 0.0;
+	return E && E->bInit ? E->Offset + LocalClock(World) - World->GetTimeSeconds() : 0.0;   // as before: server time - this world's time
 }
 
 void UOPLagCompComponent::OnRep_Snap()
@@ -175,12 +244,28 @@ void UOPLagCompComponent::OnRep_Snap()
 	UWorld* W = GetWorld();
 	if (!W) return;
 	if (Snap.Time <= 0.0) return; // default value before the first real snapshot
-	const double Now = W->GetTimeSeconds();
-	const double Sample = Snap.Time - Now;
+	// real time now, never earlier than the packet's arrival: a late packet gives too small a sample, none gives too large a one
+	const double Sample = Snap.Time - (OPNetOld() ? W->GetTimeSeconds() : FPlatformTime::Seconds());
 	for (auto It = GEst.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
 	FEst& E = GEst.FindOrAdd(TWeakObjectPtr<const UWorld>(W));
 	if (!E.bInit) { E.bInit = true; E.Offset = Sample; }
 	else E.Offset += (Sample - E.Offset) * (Sample > E.Offset ? 0.3 : 0.01);
+	// The server's world time loses up to seconds in a very long frame (the engine advances it by 0.4 s at most). The slow way down above would then
+	// leave the clock ahead for many seconds, so when even the best sample of half a second is far below the estimate, start again from that one.
+	if (!OPNetOld())
+	{
+		const double Real = FPlatformTime::Seconds();
+		if (E.WinNum == 0) { E.WinStart = Real; E.WinMax = Sample; }
+		E.WinMax = FMath::Max(E.WinMax, Sample); ++E.WinNum;
+		if (Real - E.WinStart > 0.5)
+		{
+			if (E.WinNum >= 8 && E.WinMax < E.Offset - 0.06) { E.Offset = E.WinMax; E.LastRender = 0; }
+			E.WinNum = 0;
+		}
+	}
+	const bool bChange = Snaps.Num() == 0 || FVector::DistSquared(FVector(Snap.Loc), Snaps.Last().L) > 0.0025 || FMath::Abs(FMath::FindDeltaAngleDegrees(Snap.Yaw * (360.f / 65536.f), Snaps.Last().Yaw)) > 0.01f;
+	if (Snap.Time > E.Newest) { E.Newest = Snap.Time; E.bNewestMoving = bChange; }
+	else if (Snap.Time == E.Newest) E.bNewestMoving |= bChange;
 
 	if (Snaps.Num() > 0 && Snap.Time <= Snaps.Last().T) return;
 #if !UE_BUILD_SHIPPING
@@ -201,6 +286,9 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	AOPCharacter* C = Cast<AOPCharacter>(GetOwner());
 	UWorld* W = GetWorld();
 	if (!C || !W) return;
+#if !UE_BUILD_SHIPPING
+	OPTestHitch();
+#endif
 
 	if (C->HasAuthority())
 	{
@@ -216,11 +304,12 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		bSvWasAir = P.bAir; P.AirT = SvAirT; P.LandT = SvLandT;
 		History.Push(P);
 #if !UE_BUILD_SHIPPING
+		if (OPBodyLogOn() && P.bAlive) OPTestLine(FString::Printf(TEXT("OPBS %s %.4f %.4f %.2f %.2f %.2f %.0f"), *OPLogId(C), Now, FPlatformTime::Seconds(), P.Location.X, P.Location.Y, P.Location.Z, P.HalfHeight));
 		if (OPHeadLogOn() && P.bAlive && Now - LastHeadLog > 0.0075)
 		{
 			LastHeadLog = Now;
 			const FVector HC = P.Location + FRotator(0.f, P.Yaw, 0.f).RotateVector(FOPHitShapes::MakeFromPose(P).HeadCenter);
-			UE_LOG(LogTemp, Display, TEXT("OPHS %s %.4f %.1f %.1f %.1f %.1f %.1f %.0f %.1f %.1f %.1f %.1f %d %s"), *C->GetName(), Now, P.Location.X, P.Location.Y, P.Location.Z, P.Yaw, RawPitch, C->GetVelocity().Size2D(), P.HalfHeight, HC.X, HC.Y, HC.Z, C->GetCharacterMovement() && C->GetCharacterMovement()->IsFalling() ? 1 : 0, *OPLogId(C));
+			OPTestLine(FString::Printf(TEXT("OPHS %s %.4f %.1f %.1f %.1f %.1f %.1f %.0f %.1f %.1f %.1f %.1f %d %s"), *C->GetName(), Now, P.Location.X, P.Location.Y, P.Location.Z, P.Yaw, RawPitch, C->GetVelocity().Size2D(), P.HalfHeight, HC.X, HC.Y, HC.Z, C->GetCharacterMovement() && C->GetCharacterMovement()->IsFalling() ? 1 : 0, *OPLogId(C)));
 		}
 #endif
 
@@ -228,7 +317,9 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		const uint8 HH = (uint8)FMath::Clamp(FMath::RoundToInt(P.HalfHeight), 0, 255);
 		const uint8 Pit = (uint8)FMath::Clamp(FMath::RoundToInt((FMath::Clamp(RawPitch, -90.f, 90.f) + 90.f) * (255.f / 180.f)), 0, 255);
 		const bool bChanged = FVector::DistSquared(FVector(Snap.Loc), P.Location) > 0.0025 || Snap.Yaw != Yaw || Snap.HalfH != HH || Snap.Pitch != Pit || (Snap.Flags & 1) != (P.bAir ? 1 : 0);
-		if (bChanged || Now - LastSnapSend > 0.25)
+		// bSnapMoved && !bChanged: the pose has just stopped changing. Say so at once: without this snapshot the client carries the last
+		// velocity on for 50 ms past a sudden stop (28 cm at a run) and keeps the body there until the next heartbeat.
+		if (bChanged || (bSnapMoved && !OPNetOld()) || Now - LastSnapSend > 0.25)
 		{
 			FOPLagSnap S;
 			S.Loc = FVector_NetQuantize100(P.Location);
@@ -247,13 +338,20 @@ void UOPLagCompComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		UpdateVisual(RT);
 		if (FEst* E = GEst.Find(TWeakObjectPtr<const UWorld>(W))) { E->Drawn = RT; E->DrawnFrame = GFrameCounter; }
 #if !UE_BUILD_SHIPPING
+		if (OPBodyLogOn() && C->IsAlive() && C->VisualRoot)
+		{
+			static uint64 Frame = 0; static double Real = 0.0;
+			if (Frame != GFrameCounter) { Frame = GFrameCounter; Real = FPlatformTime::Seconds(); }
+			const FVector L = C->VisualRoot->GetComponentLocation();
+			OPTestLine(FString::Printf(TEXT("OPBC %s %.4f %.4f %.2f %.2f %.2f %.0f %.4f"), *OPLogId(C), RT, Real, L.X, L.Y, L.Z, C->VisHalfHeight, Snaps.Num() ? Snaps.Last().T : 0.0));
+		}
 		const double Now = W->GetTimeSeconds();
 		if (OPHeadLogOn() && C->IsAlive() && C->VisualRoot && Now - LastHeadLog > 0.03 && C->GetMesh() && C->GetMesh()->WasRecentlyRendered(0.03f))
 		{
 			LastHeadLog = Now;   // the bones are evaluated and the root has just been moved: this is what the frame draws
 			const FTransform HT = C->GetMesh()->GetSocketTransform(TEXT("head")); const FVector HP = HT.GetLocation(), RL = C->VisualRoot->GetComponentLocation(); const FQuat HQ = HT.GetRotation();
-			UE_LOG(LogTemp, Display, TEXT("OPHC %s %.4f %.1f %.1f %.1f %.4f %.4f %.4f %.4f %.1f %.1f %.1f %.1f %.1f %.1f %d %d %.1f %d %.1f %s"), *C->GetName(), GetRenderTime(W), HP.X, HP.Y, HP.Z, HQ.X, HQ.Y, HQ.Z, HQ.W, RL.X, RL.Y, RL.Z,
-				C->VisualRoot->GetComponentRotation().Yaw, FRotator::NormalizeAxis(C->GetBaseAimRotation().Pitch), DeltaTime * 1000.f, C->GetCharacterMovement() && C->GetCharacterMovement()->IsFalling() ? 1 : 0, C->bVisAir ? 1 : 0, C->VisHalfHeight, C->bVisState ? 1 : 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), *OPLogId(C));
+			OPTestLine(FString::Printf(TEXT("OPHC %s %.4f %.1f %.1f %.1f %.4f %.4f %.4f %.4f %.1f %.1f %.1f %.1f %.1f %.1f %d %d %.1f %d %.1f %s"), *C->GetName(), GetRenderTime(W), HP.X, HP.Y, HP.Z, HQ.X, HQ.Y, HQ.Z, HQ.W, RL.X, RL.Y, RL.Z,
+				C->VisualRoot->GetComponentRotation().Yaw, FRotator::NormalizeAxis(C->GetBaseAimRotation().Pitch), DeltaTime * 1000.f, C->GetCharacterMovement() && C->GetCharacterMovement()->IsFalling() ? 1 : 0, C->bVisAir ? 1 : 0, C->VisHalfHeight, C->bVisState ? 1 : 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), *OPLogId(C)));
 		}
 #endif
 	}
