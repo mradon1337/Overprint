@@ -1,5 +1,6 @@
 #include "OPCover.h"
 #include "OPMap.h"
+#include "OPMapRemap.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
@@ -16,7 +17,7 @@ namespace
 		return EZone::Harbour;
 	}
 
-	// hand-placed landmarks and accents. Big pieces cover (X, Y) and the next cell towards +Y (bAlongX: +X); Tall pieces one cell.
+	// hand-placed landmarks and accents, in layout 1 cells (OPMapRemap). Big pieces cover (X, Y) and the next cell towards +Y (bAlongX: +X); Tall pieces one cell.
 	struct FSpot { int32 X, Y; const TCHAR* Piece; bool bBig; bool bAlongX; };
 	const FSpot Spots[] = {
 		{ 80, 19, TEXT("cv_drum"), true, false },     // site A: the great drum
@@ -31,8 +32,9 @@ namespace
 		bSecond = false;
 		for (const FSpot& S : Spots)
 		{
-			if (S.X == X && S.Y == Y) return &S;
-			if (S.bBig && X == S.X + (S.bAlongX ? 1 : 0) && Y == S.Y + (S.bAlongX ? 0 : 1)) { bSecond = true; return &S; }
+			const int32 Sx = (int32)OPMapRemap::X(S.X + 0.5f), Sy = (int32)OPMapRemap::Y(S.Y + 0.5f);
+			if (Sx == X && Sy == Y) return &S;
+			if (S.bBig && X == Sx + (S.bAlongX ? 1 : 0) && Y == Sy + (S.bAlongX ? 0 : 1)) { bSecond = true; return &S; }
 		}
 		return nullptr;
 	}
@@ -40,6 +42,24 @@ namespace
 
 namespace OPCover
 {
+	bool TreeCell(const AOPMap* Map, const FOPMapSlot& Tree, int32& X, int32& Y)
+	{
+		int32 X0, Y0; if (!Map || !Map->WorldToCell(Tree.Loc, X0, Y0)) return false;
+		for (int32 r = 0; r <= 1; ++r) for (int32 dy = -r; dy <= r; ++dy) for (int32 dx = -r; dx <= r; ++dx)
+		{
+			const char Ch = Map->GetCell(X0 + dx, Y0 + dy);
+			if (Ch == 'c' || Ch == 'C') { X = X0 + dx; Y = Y0 + dy; return true; }
+		}
+		return false;
+	}
+
+	bool HasTree(const AOPMap* Map, int32 X, int32 Y)
+	{
+		int32 Tx, Ty;
+		if (Map) for (const FOPMapSlot& S : Map->GetSlots()) if (S.Kind == TEXT("tree") && TreeCell(Map, S, Tx, Ty) && Tx == X && Ty == Y) return true;
+		return false;
+	}
+
 	FChoice Choose(const AOPMap* Map, int32 X, int32 Y, int32 Level, const FString& Tag)
 	{
 		FChoice R;
@@ -82,6 +102,7 @@ namespace OPCover
 	bool IsPlainCrate(const AOPMap* Map, const FVector& Bottom)
 	{
 		int32 X, Y; if (!Map || !Map->WorldToCell(Bottom, X, Y)) return true;
+		if (HasTree(Map, X, Y)) return false;   // a planter stands there
 		const int32 Level = FMath::Clamp(FMath::RoundToInt((Bottom.Z - Map->FloorZ(X, Y)) / 100.f), 0, 1);
 		return Choose(Map, X, Y, Level, TEXT("crate")).Kind == EKind::Crate;
 	}

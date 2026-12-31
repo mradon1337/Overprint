@@ -1272,10 +1272,19 @@ namespace OPDr
 			Put(Ch.Piece, Cell(i, j) + Ch.Offset + FVector(0, 0, k * 100.f), Ch.Yaw, FVector(1.f), FLinearColor(T, T, T), NAME_None, NAME_None, CCore, true, k == 0 ? AGround : AFree, GNone, -1);
 			return true;
 		};
+		// stone base with an open wooden box on top, soil a little below the rim; as high as the cover
+		auto Planter = [&](const FVector& Cc, float H)
+		{
+			Box(Cc + FVector(0, 0, (H - 52.f) * 0.5f), 0.f, FVector(100.f, 100.f, H - 52.f), FName("Stone"), FLinearColor(0.62f, 0.58f, 0.52f), CCore, true, AGround);
+			Box(Cc + FVector(0, 0, H - 51.f), 0.f, FVector(104.f, 104.f, 6.f), FName("Trim"), FLinearColor(0.75f, 0.72f, 0.66f), CCore, true);
+			Put(FName("cv_planter"), Cc + FVector(0, 0, H - 48.f), 0.f, FVector(1.f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
+		};
+		auto TreeAt = [&](int32 i, int32 j) { int32 X, Y; return M->WorldToCell(Cell(i, j), X, Y) && OPCover::HasTree(M, X, Y); };   // the tree itself: OPDressNature.cpp
 		if (Tag == TEXT("crate") || Tag == TEXT("crate2") || Tag == TEXT("cart") || Tag == TEXT("barrels"))
 		{
 			for (int32 j = 0; j < Hh; ++j) for (int32 i = 0; i < W; ++i)
 			{
+				if (TreeAt(i, j)) { Planter(Cell(i, j), Hc); continue; }
 				const uint32 Hs = (uint32)(Idx * 13 + i * 5 + j * 7);
 				for (int32 k = 0; k < FMath::RoundToInt(Hc / 100.f); ++k)
 				{
@@ -1298,6 +1307,7 @@ namespace OPDr
 			for (int32 j = 0; j < Hh; ++j) for (int32 i = 0; i < W; ++i)
 			{
 				const FVector Cc = Cell(i, j);
+				if (TreeAt(i, j)) { Planter(Cc, Hc); continue; }
 				Put(FName("cv_pallet"), Cc, 0.f, FVector(1.f), White, NAME_None, NAME_None, CCore, true, AGround, GNone, -1);
 				for (int32 a = 0; a < 2; ++a) for (int32 b = 0; b < 2; ++b)
 					Put(FName("barrel_a"), Cc + FVector((a - 0.5f) * 50.f, (b - 0.5f) * 50.f, 43.f), 90.f * (int32)(H01(Idx, i + a, j + b) * 4.f), FVector(0.68f, 0.68f, 0.6f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
@@ -1314,10 +1324,8 @@ namespace OPDr
 			for (int32 j = 0; j < Hh; ++j) for (int32 i = 0; i < W; ++i)
 			{
 				const FVector Cc = Cell(i, j);
-				Box(Cc + FVector(0, 0, 24.f), 0.f, FVector(100.f, 100.f, 48.f), FName("Stone"), FLinearColor(0.62f, 0.58f, 0.52f), CCore, true, AGround);
-					Box(Cc + FVector(0, 0, 49.f), 0.f, FVector(104.f, 104.f, 6.f), FName("Trim"), FLinearColor(0.75f, 0.72f, 0.66f), CCore, true);
-				// an open wooden box up to the cover height with soil a little below the rim
-				Put(FName("cv_planter"), Cc + FVector(0, 0, 52.f), 0.f, FVector(1.f), White, NAME_None, NAME_None, CCore, true, AFree, GNone, -1);
+				Planter(Cc, 100.f);
+				if (TreeAt(i, j)) continue;
 				Put(FName("cv_plant"), Cc + FVector(0, 0, 86.f), 90.f * (int32)(H01((uint32)(Idx * 7 + i), j, 3) * 4.f), FVector(0.93f, 0.93f, 1.f), White, NAME_None, NAME_None, CMid, true, AFree, GNone, -1);
 			}
 		}

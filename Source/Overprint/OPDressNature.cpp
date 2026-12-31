@@ -2,6 +2,7 @@
 #include "OPDressNature.h"
 #include "OPWall.h"
 #include "OPMap.h"
+#include "OPCover.h"
 #include "OPKitNature.h"
 #include "OPDressMarks.h"
 #include "OPDressDetail.h"
@@ -290,15 +291,9 @@ namespace OPDressNature
 		for (int32 i = 0; i < S.Num(); ++i)
 		{
 			const FOPMapSlot& K = S[i]; if (K.Kind != TEXT("tree")) continue;
-			int32 X0, Y0; if (!Map->WorldToCell(K.Loc, X0, Y0)) continue;
-			for (int32 r = 0; r <= 1; ++r) for (int32 dy = -r; dy <= r; ++dy) for (int32 dx = -r; dx <= r; ++dx)
-			{
-				const char Ch = Map->GetCell(X0 + dx, Y0 + dy);
-				if (Ch != 'c' && Ch != 'C') continue;
-				FVector C = Map->CellCenter(X0 + dx, Y0 + dy);
-				Put(TEXT("Olive"), FVector(C.X, C.Y, C.Z + (Ch == 'C' ? 200.f : 100.f) - 6.f), H01(i, 4) * 360.f, FVector(0.8f), CMid, 3); ++NTree;
-				r = 9; dy = 9; break;
-			}
+			int32 X, Y; if (!OPCover::TreeCell(Map, K, X, Y)) continue;
+			const FVector C = Map->CellCenter(X, Y);
+			Put(TEXT("Olive"), FVector(C.X, C.Y, C.Z + (Map->GetCell(X, Y) == 'C' ? 200.f : 100.f) - 16.f), H01(i, 4) * 360.f, FVector(0.8f), CMid, 3); ++NTree;   // roots in the soil of the planter
 		}
 
 		// ------------------------------------------------------------------ ropes: laundry / bunting over lanes (slots, then lanes 3..6 m wide in the quiet areas)

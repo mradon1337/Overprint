@@ -38,4 +38,4 @@ Korekty ruchu: 11 w ok. 70 s, 5 z nich ok. 53–56 cm, w sekundach, w których k
 
 ## Niesprawdzone
 - Więcej niż jeden dołączony gracz; zdjęcia z ekranu klienta; FPS w deathmatchu na tle trybu z bombą.
-- Większa mapa (`mapa150`): być może trzeba zwiększyć `SpawnFar`.
+- Większa mapa (`mapa150`): `SpawnFar` wystarcza (sprawdzone w 1 meczu, liczby w `mapa.md`).

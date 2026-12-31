@@ -122,3 +122,12 @@ Rzeczy na ścianach (bluszcz i cokół na drzwiach, łatka płytek, litera na zi
 
 Progi `-OPMapCheck` (stare -> nowe): atak do bram 9–12 -> 11–14 s; do wejść 14–17 -> 17–20 s, drogi okrężne (Ogród, Kręta) do 21 s; obrona do bliższego 5–7 -> 6–9 s, do dalszego 5–7,5 -> 6–10 s;
 rotacja przez obronę 13–17 -> 16–20 s, przez mid 10–13 -> 14–17 s; linie wzroku najwyżej 45 -> 51 m, a poza midem i A long 38 -> 45 m. Bez zmian: przejścia 3–4 m, 0 linii ze spawnu, widok ze spawnu 7 m, kapsuła 0 błędów.
+
+## Zasady przy dalszej pracy na mapie 2
+
+- Malowidło (`mu_*`) usuwa lampiony, które zasłaniałyby je graczowi (`OPLanterns::KeepClear`). W uliczce szerokiej na 4 m znika przez to prawie całe światło: przy nowym malowidle dodać ciche lampy (`lamp(...)`) i świece w `gen_scenes_2.py`.
+- Poświaty i karty mgły (`OPAir`) biorą się z układu lampionów, więc nowe ulice mają je same: 922 poświaty i 150 kart na całej mapie.
+- Dach wyższego domu schodzi szczytem do niższego sąsiada (`OPDress.cpp`, wpisy `OPDRESS roof dropped`); wcześniej wisiał w powietrzu.
+- Niższe skrzynie w site'ach próbowane i wycofane: otwierały linie wzroku do 61 m (`-OPMapCheck` nie przechodził), a wygranych ataku nie zmieniały.
+- Deathmatch: odległości odrodzeń zostają. Jeden mecz: 251 odrodzeń, najbliższy wróg średnio 35,1 m, najmniej 23,2 m, 0 odrodzeń na widoku i 0 bliżej niż 14 m. Mecz kończy czas (600 s, najlepszy 29 z 40 zabójstw).
+- `-OPSurfCheck` dalej nie przechodzi (tak samo jak w v0.7.1): pary płaszczyzn w tym samym miejscu, głównie szczyty narożników i osłony przy drzwiach.

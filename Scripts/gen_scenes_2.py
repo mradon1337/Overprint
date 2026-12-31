@@ -31,6 +31,9 @@ for i, y in enumerate((27.4, 30.2)): string(66.05, y, 455.0, 69.95, y + 0.5, 440
 string(59.05, 33.0, 520.0, 69.95, 36.6, 500.0, 80.0, 150.0, 703, 3, 1.5, 6.5); string(59.05, 36.8, 470.0, 66.0, 32.05, 500.0, 60.0, 150.0, 704, 2, 1.4, 6.0)
 for i, y in enumerate((39.6, 41.8, 44.0, 46.2)): string(59.05, y, 430.0 + 12 * (i % 2), 62.95, y + 0.4, 440.0, 35.0, 115.0, 706 + i, 1, 1.9, 5.5)
 
+# the two paintings push the lanterns away from the lower half of the ramp: soft light and more candles there instead
+lamp(61.0, 46.6, 330.0, "LOrange", 1.7, 6.5); lamp(61.0, 42.6, 330.0, "LAmber", 1.5, 6.0); w.candles(47.2); e.candles(42.0)
+
 # =====================================================================================================================
 # PRZESMYK - "dyers' cut": cloth hung across the ramp, laundry above, a lamp at every step of the way down
 comment("PRZESMYK: cloth across the ramp")

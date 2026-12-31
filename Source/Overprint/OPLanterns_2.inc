@@ -29,6 +29,10 @@ void Hand2(FMaker& M)
 	M.String(M.WN(59.05f, 41.80f, 442.00f), M.WN(62.95f, 42.20f, 440.00f), 35.00f, 115.00f, 707, 1, 1.90f, 5.50f);
 	M.String(M.WN(59.05f, 44.00f, 430.00f), M.WN(62.95f, 44.40f, 440.00f), 35.00f, 115.00f, 708, 1, 1.90f, 5.50f);
 	M.String(M.WN(59.05f, 46.20f, 442.00f), M.WN(62.95f, 46.60f, 440.00f), 35.00f, 115.00f, 709, 1, 1.90f, 5.50f);
+	M.Lamp(M.WN(61.00f, 46.60f, 330.00f), LOrange, 1.70f, 6.50f);
+	M.Lamp(M.WN(61.00f, 42.60f, 330.00f), LAmber, 1.50f, 6.00f);
+	M.Candles(M.WN(59.18f, 47.20f, 0.f), -90.00f);
+	M.Candles(M.WN(62.82f, 42.00f, 0.f), 90.00f);
 	// PRZESMYK: cloth across the ramp
 	M.Bracket(M.WF(41.00f, 72.60f, 285.00f, FVector(1, 0, 0)), FVector(1, 0, 0), 0, 2.30f);
 	M.Bracket(M.WF(41.00f, 77.20f, 285.00f, FVector(1, 0, 0)), FVector(1, 0, 0), 1, 2.30f);
